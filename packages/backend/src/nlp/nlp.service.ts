@@ -13,6 +13,7 @@ import { logger } from '../logger';
 import { findDeviceByName, findDeviceGroup, listDeviceNames, notALight } from './find-device';
 import { isCamera, isGarageDoor, runGroupCommand, runPowerCommand, type ThermostatAsk } from './commands';
 import { answerIndoorQuestion } from './indoor';
+import { runStateTool, STATE_TOOL_NAMES, STATE_TOOLS } from './state-tools';
 import { runVacuumCommand, cleanRoomsByName } from './vacuum-rooms';
 import { durationAtEnd, hasChinese, MANDARIN, runNativeCommand } from './native-commands';
 import { recordCommand } from './command-log';
@@ -185,6 +186,8 @@ export const TOOLS: OllamaTool[] = [
       parameters: { type: 'object', properties: {} },
     },
   },
+  // Read only: rooms' temperatures, a device's or room's state, the water sensors (state-tools.ts).
+  ...(STATE_TOOLS as unknown as OllamaTool[]),
 ];
 
 // ── Tool executor ──────────────────────────────────────────────
@@ -383,8 +386,27 @@ async function executeTool(name: string, args: Record<string, unknown>, userMess
     }
 
     default:
+      if (STATE_TOOL_NAMES.has(name)) return runStateTool(name, args);
       return { error: `Unknown tool: ${name}` };
   }
+}
+
+/**
+ * The tools that only read, for any AI to use, the MCP server included (GET /api/nlp/tools): nothing
+ * here switches or changes anything.
+ */
+export const READ_TOOLS = [
+  ...(STATE_TOOLS as unknown as OllamaTool[]),
+  ...TOOLS.filter((t) => t.function.name === 'get_weather' || t.function.name === 'get_sunrise_sunset'),
+  HISTORY_TOOL as unknown as OllamaTool,
+];
+const READ_TOOL_NAMES = new Set(READ_TOOLS.map((t) => t.function.name));
+
+/** Runs one of READ_TOOLS; null for any other name. */
+export async function runReadTool(name: string, args: Record<string, unknown>): Promise<unknown | null> {
+  if (!READ_TOOL_NAMES.has(name)) return null;
+  if (name === HISTORY_TOOL.function.name) return runHistoryTool(args);
+  return executeTool(name, args);
 }
 
 // ── Shared helpers ─────────────────────────────────────────────
@@ -571,6 +593,8 @@ export function buildSystemPrompt(names: string[] = listDeviceNames()): string {
   return `You are HomeHub, a helpful smart home assistant. You control smart plugs and switches (TP-Link Kasa, Shelly, and others) and manage automation schedules.
 
 Use the provided tools when the user wants to control devices or manage schedules. Be concise and friendly. After taking actions, briefly summarize what you did.
+
+For the temperature inside or in a room, use get_thermostats; get_weather is only the weather outside. For whether one device or a room's devices are on, open or offline, use get_device_state.
 
 IMPORTANT: When reporting device states, always use the exact data returned by the list_devices tool. Never guess or assume device states. To say which devices are on, report exactly the names in the "on" list of the tool result, and no others.
 

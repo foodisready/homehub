@@ -66,15 +66,22 @@ const VI_TEMP = /\b(?:nhiet do|bao nhieu do|may do|nong khong|lanh khong|co nong
 const VI_INSIDE = /\b(?:trong nha|o nha|cac phong|moi phong|trong phong)\b/;
 const VI_NOT = /\b(?:ngoai troi|ben ngoai|thoi tiet|ngay mai|chinh|dat|bat|tat|tang|giam)\b/;
 
-/** Which thermostats a message asks the temperature of, or null when it isn't asking that. */
-export function readIndoorQuestion(text: string, places: Place[]): Heard | null {
+// Words only Cantonese uses: speech recognition writes Cantonese in simplified characters too (而家屋企几多度),
+// so 几 or 内 alone doesn't make it Mandarin.
+const CANTONESE = /而家|宜家|屋企|幾多|几多|嘅|係|系咪|唔|冇|咩|呀|啲|喺|入面|樓上|楼上|主人房|睡房|廚房/;
+
+/**
+ * Which thermostats a message asks the temperature of, or null when it isn't asking that. `heardAs`:
+ * the language the speaker heard it in, which decides between Cantonese and Mandarin.
+ */
+export function readIndoorQuestion(text: string, places: Place[], heardAs?: string | null): Heard | null {
   if (!places.length || !text.trim()) return null;
   const known = places.map((p) => ({ p, ...wordsFor(p) }));
 
   if (hasChinese(text)) {
     const t = fold(text);
     if (!ZH_TEMP.test(text) || ZH_NOT.test(text)) return null;
-    const lang = questionLang(text) === 'zh' ? 'zh' : 'yue';
+    const lang = heardAs === 'yue' || heardAs === 'zh' ? heardAs : CANTONESE.test(text) || questionLang(text) !== 'zh' ? 'yue' : 'zh';
     const ids = known.filter((k) => k.word && [...k.word.yue, ...k.word.zh].some((w) => t.includes(fold(w)))).map((k) => k.p.id);
     // 主人房 is also a 房: only the bedroom asked about.
     if (ids.length) return { lang, ids: narrow(ids, known, (w) => [...w.yue, ...w.zh].some((x) => t.includes(fold(x)))), all: false };
@@ -182,14 +189,15 @@ export type IndoorAnswer = { response: string; actions: ActionTaken[]; said?: { 
 /**
  * The answer, or null when the message isn't asking the temperature inside. `read` gives the
  * thermostats as they are now (listThermostats); loaded only when the words fit, so other
- * messages don't wait on it.
+ * messages don't wait on it. heardAs: the language a speaker heard it in.
  */
 export async function answerIndoorQuestion(
   text: string,
   places: () => Place[] = thermostatPlaces,
   read: () => Promise<ThermostatView[]> = async () => (await import('../thermostat/thermostat')).listThermostats(),
+  heardAs?: string | null,
 ): Promise<IndoorAnswer | null> {
-  const heard = readIndoorQuestion(text, places());
+  const heard = readIndoorQuestion(text, places(), heardAs);
   if (!heard) return null;
   const views = (await read()).filter((v) => heard.ids.includes(v.id));
   if (!views.length) return null;

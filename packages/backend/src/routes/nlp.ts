@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { chatModelDown, processMessage, processMessageStream, type ChatMessage } from '../nlp/nlp.service';
+import { chatModelDown, processMessage, processMessageStream, READ_TOOLS, runReadTool, type ChatMessage } from '../nlp/nlp.service';
 import { getCommandStats } from '../nlp/command-log';
 import { dismissMiss, listMisses, teach, TeachError, type MissSource } from '../nlp/teach';
 import { requireAdmin } from '../middleware/auth';
@@ -110,6 +110,20 @@ nlpRouter.post('/misses/dismiss', requireAdmin, (req: Request, res: Response) =>
 const who = (req: Request) => (req.user ? `user:${req.user.sub}` : 'chat');
 
 // POST /api/nlp  (non-streaming, kept for compatibility)
+// GET /api/nlp/tools — the tools that only read (temperatures, device states, water sensors, the weather,
+// activity), as the chat model is given them. The MCP server offers these to AI apps.
+nlpRouter.get('/tools', (_req: Request, res: Response) => {
+  res.json(READ_TOOLS.map((t) => t.function));
+});
+
+// POST /api/nlp/tools/:name  { ...arguments } — runs one of them. 404 for any other name.
+nlpRouter.post('/tools/:name', async (req: Request, res: Response) => {
+  const args = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body as Record<string, unknown> : {};
+  const result = await runReadTool(String(req.params['name']), args);
+  if (result === null) return res.status(404).json({ error: 'No such read-only tool', code: 'NOT_FOUND' });
+  res.json(result);
+});
+
 nlpRouter.post('/', async (req: Request, res: Response) => {
   const { message, history = [] } = req.body as { message?: string; history?: ChatMessage[] };
 

@@ -60,6 +60,10 @@ describe('the temperature inside, by room', () => {
     assert.deepEqual(readIndoorQuestion('主卧温度多少', HOME), { lang: 'zh', ids: [39], all: false });
     assert.deepEqual(readIndoorQuestion('Nhiệt độ trong bếp bao nhiêu?', HOME), { lang: 'vi', ids: [38], all: false });
     assert.deepEqual(readIndoorQuestion('phong ngu lon may do', HOME)?.ids, [39]);
+    // As speech recognition writes Cantonese: simplified characters, still Cantonese (Ava, 2026-11-28).
+    assert.equal(readIndoorQuestion('而家主人房几多度？', HOME)?.lang, 'yue');
+    assert.equal(readIndoorQuestion('而家室内几多度？', HOME)?.lang, 'yue');
+    assert.equal(readIndoorQuestion('主卧温度多少', HOME, 'yue')?.lang, 'yue', 'the speaker heard Cantonese');
     assert.equal(readIndoorQuestion('今日幾度', HOME), null, 'the weather');
     assert.equal(readIndoorQuestion('出面幾度', HOME), null, 'outside');
     assert.equal(readIndoorQuestion('Thời tiết hôm nay thế nào', HOME), null);

@@ -157,7 +157,7 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // "What's the temperature upstairs?", 主人房幾度: the thermostats, before the weather. What was heard, when
   // the bridge sent its English for a question it read ("what's the weather" for 主人房幾度). An answer in
   // Cantonese, Mandarin or Vietnamese only to a bridge that says HomeHub's words.
-  const indoor = ruled ? null : await answerIndoorQuestion(said ?? spoken);
+  const indoor = ruled ? null : await answerIndoorQuestion(said ?? spoken, undefined, undefined, language);
   const handled = ruled ?? (indoor && (!indoor.said || canSay) ? indoor : null) ?? answerStatusQuestion(spoken) ?? await answerAsked(spoken, { ...reading, read: canSay });
   if (handled) {
     recordVoiceCommand(said ?? text.trim(), true);

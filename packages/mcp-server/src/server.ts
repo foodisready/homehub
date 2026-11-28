@@ -105,7 +105,7 @@ app.post(MCP_PATH, async (req, res) => {
     });
 
     // Create and configure the new McpServer
-    const server = createMcpServer(initialHeaders);
+    const server = await createMcpServer(initialHeaders);
     
     // When this transport closes, clean up the session entry
     transport.onclose = () => {
