@@ -159,6 +159,7 @@ describe('Did you mean…?', () => {
       assert.equal(c.learnable('民房灯'), '民房灯');
       for (const generic of ['lights', 'the lights', 'đèn', 'hết đèn', '燈', '灯', 'it', 'all']) assert.equal(c.learnable(generic), null, generic);
       assert.equal(c.learnable('office light. turn off office light'), null);
+      for (const timed of ['廚房間三十分鐘二十幾', '书房灯十五分钟', 'office lamp for 10 minutes', 'đèn bếp 30 phút', '客廳燈兩個鐘']) assert.equal(c.learnable(timed), null, timed);
       assert.equal(c.learnable('lamp and fan'), null);
       assert.equal(c.learnable('燈仔'), null);
       assert.equal(c.learnable('ab'), null);
@@ -194,6 +195,14 @@ describe('Did you mean…?', () => {
       const done = await c.confirm(p);
       assert.equal(done.learned, null);
       assert.equal(done.response, '開咗文房燈。');
+    });
+
+    it('says the timer a yes set, and learns no words with a length of time in them', async () => {
+      // 2026-11-28: 開廚房間三十分鐘二十幾 → 係啦 said only 開咗廚房燈, and saved the whole phrase as a nickname.
+      const p = asked('開文房間三十分鐘二十幾', form({ devices: ['My office lamp'], minutes: 30, lang: 'yue' }));
+      const done = await c.confirm(p);
+      assert.equal(done.learned, null);
+      assert.equal(done.response, '開咗文房燈，30分鐘之後熄。');
     });
 
     it('doesn\'t learn words that would then mean other devices too', async () => {

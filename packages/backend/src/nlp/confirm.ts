@@ -68,6 +68,8 @@ const GENERIC = new Set([
   '燈', '全部', '全部燈', '所有燈', '啲燈', '個燈', '燈仔',
 ].map((w) => fold(w)));
 
+const DURATION = /分鐘|分钟|鐘頭|钟头|小時|小时|個鐘|个钟|\b(?:\d+\s*)?(?:minutes?|mins?|hours?|hrs?|seconds?)\b|(?:^|\s)(?:phút|giờ|tiếng)(?=$|\s)/i;
+
 /** A phrase worth remembering: specific, and long enough not to turn up inside other commands. */
 export function learnable(phrase: string | null | undefined): string | null {
   if (!phrase) return null;
@@ -76,6 +78,8 @@ export function learnable(phrase: string | null | undefined): string | null {
   if (!key || trimmed.length > 60 || GENERIC.has(key)) return null;
   // More than a name: "office light. turn off office light".
   if (/[.!?;。！？；]/.test(trimmed) || /\b(?:turn|switch|and|then)\b/.test(key)) return null;
+  // A length of time: "廚房間三十分鐘二十幾" was saved as the kitchen lights' nickname (2026-11-28).
+  if (DURATION.test(trimmed)) return null;
   const chinese = (key.match(/[㐀-鿿]/g) ?? []).length;
   const latin = (key.match(/[a-z0-9]/g) ?? []).length;
   return chinese >= 2 || latin >= 3 ? trimmed : null;
@@ -328,7 +332,9 @@ export async function confirm(p: Proposal): Promise<Confirmed> {
 
   const said = p.lang === 'en'
     ? done
-    : inLanguage(done, { lang: p.lang, state: p.state, name: listNames(p.names ?? p.aliases, p.lang), verb: p.door ? 'đóng' : undefined });
+    : inLanguage(done, { lang: p.lang, state: p.state, name: listNames(p.names ?? p.aliases, p.lang), verb: p.door ? 'đóng' : undefined,
+      // 開咗廚房燈，三十分鐘後熄: the timer said, as the rules say it.
+      ...(p.state && p.minutes ? { minutes: p.minutes } : {}) });
   const response = learned ? `${said.response} ${REMEMBERED[p.lang](learned)}` : said.response;
   return { response, actions: done.actions, learned };
 }

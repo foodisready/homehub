@@ -23,8 +23,9 @@ let apiBase = process.env.SPOTIFY_API_URL || 'https://api.spotify.com/v1';
 /** For tests: a pretend Spotify. */
 export function setSpotifyForTests(accounts: string, api: string): void { accountsBase = accounts; apiBase = api; }
 
-// user-read-recently-played: the Recent shelf (v0.3.41). Someone connected before it signs in again to see it.
-export const SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played';
+// user-read-recently-played: the Recent shelf (v0.3.41). user-library-modify and playlist-modify-private: Save
+// (v0.3.43). Someone connected before one was asked for signs in again for what needs it.
+export const SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played user-library-modify playlist-modify-private';
 const CLIENT_ID_KEY = 'spotify_client_id';
 const TIMEOUT_MS = 8000;
 
@@ -163,14 +164,20 @@ async function accessToken(userId: number): Promise<string> {
   }
 }
 
-async function call<T>(userId: number, path: string, query: Record<string, string | number> = {}, refused?: string): Promise<T> {
+/** refused: what to say when Spotify refuses for want of a permission the sign-in predates (RECONNECT). */
+async function call<T>(userId: number, path: string, query: Record<string, string | number> = {}, refused?: string,
+  send?: { method: 'PUT'; body: unknown }): Promise<T> {
   const q = new URLSearchParams(Object.entries(query).map(([k, v]): [string, string] => [k, String(v)]));
   const url = `${apiBase}${path}${[...q].length ? `?${q}` : ''}`;
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await accessToken(userId);
     let res: Response;
     try {
-      res = await fetch(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      res = await fetch(url, {
+        headers: { authorization: `Bearer ${token}`, ...(send ? { 'content-type': 'application/json' } : {}) },
+        ...(send ? { method: send.method, body: JSON.stringify(send.body) } : {}),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
     } catch (err) {
       throw new SpotifyError(`Couldn’t reach Spotify: ${(err as Error).message}`, 'FAILED');
     }
@@ -180,10 +187,18 @@ async function call<T>(userId: number, path: string, query: Record<string, strin
       continue;
     }
     if (res.status === 429) throw new SpotifyError('Spotify asks HomeHub to slow down. Try again in a minute.', 'LIMITED', 429);
-    if (res.status === 403 && refused) throw new SpotifyError(refused, 'RECONNECT', 403);
+    if (res.status === 403 && refused) {
+      // For want of a permission ("Insufficient client scope"): sign in again. Anything else is Spotify's no.
+      const why = await res.text().catch(() => '');
+      if (!send || /scope/i.test(why)) throw new SpotifyError(refused, 'RECONNECT', 403);
+      throw new SpotifyError('Spotify doesn’t let HomeHub save that one. Save it in the Spotify app.', 'FAILED', 403);
+    }
     if (res.status === 403) throw new SpotifyError('Spotify doesn’t allow that for this account. The person who made the Spotify app needs Premium, and each person must be added to the app on developer.spotify.com (up to 5).', 'FAILED', 403);
+    if (send && res.status === 404) throw new SpotifyError('Spotify doesn’t let HomeHub save that one. Save it in the Spotify app.', 'FAILED', 404);
     if (!res.ok) throw new SpotifyError(`Spotify answered ${res.status}.`, 'FAILED');
-    return await res.json() as T;
+    // Saving answers with nothing.
+    const text = await res.text();
+    return (text ? JSON.parse(text) : undefined) as T;
   }
   throw new SpotifyError('Spotify refused the sign-in. Connect Spotify again.', 'NOT_CONNECTED', 409);
 }
@@ -305,4 +320,22 @@ export async function recent(userId: number): Promise<LibraryPage> {
   }
   const list = items.filter(valid);
   return { items: list, total: list.length, offset: 0 };
+}
+
+// ── Saving to the library ──────────────────────────────────────
+
+/**
+ * Saves a song (to Liked songs), an album (to Saved albums) or a playlist (followed: Your playlists), as the
+ * Spotify app's + does. Spotify may refuse its own stations and mixes to a personal app.
+ */
+export async function saveToLibrary(userId: number, uri: string): Promise<{ saved: true; kind: SpotifyItem['kind'] }> {
+  const m = URI.exec(uri);
+  if (!m) throw new SpotifyError('That isn’t a Spotify song, album or playlist.', 'FAILED', 400);
+  const kind = m[1] as SpotifyItem['kind'];
+  const id = uri.split(':')[2];
+  const refused = 'To save to your Spotify library, Spotify needs you to sign in to it once more.';
+  if (kind === 'playlist') await call(userId, `/playlists/${id}/followers`, {}, refused, { method: 'PUT', body: { public: false } });
+  else await call(userId, kind === 'album' ? '/me/albums' : '/me/tracks', {}, refused, { method: 'PUT', body: { ids: [id] } });
+  logger.info({ userId, kind }, 'Saved to Spotify');
+  return { saved: true, kind };
 }

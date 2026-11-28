@@ -34,6 +34,8 @@ class FakeSpotify {
   lastQuery = '';
   /** Signed in before user-read-recently-played was asked for. */
   oldScope = false;
+  /** What was saved: method, path and body. */
+  saved: string[] = [];
 
   async start(): Promise<void> {
     this.server = http.createServer((req, res) => {
@@ -69,6 +71,13 @@ class FakeSpotify {
     const auth = req.headers.authorization ?? '';
     if (!/^Bearer (at|fresh)\d+$/.test(auth)) return this.json(res, 401, { error: { status: 401 } });
     if (this.refuseOnce) { this.refuseOnce = false; return this.json(res, 401, { error: { status: 401 } }); }
+    if (req.method === 'PUT') {
+      if (this.oldScope) return this.json(res, 403, { error: { status: 403, message: 'Insufficient client scope' } });
+      // Spotify's own stations can't be followed by a personal app.
+      if (url.pathname.includes('37i9')) return this.json(res, 403, { error: { status: 403, message: 'Forbidden.' } });
+      this.saved.push(`${url.pathname} ${body}`);
+      res.statusCode = 200; return res.end();
+    }
     const img = [{ url: 'https://i.scdn.co/image/big', width: 640 }, { url: 'https://i.scdn.co/image/mid', width: 300 }, { url: 'https://i.scdn.co/image/small', width: 64 }];
     switch (url.pathname) {
       case '/api/me': return this.json(res, 200, { id: 'household', display_name: 'Morgan' });
@@ -223,6 +232,30 @@ describe('Spotify search and library', () => {
     assert.equal(old.status, 403);
     assert.equal(old.body.code, 'RECONNECT');
     assert.match(String(old.body.error), /sign in to it once more/);
+  });
+
+  it('saves a song, an album or a playlist to the library', async () => {
+    assert.match(mod.SCOPES, /user-library-modify/);
+    for (const uri of [`spotify:album:${id22('b')}`, `spotify:track:${id22('a')}`, `spotify:playlist:${id22('c')}`]) {
+      const r = await send('POST', '/save', { uri });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+    }
+    assert.deepEqual(sp.saved, [
+      `/api/me/albums {"ids":["${id22('b')}"]}`,
+      `/api/me/tracks {"ids":["${id22('a')}"]}`,
+      `/api/playlists/${id22('c')}/followers {"public":false}`,
+    ]);
+    // A station Spotify made: its no, said plainly, not "sign in again".
+    const radio = await send('POST', '/save', { uri: `spotify:playlist:37i9dQZF1E4${'r'.repeat(11)}` });
+    assert.equal(radio.status, 403);
+    assert.equal(radio.body.code, 'FAILED');
+    assert.match(String(radio.body.error), /Save it in the Spotify app/);
+    // Signed in before saving was asked for.
+    sp.oldScope = true;
+    const old = await send('POST', '/save', { uri: `spotify:album:${id22('b')}` });
+    sp.oldScope = false;
+    assert.equal(old.body.code, 'RECONNECT');
+    assert.equal((await send('POST', '/save', { uri: 'spotify:artist:x' })).status, 400);
   });
 
   it('gets a new token when it runs out or is refused, and asks to connect again when Spotify signs it out', async () => {

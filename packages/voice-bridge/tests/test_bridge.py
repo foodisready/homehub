@@ -378,6 +378,12 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         FakeClient.voice_config = None
         FakeClient.entities = []
         FakeClient.states = {}
+        # Replies here take no time to play, and the next wake comes straight after: someone speaking,
+        # not a reply heard back (EchoWakeTest has that).
+        from homehub_voice import speakers
+        patch = mock.patch.object(speakers, 'PLAY_START_S', -60.0)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     async def connected_link(self, answer_fn, speak=None):
         from homehub_voice import speakers
@@ -550,6 +556,29 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(made, ['有兩盞燈。 你想開邊盞？'], (flags, asked))
             self.assertNotIn('ANNOUNCE', [k for k, _ in c.events])
             link.task.cancel()
+
+    async def test_a_reply_heard_back_wakes_nothing_but_an_answer_is_still_heard(self):
+        # 開咗廚房燈 then a run labelled 老友 on the Voice PE (2026-11-28): while the reply plays, ignored. The
+        # Voice PE labels the answer to its own question 老友 too, and that one is answered.
+        from homehub_voice import speakers
+        heard = []
+
+        def answer_fn(audio, spoke, asked=None, prefer=None, wake=''):
+            heard.append(asked)
+            if len(heard) == 1:
+                return mock.Mock(heard='開廚房燈', reply='係咪要開廚房燈？', handled=False, stt_s=0, homehub_s=0, lang='yue', asked='confirm:c1|on')
+            return mock.Mock(heard='係', reply='開咗廚房燈。', handled=True, stt_s=0, homehub_s=0, lang='yue', asked=None)
+
+        with mock.patch.object(speakers, 'PLAY_START_S', 5.0):
+            link, c = await self.connected_link(answer_fn)
+            await self.say(c, 1, '老友')
+            answer = await self.say(c, 2, '老友')   # straight after the question, labelled 老友
+            self.assertEqual(heard, [None, 'confirm:c1|on'], 'the answer is heard')
+            self.assertIn('VOICE_ASSISTANT_TTS_START', answer)
+            echo = await self.say(c, 3, '老友')     # while 開咗廚房燈 plays
+            self.assertEqual(len(heard), 2, 'not heard')
+            self.assertNotIn('VOICE_ASSISTANT_TTS_START', echo)
+        link.task.cancel()
 
     async def test_the_rest_isnt_said_once_woken_again(self):
         from homehub_voice import speakers
@@ -1513,7 +1542,16 @@ class EchoWakeTest(unittest.TestCase):
         self.assertFalse(one.echo('vi'), 'no reply said yet')
         one.replying('yue', 2.0)
         self.assertTrue(one.echo('vi'), 'Xin Chào during a Cantonese reply')
-        self.assertFalse(one.echo('yue'), '老友 straight after: someone with the next command')
-        self.assertFalse(one.echo(None), 'Hey Jarvis is in no language')
+        self.assertTrue(one.echo('yue'), '老友 during 開咗廚房燈: the reply itself')
+        self.assertTrue(one.echo(None), 'any wake word while it plays')
+        after = time.monotonic() + 2.5
+        with mock.patch.object(speakers.time, 'monotonic', return_value=after):
+            self.assertTrue(one.echo('vi'), 'another language just after')
+            self.assertFalse(one.echo('yue'), '老友 just after: someone with the next command')
+            self.assertFalse(one.echo(None), 'Hey Jarvis just after')
         with mock.patch.object(speakers.time, 'monotonic', return_value=time.monotonic() + 2.0 + speakers.ECHO_WAKE_S + 0.5):
             self.assertFalse(one.echo('vi'), 'long enough after: someone speaking')
+        # A long reply's later sentences (the weather) can be cut short in their language.
+        one.replying('yue', 5.0, interruptible=True)
+        self.assertFalse(one.echo('yue'))
+        self.assertTrue(one.echo('vi'))

@@ -35,7 +35,12 @@ const SHELVES: { key: Shelf; label: string }[] = [
     .search input { flex: 1; min-width: 0; font-size: 0.88rem; }
     .search button { font-size: 0.85rem; padding: 0.45rem 0.9rem; }
     .shelf { display: flex; gap: 0.6rem; overflow-x: auto; scroll-snap-type: x proximity; padding: 0.15rem 0 0.4rem; overscroll-behavior-x: contain; }
-    .tile { flex: none; width: 6.4rem; scroll-snap-align: start; display: flex; flex-direction: column; gap: 0.3rem; padding: 0; text-align: left; background: none; border: 0; color: var(--text); }
+    .tile { flex: none; width: 6.4rem; scroll-snap-align: start; position: relative; }
+    .pick { width: 100%; display: flex; flex-direction: column; gap: 0.3rem; padding: 0; text-align: left; background: none; border: 0; color: var(--text); }
+    .save { position: absolute; top: 0.3rem; right: 0.3rem; width: 2rem; height: 2rem; border-radius: 50%; padding: 0; font-size: 1.1rem; line-height: 1;
+      display: grid; place-items: center; background: rgba(0, 0, 0, 0.62); color: #fff; border: 1px solid rgba(255, 255, 255, 0.55); touch-action: manipulation; }
+    .save.done { background: #1ed760; border-color: #1ed760; color: #04210f; opacity: 1; }
+    .ok { color: #b9f6cf; }
     .tile app-sonos-art { width: 6.4rem; height: 6.4rem; border-radius: 8px; }
     .tile b { font-size: 0.8rem; font-weight: 500; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
     .tile small { font-size: 0.7rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -59,9 +64,9 @@ const SHELVES: { key: Shelf; label: string }[] = [
       </form>
       @if (results(); as r) {
         @if (!r.tracks.length && !r.albums.length && !r.playlists.length) { <p class="note">Nothing found on Spotify.</p> }
-        @if (r.tracks.length) { <h5>Songs</h5> <div class="shelf" role="list" aria-label="Songs">@for (i of r.tracks; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i }" /> }</div> }
-        @if (r.albums.length) { <h5>Albums</h5> <div class="shelf" role="list" aria-label="Albums">@for (i of r.albums; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i }" /> }</div> }
-        @if (r.playlists.length) { <h5>Playlists</h5> <div class="shelf" role="list" aria-label="Playlists">@for (i of r.playlists; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i }" /> }</div> }
+        @if (r.tracks.length) { <h5>Songs</h5> <div class="shelf" role="list" aria-label="Songs">@for (i of r.tracks; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: true }" /> }</div> }
+        @if (r.albums.length) { <h5>Albums</h5> <div class="shelf" role="list" aria-label="Albums">@for (i of r.albums; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: true }" /> }</div> }
+        @if (r.playlists.length) { <h5>Playlists</h5> <div class="shelf" role="list" aria-label="Playlists">@for (i of r.playlists; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: true }" /> }</div> }
       }
       <div class="tabs" role="group" aria-label="Your Spotify">
         @for (s of shelves; track s.key) { <button type="button" [attr.aria-pressed]="shelf() === s.key" (click)="openShelf(s.key)">{{ s.label }}</button> }
@@ -70,27 +75,35 @@ const SHELVES: { key: Shelf; label: string }[] = [
         @if (page(); as p) {
           @if (!p.items.length) { <p class="note">Nothing here yet.</p> }
           <div class="shelf" role="list" [attr.aria-label]="label(key)">
-            @for (i of p.items; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i }" /> }
+            @for (i of p.items; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: key === 'recent' }" /> }
             @if (p.offset + 50 < p.total) { <button class="more" type="button" (click)="loadShelf(key, p.offset + 50)">Next 50 ›</button> }
           </div>
           @if (p.offset > 0) { <button class="more" type="button" (click)="loadShelf(key, p.offset - 50)">‹ Previous 50</button> }
         } @else { <p class="note">Reading your Spotify…</p> }
       }
     }
+    @if (savedNote()) { <p class="note ok" role="status">{{ savedNote() }}</p> }
     @if (error()) { <p class="note err" role="alert">{{ error() }}</p> }
     @if (reconnect()) {
       @if (https) {
         <button class="more again" type="button" [disabled]="signingIn()" (click)="signInAgain()">Connect Spotify again</button>
       } @else {
-        <p class="note">Spotify only signs in on HomeHub’s secure address: open HomeHub from its address starting with https:// (the Tailscale one), then tap Recent again.</p>
+        <p class="note">Spotify only signs in on HomeHub’s secure address: open HomeHub from its address starting with https:// (the Tailscale one), then try again.</p>
       }
     }
 
-    <ng-template #tile let-i>
-      <button class="tile" type="button" role="listitem" [disabled]="busy()" (click)="play.emit(i.uri)" [attr.aria-label]="i.title + (i.note ? ', ' + i.note : '')">
-        <app-sonos-art [deviceId]="deviceId()" [art]="i.art" />
-        <b>{{ i.title }}</b><small>{{ i.note ?? '' }}</small>
-      </button>
+    <ng-template #tile let-i let-saveable="saveable">
+      <div class="tile" role="listitem">
+        <button class="pick" type="button" [disabled]="busy()" (click)="play.emit(i.uri)" [attr.aria-label]="'Play ' + i.title + (i.note ? ', ' + i.note : '')">
+          <app-sonos-art [deviceId]="deviceId()" [art]="i.art" />
+          <b>{{ i.title }}</b><small>{{ i.note ?? '' }}</small>
+        </button>
+        @if (saveable) {
+          @let done = saved().has(i.uri);
+          <button class="save" type="button" [class.done]="done" [disabled]="done || saving() === i.uri" (click)="save(i)"
+                  [attr.aria-label]="(done ? 'Saved to your Spotify: ' : 'Save to your Spotify: ') + i.title">{{ done ? '✓' : '+' }}</button>
+        }
+      </div>
     </ng-template>
   `,
 })
@@ -111,6 +124,10 @@ export class SpotifyBrowseComponent implements OnInit {
   /** Signed in before HomeHub asked Spotify for something more (Recent): signing in again fixes it. */
   readonly reconnect = signal(false);
   readonly signingIn = signal(false);
+  /** Saved to their Spotify library while this was open, by address. */
+  readonly saved = signal<ReadonlySet<string>>(new Set());
+  readonly saving = signal<string | null>(null);
+  readonly savedNote = signal('');
   readonly https = location.protocol === 'https:' || location.hostname === '127.0.0.1';
   readonly shelves = SHELVES;
   query = '';
@@ -147,6 +164,20 @@ export class SpotifyBrowseComponent implements OnInit {
     this.http.post<{ url: string }>('/api/spotify/sign-in', { origin: location.origin }).subscribe({
       next: ({ url }) => { location.href = url; },
       error: (err: HttpErrorResponse) => { this.signingIn.set(false); this.fail(err); },
+    });
+  }
+
+  /** Into their Spotify library, as Spotify's + does: a song to Liked songs, an album or a playlist to theirs. */
+  save(i: Item): void {
+    this.saving.set(i.uri); this.error.set(''); this.reconnect.set(false); this.savedNote.set('');
+    this.http.post<{ saved: true }>('/api/spotify/save', { uri: i.uri }).subscribe({
+      next: () => {
+        this.saving.set(null);
+        this.saved.update((s) => new Set(s).add(i.uri));
+        const where = i.kind === 'track' ? 'Liked songs' : i.kind === 'album' ? 'Saved albums' : 'Your playlists';
+        this.savedNote.set(`Saved “${i.title}” to ${where}.`);
+      },
+      error: (err: HttpErrorResponse) => { this.saving.set(null); this.fail(err); },
     });
   }
 

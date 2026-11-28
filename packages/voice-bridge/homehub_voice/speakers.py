@@ -148,23 +148,30 @@ class OneAnswers:
 
     def __init__(self) -> None:
         self.runs: list[Run] = []
-        # The last reply any speaker said: its language, and when it should have finished playing.
-        self.reply: tuple[str, float] | None = None
+        # The last reply any speaker said: its language, when it should have finished playing, and whether a
+        # wake word may cut it short (the later sentences of a long reply, such as the weather).
+        self.reply: tuple[str, float, bool] | None = None
 
-    def replying(self, lang: str, seconds: float) -> None:
+    def replying(self, lang: str, seconds: float, interruptible: bool = False) -> None:
         """A speaker is saying a reply in `lang`, `seconds` long from now."""
         until = time.monotonic() + max(0.0, seconds)
         if self.reply and self.reply[0] == lang and self.reply[1] > until:
             return
-        self.reply = (lang, until)
+        self.reply = (lang, until, interruptible)
 
     def echo(self, wake_lang: str | None) -> bool:
-        """Whether a wake word in `wake_lang` is most likely a reply heard back: in another language, while
-        a reply plays or just after. 熄咗卓希床頭燈 woke the phones' Xin Chào after every reply (2026-11-28).
-        A wake word in the reply's language, or in none (Hey Jarvis), is taken as someone speaking."""
-        if not wake_lang or not self.reply or wake_lang == self.reply[0]:
+        """Whether a wake word is most likely a reply heard back: any wake word while a reply plays (開咗廚房燈
+        woke the Voice PE's own 老友, 2026-11-28), and one in another language just after it too (熄咗卓希床頭燈
+        woke the phones' Xin Chào). After the reply, one in its language or in none (Hey Jarvis) is someone
+        speaking. A reply's first sentence can't be cut short by a wake word; its later ones can."""
+        if not self.reply:
             return False
-        return time.monotonic() <= self.reply[1] + ECHO_WAKE_S
+        now, (lang, until, interruptible) = time.monotonic(), self.reply
+        if now <= until and not interruptible:
+            return True
+        if now <= until and wake_lang == lang:
+            return False
+        return bool(wake_lang) and wake_lang != lang and now <= until + ECHO_WAKE_S
 
     def started(self, run: Run) -> None:
         self.runs = [r for r in self.runs if run.started - r.started <= REMEMBER_S] + [run]
@@ -444,7 +451,7 @@ class SpeakerLink:
                 log.info('%s #%d: woken again, so the rest of the reply isn\'t said', self.who, n)
                 return
             self.said = (sentence, time.monotonic())
-            self.one_answers.replying(lang, getattr(self.speak, 'seconds', lambda _u: 0.0)(url) + PLAY_START_S)
+            self.one_answers.replying(lang, getattr(self.speak, 'seconds', lambda _u: 0.0)(url) + PLAY_START_S, interruptible=True)
             try:
                 await c.send_voice_assistant_announcement_await_response(url, ANNOUNCE_TIMEOUT_S, sentence)
             except Exception as e:  # noqa: BLE001
@@ -598,7 +605,11 @@ class SpeakerLink:
             self.run = run
             self.one_answers.started(run)
             run.wake = (wake_word or '').strip()
-            if run.wake and self.one_answers.echo(wake_language(run.wake, self.languages)):
+            # Listening for the answer to a question it just asked (or a second try) isn't an echo: the Voice PE
+            # names its wake word on those runs too (#4 (老友) heard '系啦', 2026-11-28), though none was said.
+            now = time.monotonic()
+            answering = bool((self.asked and now - self.asked[1] <= FOLLOW_UP_S) or (self.again and now - self.again[0] <= FOLLOW_UP_S))
+            if run.wake and not answering and self.one_answers.echo(wake_language(run.wake, self.languages)):
                 run.echo = run.dropped = True
                 run.ended.set()
             event(E.VOICE_ASSISTANT_RUN_START, {'conversation_id': run.conversation})
