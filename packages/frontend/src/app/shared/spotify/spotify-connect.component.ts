@@ -29,8 +29,11 @@ export interface SpotifyStatus { setUp: boolean; connected: boolean; name: strin
   template: `
     @if (status(); as s) {
       @if (s.connected) {
-        <p>Connected as <b>{{ s.name }}</b>. Search Spotify and your playlists, liked songs and albums under <b>Choose music</b> on a speaker.</p>
-        <div class="row"><button type="button" class="linkish" [disabled]="busy()" (click)="disconnect()">Disconnect Spotify</button></div>
+        <p>Connected as <b>{{ s.name }}</b>. Search Spotify, and your playlists, liked songs, albums and what you played lately, under <b>Choose music</b> on a speaker.</p>
+        <div class="row">
+          @if (https) { <button type="button" class="linkish" [disabled]="busy()" (click)="connect()">Sign in again</button> }
+          <button type="button" class="linkish" [disabled]="busy()" (click)="disconnect()">Disconnect Spotify</button>
+        </div>
       } @else if (s.setUp) {
         <p>Connect your Spotify account to search Spotify and play your playlists, liked songs and albums on the speakers. Each person connects their own.</p>
         @if (https) {

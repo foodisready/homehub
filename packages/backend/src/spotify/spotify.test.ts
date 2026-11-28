@@ -221,7 +221,8 @@ describe('Spotify search and library', () => {
     const old = await get('/library/recent');
     sp.oldScope = false;
     assert.equal(old.status, 403);
-    assert.match(String(old.body.error), /Connect Spotify again/);
+    assert.equal(old.body.code, 'RECONNECT');
+    assert.match(String(old.body.error), /sign in to it once more/);
   });
 
   it('gets a new token when it runs out or is refused, and asks to connect again when Spotify signs it out', async () => {

@@ -46,6 +46,7 @@ const SHELVES: { key: Shelf; label: string }[] = [
     button:disabled { opacity: 0.5; }
     .note { font-size: 0.78rem; color: var(--text-muted); margin: 0; line-height: 1.4; }
     .err { color: #fbbf24; }
+    .again { align-self: flex-start; color: #b9f6cf; border-color: #1ed760; }
   `],
   template: `
     <h4>Spotify</h4>
@@ -77,6 +78,13 @@ const SHELVES: { key: Shelf; label: string }[] = [
       }
     }
     @if (error()) { <p class="note err" role="alert">{{ error() }}</p> }
+    @if (reconnect()) {
+      @if (https) {
+        <button class="more again" type="button" [disabled]="signingIn()" (click)="signInAgain()">Connect Spotify again</button>
+      } @else {
+        <p class="note">Spotify only signs in on HomeHub’s secure address: open HomeHub from its address starting with https:// (the Tailscale one), then tap Recent again.</p>
+      }
+    }
 
     <ng-template #tile let-i>
       <button class="tile" type="button" role="listitem" [disabled]="busy()" (click)="play.emit(i.uri)" [attr.aria-label]="i.title + (i.note ? ', ' + i.note : '')">
@@ -100,6 +108,10 @@ export class SpotifyBrowseComponent implements OnInit {
   readonly shelf = signal<Shelf | null>(null);
   readonly page = signal<Page | null>(null);
   readonly error = signal('');
+  /** Signed in before HomeHub asked Spotify for something more (Recent): signing in again fixes it. */
+  readonly reconnect = signal(false);
+  readonly signingIn = signal(false);
+  readonly https = location.protocol === 'https:' || location.hostname === '127.0.0.1';
   readonly shelves = SHELVES;
   query = '';
 
@@ -129,8 +141,17 @@ export class SpotifyBrowseComponent implements OnInit {
     this.loadShelf(key, 0);
   }
 
+  /** Straight to Spotify's sign-in: it replaces the old one, and Spotify brings them back to Music. */
+  signInAgain(): void {
+    this.signingIn.set(true);
+    this.http.post<{ url: string }>('/api/spotify/sign-in', { origin: location.origin }).subscribe({
+      next: ({ url }) => { location.href = url; },
+      error: (err: HttpErrorResponse) => { this.signingIn.set(false); this.fail(err); },
+    });
+  }
+
   loadShelf(key: Shelf, offset: number): void {
-    this.page.set(null); this.error.set('');
+    this.page.set(null); this.error.set(''); this.reconnect.set(false);
     this.http.get<Page>(`/api/spotify/library/${key}`, { params: { offset } }).subscribe({
       next: (p) => { if (this.shelf() === key) this.page.set(p); },
       error: (err: HttpErrorResponse) => this.fail(err),
@@ -139,6 +160,7 @@ export class SpotifyBrowseComponent implements OnInit {
 
   private fail(err: HttpErrorResponse): void {
     if (err.error?.code === 'NOT_CONNECTED') this.connected.set(false);
+    this.reconnect.set(err.error?.code === 'RECONNECT');
     this.error.set(err.error?.error ?? 'Spotify didn’t answer. Try again.');
   }
 }

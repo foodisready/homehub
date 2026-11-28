@@ -26,7 +26,8 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
     .dots i.on { background: #e2e8f0; border-color: #e2e8f0; }
     .msg { min-height: 2.6rem; font-size: 0.9rem; color: #fca5a5; margin: 0 0 0.6rem; line-height: 1.4; }
     .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; }
-    .keys button { height: 4.2rem; border-radius: 50%; aspect-ratio: 1; justify-self: center; border: 1px solid #1e293b; background: #0f172a; color: #f1f5f9; font-size: 1.6rem; font-weight: 500; padding: 0; }
+    .keys button { height: 4.2rem; border-radius: 50%; aspect-ratio: 1; justify-self: center; border: 1px solid #1e293b; background: #0f172a; color: #f1f5f9; font-size: 1.6rem; font-weight: 500; padding: 0;
+      touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
     .keys button:active:not(:disabled) { background: #1e293b; }
     .keys button:disabled { opacity: 0.35; }
     .keys .blank { visibility: hidden; }
@@ -49,7 +50,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
             <div class="keys">
               @for (k of keys; track $index) {
                 @if (k === '') { <button type="button" class="blank" tabindex="-1" aria-hidden="true"></button> }
-                @else { <button type="button" (click)="press(k)" [disabled]="busy() || waiting() > 0" [attr.aria-label]="k === '⌫' ? 'Delete' : k">{{ k }}</button> }
+                @else { <button type="button" (pointerdown)="tap($event, k)" (click)="$event.detail === 0 && press(k)" [disabled]="busy() || waiting() > 0" [attr.aria-label]="k === '⌫' ? 'Delete' : k">{{ k }}</button> }
               }
             </div>
             @if (lock.asking()) { <button type="button" class="forgot" (click)="$event.stopPropagation(); cancel()">Cancel</button> }
@@ -123,6 +124,18 @@ export class LockScreenComponent implements OnInit, OnDestroy {
   openPad(): void {
     this.padOpen.set(true);
     this.keepPad();
+  }
+
+  /**
+   * A key counts as the finger touches it, as a phone's dialer does: a click needs the finger to lift
+   * where it went down, and a quick or slightly sliding tap was lost (2026-11-28). The click that
+   * follows is ignored; one from a keyboard (detail 0) still presses it.
+   */
+  tap(e: PointerEvent, k: string): void {
+    if (e.button !== 0 || this.busy() || this.waiting() > 0) return;
+    e.preventDefault();
+    navigator.vibrate?.(8);
+    this.press(k);
   }
 
   press(k: string): void {

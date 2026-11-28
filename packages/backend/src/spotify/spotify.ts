@@ -29,7 +29,7 @@ const CLIENT_ID_KEY = 'spotify_client_id';
 const TIMEOUT_MS = 8000;
 
 export class SpotifyError extends Error {
-  constructor(message: string, readonly code: 'NOT_SET_UP' | 'NOT_CONNECTED' | 'SIGN_IN_FAILED' | 'FAILED' | 'LIMITED', readonly status = 502) { super(message); }
+  constructor(message: string, readonly code: 'NOT_SET_UP' | 'NOT_CONNECTED' | 'RECONNECT' | 'SIGN_IN_FAILED' | 'FAILED' | 'LIMITED', readonly status = 502) { super(message); }
 }
 
 // ── The household's Spotify app ────────────────────────────────
@@ -180,7 +180,7 @@ async function call<T>(userId: number, path: string, query: Record<string, strin
       continue;
     }
     if (res.status === 429) throw new SpotifyError('Spotify asks HomeHub to slow down. Try again in a minute.', 'LIMITED', 429);
-    if (res.status === 403 && refused) throw new SpotifyError(refused, 'FAILED', 403);
+    if (res.status === 403 && refused) throw new SpotifyError(refused, 'RECONNECT', 403);
     if (res.status === 403) throw new SpotifyError('Spotify doesn’t allow that for this account. The person who made the Spotify app needs Premium, and each person must be added to the app on developer.spotify.com (up to 5).', 'FAILED', 403);
     if (!res.ok) throw new SpotifyError(`Spotify answered ${res.status}.`, 'FAILED');
     return await res.json() as T;
@@ -279,7 +279,7 @@ async function playlistName(userId: number, uri: string): Promise<{ title: strin
  */
 export async function recent(userId: number): Promise<LibraryPage> {
   const r = await call<{ items: (SpPlayed | null)[] }>(userId, '/me/player/recently-played', { limit: 50 },
-    'Connect Spotify again to see what you played lately: Settings → Spotify → Disconnect, then Connect Spotify. HomeHub now asks Spotify for one more thing.');
+    'To show what you played lately, Spotify needs you to sign in to it once more.');
   const seen = new Set<string>();
   const items: SpotifyItem[] = [];
   for (const p of r.items ?? []) {
