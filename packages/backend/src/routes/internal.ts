@@ -5,6 +5,7 @@ import { answerCheckinAsk, openCheckinAsks } from '../family/checkin';
 import { Router, Request, Response } from 'express';
 import { reply } from '../nlp/replies';
 import { answerStatusQuestion } from '../nlp/status';
+import { answerIndoorQuestion } from '../nlp/indoor';
 import { spokenDegrees } from '../nlp/questions';
 import { spokenAnswer } from '../nlp/spoken';
 import { answerAsked, answerMissed, FOLLOW_UP_MS, type Answered } from '../nlp/question-reader';
@@ -153,7 +154,11 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     // handled: understood, so the bridge asks now rather than hearing it again more slowly first.
     return res.json({ handled: true, response: say, say, lang: proposal.lang, actions: [], confirmId });
   }
-  const handled = ruled ?? answerStatusQuestion(spoken) ?? await answerAsked(spoken, { ...reading, read: canSay });
+  // "What's the temperature upstairs?", 主人房幾度: the thermostats, before the weather. What was heard, when
+  // the bridge sent its English for a question it read ("what's the weather" for 主人房幾度). An answer in
+  // Cantonese, Mandarin or Vietnamese only to a bridge that says HomeHub's words.
+  const indoor = ruled ? null : await answerIndoorQuestion(said ?? spoken);
+  const handled = ruled ?? (indoor && (!indoor.said || canSay) ? indoor : null) ?? answerStatusQuestion(spoken) ?? await answerAsked(spoken, { ...reading, read: canSay });
   if (handled) {
     recordVoiceCommand(said ?? text.trim(), true);
     const own = (handled as Answered).said;

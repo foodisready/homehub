@@ -2,7 +2,7 @@ import { WallReturnService } from './core/wall-return.service';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
-import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { AppNavComponent } from './core/nav/app-nav.component';
 import { AuthService } from './core/auth/auth.service';
 import { AutomationsService } from './core/services/automations.service';
@@ -143,6 +143,25 @@ export class AppComponent {
   constructor() {
     inject(AppUpdateService).start();
     inject(WallReturnService).start();
+    this.topOfEachPage();
+  }
+
+  /**
+   * A new page opens at its top, so its back link and heading are in view: the browser would keep
+   * the last page's scroll, such as opening the Call for help page from far down Family. Back and
+   * Forward keep the browser's own place, and a change to only the ?query (a Settings section
+   * opening) stays where it is.
+   */
+  private topOfEachPage(): void {
+    let back = false;
+    let path = location.pathname;
+    this.router.events.subscribe((e) => {
+      if (e instanceof NavigationStart) back = e.navigationTrigger === 'popstate';
+      if (!(e instanceof NavigationEnd)) return;
+      const next = e.urlAfterRedirects.split(/[?#]/)[0];
+      if (next !== path && !back) window.scrollTo(0, 0);
+      path = next;
+    });
   }
 
   resume(): void {

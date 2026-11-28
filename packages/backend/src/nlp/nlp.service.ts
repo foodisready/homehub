@@ -12,6 +12,7 @@ import { applyPower, assistantMaySwitch, isProtectedDevice, type PowerDevice } f
 import { logger } from '../logger';
 import { findDeviceByName, findDeviceGroup, listDeviceNames, notALight } from './find-device';
 import { isCamera, isGarageDoor, runGroupCommand, runPowerCommand, type ThermostatAsk } from './commands';
+import { answerIndoorQuestion } from './indoor';
 import { runVacuumCommand, cleanRoomsByName } from './vacuum-rooms';
 import { durationAtEnd, hasChinese, MANDARIN, runNativeCommand } from './native-commands';
 import { recordCommand } from './command-log';
@@ -664,7 +665,8 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
     setPending(who, proposal);
     return { response: askText(proposal), actions: [] };
   }
-  return ruled ?? answerStatusQuestion(text) ?? await answerAsked(text, { who, ...CHAT_QUESTION });
+  // "What's the temperature in the kitchen?": the thermostats, before the weather has it.
+  return ruled ?? await answerIndoorQuestion(text) ?? answerStatusQuestion(text) ?? await answerAsked(text, { who, ...CHAT_QUESTION });
 };
 
 /** The question for turning thermostats off, as a proposal a yes carries out. */
