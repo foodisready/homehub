@@ -23,7 +23,7 @@ import { realInvoker, realNotifier } from '../sensors/shutoff-runtime';
 import { notifyStaleRecovery } from '../sensors/stale-check';
 import { runPowerCommand } from '../nlp/commands';
 import { answerVoiceAsk, askForVoice, thermostatProposal } from '../nlp/nlp.service';
-import { askText, setPending } from '../nlp/confirm';
+import { askText, onOrOffProposal, setPending } from '../nlp/confirm';
 import { randomUUID } from 'crypto';
 import { recordVoiceCommand } from '../nlp/command-log';
 import { withActivity } from '../activity/activity';
@@ -125,10 +125,23 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // heard: what was said, when `text` is the bridge's English for a question it read itself.
   // questions: the bridge says an answer's `say` as it is, on a retry too (bridges from v0.2.12).
   // wake: the wake word the speaker was woken with, for Claude's reading of a miss (bridges from v0.2.18).
-  const { text, retry, ask, lang, heard, questions, wake } = req.body as
-    { text?: unknown; retry?: unknown; ask?: unknown; lang?: unknown; heard?: unknown; questions?: unknown; wake?: unknown };
+  // nameAlone: `text` is a device's name the bridge heard with no on or off word (bridges from v0.3.40).
+  const { text, retry, ask, lang, heard, questions, wake, nameAlone } = req.body as
+    { text?: unknown; retry?: unknown; ask?: unknown; lang?: unknown; heard?: unknown; questions?: unknown; wake?: unknown; nameAlone?: unknown };
   if (typeof text !== 'string' || !text.trim()) {
     return res.status(400).json({ error: '`text` is required', code: 'VALIDATION_ERROR' });
+  }
+  if (nameAlone === true) {
+    // "卓希床頭燈" alone: asked as a yes or no, "係咪要開卓希床頭燈？", the change it most likely needs. Not
+    // understood when that can't be guessed: the bridge then asks "on or off?" itself.
+    const nameLang = (VOICE_LANGUAGES as readonly string[]).includes(String(lang)) ? (lang as VoiceLanguage) : 'en';
+    const proposal = onOrOffProposal(text.trim(), nameLang);
+    if (!proposal) return res.json({ handled: false, response: reply('not_understood', {}), actions: [] });
+    recordVoiceCommand(text.trim(), true);
+    const confirmId = randomUUID();
+    setPending(`voice:${confirmId}`, proposal);
+    const say = askText(proposal);
+    return res.json({ handled: false, response: say, say, lang: proposal.lang, actions: [], confirmId });
   }
 
   // The wake word can swallow the first word, leaving "off my office lamp" or "Off, kitchen light.",

@@ -9,6 +9,7 @@
 import { describeWeather, type DayForecast, type Weather } from '../home/weather';
 import { answerClock, answerWeather, clothing, degrees, type Warmth, type Wear, type WeatherAsked } from './questions';
 import { fold, hasChinese, MANDARIN, parseChinese, parseVietnamese } from './native-commands';
+import { writtenDegrees } from './spoken';
 import type { ActionTaken } from './nlp.service';
 
 type Handled = { response: string; actions: ActionTaken[] };
@@ -177,8 +178,12 @@ export function wearText(lang: QuestionLang, wear: Wear, unit: 'F' | 'C'): strin
   return `${head}${WEAR_WORDS.zh[wear.warmth]}${layers}${umbrella}${boots}`;
 }
 
-/** The weather in the language asked, with the home's unit written: 35°F, 2°C. */
+/** The weather in the language asked, with the home's unit written as that language does: 華氏35度, 35 độ F. */
 export function weatherText(lang: QuestionLang, w: Weather, asked: WeatherAsked): string {
+  return writtenDegrees(weatherWords(lang, w, asked), lang);
+}
+
+function weatherWords(lang: QuestionLang, w: Weather, asked: WeatherAsked): string {
   const deg = (n: number) => degrees(n, w.unit);
   const cond = (code: number) => CONDITIONS[lang][describeWeather(code)] ?? CONDITIONS[lang]['mixed'];
   if (asked === 'wear-today' || asked === 'wear-tomorrow') return wearText(lang, clothing(w, asked === 'wear-today' ? 'today' : 'tomorrow'), w.unit);

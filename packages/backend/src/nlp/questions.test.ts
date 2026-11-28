@@ -281,10 +281,10 @@ describe('time, date and weather questions', () => {
     it('gives the real weather with its unit, never a made-up one', async () => {
       const f = fakeFetch();
       const ask = async (text: string) => (await nq.answerNativeQuestion(text, { fetchImpl: f.impl }))?.response;
-      assert.equal(await ask('今日天氣點'), '而家62°F，間中有雲。今日最高68°F，最低51°F。');
-      assert.equal(await ask('今天天气怎么样'), '现在62°F，局部多云。今天最高68°F，最低51°F。');
-      assert.equal(await ask('Thời tiết hôm nay thế nào?'), 'Bây giờ trời 62°F, có mây rải rác. Hôm nay cao nhất 68°F, thấp nhất 51°F.');
-      assert.equal(await ask('聽日天氣點'), '聽日有雨，最高59°F，最低48°F。落雨機會70%。');
+      assert.equal(await ask('今日天氣點'), '而家華氏62度，間中有雲。今日最高68度，最低51度。');
+      assert.equal(await ask('今天天气怎么样'), '现在华氏62度，局部多云。今天最高68度，最低51度。');
+      assert.equal(await ask('Thời tiết hôm nay thế nào?'), 'Bây giờ trời 62 độ F, có mây rải rác. Hôm nay cao nhất 68 độ, thấp nhất 51 độ.');
+      assert.equal(await ask('聽日天氣點'), '聽日有雨，最高華氏59度，最低48度。落雨機會70%。');
       assert.equal(await ask('聽日會唔會落雨'), '會，聽日好大機會落雨，機會70%。');
       assert.equal(await ask('明天会下雨吗'), '会，明天很可能下雨，概率70%。');
       assert.equal(await ask('Hôm nay có mưa không'), 'Hôm nay ít khả năng mưa, 10%.');
@@ -295,11 +295,11 @@ describe('time, date and weather questions', () => {
     it('says what to wear in the language asked', async () => {
       const f = fakeFetch();
       const ask = async (text: string) => (await nq.answerNativeQuestion(text, { fetchImpl: f.impl }))?.response;
-      assert.equal(await ask('今日著咩衫'), '而家體感60°F，今日最高68°F。著件冷衫或者薄外套就夠。');
-      assert.equal(await ask('聽日著咩衫'), '聽日最低48°F，最高59°F。著件外套。記得帶遮，落雨機會70%。');
-      assert.equal(await ask('明天穿什么'), '明天最低48°F，最高59°F。穿件外套。记得带伞，下雨概率70%。');
-      assert.equal(await ask('Hôm nay mặc gì?'), 'Bây giờ cảm giác như 60°F, hôm nay cao nhất 68°F. Áo len hoặc áo khoác mỏng là đủ.');
-      assert.equal(await ask('Ngày mai mặc gì'), 'Ngày mai thấp nhất 48°F, cao nhất 59°F. Mặc áo khoác. Nhớ mang ô, khả năng mưa 70%.');
+      assert.equal(await ask('今日著咩衫'), '而家體感華氏60度，今日最高68度。著件冷衫或者薄外套就夠。');
+      assert.equal(await ask('聽日著咩衫'), '聽日最低華氏48度，最高59度。著件外套。記得帶遮，落雨機會70%。');
+      assert.equal(await ask('明天穿什么'), '明天最低华氏48度，最高59度。穿件外套。记得带伞，下雨概率70%。');
+      assert.equal(await ask('Hôm nay mặc gì?'), 'Bây giờ cảm giác như 60 độ F, hôm nay cao nhất 68 độ. Áo len hoặc áo khoác mỏng là đủ.');
+      assert.equal(await ask('Ngày mai mặc gì'), 'Ngày mai thấp nhất 48 độ F, cao nhất 59 độ. Mặc áo khoác. Nhớ mang ô, khả năng mưa 70%.');
     });
 
     it('says what is wrong in the language asked', async () => {

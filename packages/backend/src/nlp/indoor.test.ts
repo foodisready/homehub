@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { answerIndoorQuestion, readIndoorQuestion, type Place } from './indoor';
 import type { ThermostatView } from '../thermostat/thermostat';
 import { weatherQuestion } from './questions';
+import { spokenAnswer } from './spoken';
 
 const HOME: Place[] = [
   { id: 37, alias: '2nd Floor Thermostat', room: 'Hallway' },
@@ -78,12 +79,14 @@ describe('the temperature inside, by room', () => {
 
   it('answers in the language asked, for the speaker to say as it is', async () => {
     const yue = await ask('主人房幾度？');
-    assert.equal(yue?.response, '主人房而家67°F。設定咗保持喺66°F至76°F之間。');
+    assert.equal(yue?.response, '主人房而家華氏67度。設定咗保持喺66度至76度之間。');
     assert.deepEqual(yue?.said, { lang: 'yue' });
-    assert.equal((await ask('廚房幾度'))?.response, '廚房而家71°F。暖氣設定咗68°F。');
-    assert.equal((await ask('屋企入面幾度'))?.response, '屋企而家：樓上69°F，廚房71°F，主人房67°F。');
-    assert.equal((await ask('主卧温度多少'))?.response, '主卧现在67°F。设定保持在66°F到76°F之间。');
-    assert.equal((await ask('nhiệt độ trong bếp'))?.response, 'Bếp bây giờ 71°F. Máy sưởi đặt ở 68°F.');
+    // As the speaker says it: the numbers in words, 華氏 once.
+    assert.equal(spokenAnswer(yue!.response, 'yue'), '主人房而家華氏六十七度。設定咗保持喺六十六度至七十六度之間。');
+    assert.equal((await ask('廚房幾度'))?.response, '廚房而家華氏71度。暖氣設定咗68度。');
+    assert.equal((await ask('屋企入面幾度'))?.response, '屋企而家：樓上華氏69度，廚房71度，主人房67度。');
+    assert.equal((await ask('主卧温度多少'))?.response, '主卧现在华氏67度。设定保持在66度到76度之间。');
+    assert.equal((await ask('nhiệt độ trong bếp'))?.response, 'Bếp bây giờ 71 độ F. Máy sưởi đặt ở 68 độ.');
   });
 
   it('says when a thermostat is offline or not reporting', async () => {

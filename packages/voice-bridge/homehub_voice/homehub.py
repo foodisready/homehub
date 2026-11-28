@@ -129,7 +129,7 @@ class HomeHub:
             raise
 
     def command(self, text: str, retry: bool = False, lang: str | None = None, ask: bool = False,
-                heard: str | None = None, wake: str | None = None) -> CommandResult:
+                heard: str | None = None, wake: str | None = None, name_alone: bool = False) -> CommandResult:
         """retry: if this isn't understood, the bridge will try again, so HomeHub doesn't list it as missed yet.
         ask: HomeHub may answer a command its rules don't know with a question (with Claude chosen), which the
         speaker can ask and listen for. lang: the language heard. heard: what was said, when `text` is the
@@ -140,13 +140,17 @@ class HomeHub:
         Every request says the bridge speaks HomeHub's `say` as it is (questions): with Claude chosen, HomeHub
         may answer a question itself, in the language heard, on a retry too.
 
+        name_alone: `text` is a device's name heard with no on or off word, which HomeHub asks about as a yes
+        or no ("係咪要開卓希床頭燈？"), from whether it's on now (HomeHub v0.3.40 and later).
+
         Also for what the bridge would take for talk in the room ("make the front brighter" has no on or off
         word): Claude asks only about a device it can name, and when it can't, the speaker stays quiet as before."""
         ask = ask and not retry
         res = self._call('/command', {'text': text, 'questions': True, **({'retry': True} if retry else {}),
                                       **({'ask': True} if ask else {}), **({'lang': lang} if lang else {}),
                                       **({'heard': heard} if heard else {}),
-                                      **({'wake': wake} if wake and ask else {})})
+                                      **({'wake': wake} if wake and ask else {}),
+                                      **({'nameAlone': True} if name_alone and ask else {})})
         failed = [str((a.get('args') or {}).get('alias', '')) for a in res.get('actions') or []
                   if isinstance(a, dict) and isinstance(a.get('result'), dict) and a['result'].get('error')]
         info = next((a['result'] for a in res.get('actions') or [] if isinstance(a, dict)

@@ -219,6 +219,40 @@ describe('/internal/voice', () => {
     }
   });
 
+  it('a name heard alone is asked as a yes or no, from whether it is on now', async () => {
+    // 卓希床頭燈 with 開 lost: "你想開定熄…？" couldn't be answered 係 (2026-11-28).
+    const { getAllCachedStates } = await import('../kasa/device.cache');
+    const add = getDb().prepare('INSERT INTO devices (alias, ip, nicknames) VALUES (?, ?, ?)');
+    const left = Number(add.run("Brenden's left bedside lamp", '10.9.0.7', '["卓希床頭燈"]').lastInsertRowid);
+    const right = Number(add.run("Brenden's right bedside lamp", '10.9.0.8', '["卓希床頭燈"]').lastInsertRowid);
+    const set = (id: number, state: boolean, online = true) => getAllCachedStates().set(id, { state, online, wattage: null, lastPolled: new Date() } as never);
+    const name = async (text: string, lang = 'yue') => (await fetch(`${baseUrl}/internal/voice/command`, {
+      method: 'POST', headers: key, body: JSON.stringify({ text, lang, ask: true, questions: true, nameAlone: true }),
+    })).json() as Promise<any>;
+    try {
+      set(left, false); set(right, false);
+      const off = await name('卓希床頭燈');
+      assert.equal(off.say, '係咪要開卓希床頭燈？');
+      assert.equal(typeof off.confirmId, 'string');
+      assert.equal(calls.length, 0, 'nothing switched before the yes');
+      const yes = await (await fetch(`${baseUrl}/internal/voice/confirm/${off.confirmId}`, { method: 'POST', headers: key, body: JSON.stringify({ answer: 'yes', heard: '係' }) })).json() as any;
+      assert.equal(yes.handled, true);
+      assert.deepEqual(calls.map((c) => c.state), [true, true]);
+
+      // One of them on: off is the likely change.
+      set(left, true); set(right, false);
+      assert.equal((await name('卓希床頭燈')).say, '係咪要熄卓希床頭燈？');
+      assert.equal((await name("Brenden's right bedside lamp", 'en')).say, "Should I turn on Brenden's right bedside lamp?");
+      // Not known: no guess, and the speaker asks on or off itself.
+      set(right, false, false);
+      const unknown = await name('卓希床頭燈');
+      assert.equal(unknown.confirmId, undefined);
+      assert.equal(unknown.say, undefined);
+    } finally {
+      getDb().prepare('DELETE FROM devices WHERE id IN (?, ?)').run(left, right);
+    }
+  });
+
   it('a length of time said with the yes is how long the light stays on', async () => {
     // From the Pi's log: 早餐灯仔分钟 lost its 五十, HomeHub asked 係咪要開早餐燈仔？, and the answer
     // 系啦五十分钟 turned the lamp on with no timer.

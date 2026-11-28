@@ -7,6 +7,7 @@
  * words people use for them: "master bedroom", "the bedroom"; "2nd floor", "upstairs", 樓上, trên lầu.
  */
 import { degrees } from './questions';
+import { writtenDegrees } from './spoken';
 import { cleanUp } from './commands';
 import { fold, hasChinese } from './native-commands';
 import { questionLang, type QuestionLang } from './native-questions';
@@ -201,7 +202,7 @@ export async function answerIndoorQuestion(
   if (!heard) return null;
   const views = (await read()).filter((v) => heard.ids.includes(v.id));
   if (!views.length) return null;
-  const response = indoorReply(heard.lang, views, heard.all);
+  const response = writtenDegrees(indoorReply(heard.lang, views, heard.all), heard.lang);
   const actions: ActionTaken[] = [{
     tool: 'get_indoor_temperature', args: { ids: heard.ids },
     result: views.map((v) => ({ id: v.id, alias: v.alias, room: v.room, temperature: v.temperature, heat: v.heat, cool: v.cool, mode: v.mode, unit: v.unit, online: v.online })),

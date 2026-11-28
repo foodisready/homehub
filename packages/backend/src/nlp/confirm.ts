@@ -18,8 +18,9 @@
  */
 import { getDb } from '../db';
 import type { PowerDevice } from '../devices/power';
-import { doorReply, isCamera, isGarageDoor, parseDoorCommand, parsePowerCommand, runGroupCommand } from './commands';
-import { normalize } from './find-device';
+import { doorReply, isCamera, isGarageDoor, isThermostat, isVacuum, parseDoorCommand, parsePowerCommand, runGroupCommand } from './commands';
+import { findDeviceByName, findDeviceGroup, normalize } from './find-device';
+import { getCachedState } from '../kasa/device.cache';
 import { fold, inLanguage, parseNativeCommand } from './native-commands';
 import { resolve as resolveMiss, saveDeviceNickname, suggestPhrase, TeachError } from './teach';
 import type { ActionTaken } from './nlp.service';
@@ -149,6 +150,35 @@ export function propose(text: string, u: Understanding | null): Reading | null {
       phrase:    phraseOf(text, rule),
       text,
     },
+  };
+}
+
+/**
+ * A device's name heard alone, with the verb lost ("卓希床頭燈": 開 swallowed by the wake word), as a
+ * yes-or-no question: the change it most likely needs, from whether it's on now. All off: on; any on:
+ * off. "係咪要開卓希床頭燈？" can be answered 係, where "你想開定熄…？" couldn't (2026-11-28).
+ * Null when the name isn't exactly one device or one shared name, or for what isn't simply switched
+ * (a camera, a garage door, a thermostat, the vacuum), or when its state isn't known: then the speaker
+ * asks "on or off?" as before.
+ */
+export function onOrOffProposal(name: string, lang: Lang): Proposal | null {
+  const group = findDeviceGroup(name) as unknown as Row[];
+  const one = group.length ? null : findDeviceByName(name);
+  const rows: Row[] = group.length ? group : one && 'device' in one ? [one.device as unknown as Row] : [];
+  if (!rows.length || rows.some((r) => isCamera(r) || isGarageDoor(r) || isThermostat(r) || isVacuum(r))) return null;
+  const states = rows.map((r) => getCachedState(r.id));
+  if (states.some((c) => !c?.online)) return null;
+  const state = !states.some((c) => c!.state);
+  return {
+    deviceIds: rows.map((r) => r.id).sort((a, b) => a - b),
+    aliases:   rows.map((r) => r.alias),
+    names:     lang === 'en' ? rows.map((r) => r.alias) : [name],
+    state,
+    minutes:   null,
+    door:      false,
+    lang,
+    phrase:    null,
+    text:      name,
   };
 }
 

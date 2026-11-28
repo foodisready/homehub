@@ -124,6 +124,45 @@ class ViEars:
         return self.text
 
 
+class NameHub(Hub):
+    """HomeHub v0.3.40 and later: a name heard alone comes back as a yes-or-no question."""
+    def __init__(self, guess=True):
+        super().__init__()
+        self.guess = guess
+
+    def command(self, text, retry=False, lang=None, ask=False, name_alone=False):
+        if name_alone:
+            self.sent.append((text, 'name alone', lang))
+            if not self.guess:
+                return CommandResult(False, "Sorry, I didn't understand.")
+            q = {'yue': f'係咪要開{text}？', 'vi': f'Có phải bạn muốn bật {text} không?'}[lang]
+            return CommandResult(False, q, [], None, q, lang, 'n1')
+        return super().command(text, retry, lang, ask)
+
+
+class NameAloneTest(unittest.TestCase):
+    """卓希床頭燈 with 開 lost: "on or off?" couldn't be answered 係 (2026-11-28). Now a yes or no."""
+
+    def test_a_name_alone_is_asked_as_a_yes_or_no_and_hai_answers_it(self):
+        hub = NameHub()
+        a = answer(AUDIO, True, Whisper(''), hub, Ears('yue', '廚房燈'))
+        self.assertEqual(hub.sent, [('廚房燈', 'name alone', 'yue')])
+        self.assertEqual((a.reply, a.handled, a.lang), ('係咪要開廚房燈？', False, 'yue'))
+        self.assertTrue(a.asked.startswith(confirm.PREFIX))
+        b = answer(AUDIO, True, Whisper(''), hub, Ears('yue', '係'), asked=a.asked, prefer=a.lang)
+        self.assertEqual(hub.answers, [('n1', 'yes')])
+        self.assertTrue(b.handled)
+
+    def test_on_or_off_is_still_asked_when_homehub_cannot_guess(self):
+        a = answer(AUDIO, True, Whisper(''), NameHub(guess=False), Ears('yue', '廚房燈'))
+        self.assertEqual((a.reply, a.asked), ('你想開定熄廚房燈？', '廚房燈'))
+
+    def test_an_older_homehub_gets_on_or_off(self):
+        # Hub.command doesn't take name_alone: HomeHub before v0.3.40.
+        a = answer(AUDIO, True, Whisper(''), Hub(), Ears('yue', '廚房燈'))
+        self.assertEqual((a.reply, a.asked), ('你想開定熄廚房燈？', '廚房燈'))
+
+
 class PipelineTest(unittest.TestCase):
     def test_english_miss_is_asked_and_yes_answers_it(self):
         hub = Hub()

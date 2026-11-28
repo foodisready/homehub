@@ -75,6 +75,20 @@ def to_homehub(homehub: Commander, text: str, lang: str, retry: bool = False, ma
     return homehub.command(text, retry) if retry else homehub.command(text)
 
 
+def ask_on_or_off(homehub: Commander, name: str, lang: str) -> CommandResult | None:
+    """A device's name heard alone: HomeHub's yes-or-no question about it ("係咪要開卓希床頭燈？", from
+    whether it's on now), which 係 answers. "你想開定熄…？" couldn't be: a yes to it was "I didn't
+    understand" (2026-11-28). None when HomeHub can't ask, or can't guess: then the bridge asks on or off."""
+    if getattr(homehub, 'can_ask', False) is not True:
+        return None
+    try:
+        res = homehub.command(name, lang=lang, ask=True, name_alone=True)
+    except (HomeHubError, TypeError) as e:
+        log.warning('%s', e)
+        return None
+    return res if res.say and res.confirm_id else None
+
+
 def asked_back(heard: str, res: CommandResult, t0: float, t1: float, passes: int = 0) -> Answer | None:
     """HomeHub's own words, when it sent some: "Turn on Porch light?", listening for the answer, or why
     it won't (a garage door is never opened by voice). None for an ordinary answer."""
@@ -494,6 +508,8 @@ def send_chinese(way: Chinese, r: Reading, homehub: Commander, t0: float, where:
     # A name alone switches nothing: HomeHub can't know whether on or off was meant.
     act = command if command and command.action != 'ask' else None
     heard = f'{text} → {act.homehub_text}' if act else text
+    if command is not None and command.action == 'ask' and (res := ask_on_or_off(homehub, command.name, way.lang)):
+        return asked_back(f'{text} → {command.name}?', res, t0, t1, passes)
     try:
         # Unread commands go to HomeHub too, as heard, so they're listed with the commands it missed.
         res = to_homehub(homehub, act.homehub_text if act else way.unread(text), way.lang, may_ask=command is None)
@@ -653,6 +669,8 @@ def send_vietnamese(text: str, command: vi.Command | None, homehub: Commander, t
     act = command if command and command.action != 'ask' else None
     heard = f'{text} → {act.homehub_text}' if act else text
     if command is not None and command.action == 'ask':
+        if res := ask_on_or_off(homehub, command.name, 'vi'):
+            return asked_back(f'{text} → {command.name}?', res, t0, t1)
         return Answer(heard, vi.reply(command, False, '', []), False, t1 - t0, lang='vi', asked=command.name)
     try:
         # Unread commands go to HomeHub too, as heard, so they're listed with the commands it missed.

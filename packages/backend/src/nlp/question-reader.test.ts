@@ -160,14 +160,14 @@ describe('Questions Claude reads', () => {
 
   it("answers for a city, in its own day and the home's unit, naming it as it was said", async () => {
     const r = await qr.answerReading({ ask: 'weather', day: 'today', place: 'New York', placeSaid: '紐約' }, 'yue');
-    assert.equal(r.response, '紐約：而家華氏30度，多雲。今日最高華氏36度，最低華氏24度。'.replace(/華氏(\d+)度/g, '$1°F'));
+    assert.equal(r.response, '紐約：而家華氏30度，多雲。今日最高36度，最低24度。');
     assert.deepEqual(meteo.forecasts, ['40.71,-74.01 America/New_York']);
     assert.deepEqual((r.actions[0].result as any).place, { name: 'New York', said: '紐約' });
     const en = await qr.answerReading({ ask: 'rain', day: 'tomorrow', place: 'new york', placeSaid: 'new york' }, 'en');
     assert.equal(en.response, "New York: Yes, rain is likely tomorrow: a 70% chance.");
     assert.deepEqual(meteo.lookups, ['new york'], 'a city is looked up once');
     const vi = await qr.answerReading({ ask: 'wear', day: 'today', place: 'Hanoi', placeSaid: 'Hà Nội' }, 'vi');
-    assert.match(vi.response, /^Hà Nội: Bây giờ cảm giác như 71°F, hôm nay cao nhất 81°F\. Mặc áo thun là được\.$/);
+    assert.match(vi.response, /^Hà Nội: Bây giờ cảm giác như 71 độ F, hôm nay cao nhất 81 độ\. Mặc áo thun là được\.$/);
   });
 
   it("tells the time in a city, and says what it can't answer", async () => {
@@ -199,7 +199,7 @@ describe('Questions Claude reads', () => {
 
   it('without a key, the rules answer as before and nothing is sent to Anthropic', async () => {
     const r = await ask('紐約嘅氣溫係幾多');
-    assert.match(r.response, /^而家52°F/);
+    assert.match(r.response, /^而家華氏52度/);
     assert.equal(anthropic.questions.length, 0);
   });
 
@@ -207,10 +207,10 @@ describe('Questions Claude reads', () => {
     useClaude();
     anthropic.readings['紐約嘅氣溫係幾多'] = YUE_NY;
     let r = await ask('紐約嘅氣溫係幾多');
-    assert.match(r.response, /^紐約：而家30°F，多雲。/);
+    assert.match(r.response, /^紐約：而家華氏30度，多雲。/);
     anthropic.readings['我應該着啲咩'] = { ask: 'wear', day: 'today', place: 'New York', place_said: '紐約' };
     r = await ask('我應該着啲咩');
-    assert.match(r.response, /^紐約：而家體感26°F/);
+    assert.match(r.response, /^紐約：而家體感華氏26度/);
     assert.equal(anthropic.questions[1], 'Earlier in this conversation they asked:\n- 紐約嘅氣溫係幾多\n\nNow they say: 我應該着啲咩');
     // Someone else's chat isn't a follow-up of this one, nor a question in another language.
     await ask('我應該着啲咩', 'user:2');
@@ -226,7 +226,7 @@ describe('Questions Claude reads', () => {
   it("keeps the rules' answer when Claude finds nothing more, or can't answer", async () => {
     useClaude();
     anthropic.readings['今日天氣點'] = { ask: 'weather', day: 'today', place: null, place_said: null };
-    assert.match((await ask('今日天氣點')).response, /^而家52°F/);
+    assert.match((await ask('今日天氣點')).response, /^而家華氏52度/);
     anthropic.status = 529;
     assert.match((await ask("what's the weather tomorrow")).response, /^Tomorrow: light rain/);
     assert.match(choice.aiUsage().lastError ?? '', /Anthropic had a problem/);
@@ -243,7 +243,7 @@ describe('Questions Claude reads', () => {
     useClaude();
     anthropic.readings['ngày mai mình nên mang áo gì'] = { ask: 'wear', day: 'tomorrow', place: null, place_said: null };
     const r = await ask('ngày mai mình nên mang áo gì');
-    assert.match(r.response, /^Ngày mai thấp nhất 44°F, cao nhất 55°F\. Mặc áo khoác\./);
+    assert.match(r.response, /^Ngày mai thấp nhất 44 độ F, cao nhất 55 độ\. Mặc áo khoác\./);
     assert.ok(r.response.includes('Nhớ mang ô, khả năng mưa 70%.'));
     const row = db.prepare('SELECT handled_by, resolved FROM chat_commands').get() as any;
     assert.deepEqual({ ...row }, { handled_by: 'model', resolved: 1 });

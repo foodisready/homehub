@@ -42,6 +42,22 @@ export function vietnameseNumber(n: number): string {
 
 const TEMPERATURE = /(−|-)?(\d+)°([FC])/g;
 
+/**
+ * Temperatures written as Chinese and Vietnamese write them, and as the speaker says them: the scale
+ * once, with the first ("華氏68度…74度", "68 độ F…74 độ"); below zero 零下 or âm. English keeps 68°F.
+ */
+export function writtenDegrees(text: string, lang: QuestionLang | 'en'): string {
+  if (lang === 'en') return text;
+  let first = true;
+  return text.replace(TEMPERATURE, (_m, minus: string | undefined, n: string, unit: string) => {
+    const once = first;
+    first = false;
+    if (lang === 'vi') return `${minus ? 'âm ' : ''}${n} độ${once ? ` ${unit}` : ''}`;
+    const scale = !once ? '' : unit === 'F' ? (lang === 'yue' ? '華氏' : '华氏') : (lang === 'yue' ? '攝氏' : '摄氏');
+    return `${scale}${minus ? '零下' : ''}${n}度`;
+  });
+}
+
 /** `text` as a speaker should read it in `lang`. The unit is said once, with the first temperature. */
 export function spokenAnswer(text: string, lang: QuestionLang | 'en'): string {
   if (lang === 'en') return spokenDegrees(text);
