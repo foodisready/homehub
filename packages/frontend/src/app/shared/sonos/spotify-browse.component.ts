@@ -8,9 +8,10 @@ import { SonosArtComponent } from './sonos-art.component';
 interface Item { uri: string; kind: 'track' | 'album' | 'playlist'; title: string; note: string | null; art: string | null }
 interface Results { tracks: Item[]; albums: Item[]; playlists: Item[] }
 interface Page { items: Item[]; total: number; offset: number }
-type Shelf = 'playlists' | 'liked' | 'albums';
+type Shelf = 'recent' | 'playlists' | 'liked' | 'albums';
 
 const SHELVES: { key: Shelf; label: string }[] = [
+  { key: 'recent', label: 'Recent' },
   { key: 'playlists', label: 'Your playlists' },
   { key: 'liked', label: 'Liked songs' },
   { key: 'albums', label: 'Saved albums' },
@@ -18,7 +19,7 @@ const SHELVES: { key: Shelf; label: string }[] = [
 
 /**
  * Spotify in Choose music, for someone who connected their Spotify: search (songs, albums,
- * playlists), and their playlists, liked songs and saved albums. Choosing one asks the picker to
+ * playlists), what they played lately (stations and mixes included), and their playlists, liked songs and saved albums. Choosing one asks the picker to
  * play its Spotify address on the speaker.
  */
 @Component({

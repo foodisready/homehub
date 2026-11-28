@@ -44,6 +44,8 @@ class Run:
     dropped: bool = False
     # The wake word the speaker heard, as it names it; empty when it listens again after a question.
     wake: str = ''
+    # Woken by a reply heard back (OneAnswers.echo): ends at once, unanswered.
+    echo: bool = False
 
     def volume(self) -> float:
         return loudness(bytes(self.listen.audio)) if self.listen.spoke else 0.0
@@ -130,6 +132,12 @@ def own_words(heard: str, said: str) -> bool:
     return len(h) >= 4 and bool(s) and (h in s or SequenceMatcher(None, h, s).ratio() >= 0.7)
 
 
+# A wake word in another language this soon after a reply ends is the reply heard back (OneAnswers.echo).
+ECHO_WAKE_S = 3.0
+# How long a speaker takes to start playing a reply after being sent it.
+PLAY_START_S = 1.0
+
+
 # Runs are remembered this long, so a speaker that finishes listening late still sees who answered.
 REMEMBER_S = 30.0
 
@@ -140,6 +148,23 @@ class OneAnswers:
 
     def __init__(self) -> None:
         self.runs: list[Run] = []
+        # The last reply any speaker said: its language, and when it should have finished playing.
+        self.reply: tuple[str, float] | None = None
+
+    def replying(self, lang: str, seconds: float) -> None:
+        """A speaker is saying a reply in `lang`, `seconds` long from now."""
+        until = time.monotonic() + max(0.0, seconds)
+        if self.reply and self.reply[0] == lang and self.reply[1] > until:
+            return
+        self.reply = (lang, until)
+
+    def echo(self, wake_lang: str | None) -> bool:
+        """Whether a wake word in `wake_lang` is most likely a reply heard back: in another language, while
+        a reply plays or just after. 熄咗卓希床頭燈 woke the phones' Xin Chào after every reply (2026-11-28).
+        A wake word in the reply's language, or in none (Hey Jarvis), is taken as someone speaking."""
+        if not wake_lang or not self.reply or wake_lang == self.reply[0]:
+            return False
+        return time.monotonic() <= self.reply[1] + ECHO_WAKE_S
 
     def started(self, run: Run) -> None:
         self.runs = [r for r in self.runs if run.started - r.started <= REMEMBER_S] + [run]
@@ -419,6 +444,7 @@ class SpeakerLink:
                 log.info('%s #%d: woken again, so the rest of the reply isn\'t said', self.who, n)
                 return
             self.said = (sentence, time.monotonic())
+            self.one_answers.replying(lang, getattr(self.speak, 'seconds', lambda _u: 0.0)(url) + PLAY_START_S)
             try:
                 await c.send_voice_assistant_announcement_await_response(url, ANNOUNCE_TIMEOUT_S, sentence)
             except Exception as e:  # noqa: BLE001
@@ -440,6 +466,15 @@ class SpeakerLink:
                 run.dropped = True
                 return
             t_end = time.monotonic()
+            if run.echo:
+                event(E.VOICE_ASSISTANT_STT_VAD_END)
+                log.info('%s #%d (%s) woke during or just after a reply in another language, most likely hearing it, so it stays quiet',
+                         self.who, run.n, run.wake)
+                await asyncio.sleep(max(0.0, MIC_STOP_S - (time.monotonic() - t_end)))
+                event(E.VOICE_ASSISTANT_RUN_END)
+                if self.run is run:
+                    self.run = None
+                return
             later = None
             event(E.VOICE_ASSISTANT_STT_VAD_END)
             try:
@@ -513,6 +548,7 @@ class SpeakerLink:
                 self.said = (a.reply, time.monotonic())
                 url = await loop.run_in_executor(None, self._speak(now, lang))
                 event(E.VOICE_ASSISTANT_TTS_END, {'url': url})
+                self.one_answers.replying(lang, getattr(self.speak, 'seconds', lambda _u: 0.0)(url) + PLAY_START_S)
                 if make_whole:
                     # Ready the next time it's said: the same command, the same reply.
                     loop.run_in_executor(None, self.speak.prepare, a.reply, lang)
@@ -562,6 +598,9 @@ class SpeakerLink:
             self.run = run
             self.one_answers.started(run)
             run.wake = (wake_word or '').strip()
+            if run.wake and self.one_answers.echo(wake_language(run.wake, self.languages)):
+                run.echo = run.dropped = True
+                run.ended.set()
             event(E.VOICE_ASSISTANT_RUN_START, {'conversation_id': run.conversation})
             event(E.VOICE_ASSISTANT_STT_START)
             event(E.VOICE_ASSISTANT_STT_VAD_START)

@@ -32,6 +32,8 @@ class FakeSpotify {
   /** The next API call answers 401 once (a token refused early). */
   refuseOnce = false;
   lastQuery = '';
+  /** Signed in before user-read-recently-played was asked for. */
+  oldScope = false;
 
   async start(): Promise<void> {
     this.server = http.createServer((req, res) => {
@@ -80,6 +82,20 @@ class FakeSpotify {
       case '/api/me/tracks': return this.json(res, 200, { items: [{ track: { uri: `spotify:track:${id22('d')}`, name: 'Liked One', artists: [{ name: 'A' }, { name: 'B' }] } }], total: 1, next: null });
       case '/api/me/playlists': return this.json(res, 200, { items: [{ uri: `spotify:playlist:${id22('e')}`, name: 'Mine', owner: { display_name: 'Morgan' }, images: img }], total: 51, next: 'x' });
       case '/api/me/albums': return this.json(res, 200, { items: [{ album: { uri: `spotify:album:${id22('f')}`, name: 'Saved Album', artists: [{ name: 'C' }], images: [] } }], total: 1, next: null });
+      case '/api/me/player/recently-played': {
+        if (this.oldScope) return this.json(res, 403, { error: { status: 403, message: 'Insufficient client scope' } });
+        const song = (c: string, name: string, artist: string, album = 'An Album') => ({ uri: `spotify:track:${id22(c)}`, name, artists: [{ name: artist }], album: { name: album, images: img } });
+        const radio = `spotify:playlist:37i9dQZF1E4${'r'.repeat(11)}`;
+        return this.json(res, 200, { items: [
+          { track: song('g', '吻別', 'Jacky Cheung'), context: { type: 'playlist', uri: radio } },
+          { track: song('h', '一千個傷心的理由', 'Jacky Cheung'), context: { type: 'playlist', uri: radio } },
+          { track: song('i', '海闊天空', 'Beyond', '樂與怒'), context: { type: 'album', uri: `spotify:album:${id22('j')}` } },
+          { track: song('k', 'Mine song', 'Morgan'), context: { type: 'playlist', uri: `spotify:playlist:${id22('e')}` } },
+          { track: song('l', '光輝歲月', 'Beyond'), context: { type: 'artist', uri: `spotify:artist:${id22('m')}` } },
+          { track: song('g', '吻別', 'Jacky Cheung'), context: null },
+        ] });
+      }
+      case `/api/playlists/${id22('e')}`: return this.json(res, 200, { name: 'Mine', images: img });
       default: return this.json(res, 404, {});
     }
   }
@@ -187,6 +203,25 @@ describe('Spotify search and library', () => {
     assert.deepEqual([lists.total, lists.offset, lists.items.length], [51, 50, 1]);
     assert.equal(((await get('/library/albums')).body as { items: { title: string }[] }).items[0].title, 'Saved Album');
     assert.equal((await get('/library/other')).status, 404);
+  });
+
+  it('lists what was played lately: the station or album once, a station Spotify made by its artist', async () => {
+    assert.match(mod.SCOPES, /user-read-recently-played/);
+    const r = (await get('/library/recent')).body as { items: { uri: string; kind: string; title: string; note: string }[] };
+    assert.deepEqual(r.items.map((i) => [i.kind, i.title, i.note]), [
+      ['playlist', 'Jacky Cheung’s mix', 'Spotify radio or mix'],
+      ['album', '樂與怒', 'Beyond'],
+      ['playlist', 'Mine', 'Playlist'],
+      ['track', '光輝歲月', 'Beyond'],
+      ['track', '吻別', 'Jacky Cheung'],
+    ]);
+    assert.equal(r.items[0].uri, `spotify:playlist:37i9dQZF1E4${'r'.repeat(11)}`);
+    // Signed in before it was asked for: connect again.
+    sp.oldScope = true;
+    const old = await get('/library/recent');
+    sp.oldScope = false;
+    assert.equal(old.status, 403);
+    assert.match(String(old.body.error), /Connect Spotify again/);
   });
 
   it('gets a new token when it runs out or is refused, and asks to connect again when Spotify signs it out', async () => {

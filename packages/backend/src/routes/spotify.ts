@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { requireAdmin } from '../middleware/auth';
 import { logger } from '../logger';
 import {
-  SpotifyError, clientId, connection, disconnect, finishSignIn, library, redirectUriFor, search, setClientId, signInUrl,
+  SpotifyError, clientId, connection, disconnect, finishSignIn, library, recent, redirectUriFor, search, setClientId, signInUrl,
 } from '../spotify/spotify';
 
 /** Spotify search and library for the Sonos picker, at /api/spotify (spotify/spotify.ts). */
@@ -65,9 +65,12 @@ spotifyRouter.get('/search', async (req: Request, res: Response) => {
   try { res.json(await search(userOf(req), q)); } catch (err) { failed(res, err); }
 });
 
-/** GET /api/spotify/library/:what?offset= — playlists, liked (songs) or albums, 50 at a time. */
+/** GET /api/spotify/library/:what?offset= — recent (played lately), playlists, liked (songs) or albums, 50 at a time. */
 spotifyRouter.get('/library/:what', async (req: Request, res: Response) => {
   const what = req.params.what;
+  if (what === 'recent') {
+    try { return res.json(await recent(userOf(req))); } catch (err) { return failed(res, err); }
+  }
   if (what !== 'playlists' && what !== 'liked' && what !== 'albums') return res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' });
   const raw = typeof req.query.offset === 'string' ? req.query.offset : '0';
   const offset = /^\d{1,6}$/.test(raw) ? Number(raw) : 0;

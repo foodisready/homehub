@@ -734,6 +734,8 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         # A new wake word picks its own language, and a late second try is a fresh start.
         handled[0] = False
         await self.say(c, 5, '老友')
+        # Said a while after the reply: one in another language straight after it is its echo (EchoWakeTest).
+        link.one_answers.reply = None
         await self.say(c, 6, 'Xin Chào')
         self.assertEqual(langs[-1], 'vi')
         await self.say(c, 7, '老友')
@@ -1500,3 +1502,18 @@ class SeveralDevicesTest(unittest.TestCase):
         a = answer(b'\0' * 32000, True, self.NoWhisper(), hub, ears, vi_ears=self.Ears('KHÔNG'))
         self.assertTrue(ears.overlapped)
         self.assertEqual((a.lang, a.passes, hub.text), ('yue', 2, 'turn on 廚房燈'))
+
+
+class EchoWakeTest(unittest.TestCase):
+    """熄咗卓希床頭燈, said by the speaker, woke the phones' Xin Chào after every reply (2026-11-28)."""
+
+    def test_a_wake_word_in_another_language_during_or_just_after_a_reply_is_its_echo(self):
+        from homehub_voice import speakers
+        one = speakers.OneAnswers()
+        self.assertFalse(one.echo('vi'), 'no reply said yet')
+        one.replying('yue', 2.0)
+        self.assertTrue(one.echo('vi'), 'Xin Chào during a Cantonese reply')
+        self.assertFalse(one.echo('yue'), '老友 straight after: someone with the next command')
+        self.assertFalse(one.echo(None), 'Hey Jarvis is in no language')
+        with mock.patch.object(speakers.time, 'monotonic', return_value=time.monotonic() + 2.0 + speakers.ECHO_WAKE_S + 0.5):
+            self.assertFalse(one.echo('vi'), 'long enough after: someone speaking')

@@ -23,7 +23,8 @@ let apiBase = process.env.SPOTIFY_API_URL || 'https://api.spotify.com/v1';
 /** For tests: a pretend Spotify. */
 export function setSpotifyForTests(accounts: string, api: string): void { accountsBase = accounts; apiBase = api; }
 
-export const SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read';
+// user-read-recently-played: the Recent shelf (v0.3.41). Someone connected before it signs in again to see it.
+export const SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played';
 const CLIENT_ID_KEY = 'spotify_client_id';
 const TIMEOUT_MS = 8000;
 
@@ -162,7 +163,7 @@ async function accessToken(userId: number): Promise<string> {
   }
 }
 
-async function call<T>(userId: number, path: string, query: Record<string, string | number> = {}): Promise<T> {
+async function call<T>(userId: number, path: string, query: Record<string, string | number> = {}, refused?: string): Promise<T> {
   const q = new URLSearchParams(Object.entries(query).map(([k, v]): [string, string] => [k, String(v)]));
   const url = `${apiBase}${path}${[...q].length ? `?${q}` : ''}`;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -179,6 +180,7 @@ async function call<T>(userId: number, path: string, query: Record<string, strin
       continue;
     }
     if (res.status === 429) throw new SpotifyError('Spotify asks HomeHub to slow down. Try again in a minute.', 'LIMITED', 429);
+    if (res.status === 403 && refused) throw new SpotifyError(refused, 'FAILED', 403);
     if (res.status === 403) throw new SpotifyError('Spotify doesn’t allow that for this account. The person who made the Spotify app needs Premium, and each person must be added to the app on developer.spotify.com (up to 5).', 'FAILED', 403);
     if (!res.ok) throw new SpotifyError(`Spotify answered ${res.status}.`, 'FAILED');
     return await res.json() as T;
@@ -246,4 +248,61 @@ export async function library(userId: number, what: 'playlists' | 'liked' | 'alb
   }
   const r = await call<SpPage<{ album: SpAlbum | null }>>(userId, '/me/albums', q);
   return { items: r.items.map((x) => x?.album).filter((x): x is SpAlbum => !!x).map(fromAlbum).filter(valid), total: r.total, offset };
+}
+
+// ── Played lately ──────────────────────────────────────────────
+
+interface SpPlayed { track: SpTrack | null; context: { type?: string; uri?: string } | null }
+
+// What a playlist is called, by address: Spotify's own (its radios and mixes) can't be read by a personal
+// app, so null, and asked once.
+const playlistNames = new Map<string, { title: string; art: string | null } | null>();
+
+async function playlistName(userId: number, uri: string): Promise<{ title: string; art: string | null } | null> {
+  if (playlistNames.has(uri)) return playlistNames.get(uri)!;
+  let found: { title: string; art: string | null } | null = null;
+  try {
+    const p = await call<SpPlaylist>(userId, `/playlists/${uri.split(':')[2]}`, { fields: 'name,images' });
+    found = p?.name ? { title: p.name, art: imageOf(p.images) } : null;
+  } catch (err) {
+    if (err instanceof SpotifyError && err.code !== 'FAILED') throw err;
+  }
+  playlistNames.set(uri, found);
+  return found;
+}
+
+/**
+ * What the person played lately on Spotify, newest first, as Spotify's Home shows it: the station,
+ * playlist or album it was playing from ("Jacky Cheung Radio"), once each, else the song. A station
+ * Spotify made can't be named by a personal app, so it's shown by its artist ("Jacky Cheung's mix").
+ * Artists aren't listed: Sonos plays songs, albums and playlists by address.
+ */
+export async function recent(userId: number): Promise<LibraryPage> {
+  const r = await call<{ items: (SpPlayed | null)[] }>(userId, '/me/player/recently-played', { limit: 50 },
+    'Connect Spotify again to see what you played lately: Settings → Spotify → Disconnect, then Connect Spotify. HomeHub now asks Spotify for one more thing.');
+  const seen = new Set<string>();
+  const items: SpotifyItem[] = [];
+  for (const p of r.items ?? []) {
+    const t = p?.track;
+    if (!t?.uri) continue;
+    const ctx = p!.context?.uri ?? '';
+    const kind = /^spotify:(album|playlist):[A-Za-z0-9]{22}$/.exec(ctx)?.[1] as 'album' | 'playlist' | undefined;
+    const uri = kind ? ctx : t.uri;
+    if (seen.has(uri)) continue;
+    seen.add(uri);
+    const art = imageOf(t.album?.images);
+    const by = t.artists?.[0]?.name ?? null;
+    if (kind === 'album') {
+      items.push({ uri, kind, title: t.album?.name || t.name, note: artists(t.artists), art });
+    } else if (kind === 'playlist') {
+      const named = await playlistName(userId, uri);
+      items.push(named
+        ? { uri, kind, title: named.title, note: 'Playlist', art: named.art ?? art }
+        : { uri, kind, title: by ? `${by}’s mix` : 'Spotify mix', note: 'Spotify radio or mix', art });
+    } else {
+      items.push(fromTrack(t));
+    }
+  }
+  const list = items.filter(valid);
+  return { items: list, total: list.length, offset: 0 };
 }
