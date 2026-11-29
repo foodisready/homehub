@@ -10,9 +10,11 @@
  *
  * Only addresses the person can't write themselves count. The page's nginx (a container on HomeHub)
  * sets X-Real-IP to whoever connected to it, overwriting any sent; reached through `tailscale serve`
- * on the HomeHub computer, that's the computer itself, and Tailscale's own X-Forwarded-For entry,
- * second from the end (nginx appends its own), is the phone. Headers are believed only from nginx or
- * the computer itself: anyone reaching the backend's port directly is judged by their connection.
+ * on the HomeHub computer, that's Docker's port forwarder, and Tailscale's own X-Forwarded-For entry,
+ * second from the end (nginx appends its own), is the phone. That entry can't be told from one a phone
+ * wrote over IPv6, so it can only ever say "through Tailscale", never "home". Headers are believed only
+ * from nginx or the computer itself: anyone reaching the backend's port directly is judged by their
+ * connection.
  */
 import type { IncomingHttpHeaders } from 'http';
 
@@ -54,12 +56,13 @@ export function whereFrom(connection: string | undefined, headers: IncomingHttpH
   if (!real) return 'local';
   if (isTailscale(real)) return 'tailscale';
   if (loopback(real) || container(real)) {
-    // nginx was reached from the HomeHub computer itself: `tailscale serve`, which names the phone.
+    // nginx was reached through Docker's port forwarder on the HomeHub computer: `tailscale serve`, which
+    // names the phone in X-Forwarded-For, but also anything reaching the page's port over IPv6, whose
+    // X-Forwarded-For is whatever it wrote. So this is never "home": through Tailscale when the entry says
+    // so (written by Tailscale, or by someone not at home either way), else not known to be at home.
     const hops = first(headers['x-forwarded-for']).split(',').map(plain).filter(Boolean);
     const phone = hops.at(-2);
-    if (!phone) return 'local';
-    if (isTailscale(phone)) return 'tailscale';
-    return lan(phone) ? 'home' : 'internet';
+    return phone && isTailscale(phone) ? 'tailscale' : 'internet';
   }
   return lan(real) ? 'home' : 'internet';
 }

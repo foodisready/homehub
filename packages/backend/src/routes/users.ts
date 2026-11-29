@@ -10,6 +10,7 @@ import {
 import { requireAdmin } from '../middleware/auth';
 import { logger } from '../logger';
 import { setHomeOnly } from '../auth/home-only';
+import { disconnectAway } from '../socket';
 
 export const usersRouter = Router();
 
@@ -79,7 +80,8 @@ usersRouter.patch('/:id/home-only', requireAdmin, (req: Request, res: Response) 
     return res.status(400).json({ error: 'An admin can always use HomeHub away from home.', code: 'VALIDATION_ERROR' });
   }
   setHomeOnly(target.id, on);
-  logger.info({ changedBy: req.user?.name, targetUser: target.name, homeOnly: on }, 'Home Wi-Fi only changed');
+  const closed = on ? disconnectAway(target.id) : 0;
+  logger.info({ changedBy: req.user?.name, targetUser: target.name, homeOnly: on, closed }, 'Home Wi-Fi only changed');
   res.json({ id: target.id, homeOnly: on });
 });
 

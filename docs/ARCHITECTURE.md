@@ -152,7 +152,7 @@ User on mobile (outside home)
   → JWT auth still required (defense in depth)
 ```
 
-On this HomeHub, `tailscale serve` on the Pi gives `https://….ts.net` and passes requests to the frontend's nginx on :4200, adding the phone's tailnet address to `X-Forwarded-For`. nginx sets `X-Real-IP` to whoever connected to it (192.168… on home Wi-Fi). The backend's `auth/where.ts` reads these, but only from nginx or the Pi itself, to tell `home` from `tailscale`. Settings → People shows each person's last use and place, and **Home Wi-Fi only** (`users.home_only`, `auth/home-only.ts`) refuses a member's `/api`, sign-in, refresh, Socket.io and Siri away from home. Admins are never limited.
+On this HomeHub, `tailscale serve` on the Pi gives `https://….ts.net` and passes requests to the frontend's nginx on :4200, adding the phone's tailnet address to `X-Forwarded-For`. nginx sets `X-Real-IP` to whoever connected to it (192.168… on home Wi-Fi). The backend's `auth/where.ts` reads these, but only from nginx or the Pi itself, to tell `home` from `tailscale`. A request that reached nginx through Docker's port forwarder (`tailscale serve`, or anything over IPv6) is never `home`, since its forwarded address could be written by the phone. Ticking Home Wi-Fi only also closes that person's open Socket.io connections that aren't at home. Settings → People shows each person's last use and place, and **Home Wi-Fi only** (`users.home_only`, `auth/home-only.ts`) refuses a member's `/api`, sign-in, refresh, Socket.io and Siri away from home. Admins are never limited.
 
 ---
 

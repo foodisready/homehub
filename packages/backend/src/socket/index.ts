@@ -3,7 +3,7 @@ import { type Server as HttpServer } from 'http';
 import { verifyAccessToken } from '../auth/auth.service';
 import { logger } from '../logger';
 import { homeOnlyRefusal, mayUseFrom } from '../auth/home-only';
-import { whereFrom } from '../auth/where';
+import { atHome, whereFrom, type Where } from '../auth/where';
 
 let _io: Server | null = null;
 
@@ -26,7 +26,10 @@ export function initSocket(httpServer: HttpServer): Server {
       return next(new Error('Invalid or expired token'));
     }
     // "Home Wi-Fi only": no live updates away from home either.
-    if (!mayUseFrom(userId, whereFrom(socket.handshake.address, socket.handshake.headers))) return next(new Error(homeOnlyRefusal().error));
+    const where = whereFrom(socket.handshake.address, socket.handshake.headers);
+    if (!mayUseFrom(userId, where)) return next(new Error(homeOnlyRefusal().error));
+    socket.data.userId = userId;
+    socket.data.where = where;
     next();
   });
 
@@ -131,4 +134,17 @@ export function emitVacuumRooms(deviceId: number, rooms: object[]): void {
 /** A robot vacuum's status changed: what it's doing, its battery, bin or a problem. */
 export function emitVacuumStatus(deviceId: number, vacuum: object): void {
   _io?.emit('vacuum:status', { id: deviceId, vacuum });
+}
+
+/**
+ * Closes this person's live updates that aren't at home, when an admin ticks "Home Wi-Fi only": a
+ * connection is otherwise only checked when it opens.
+ */
+export function disconnectAway(userId: number): number {
+  if (!_io) return 0;
+  let closed = 0;
+  for (const socket of _io.of('/').sockets.values()) {
+    if (socket.data.userId === userId && !atHome(socket.data.where as Where)) { socket.disconnect(true); closed++; }
+  }
+  return closed;
 }

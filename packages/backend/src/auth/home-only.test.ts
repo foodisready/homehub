@@ -34,7 +34,10 @@ describe('Where HomeHub is used from', () => {
   it('HomeHub’s own services and the computer itself', () => {
     assert.equal(whereFrom('172.18.0.5', {}), 'local');
     assert.equal(whereFrom('127.0.0.1', {}), 'local');
-    assert.equal(whereFrom(nginx, { 'x-real-ip': '172.18.0.1', 'x-forwarded-for': '172.18.0.1' }), 'local');
+    // Through Docker's port forwarder (IPv6, or the computer itself) with no Tailscale entry: not known to be home.
+    assert.equal(whereFrom(nginx, { 'x-real-ip': '172.18.0.1', 'x-forwarded-for': '172.18.0.1' }), 'internet');
+    assert.equal(whereFrom(nginx, { 'x-real-ip': '172.18.0.1', 'x-forwarded-for': '192.168.86.36, 172.18.0.1' }), 'internet', 'a home address written over IPv6');
+    assert.equal(whereFrom(nginx, { 'x-real-ip': '172.18.0.1' }), 'internet');
     assert.equal(whereFrom(nginx, { 'x-real-ip': '203.0.113.9' }), 'internet');
   });
 });
