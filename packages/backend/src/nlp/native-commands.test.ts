@@ -112,6 +112,17 @@ describe('commands typed in Vietnamese and Chinese', () => {
       assert.equal(native.homeName('den ba', names), 'den ba');      // two names fit: left for the rules to ask
       assert.equal(native.homeName('đèn ngủ', names), 'đèn ngủ');
     });
+
+    it('finds a Vietnamese room said with or without "phòng" or "nhà"', () => {
+      const names = ['đèn bếp', 'đèn nhà bếp', 'đèn phòng khách', 'đèn phòng Brenden', 'đèn tranh'];
+      assert.equal(native.homeName('đèn phòng bếp', names), 'đèn bếp');
+      assert.equal(native.homeName('den phong bep', names), 'đèn bếp');
+      assert.equal(native.homeName('đèn nhà khách', names), 'đèn phòng khách');
+      assert.equal(native.homeName('đèn khách', names), 'đèn phòng khách');
+      assert.equal(native.homeName('đèn Brenden', names), 'đèn phòng Brenden');
+      assert.equal(native.homeName('đèn phòng tranh', names), 'đèn tranh');
+      assert.equal(native.homeName('đèn phòng ngủ', names), 'đèn phòng ngủ', 'nothing fits: left as typed');
+    });
   });
 
   describe('switching, and answering in the same language', () => {

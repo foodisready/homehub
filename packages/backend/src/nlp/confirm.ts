@@ -257,8 +257,9 @@ const REMEMBERED: Record<Lang, (phrase: string) => string> = {
 
 // ── The answer ──────────────────────────────────────────────────
 
+// 'phay': voice typing hears "phải" as "phẩy" (comma), which is never an answer on its own.
 const YES = new Set(['yes', 'y', 'yeah', 'yep', 'yup', 'ok', 'okay', 'sure', 'do it', 'yes please', 'please', 'correct', 'right', 'thats right',
-  'co', 'u', 'uh', 'vang', 'da', 'dung', 'dung roi', 'phai', 'duoc', 'co a', 'vang a', 'da vang', 'dong y',
+  'co', 'u', 'uh', 'vang', 'da', 'dung', 'dung roi', 'phai', 'phay', 'duoc', 'co a', 'vang a', 'da vang', 'dong y',
   '係', '系', '係呀', '系呀', '係啊', '好', '好呀', '好啊', '啱', '啱呀', '冇錯', '得', '得呀', '是', '是的', '对', '對', '对的', '嗯', '可以', '好的', '没错', '沒錯']
   .map((w) => fold(w)));
 const NO = new Set(['no', 'n', 'nope', 'cancel', 'dont', 'stop', 'wrong', 'never mind', 'no thanks', 'not that',

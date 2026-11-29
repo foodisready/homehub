@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { AiWarmupService } from '../../core/services/ai-warmup.service';
 import { ChatHistory, type ActionTaken, type ChatEntry, type HelpLink } from './chat-history';
 import { suggest, type ChatNames, type Chip } from './chat-suggest';
+import { actionLabel, replyLang } from './action-label';
 
 /** "Don't show again" on the Claude hint: this browser only. */
 const HINT_OFF_KEY = 'homehub.chat.claudeHint';
@@ -14,16 +15,6 @@ const MAX_RECENT = 8;
 /** Device states change: the names are fetched again when they're older than this. */
 const NAMES_STALE_MS = 30_000;
 
-// Human-readable labels for tool names
-const TOOL_LABELS: Record<string, string> = {
-  list_devices:       'Listed devices',
-  set_power_state:    'Toggled device',
-  get_energy_metrics: 'Checked energy',
-  create_schedule:    'Created schedule',
-  list_schedules:     'Listed schedules',
-  delete_schedule:    'Deleted schedule',
-  get_sunrise_sunset: 'Checked solar times',
-};
 
 @Component({
   selector: 'app-chat',
@@ -245,7 +236,7 @@ const TOOL_LABELS: Record<string, string> = {
                 @if (entry.actions?.length) {
                   <div class="actions-list">
                     @for (a of entry.actions!; track $index) {
-                      <span class="action-chip">{{ actionLabel(a) }}</span>
+                      <span class="action-chip">{{ actionLabel(a, entry) }}</span>
                     }
                   </div>
                 }
@@ -654,20 +645,8 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
   }
 
-  actionLabel(action: ActionTaken): string {
-    const base = TOOL_LABELS[action.tool] ?? action.tool;
-    const r = action.result as any;
-    // The tool refused or failed: say so, rather than claim it was done.
-    if (r?.error) return action.tool === 'set_power_state' ? "Couldn't switch a device" : `Didn't work: ${base.toLowerCase()}`;
-    if (action.tool === 'set_power_state' && r?.alias) {
-      return `${r.state === 'on' ? 'Turned on' : 'Turned off'}: ${r.alias}`;
-    }
-    if (action.tool === 'create_schedule' && r?.label) {
-      return `Created: "${r.label}"`;
-    }
-    if (action.tool === 'delete_schedule' && r?.deleted_id) {
-      return `Deleted schedule #${r.deleted_id}`;
-    }
-    return base;
+  /** The green tag, in the reply's language. */
+  actionLabel(action: ActionTaken, entry: ChatEntry): string {
+    return actionLabel(action, replyLang(entry.content));
   }
 }

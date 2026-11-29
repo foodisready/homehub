@@ -53,10 +53,38 @@ export const fold = (text: string) =>
  * exactly one name fits. Otherwise the name as typed, for the rules to match or ask about.
  */
 export function homeName(typed: string, names: string[] = [...listDeviceNames(), ...listSceneNames()]): string {
-  const wanted = fold(typed);
-  const fits = new Map<string, string>();
-  for (const n of names) if (fold(n) === wanted && !fits.has(normalize(n))) fits.set(normalize(n), n);
-  return fits.size === 1 ? [...fits.values()][0] : typed;
+  const fitting = (wanted: Set<string>) => {
+    const fits = new Map<string, string>();
+    for (const n of names) if (wanted.has(fold(n)) && !fits.has(normalize(n))) fits.set(normalize(n), n);
+    return fits;
+  };
+  const exact = fitting(new Set([fold(typed)]));
+  if (exact.size) return exact.size === 1 ? [...exact.values()][0] : typed;
+  // Said another way: "đèn phòng bếp" for "đèn bếp". The first way some name fits, if only one does.
+  for (const way of viRoomWays(fold(typed))) {
+    const other = fitting(new Set([way]));
+    if (other.size) return other.size === 1 ? [...other.values()][0] : typed;
+  }
+  return typed;
+}
+
+/**
+ * The same Vietnamese name with "phòng" (room) or "nhà" (house) before a word left out, swapped, or put
+ * in, in that order: "phòng bếp", "nhà bếp" and "bếp" are all the kitchen. Folded text in and out.
+ */
+export function viRoomWays(folded: string): string[] {
+  const words = folded.split(' ');
+  const left: string[] = [], swapped: string[] = [], added: string[] = [];
+  for (let i = 0; i < words.length - 1; i++) {
+    if (words[i] !== 'phong' && words[i] !== 'nha') continue;
+    const before = words.slice(0, i), after = words.slice(i + 1);
+    left.push([...before, ...after].join(' '));
+    swapped.push([...before, words[i] === 'phong' ? 'nha' : 'phong', ...after].join(' '));
+  }
+  if (!left.length && words.length >= 2) {
+    for (const w of ['nha', 'phong']) added.push([words[0], w, ...words.slice(1)].join(' '));
+  }
+  return [...new Set([...left, ...swapped, ...added])].filter((w) => w !== folded);
 }
 
 // ── Vietnamese ─────────────────────────────────────────────────

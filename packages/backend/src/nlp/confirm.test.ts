@@ -170,7 +170,7 @@ describe('Did you mean…?', () => {
 
   describe('the answer', () => {
     it('reads yes and no in each language, and anything else as a new command', () => {
-      for (const yes of ['yes', 'Yes!', 'ok', 'yep', 'có', 'co', 'Vâng ạ', 'đúng rồi', '係', '係呀', '好', '是', '对', '對', '嗯']) assert.equal(c.answerKind(yes), 'yes', yes);
+      for (const yes of ['yes', 'Yes!', 'ok', 'yep', 'có', 'co', 'Vâng ạ', 'đúng rồi', 'Dạ', 'phải', 'Phẩy', '係', '係呀', '好', '是', '对', '對', '嗯']) assert.equal(c.answerKind(yes), 'yes', yes);
       for (const no of ['no', 'No.', 'nope', 'cancel', 'không', 'khong', 'sai', '唔係', '唔好', '不是', '不要', '取消']) assert.equal(c.answerKind(no), 'no', no);
       for (const other of ['turn on the kitchen', 'yes turn on the porch', 'bật đèn bếp', '開燈', '']) assert.equal(c.answerKind(other), null, other);
     });
