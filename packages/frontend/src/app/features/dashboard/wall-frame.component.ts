@@ -6,7 +6,7 @@ import { LockService } from '../../core/lock/lock.service';
 import { AppUpdateService } from '../../core/services/app-update.service';
 import { SystemService } from '../../core/services/system.service';
 import { AuthService } from '../../core/auth/auth.service';
-import { setWallHome, wallGoHome } from '../../core/wall-home';
+import { isWallHome, setWallHome, wallGoHome } from '../../core/wall-home';
 import { ChatComponent } from '../chat/chat.component';
 import { ChatHistory } from '../chat/chat-history';
 
@@ -192,6 +192,12 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
             <label>From <input type="time" [(ngModel)]="nightFrom" (ngModelChange)="saveNight()" [disabled]="!nightOn" /></label>
             <label>Until <input type="time" [(ngModel)]="nightTo" (ngModelChange)="saveNight()" [disabled]="!nightOn" /></label>
           </div>
+          @if (!tablet) {
+            <div class="row">
+              <label class="check"><input type="checkbox" [ngModel]="phoneStart()" (ngModelChange)="setPhoneStart($event)" /> Open HomeHub here on this phone</label>
+            </div>
+            <p class="tip">The HomeHub icon on this phone’s home screen then opens the wall display, and comes back to it after 2 minutes away. On an iPhone, tick it in HomeHub opened from the home-screen icon: Safari keeps its own settings apart.</p>
+          }
           <div class="row">
             <label class="check"><input type="checkbox" [ngModel]="speakAnswers()" (ngModelChange)="setSpeak($event)" /> Speak answers in Ask HomeHub</label>
           </div>
@@ -237,7 +243,7 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
             <button type="button" data-no-auto-full (click)="leave()">Leave wall display</button>
           </div>
           <p class="tip">Leaving opens the rest of HomeHub for a while: <b>Home</b> comes back here, and so does the tablet by itself after 2 minutes without a touch.{{ lock.pinSet() ? ' Leaving asks for the PIN.' : '' }}
-            <button type="button" class="linkish" (click)="stopBeingWall()">Stop using this tablet as a wall display</button></p>
+            <button type="button" class="linkish" (click)="stopBeingWall()">Stop using this {{ tablet ? 'tablet' : 'phone' }} as a wall display</button></p>
           @if (version(); as v) {
             <p class="tip ver">HomeHub {{ v }}{{ updates.outdated() ? ' · this screen has an older version and loads the new one once nobody’s using it' : '' }}</p>
           }
@@ -305,6 +311,15 @@ export class WallFrameComponent implements OnInit, OnDestroy {
     this.chatKeep = setTimeout(() => { if (!this.chatOpen()) this.chatHistory.clear(); }, CHAT_KEEP_MS);
   }
 
+  /** A tablet or bigger; a phone opens the wall display at start only when ticked. */
+  readonly tablet = wallSized();
+  readonly phoneStart = signal(isWallHome());
+
+  setPhoneStart(on: boolean): void {
+    setWallHome(on);
+    this.phoneStart.set(on);
+  }
+
   setSpeak(on: boolean): void {
     this.speakAnswers.set(on);
     try { localStorage.setItem(SPEAK_KEY, on ? 'on' : 'off'); } catch { /* this visit */ }
@@ -369,7 +384,8 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
-    setWallHome(wallSized());
+    // A tablet becomes a wall display by opening it; a phone only when it's ticked in ⋯ (phoneStart).
+    if (wallSized()) setWallHome(true);
     this.timers.push(setInterval(() => this.now.set(Date.now()), 15_000));
     this.http.get<{ timezone?: string }>('/api/home-settings').subscribe({ next: (h) => this.timeZone.set(h.timezone), error: () => undefined });
     this.loadWeather();
@@ -531,7 +547,7 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   /** For good, after the PIN: HomeHub opens on the Dashboard here again, and doesn't come back by itself. */
   stopBeingWall(): void {
     this.menu.set(false);
-    this.lock.askPin('stop using this tablet as a wall display', () => {
+    this.lock.askPin('stop using this device as a wall display', () => {
       this.leaving = true;
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
       setWallHome(false);
