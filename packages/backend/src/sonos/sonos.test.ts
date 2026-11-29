@@ -253,6 +253,10 @@ describe('Sonos speakers', () => {
     assert.deepEqual(protocol.parseNowPlaying(`<TrackMetaData>${DIDL('<r:streamContent>Talk show</r:streamContent>')}</TrackMetaData>`,
       `<CurrentURIMetaData>${DIDL('<dc:title>BBC Radio 4</dc:title>')}</CurrentURIMetaData>`), { title: 'Talk show', artist: 'BBC Radio 4', album: null, art: null });
     assert.deepEqual(protocol.parseNowPlaying('<TrackMetaData>NOT_IMPLEMENTED</TrackMetaData>'), { title: null, artist: null, album: null, art: null });
+    // A Spotify song: its address, for the ♡. Not for a station.
+    assert.equal(protocol.parseNowPlaying('<TrackURI>x-sonos-spotify:spotify%3atrack%3a5rVMDtR9mJrL08OTmMb7nn?sid=12&amp;flags=8232&amp;sn=1</TrackURI><TrackMetaData>NOT_IMPLEMENTED</TrackMetaData>').spotify,
+      'spotify:track:5rVMDtR9mJrL08OTmMb7nn');
+    assert.equal(protocol.parseNowPlaying('<TrackURI>x-sonosapi-radio:spotify%3aartistRadio%3aabc?sid=12</TrackURI>').spotify, undefined);
     for (const [raw, want] of [['http://lh6.ggpht.com/a.jpg', 'https://lh6.ggpht.com/a.jpg'], ['/getaa?s=1&u=x', '/getaa?s=1&u=x'], ['/etc/passwd', null], ['javascript:alert(1)', null], ['', null]] as const) {
       assert.equal(protocol.coverOf(raw), want, raw);
     }

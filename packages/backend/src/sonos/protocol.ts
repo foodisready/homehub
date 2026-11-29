@@ -144,6 +144,8 @@ export interface NowPlaying {
   title: string | null; artist: string | null; album: string | null;
   /** Its cover: a web image (https), or a picture on the speaker ("/getaa?…", shown through HomeHub). */
   art?: string | null;
+  /** A Spotify song playing: its address (spotify:track:…), for the ♡ that likes it. */
+  spotify?: string;
 }
 
 /** A cover the app can show: a web image upgraded to https, or a path on the speaker. Null otherwise. */
@@ -170,7 +172,9 @@ export function parseNowPlaying(positionInfo: string, mediaInfo?: string): NowPl
     if (parts.length >= 2) { artist = parts[0]; title = parts.slice(1).join(' - '); } else { title = stream; artist = station; }
     if (!artist && station) artist = station;
   }
-  return { title, artist, album, art };
+  // A Spotify song: "x-sonos-spotify:spotify%3atrack%3a<id>?sid=12…" (not a station, album or playlist).
+  const song = /spotify(?::|%3a)track(?::|%3a)([A-Za-z0-9]{22})/i.exec(decodeXml(tagOf(positionInfo, 'TrackURI') ?? ''));
+  return { title, artist, album, art, ...(song ? { spotify: `spotify:track:${song[1]}` } : {}) };
 }
 
 export async function nowPlaying(ip: string): Promise<NowPlaying> {

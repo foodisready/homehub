@@ -77,6 +77,10 @@ class FakeSpotify {
       this.saved.push(`${url.pathname} ${body}`);
       return this.json(res, 201, { snapshot_id: 's1' });
     }
+    if (req.method === 'GET' && url.pathname === '/api/me/library/contains') {
+      const uri = url.searchParams.get('uris') ?? '';
+      return this.json(res, 200, [this.saved.some((x) => x.includes(encodeURIComponent(uri)))]);
+    }
     if (req.method === 'PUT') {
       if (this.oldScope) return this.json(res, 403, { error: { status: 403, message: 'Insufficient client scope' } });
       // Spotify's own stations can't be followed by a personal app.
@@ -266,6 +270,16 @@ describe('Spotify search and library', () => {
     sp.oldScope = false;
     assert.equal(old.body.code, 'RECONNECT');
     assert.equal((await send('POST', '/save', { uri: 'spotify:artist:x' })).status, 400);
+  });
+
+  it('says whether a song is in Liked songs already, for the ♡ on what’s playing', async () => {
+    sp.saved = [];
+    const song = `spotify:track:${id22('f')}`;
+    assert.deepEqual((await get(`/saved?uri=${encodeURIComponent(song)}`)).body, { saved: false });
+    assert.equal((await send('POST', '/save', { uri: song })).status, 200);
+    assert.deepEqual((await get(`/saved?uri=${encodeURIComponent(song)}`)).body, { saved: true });
+    assert.equal((await get('/saved?uri=spotify%3Aartist%3Ax')).status, 400);
+    assert.equal((await get('/saved')).status, 400);
   });
 
   it('adds a song to one of their own playlists, and lists only those it can', async () => {

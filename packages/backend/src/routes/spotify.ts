@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { requireAdmin } from '../middleware/auth';
 import { logger } from '../logger';
 import {
-  SpotifyError, clientId, connection, disconnect, finishSignIn, addToPlaylist, library, ownPlaylists, recent, redirectUriFor, saveToLibrary, search, setClientId, signInUrl,
+  SpotifyError, clientId, connection, disconnect, finishSignIn, addToPlaylist, isSaved, library, ownPlaylists, recent, redirectUriFor, saveToLibrary, search, setClientId, signInUrl,
 } from '../spotify/spotify';
 
 /** Spotify search and library for the Sonos picker, at /api/spotify (spotify/spotify.ts). */
@@ -70,6 +70,13 @@ spotifyRouter.post('/save', async (req: Request, res: Response) => {
   const uri = typeof req.body?.uri === 'string' ? req.body.uri.trim() : '';
   if (!uri) return res.status(400).json({ error: '`uri` is required', code: 'VALIDATION_ERROR' });
   try { res.json(await saveToLibrary(userOf(req), uri)); } catch (err) { failed(res, err); }
+});
+
+/** GET /api/spotify/saved?uri= — { saved } whether it's in this person's library (a song: Liked songs). */
+spotifyRouter.get('/saved', async (req: Request, res: Response) => {
+  const uri = typeof req.query.uri === 'string' ? req.query.uri.trim() : '';
+  if (!uri) return res.status(400).json({ error: '`uri` is required', code: 'VALIDATION_ERROR' });
+  try { res.json({ saved: await isSaved(userOf(req), uri) }); } catch (err) { failed(res, err); }
 });
 
 /** GET /api/spotify/own-playlists — the playlists this person can add a song to. */

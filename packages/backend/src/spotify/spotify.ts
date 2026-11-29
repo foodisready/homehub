@@ -352,6 +352,18 @@ export async function saveToLibrary(userId: number, uri: string): Promise<{ save
   return { saved: true, kind };
 }
 
+/**
+ * Whether a song, album or playlist is in this person's library already (a song: in Liked songs), through
+ * GET /me/library/contains: /me/tracks/contains answers 403 to a personal app (tried 2026-11-29).
+ */
+export async function isSaved(userId: number, uri: string): Promise<boolean> {
+  const m = URI.exec(uri);
+  if (!m) throw new SpotifyError('That isn’t a Spotify song, album or playlist.', 'FAILED', 400);
+  const refused = 'To see your Liked songs, Spotify needs you to sign in to it once more.';
+  const answer = await call<unknown>(userId, '/me/library/contains', { uris: `spotify:${m[1]}:${uri.split(':')[2]}` }, refused);
+  return Array.isArray(answer) && answer[0] === true;
+}
+
 // ── Adding a song to a playlist ────────────────────────────────
 
 export interface OwnPlaylist { uri: string; title: string; art: string | null }
