@@ -34,6 +34,7 @@ import { NicknameChipsComponent, type NicknameSuggestion } from '../../shared/ni
 import { ThermostatRangesComponent } from '../../shared/thermostat/thermostat-ranges.component';
 import { DeviceLockComponent } from '../../shared/lock/device-lock.component';
 import { SpotifyConnectComponent } from '../../shared/spotify/spotify-connect.component';
+import { SiriSetupComponent } from '../../shared/siri/siri-setup.component';
 import { LockService } from '../../core/lock/lock.service';
 
 interface ChatStats {
@@ -111,7 +112,7 @@ const DRIVER_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [SecretInputDirective, NicknameChipsComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent],
+  imports: [SecretInputDirective, NicknameChipsComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
   styles: [`
     .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; }
     .topbar h1 { font-size:1.4rem; font-weight:700; }
@@ -1062,6 +1063,13 @@ const DRIVER_LABEL: Record<string, string> = {
       }
 
       <div class="section">
+        <button type="button" id="section-siri" class="section-title section-toggle" (click)="toggleSection('siri')" [attr.aria-expanded]="isSectionOpen('siri')">
+          <span class="chev">{{ isSectionOpen('siri') ? '▾' : '▸' }}</span> Siri on iPhone and iPad
+        </button>
+        @if (isSectionOpen('siri')) { <div class="card"><app-siri-setup /></div> }
+      </div>
+
+      <div class="section">
         <button type="button" id="section-spotify" class="section-title section-toggle" (click)="toggleSection('spotify')" [attr.aria-expanded]="isSectionOpen('spotify')">
           <span class="chev">{{ isSectionOpen('spotify') ? '▾' : '▸' }}</span> Spotify
         </button>
@@ -1390,6 +1398,11 @@ export class SettingsComponent implements OnInit, OnDestroy {
     out.push({
       key: 'chat-commands', name: 'Chat commands', group: 'Talking to HomeHub', icon: 'list', hue: '#7aa2c9',
       status: 'What you can say', words: 'chat commands help examples say',
+    });
+    out.push({
+      key: 'siri', name: 'Siri', group: 'Talking to HomeHub', icon: 'mic', hue: '#a78bfa',
+      status: '“Hey Siri” on an iPhone or iPad',
+      words: 'siri iphone ipad apple shortcuts hey siri voice key phone',
     });
     const voice = this.chatStats()?.voice;
     if (voice && voice.total > 0) {

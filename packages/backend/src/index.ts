@@ -35,6 +35,7 @@ import { roombaRouter } from './routes/roomba';
 import { lgtvRouter } from './routes/lgtv';
 import { sonosRouter } from './routes/sonos';
 import { spotifyRouter } from './routes/spotify';
+import { siriKeysRouter, siriRouter } from './routes/siri';
 import { startRoombaUpdates } from './roomba/service';
 import { honeywellRouter } from './routes/honeywell';
 import { startHoneywell } from './honeywell/honeywell';
@@ -125,6 +126,9 @@ app.use('/sos', sosButtonRouter);
 // ── A backup HomeHub fetching the active one's settings: the pairing code is the auth.
 app.use('/sync', backupSyncPublicRouter);
 
+// ── Siri Shortcuts on an iPhone or iPad: the Siri key is the auth (routes/siri.ts).
+app.use('/api/siri', siriRouter);
+
 // ── All routes below require a valid JWT ──────────────────────
 app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   authenticate(req, res, next);
@@ -151,6 +155,7 @@ app.use('/api/roomba',    roombaRouter);
 app.use('/api/lgtv',      lgtvRouter);
 app.use('/api/sonos',     sonosRouter);
 app.use('/api/spotify',   spotifyRouter);
+app.use('/api/siri-keys', siriKeysRouter);
 app.use('/api/honeywell', requireAdmin, honeywellRouter);
 app.use('/api/motion',    requireAdmin, motionRouter);
 app.use('/api/sensors',   sensorsRouter);

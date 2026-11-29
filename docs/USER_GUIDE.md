@@ -65,6 +65,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Restart the voice bridge](#restart-the-voice-bridge)
   - [Go back a version](#go-back-a-version)
 - [Voice control](#voice-control)
+  - [Siri on iPhone and iPad](#siri-on-iphone-and-ipad)
 - [Troubleshooting](#troubleshooting)
 
 ## Find a setting
@@ -1007,6 +1008,20 @@ A Cantonese command HomeHub didn't understand is listed under **Settings → Tea
 Voice also understands Vietnamese, and answers in it. Tick **Vietnamese** in **Settings → Voice control**, which downloads about 150 MB more, and give your devices Vietnamese nicknames in **Settings → Devices**, such as đèn bếp. Add one for each way your household says it, such as đèn bếp and đèn nhà bếp, because a word more or less counts as a different name. Say the verb, then the nickname: bật đèn bếp, tắt đèn bếp, mở cửa ga-ra, đóng cửa ga-ra. Add how long to turn something on for a while: bật đèn bếp mười phút. If HomeHub isn't sure whether you said bật or tắt, it asks "Bật hay tắt đèn bếp?" and switches nothing until you answer. See [Vietnamese](../packages/voice-bridge/README.md#vietnamese).
 
 Voice also understands Mandarin, and answers in it, in simplified characters. Tick **Mandarin** in **Settings → Voice control**, which downloads about 300 MB more, or 60 MB if Cantonese is on. Mandarin uses your Chinese nicknames: a nickname such as 廚房燈 or 厨房灯 works in Cantonese and Mandarin alike, because HomeHub matches it by how it sounds in the language you speak. Say the verb, then the nickname, or the nickname first: 打开厨房灯, 关掉厨房灯, 把厨房灯打开, 厨房灯关了. Add how long to turn something on for a while: 打开厨房灯十分钟, 开厨房灯半小时. 现在几点？ and 今天天气怎么样？ are answered too. With Cantonese on as well, a command that's clearly Mandarin, such as 把客厅灯打开, is answered in Mandarin. Anything else is tried as Cantonese first. See [Mandarin](../packages/voice-bridge/README.md#mandarin).
+
+
+### Siri on iPhone and iPad
+
+An iPhone or iPad can't listen for HomeHub's wake words: only Siri can listen with the screen off. So HomeHub works with Siri through a Shortcut. Say **"Hey Siri, HomeHub"**, then your command, such as "turn on the kitchen lights for 30 minutes", and Siri says HomeHub's answer. It understands what Chat understands, in English, Cantonese, Mandarin and Vietnamese, and it works with the phone locked and away from home.
+
+Set it up in **Settings → Siri on iPhone and iPad**, on the iPhone or iPad itself, opened from HomeHub's address starting with **https://** (the Tailscale one):
+
+1. Under **Your Siri keys**, name the device and select **Make a Siri key**. Copy the key: it's shown only once. **Try** sends a command with it, to check it works.
+2. Choose your language, and follow the steps shown to make the Shortcut in the **Shortcuts** app: **Dictate Text**, **Get Contents of URL** (with the address and key, which the page lets you copy), **Get Dictionary Value** for `say`, and **Speak Text**. The shortcut's name is what you say after "Hey Siri": for Cantonese, name it something like 屋企 and set Dictate Text to Cantonese.
+
+Make one shortcut for each language you speak. When HomeHub asks before switching something ("Should I turn on Porch light?"), say "Hey Siri, HomeHub" and then yes or no within two minutes, or add the optional steps on the page so the shortcut listens for the answer itself.
+
+A Siri key acts as the person who made it, as Chat does, but it can't change HomeHub's settings. Each device has its own key: remove a lost phone's in the same place, and it stops working at once. An administrator sees, and can remove, everyone's keys. An iPhone or iPad away from home reaches HomeHub through Tailscale, so keep Tailscale on it.
 
 ## Troubleshooting
 

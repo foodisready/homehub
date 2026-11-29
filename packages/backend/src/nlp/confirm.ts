@@ -355,6 +355,12 @@ export function setPending(who: string, proposal: Proposal, now = Date.now()): v
   waiting.set(who, { proposal, until: now + PENDING_MS });
 }
 
+/** Whether `who` has a question waiting for a yes or no, without taking it. */
+export function isPending(who: string, now = Date.now()): boolean {
+  const w = waiting.get(who);
+  return !!w && w.until > now;
+}
+
 /** The question `who` was last asked, if it's still waiting. Taken: a second answer finds nothing. */
 export function takePending(who: string, now = Date.now()): Proposal | null {
   const w = waiting.get(who);

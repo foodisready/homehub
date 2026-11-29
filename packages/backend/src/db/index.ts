@@ -170,6 +170,19 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE scene_actions ADD COLUMN play TEXT'); } catch {}
   // A scene's Sonos Play action: the volume it sets on that speaker first. Null: left as it is.
   try { db.exec('ALTER TABLE scene_actions ADD COLUMN volume INTEGER'); } catch {}
+  // Siri keys (siri/keys.ts): each lets one person's iPhone or iPad Shortcut talk to HomeHub. Only a hash
+  // of the key is kept. Not in JSON backups.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS voice_keys (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name         TEXT    NOT NULL,
+      key_hash     TEXT    NOT NULL UNIQUE,
+      hint         TEXT    NOT NULL,
+      created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+      last_used_at TEXT
+    );
+  `);
   // Each person's Spotify sign-in (spotify/spotify.ts). Not in backups: the tokens stay on this HomeHub.
   db.exec(`
     CREATE TABLE IF NOT EXISTS spotify_accounts (
