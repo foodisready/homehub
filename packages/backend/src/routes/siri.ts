@@ -20,13 +20,38 @@ import { logger } from '../logger';
 export const siriRouter = Router();
 export const siriKeysRouter = Router();
 
-// Wrong keys from one address: ten in a quarter of an hour, then it waits.
+// Wrong keys: ten from one address in a quarter of an hour, or 100 from everywhere, then wrong ones wait.
+// A right key is always answered, so this can't lock out the household's phones. Keys are 32 random
+// characters, so this is against noise more than guessing.
 const WINDOW_MS = 15 * 60_000;
 const MAX_WRONG = 10;
+const MAX_WRONG_ALL = 100;
+const MAX_ADDRESSES = 1000;
 const wrong = new Map<string, number[]>();
 
-const addressOf = (req: Request) =>
-  String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown';
+/**
+ * Where a request came from: the connection, and the address HomeHub's own nginx added, which is the
+ * last in X-Forwarded-For (it appends). The first can be anything a caller writes.
+ */
+const addressOf = (req: Request) => {
+  const forwarded = String(req.headers['x-forwarded-for'] ?? '').split(',').map((a) => a.trim()).filter(Boolean);
+  return `${req.socket.remoteAddress ?? 'unknown'}|${forwarded.at(-1) ?? ''}`;
+};
+
+/** The wrong keys within the window: from `address`, and from everywhere. Forgets the older ones. */
+function wrongSoFar(address: string, now: number): { here: number[]; all: number } {
+  let all = 0;
+  for (const [a, times] of wrong) {
+    const kept = times.filter((t) => now - t < WINDOW_MS);
+    if (kept.length) { wrong.set(a, kept); all += kept.length; } else wrong.delete(a);
+  }
+  return { here: wrong.get(address) ?? [], all };
+}
+
+function noteWrong(address: string, here: number[], now: number): void {
+  if (!wrong.has(address) && wrong.size >= MAX_ADDRESSES) wrong.delete(wrong.keys().next().value!);
+  wrong.set(address, [...here, now].slice(-MAX_WRONG));
+}
 
 /** For tests. */
 export function forgetWrongKeys(): void { wrong.clear(); }
@@ -43,16 +68,17 @@ export function forSpeaking(text: string): string {
 }
 
 siriRouter.post('/', async (req: Request, res: Response) => {
-  const address = addressOf(req);
-  const now = Date.now();
-  const recent = (wrong.get(address) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (recent.length >= MAX_WRONG) {
-    return res.status(429).json({ error: 'Too many wrong Siri keys. Try again later.', say: 'Too many wrong Siri keys. Try again later.', code: 'RATE_LIMITED' });
-  }
   const header = req.headers.authorization ?? '';
   const owner = header.startsWith('Bearer ') ? keyOwner(header.slice(7).trim()) : null;
   if (!owner) {
-    wrong.set(address, [...recent, now]);
+    const address = addressOf(req);
+    const now = Date.now();
+    const { here, all } = wrongSoFar(address, now);
+    if (here.length >= MAX_WRONG || all >= MAX_WRONG_ALL) {
+      const say = 'Too many wrong Siri keys. Try again later.';
+      return res.status(429).json({ error: say, say, code: 'RATE_LIMITED' });
+    }
+    noteWrong(address, here, now);
     logger.warn({ address }, 'Siri request with a wrong key');
     const say = 'HomeHub doesn’t know this Siri key. Make a new one in HomeHub, Settings, Siri.';
     return res.status(401).json({ error: say, say, code: 'UNAUTHORIZED' });

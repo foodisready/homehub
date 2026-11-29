@@ -133,6 +133,15 @@ describe('Siri commands', () => {
     for (let i = 0; i < 9; i++) await siri('hhs_wrong', 'x');
     assert.equal((await siri('hhs_wrong', 'x')).status, 429);
     assert.equal(calls.length, 1);
+    // A right key is still answered.
+    const fine = (await keys('POST', '', { name: 'New phone' })).body.key;
+    assert.equal((await siri(fine, 'turn on porch light')).status, 200);
+    // A made-up X-Forwarded-For doesn't make a fresh address: nginx's own, the last, is what counts.
+    const spoofed = await fetch(`${base}/api/siri`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer hhs_wrong', 'x-forwarded-for': '1.2.3.4' }, body: '{"text":"x"}' });
+    assert.equal(spoofed.status, 401, 'counted under its own address');
+    for (let i = 0; i < 9; i++) await fetch(`${base}/api/siri`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer hhs_wrong', 'x-forwarded-for': `9.9.9.${i}, 1.2.3.4` }, body: '{"text":"x"}' });
+    const again = await fetch(`${base}/api/siri`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer hhs_wrong', 'x-forwarded-for': '7.7.7.7, 1.2.3.4' }, body: '{"text":"x"}' });
+    assert.equal(again.status, 429, 'changing the first address doesn’t help');
   });
 
   it('reads markdown out as words', () => {
