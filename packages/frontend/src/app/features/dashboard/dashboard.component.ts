@@ -324,6 +324,12 @@ export class DashboardComponent implements OnInit, OnDestroy {
   ) {
     this.wall = route.snapshot.data['wall'] === true;
     this.view.set(loadView(this.wall ? WALL_VIEW_KEY : VIEW_KEY));
+    // Opened from a link that names the view, such as Chat's help answer ("Open the map"): shown, and kept.
+    const asked = route.snapshot.queryParamMap.get('view');
+    if (!this.wall && (asked === 'rooms' || asked === 'list' || asked === 'map')) {
+      this.setView(asked);
+      void router.navigate([], { relativeTo: route, queryParams: { view: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
     // The wall display's Home: a room opened from the map closes too, back to the map.
     effect(() => { wallGoHome(); untracked(() => this.mapRoom.set(null)); });
   }

@@ -15,7 +15,15 @@ export interface ChatEntry {
   by?: 'rules' | 'model';
   model?: string;
   seconds?: number;
+  /** A help answer's buttons to the screens that do it (backend nlp/help.ts). */
+  links?: HelpLink[];
+  /** Questions to tap next. Shown under the latest answer only. */
+  next?: string[];
+  /** Claude could have done more here: an admin sees how to turn it on, a member to ask one. */
+  hint?: 'admin' | 'member';
 }
+
+export interface HelpLink { label: string; path: string; query?: Record<string, string> }
 
 const KEY = 'homehub.chat';
 /** Enough to scroll back through; the model is only ever sent the last 10. */

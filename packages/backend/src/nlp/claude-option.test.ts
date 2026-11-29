@@ -690,6 +690,43 @@ describe('Claude Haiku option', () => {
     }
   });
 
+  it('with Claude: a "how do I…?" question is answered from the guide, with buttons, and can set it up', async () => {
+    choice.setClaudeKey(KEY); choice.setAiMode('claude');
+    anthropic.chat = [message([{ type: 'text', text: 'Open Daily check-in on the Family page. Want me to set one up? Tell me who and by what time.' }])];
+    const r = await nlp.processMessage('How does the daily check-in work?', [], 'user:1', 'admin');
+    assert.match(r.response, /Want me to set one up/);
+    assert.deepEqual(r.help?.links.map((l) => l.path), ['/family']);
+    const req = anthropic.requests.at(-1);
+    assert.match(req.system, /This message asks how to use HomeHub/);
+    assert.match(req.system, /## Daily check-in/);
+    assert.match(req.system, /Tell us if there’s no activity at Mum’s by 10 AM/);
+    assert.ok(req.tools.some((t: any) => t.name === 'create_checkin'), 'Claude can set it up');
+    assert.equal(switched.length, 0);
+    // Asked through a help question, a check-in is still read back and saved only on a yes.
+    anthropic.chat = [tool('create_checkin', { name: 'Mum', by: '10:00', lang: 'en' })];
+    const asked = await nlp.processMessage('How do I make sure Mum is up by 10 every day, can I set a check-in?', [], 'user:1', 'admin');
+    assert.match(asked.response, /^Should I set up a check-in for Mum\?/);
+    await nlp.processMessage('no', [], 'user:1', 'admin');
+    assert.equal((db.prepare('SELECT COUNT(*) n FROM checkins').get() as { n: number }).n, 0);
+  });
+
+  it('with Claude unreachable, a help question is answered by HomeHub itself, never the local model', async () => {
+    choice.setClaudeKey(KEY); choice.setAiMode('claude');
+    anthropic.status = 500;
+    const r = await nlp.processMessage('How does SOS work?', [], 'user:1', 'admin');
+    assert.match(r.response, /call for help/);
+    assert.equal(r.help?.links[0].path, '/family');
+    assert.equal(ollama.requests.length, 0);
+  });
+
+  it('"what can HomeHub do?" is HomeHub’s own answer, even with Claude', async () => {
+    choice.setClaudeKey(KEY); choice.setAiMode('claude');
+    const r = await nlp.processMessage('What can you do?', [], 'user:1', 'admin');
+    assert.match(r.response, /In this home, HomeHub runs 2 lights and plugs/);
+    assert.match(r.response, /I can also set up schedules/);
+    assert.equal(anthropic.requests.length, 0);
+  });
+
   it('the local model has no setup tools, and isn’t told it can set them up', async () => {
     await nlp.processMessage('remind me to drink water at 3pm', [], 's7', 'admin');
     const chatReq = ollama.requests.find((q) => Array.isArray(q.tools));

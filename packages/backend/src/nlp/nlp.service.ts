@@ -19,7 +19,7 @@ import { durationAtEnd, hasChinese, MANDARIN, runNativeCommand } from './native-
 import { recordCommand } from './command-log';
 import { looksLikeToolCall, toolArguments, toolCallInText } from './tool-args';
 import { asksForLater, primeRewrite, rewriteMessage } from './rewrite';
-import { answerKind, askText, confirm, declined, propose, refusedText, setPending, takePending, type Lang, type Proposal } from './confirm';
+import { answerKind, askText, confirm, declined, isPending, propose, refusedText, setPending, takePending, type Lang, type Proposal } from './confirm';
 import { understandPrompt, understandWithClaude, understandWithOllama, type HomeNames, type UnderstandResult } from './understand';
 import { CLAUDE_LABEL, claudeErrorText, claudeInUse, recordClaudeFailure, recordClaudeUse } from './ai-choice';
 import { chatWithClaude, ClaudeChatError } from './claude-chat';
@@ -27,6 +27,7 @@ import { warmupDone, warmupStarted, warmupStep } from './warmup';
 import { cronProblem } from '../routes/cron-check';
 import { PLAN_DECLINED, runSetupTool, setPlan, SETUP_TOOL_NAMES, SETUP_TOOLS, takePlan } from './setup-tools';
 import { HISTORY_TOOL, runHistoryTool } from './history-tool';
+import { answerHelp, claudeHint, helpExtras, helpInstructions, helpQuestion, type HelpAsked, type HelpExtras } from './help';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -676,7 +677,7 @@ export async function resolveTools(
 
 // ── HomeHub's own rules, then a plain rewrite ───────────────────
 
-type Handled = { response: string; actions: ActionTaken[] };
+type Handled = { response: string; actions: ActionTaken[]; help?: HelpExtras };
 
 const CHAT_QUESTION = { timeoutMs: 6_000, windowMs: FOLLOW_UP_MS.chat };
 
@@ -887,7 +888,7 @@ HomeHub learns names: when someone says yes to its question, it remembers the wo
  * With the household's Anthropic key: Claude Haiku answers, with the same tools as the local chat.
  * Null when there's no key or Claude couldn't answer; then this HomeHub's model does, as before.
  */
-async function byClaudeChat(text: string, history: ChatMessage[], who: string, lang: Lang | undefined, admin = false): Promise<Handled | null> {
+async function byClaudeChat(text: string, history: ChatMessage[], who: string, lang: Lang | undefined, admin = false, extra = ''): Promise<Handled | null> {
   const key = claudeInUse();
   if (!key) return null;
   // Claude never switches anything itself either: a switch becomes "Did you mean…?", as with the form.
@@ -925,7 +926,7 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
   };
   try {
     const r = await chatWithClaude(text, history, {
-      apiKey: key, system: buildSystemPrompt() + claudeStyle(), tools: [...TOOLS, ...SETUP_TOOLS, HISTORY_TOOL], execute, stop: () => asked !== null,
+      apiKey: key, system: buildSystemPrompt() + claudeStyle() + extra, tools: [...TOOLS, ...SETUP_TOOLS, HISTORY_TOOL], execute, stop: () => asked !== null,
     });
     recordClaudeUse(r.inputTokens, r.outputTokens);
     if (asked) return asked;
@@ -942,6 +943,28 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
   }
 }
 
+/**
+ * "How do I…?" (help.ts): with Claude, Claude answers from the guide's sections and can set it up; without
+ * it, or if Claude can't be reached, HomeHub answers from its own summaries. Never switches anything.
+ * "What can HomeHub do?" is always HomeHub's own: it's about this home, and needs no model.
+ */
+async function byHelp(asked: HelpAsked, text: string, history: ChatMessage[], ctx: ToolContext): Promise<Handled> {
+  const claude = !!claudeInUse();
+  if (claude && !asked.general) {
+    const r = await byClaudeChat(text, history, ctx.who, asked.lang, ctx.admin, helpInstructions(asked, ctx));
+    if (r) return { ...r, help: helpExtras(asked, ctx) };
+  }
+  const local = answerHelp(asked, ctx, claude);
+  return { response: local.response, actions: [], help: local.help };
+}
+
+/** Answered by this HomeHub's model, which Claude would have understood better: say so, once a day. */
+function localModelHint(ctx: ToolContext): HelpExtras | null {
+  if (claudeInUse() || isPending(ctx.who)) return null;
+  const hint = claudeHint(ctx);
+  return hint ? { links: [], suggestions: [], hint } : null;
+}
+
 async function byRewrite(text: string): Promise<Handled | null> {
   const plain = await rewriteMessage(text, { keepAlive: keepAlive() });
   return plain ? byRules(plain, 'rewrite') : null;
@@ -954,7 +977,7 @@ export async function processMessage(
   history: ChatMessage[],
   who = 'chat',
   role?: string,
-): Promise<{ response: string; actions: ActionTaken[] }> {
+): Promise<{ response: string; actions: ActionTaken[]; help?: HelpExtras }> {
   const ctx: ToolContext = { who, admin: role === 'admin' };
   const answered = await byAnswer(userMessage, who);
   if (answered) return answered;
@@ -964,6 +987,9 @@ export async function processMessage(
     recordCommand(userMessage, 'rules');
     return handled;
   }
+
+  const help = helpQuestion(userMessage);
+  if (help) return byHelp(help, userMessage, history, ctx);
 
   const { asked, answer } = await byModelReading(userMessage, who);
   if (answer) return answer;
@@ -992,6 +1018,8 @@ export type StreamEvent =
   /** Who answers: HomeHub's own rules, or the AI model (named). Sent first. */
   | { type: 'meta'; by: 'rules' | 'model'; model?: string }
   | { type: 'action'; action: ActionTaken }
+  /** Under the answer: buttons to screens, questions to tap next, and whether to mention Claude (help.ts). */
+  | ({ type: 'help' } & HelpExtras)
   | { type: 'token';  content: string }
   | { type: 'done' }
   | { type: 'error';  message: string };
@@ -1018,6 +1046,18 @@ export async function* processMessageStream(
     yield { type: 'meta', by: 'rules' };
     for (const action of handled.actions) yield { type: 'action', action };
     yield { type: 'token', content: handled.response };
+    yield { type: 'done' };
+    return;
+  }
+
+  const help = helpQuestion(userMessage);
+  if (help) {
+    const byClaude = !help.general && !!claudeInUse();
+    yield byClaude ? { type: 'meta', by: 'model', model: CLAUDE_LABEL } : { type: 'meta', by: 'rules' };
+    const answered = await byHelp(help, userMessage, history, ctx);
+    for (const action of answered.actions) yield { type: 'action', action };
+    if (answered.help) yield { type: 'help', ...answered.help };
+    yield { type: 'token', content: answered.response };
     yield { type: 'done' };
     return;
   }
@@ -1070,6 +1110,7 @@ export async function* processMessageStream(
     // Stream it character-by-character to simulate streaming from cache
     // (In practice resolveTools already made the final non-streaming call)
     yield { type: 'token', content: honestReply(last.content, actions) };
+    { const tip = localModelHint(ctx); if (tip) yield { type: 'help', ...tip }; }
     yield { type: 'done' };
     return;
   }
@@ -1087,6 +1128,7 @@ export async function* processMessageStream(
       if (res.ok) answer = ((await res.json()) as any).message?.content ?? '';
     } catch { /* answered below */ }
     yield { type: 'token', content: answer ? honestReply(answer, actions) : didntSwitch(actions) };
+    { const tip = localModelHint(ctx); if (tip) yield { type: 'help', ...tip }; }
     yield { type: 'done' };
     return;
   }
@@ -1135,6 +1177,7 @@ export async function* processMessageStream(
               // Model output a tool call as text — emit a fallback message instead
               yield { type: 'error', message: NOT_UNDERSTOOD };
             } else {
+              { const tip = localModelHint(ctx); if (tip) yield { type: 'help', ...tip }; }
               yield { type: 'done' };
             }
             return;

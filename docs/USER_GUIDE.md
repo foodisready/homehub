@@ -41,6 +41,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 - [Daily check-in](#daily-check-in)
   - [Ask at home first](#ask-at-home-first)
   - [Make the alert hard to miss](#make-the-alert-hard-to-miss)
+- [Call for help (SOS)](#call-for-help-sos)
 - [Scenes](#scenes)
   - [Pause cameras by voice](#pause-cameras-by-voice)
 - [Motion lights](#motion-lights)
@@ -54,6 +55,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Keeping the backup up to date](#keeping-the-backup-up-to-date)
 - [Pause automations](#pause-automations)
 - [Home location and time zone](#home-location-and-time-zone)
+- [Ask Chat how things work](#ask-chat-how-things-work)
 - [AI for Chat and voice](#ai-for-chat-and-voice)
   - [Set things up from Chat](#set-things-up-from-chat)
 - [AI assistant](#ai-assistant)
@@ -671,6 +673,18 @@ A check-in alert, like a call for help, reaches a sleeping phone at once, buzzes
 
 Then select **Send a test alert** on the check-in to see how it arrives.
 
+## Call for help (SOS)
+
+Someone at home can call the family for help three ways:
+
+- **By voice:** say "help me", 救命 or "cứu tôi với" to a speaker.
+- **In the app:** on **Family**, press and hold **Call for help** for 2 seconds. For the person's own phone or tablet, open the button on its own page (under **Call for help**) and add it to the Home Screen.
+- **With a button:** a button by the bed or in the bathroom, for when speaking isn't possible, such as a Shelly Button1. Its settings (below) show the addresses to paste into the button's app.
+
+It goes out at once, with no "are you sure?". Everyone with HomeHub notifications on gets an urgent alert, and the email addresses for alerts get an email. With Twilio set up in **Settings → Integrations**, every number also gets a text, and with phone calls turned on, one number is called each round, in turn. The alert is sent again every 5 minutes, up to 6 times, until someone taps **I'm on it**. The others are then told who is helping, and the speaker at home says who's coming. Calling again within an hour is the same call for help.
+
+An administrator sets it up under **Call for help → Settings**: the name the alerts use ("Mum asked for help"), texts and calls, and the buttons. **Test it** there sends a test alert the same ways, labelled as a test. To make the alert ring through Do Not Disturb, see [Make the alert hard to miss](#make-the-alert-hard-to-miss). HomeHub doesn't call 911 and isn't a monitored service.
+
 ## Scenes
 
 A scene sets several devices at once, and each one can do something different. For example, "Goodnight" could turn off the living room but turn on the porch light.
@@ -851,6 +865,12 @@ The guided setup asks for your town and sets both for you. To change them later,
 - **Location:** sunrise and sunset schedules use it, and so does the weather. In Google Maps, right-click your home and select the numbers at the top, then paste both into the first box. On an `https` address, such as through Tailscale, **Use this device's location** fills them in.
 
 After you save, the page shows today's sunrise and sunset, so you can check they look right. Schedules change straight away, without a restart.
+
+## Ask Chat how things work
+
+Ask Chat how to use HomeHub, in English, Cantonese, Mandarin or Vietnamese: "How does SOS work?", "How do I add a second floor to the map?", "What can I do with schedules?", 離家模式做啲咩？, "SOS hoạt động thế nào?". Chat answers in the language you asked in, from this guide and your own home's setup. For example, it names the phones a call for help would reach, and says if yours isn't one of them. Under the answer are buttons to the screens that do it, such as **Open the map** or **Notifications on this phone**, and a few questions to ask next. "What can HomeHub do?" describes what your home has, and offers what you haven't tried yet. When a family member asks about something only an admin can change, Chat says to ask an admin. A question never switches anything.
+
+With Claude Haiku (see [AI for Chat and voice](#ai-for-chat-and-voice)), Claude answers from the same parts of the guide, and where Chat can set it up, offers to do it: ask "How do I make the porch light come on at sunset?" and it can add the schedule for you. Reminders and check-ins are read back first, and saved only on a yes. Each such answer costs about $0.001. Without Claude, HomeHub answers itself, straight away, and where Claude could have set it up, a note under the answer says so, once a day. **See how** lists what Claude adds, and **✕** stops the note on that browser. Through Siri, only the answer is said.
 
 ## AI for Chat and voice
 

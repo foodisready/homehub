@@ -1,8 +1,12 @@
 import { Component, inject, signal, computed, ViewChild, ElementRef, AfterViewChecked, AfterViewInit, NgZone, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { AiWarmupService } from '../../core/services/ai-warmup.service';
-import { ChatHistory, type ActionTaken, type ChatEntry } from './chat-history';
+import { ChatHistory, type ActionTaken, type ChatEntry, type HelpLink } from './chat-history';
+
+/** "Don't show again" on the Claude hint: this browser only. */
+const HINT_OFF_KEY = 'homehub.chat.claudeHint';
 
 // Human-readable labels for tool names
 const TOOL_LABELS: Record<string, string> = {
@@ -18,7 +22,7 @@ const TOOL_LABELS: Record<string, string> = {
 @Component({
   selector: 'app-chat',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   // HttpClient not needed — uses native fetch() for SSE streaming
   styles: [`
     .topbar {
@@ -164,6 +168,30 @@ const TOOL_LABELS: Record<string, string> = {
       border-radius: 999px;
     }
     .suggestion-btn:hover { background: var(--bg); color: var(--text); border-color: var(--accent); }
+
+    /* A help answer's buttons, and the questions to tap next. */
+    .help-links { margin-top: 0.45rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .help-link {
+      display: inline-flex; align-items: center; gap: 0.3rem;
+      background: var(--accent); color: #fff; border-radius: 999px;
+      padding: 0.3rem 0.8rem; font-size: 0.8rem; font-weight: 600; text-decoration: none;
+    }
+    .help-link:hover { background: var(--accent-hover); color: #fff; }
+    .next { margin-top: 0.45rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .next .suggestion-btn { font-size: 0.78rem; padding: 0.3rem 0.75rem; }
+
+    /* Claude could have done more: said once a day, never in the way. */
+    .hint {
+      margin-top: 0.5rem; border: 1px dashed var(--border); border-radius: 0.75rem;
+      padding: 0.5rem 0.7rem; font-size: 0.8rem; color: var(--text-muted); line-height: 1.45;
+    }
+    .hint-row { display: flex; align-items: flex-start; gap: 0.5rem; }
+    .hint-row span { flex: 1; }
+    .hint button.link { background: none; border: none; color: var(--accent); padding: 0; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .hint button.close { background: none; border: none; color: var(--text-muted); padding: 0 0.2rem; font-size: 0.9rem; line-height: 1; cursor: pointer; }
+    .hint ul { margin: 0.45rem 0 0.4rem 1.1rem; padding: 0; }
+    .hint li { margin: 0.15rem 0; }
+    .hint .cost { margin: 0.3rem 0 0.5rem; }
   `],
   template: `
     <div class="page">
@@ -201,6 +229,42 @@ const TOOL_LABELS: Record<string, string> = {
                   <div class="actions-list">
                     @for (a of entry.actions!; track $index) {
                       <span class="action-chip">{{ actionLabel(a) }}</span>
+                    }
+                  </div>
+                }
+                @if (entry.links?.length) {
+                  <div class="help-links">
+                    @for (l of entry.links!; track $index) {
+                      <a class="help-link" [routerLink]="l.path" [queryParams]="l.query ?? null">{{ l.label }} ›</a>
+                    }
+                  </div>
+                }
+                @if (entry.hint && !hintOff()) {
+                  <div class="hint">
+                    <div class="hint-row">
+                      <span>✨ With Claude, Chat can do more: set things up for you and understand more of what you say.
+                        <button type="button" class="link" (click)="toggleHint($index)" [attr.aria-expanded]="hintOpen() === $index">{{ hintOpen() === $index ? 'Hide' : 'See how' }}</button></span>
+                      <button type="button" class="close" (click)="hideHint()" aria-label="Don't show this again" title="Don't show this again">✕</button>
+                    </div>
+                    @if (hintOpen() === $index) {
+                      <ul>
+                        <li>Set up schedules, spoken reminders and daily check-ins by just asking, read back before anything is saved</li>
+                        <li>Answer questions about your home: what happened last night, energy use, who gets told in an emergency</li>
+                        <li>Understand far more of what you say, in English, Cantonese, Mandarin and Vietnamese, and answer in a second or two</li>
+                      </ul>
+                      <p class="cost">It uses your own Anthropic key: about $0.0003 a message, a few cents a month for a busy household, with a monthly limit you set.</p>
+                      @if (entry.hint === 'admin') {
+                        <a class="help-link" routerLink="/settings" [queryParams]="{ section: 'ai' }">Turn on Claude ›</a>
+                      } @else {
+                        <p>Only an admin can turn it on, in Settings → AI for Chat and voice.</p>
+                      }
+                    }
+                  </div>
+                }
+                @if (entry.next?.length && $last && !loading()) {
+                  <div class="next">
+                    @for (q of entry.next!; track q) {
+                      <button type="button" class="suggestion-btn" (click)="useSuggestion(q)">{{ q }}</button>
                     }
                   </div>
                 }
@@ -282,11 +346,23 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   draft = '';
 
   readonly suggestions = [
+    'What can HomeHub do?',
     'Which devices are on right now?',
-    'Turn off all devices',
+    'How does SOS work?',
+    'What can I do with schedules?',
     'When is sunset today?',
-    'Show me all schedules',
-    'Turn on the living room lamp'];
+    'Turn off all devices'];
+
+  /** The Claude hint: which answer's "See how" is open, and whether this browser said "don't show again". */
+  readonly hintOpen = signal<number | null>(null);
+  readonly hintOff = signal(((): boolean => { try { return localStorage.getItem(HINT_OFF_KEY) === 'off'; } catch { return false; } })());
+
+  toggleHint(i: number): void { this.hintOpen.update((o) => (o === i ? null : i)); }
+
+  hideHint(): void {
+    this.hintOff.set(true);
+    try { localStorage.setItem(HINT_OFF_KEY, 'off'); } catch { /* hidden for this visit */ }
+  }
 
   constructor(readonly auth: AuthService, private zone: NgZone, private history: ChatHistory) {
     const id = auth.user()?.id;
@@ -383,6 +459,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     const seconds = () => (Date.now() - started) / 1000;
     let by: ChatEntry['by'];
     let model: string | undefined;
+    let help: { links?: HelpLink[]; suggestions?: string[]; hint?: ChatEntry['hint'] } = {};
     this.waitingFor.set(null);
     this.waitingModel.set('');
     this.elapsed.set(0);
@@ -420,12 +497,19 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
                 this.waitingModel.set(event.model ?? '');
               } else if (event.type === 'action') {
                 actions.push(event.action);
+              } else if (event.type === 'help') {
+                help = { links: event.links, suggestions: event.suggestions, hint: event.hint };
               } else if (event.type === 'token') {
                 this._streamingText.update((t) => t + event.content);
                 this.shouldScroll = true;
               } else if (event.type === 'done') {
                 const finalText = this._streamingText();
-                this.history.add({ role: 'assistant', content: finalText, actions: [...actions], by, model, seconds: seconds() });
+                this.history.add({
+                  role: 'assistant', content: finalText, actions: [...actions], by, model, seconds: seconds(),
+                  ...(help.links?.length ? { links: help.links } : {}),
+                  ...(help.suggestions?.length ? { next: help.suggestions } : {}),
+                  ...(help.hint === 'admin' || help.hint === 'member' ? { hint: help.hint } : {}),
+                });
                 this.finish();
                 this.shouldScroll = true;
               } else if (event.type === 'error') {
