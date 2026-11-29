@@ -37,6 +37,20 @@ class ReadingTest(unittest.TestCase):
         self.assertEqual(read('着私房灯。'), ('on', '書房燈'))
         self.assertEqual(read('即厨房灯。'), ('off', '廚房燈'))        # 即 "zik" for 熄 "sik"
 
+    def test_hesitations_and_extra_sounds(self):
+        # What SenseVoice wrote for real commands in this home (Settings → Voice commands, 2026-11).
+        office = ['office corner lamp', '書房角落燈', '書房角落頭燈', 'My office lamp', '書房燈', '寫字樓燈']
+        groups = [['office corner lamp', '書房角落燈', '書房角落頭燈'], ['My office lamp', '書房燈', '寫字樓燈']]
+        corner = yue.parse('開書房燈焗落頭燈兩分鐘', office, [], groups)   # 燈 heard twice, 焗 "guk" for 角 "gok"
+        self.assertEqual((corner.action, corner.name, corner.minutes), ('on', '書房角落頭燈', 2))
+        self.assertEqual(yue.parse('開書房燈', office, [], groups).name, '書房燈', 'the shorter name said exactly still wins')
+        self.assertEqual(read('呃開廚房燈'), ('on', '廚房燈'))                # 呃 before the verb
+        self.assertEqual(yue.parse('開啊皇帝燈', ['皇帝燈', '廚房燈'], []).name, '皇帝燈')   # 啊 after it
+        self.assertEqual(yue.parse('熄熄桌戲房燈', ['卓希房燈', '卓軒房邊燈'], []).name, '卓希房燈')
+        # A name that starts with "aa" keeps it: 亞娘 isn't a hesitation.
+        self.assertEqual(yue.parse('開亞娘床頭燈', ['亞娘床頭燈', '娘床燈'], []).name, '亞娘床頭燈')
+        self.assertIsNone(read('呃呃'))
+
     def test_a_name_that_starts_like_a_verb(self):
         # 卓 sounds like 着 ("on"), but only the first word is the verb.
         self.assertEqual(read('关着 k房灯。'), ('off', '卓希房燈'))

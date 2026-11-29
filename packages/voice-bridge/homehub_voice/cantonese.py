@@ -29,6 +29,8 @@ OFF_VERBS = [('gwaan', 'bai'), ('gwaan',), ('sik',), ('saan',), ('so',)]   # 關
 POLITE = [('bong', 'ngo'), ('m', 'goi')]                                # 幫我, 唔該
 # Said after the name ("開廚房燈啦"), and not part of it.
 TRAILING = {'aa', 'laa', 'lo', 'le', 'ge', 'zo', 'saai', 'faan'}           # 呀 啦 囉 咧 嘅 咗 晒 返
+# Hesitations before the verb or between it and the name ("呃開廚房燈", "開啊皇帝燈"). Not 唔 (not).
+FILLERS = {'ak', 'ng', 'aa', 'o', 'ei'}                                    # 呃 嗯 啊/吖 哦 誒
 
 # Letters speech recognition sometimes writes for a sound ("k" for 希), as Cantonese speakers say them.
 LETTERS = {'a': 'ei', 'b': 'bi', 'c': 'si', 'd': 'di', 'e': 'ji', 'g': 'zi', 'j': 'zei', 'k': 'kei', 'o': 'ou',
@@ -174,6 +176,8 @@ def similar(a: str, b: str) -> float:
         return 0.75 if close else 0.5
     if ia == ib and fa.rstrip('ptkmn') == fb.rstrip('ptkmn').rstrip('g'):
         return 0.8   # only the final consonant differs: 文 "man" and 民 "man"/"mang"
+    if ia == ib and fa[-1:] == fb[-1:] and {fa[:-1], fb[:-1]} == {'o', 'u'}:
+        return 0.6   # o and u before the same ending: 焗 "guk" for 角 "gok"
     if ia == ib:
         return 0.45
     if close and fa[:1] == fb[:1]:
@@ -189,12 +193,15 @@ def match(heard: tuple[str, ...], name: tuple[str, ...], like: Callable[[str, st
         return 0.0
     n, m = len(heard), len(name)
     gap = -0.6
+    # A sound heard that isn't in the name costs less than one of the name's not heard: speech
+    # recognition adds sounds (a word said twice, 書房燈焗落頭燈 for 書房角落頭燈) more than it drops them.
+    extra = -0.35
     # best[i][j]: best total for the first i heard and first j name syllables.
-    best = [[gap * (i + j) for j in range(m + 1)] for i in range(n + 1)]
+    best = [[extra * i + gap * j for j in range(m + 1)] for i in range(n + 1)]
     for i in range(1, n + 1):
         for j in range(1, m + 1):
             best[i][j] = max(best[i - 1][j - 1] + like(heard[i - 1], name[j - 1]),
-                             best[i - 1][j] + gap, best[i][j - 1] + gap)
+                             best[i - 1][j] + extra, best[i][j - 1] + gap)
     return max(0.0, best[n][m] / max(n, m))
 
 
@@ -206,6 +213,9 @@ def _strip_start(s: tuple[str, ...], options: list[tuple[str, ...]]) -> tuple[tu
 
 
 def read_verb(s: tuple[str, ...]) -> tuple[str | None, tuple[str, ...]]:
+    # 呃開廚房燈: a hesitation before the verb, only when a verb follows.
+    while len(s) > 2 and s[0] in FILLERS and (s[1:2] in [v[:1] for v in ON_VERBS + OFF_VERBS] or s[1:3] in POLITE):
+        s = s[1:]
     s, _ = _strip_start(s, POLITE)
     rest, on = _strip_start(s, ON_VERBS)
     if on:
@@ -311,6 +321,11 @@ def parse(text: str, names: list[str], scenes: list[str] | None = None, groups: 
     action, rest = read_verb(s)
     if action and rest:
         name, score, runner = best_name(rest, cantonese, groups=groups)
+        # 開啊皇帝燈: a hesitation after the verb, dropped when the name is then clearer (亞娘 starts with "aa" too).
+        if len(rest) > 2 and rest[0] in FILLERS:
+            alt = best_name(rest[1:], cantonese, groups=groups)
+            if alt[0] and alt[1] - alt[2] > score - runner and alt[1] >= score:
+                name, score, runner = alt
         # The verb heard twice: 熄熄卓希房燈. Only taken as a repeat if that matches a name better,
         # since a name can start with a verb's sound: 着着氣燈 is 着 and then 着氣燈.
         again, repeated = read_verb(rest)
