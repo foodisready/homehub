@@ -74,8 +74,8 @@ class FakeSpotify {
     if (req.method === 'PUT') {
       if (this.oldScope) return this.json(res, 403, { error: { status: 403, message: 'Insufficient client scope' } });
       // Spotify's own stations can't be followed by a personal app.
-      if (url.pathname.includes('37i9')) return this.json(res, 403, { error: { status: 403, message: 'Forbidden.' } });
-      this.saved.push(`${url.pathname} ${body}`);
+      if (url.search.includes('37i9')) return this.json(res, 403, { error: { status: 403, message: 'Forbidden.' } });
+      this.saved.push(`${url.pathname}${url.search}${body ? ` ${body}` : ''}`);
       res.statusCode = 200; return res.end();
     }
     const img = [{ url: 'https://i.scdn.co/image/big', width: 640 }, { url: 'https://i.scdn.co/image/mid', width: 300 }, { url: 'https://i.scdn.co/image/small', width: 64 }];
@@ -241,9 +241,9 @@ describe('Spotify search and library', () => {
       assert.equal(r.status, 200, JSON.stringify(r.body));
     }
     assert.deepEqual(sp.saved, [
-      `/api/me/albums {"ids":["${id22('b')}"]}`,
-      `/api/me/tracks {"ids":["${id22('a')}"]}`,
-      `/api/playlists/${id22('c')}/followers {"public":false}`,
+      `/api/me/library?uris=spotify%3Aalbum%3A${id22('b')}`,
+      `/api/me/library?uris=spotify%3Atrack%3A${id22('a')}`,
+      `/api/me/library?uris=spotify%3Aplaylist%3A${id22('c')}`,
     ]);
     // A station Spotify made: its no, said plainly, not "sign in again".
     const radio = await send('POST', '/save', { uri: `spotify:playlist:37i9dQZF1E4${'r'.repeat(11)}` });

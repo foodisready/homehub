@@ -166,7 +166,7 @@ async function accessToken(userId: number): Promise<string> {
 
 /** refused: what to say when Spotify refuses for want of a permission the sign-in predates (RECONNECT). */
 async function call<T>(userId: number, path: string, query: Record<string, string | number> = {}, refused?: string,
-  send?: { method: 'PUT'; body: unknown }): Promise<T> {
+  send?: { method: 'PUT'; body?: unknown }): Promise<T> {
   const q = new URLSearchParams(Object.entries(query).map(([k, v]): [string, string] => [k, String(v)]));
   const url = `${apiBase}${path}${[...q].length ? `?${q}` : ''}`;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -174,8 +174,8 @@ async function call<T>(userId: number, path: string, query: Record<string, strin
     let res: Response;
     try {
       res = await fetch(url, {
-        headers: { authorization: `Bearer ${token}`, ...(send ? { 'content-type': 'application/json' } : {}) },
-        ...(send ? { method: send.method, body: JSON.stringify(send.body) } : {}),
+        headers: { authorization: `Bearer ${token}`, ...(send?.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+        ...(send ? { method: send.method, ...(send.body !== undefined ? { body: JSON.stringify(send.body) } : {}) } : {}),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (err) {
@@ -327,6 +327,9 @@ export async function recent(userId: number): Promise<LibraryPage> {
 /**
  * Saves a song (to Liked songs), an album (to Saved albums) or a playlist (followed: Your playlists), as the
  * Spotify app's + does. Spotify may refuse its own stations and mixes to a personal app.
+ *
+ * Through PUT /me/library: a personal app's PUT /me/albums, /me/tracks and playlist follows answer 403
+ * Forbidden (tried on this HomeHub, 2026-11-28), and /me/library saved the album.
  */
 export async function saveToLibrary(userId: number, uri: string): Promise<{ saved: true; kind: SpotifyItem['kind'] }> {
   const m = URI.exec(uri);
@@ -334,8 +337,7 @@ export async function saveToLibrary(userId: number, uri: string): Promise<{ save
   const kind = m[1] as SpotifyItem['kind'];
   const id = uri.split(':')[2];
   const refused = 'To save to your Spotify library, Spotify needs you to sign in to it once more.';
-  if (kind === 'playlist') await call(userId, `/playlists/${id}/followers`, {}, refused, { method: 'PUT', body: { public: false } });
-  else await call(userId, kind === 'album' ? '/me/albums' : '/me/tracks', {}, refused, { method: 'PUT', body: { ids: [id] } });
+  await call(userId, '/me/library', { uris: `spotify:${kind}:${id}` }, refused, { method: 'PUT' });
   logger.info({ userId, kind }, 'Saved to Spotify');
   return { saved: true, kind };
 }
