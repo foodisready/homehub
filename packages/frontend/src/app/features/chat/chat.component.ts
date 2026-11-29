@@ -12,6 +12,8 @@ const HINT_OFF_KEY = 'homehub.chat.claudeHint';
 /** Commands this person used lately, offered when the box is empty: this browser only. */
 const RECENT_KEY = 'homehub.chat.recent';
 const MAX_RECENT = 8;
+/** A yes or no on its own, kept out of the recent commands (saved there before 0.3.52). */
+const ANSWER = /^(?:yes|yeah|yep|ok(?:ay)?|sure|no|nope|có|co|dạ|da|vâng|vang|phải|phai|phẩy|đúng(?: rồi)?|không|khong|係|系|好|是|對|对|嗯|得|唔係|唔好|不是|不要)[.!。！]?$/i;
 /** Device states change: the names are fetched again when they're older than this. */
 const NAMES_STALE_MS = 30_000;
 
@@ -383,8 +385,17 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     const t = this.typed();
     // An empty box in a new chat already shows the starter questions.
     if (!t.trim() && this.entries().length === 0) return [];
-    return suggest(t, this.names(), this.recent());
+    return suggest(t, this.names(), t.trim() ? [] : this.recentInLanguage());
   });
+
+  /** Recent commands in the language this conversation is in, when there are any: no Vietnamese in a Cantonese chat. */
+  private recentInLanguage(): string[] {
+    const last = [...this.entries()].reverse().find((e) => e.role === 'user');
+    if (!last) return this.recent();
+    const lang = replyLang(last.content);
+    const same = this.recent().filter((r) => replyLang(r) === lang);
+    return same.length ? same : this.recent();
+  }
 
   /** The names to suggest, fetched again when they may be out of date (device states change). */
   freshNames(): void {
@@ -412,14 +423,14 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   private loadRecent(): void {
     try {
       const saved = JSON.parse(localStorage.getItem(this.recentKey()) ?? '[]');
-      if (Array.isArray(saved)) this.recent.set(saved.filter((x) => typeof x === 'string').slice(0, MAX_RECENT));
+      if (Array.isArray(saved)) this.recent.set(saved.filter((x) => typeof x === 'string' && !ANSWER.test(x.trim())).slice(0, MAX_RECENT));
     } catch { /* none */ }
   }
 
   /** A command HomeHub's rules carried out: offered again next time the box is empty. */
   private remember(text: string): void {
     const t = text.trim();
-    if (!t || t.length > 80) return;
+    if (!t || t.length > 80 || ANSWER.test(t)) return;
     this.recent.update((list) => [t, ...list.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, MAX_RECENT));
     try { localStorage.setItem(this.recentKey(), JSON.stringify(this.recent())); } catch { /* kept for this visit */ }
   }
@@ -515,6 +526,10 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     const active = document.activeElement;
     this.refocus = !!active && (active === this.chatInput?.nativeElement || active.classList.contains('btn-send'));
 
+    // A reply to "Did you mean…?" (係, phải, yes) isn't a command to offer again.
+    const before = this.entries().at(-1);
+    const answering = before?.role === 'assistant' && /[?？]\s*$/.test(before.content);
+
     this.draft = '';
     this.typed.set('');
     this.history.add({ role: 'user', content: text });
@@ -579,7 +594,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
               } else if (event.type === 'done') {
                 const finalText = this._streamingText();
                 // Something switched by HomeHub's own rules: a command worth offering again.
-                if (by === 'rules' && actions.some((a) => (a.result as { success?: boolean } | null)?.success !== false && !(a.result as { error?: unknown } | null)?.error)) this.remember(text);
+                if (by === 'rules' && !answering && actions.some((a) => (a.result as { success?: boolean } | null)?.success !== false && !(a.result as { error?: unknown } | null)?.error)) this.remember(text);
                 // States may have changed: the next suggestions read them again.
                 this.namesAt = 0;
                 this.history.add({

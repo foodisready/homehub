@@ -16,6 +16,7 @@
 import { CAMERA_PAUSE_REFUSED, DOOR_OPEN_REFUSED, isGarageDoor, parseDuration, runPowerCommand, type ThermostatAsk } from './commands';
 import { findDeviceByName, findDeviceGroup, listDeviceNames, listSceneNames, normalize } from './find-device';
 import type { ActionTaken } from './nlp.service';
+import { getDb } from '../db';
 
 export type NativeLang = 'vi' | 'yue' | 'zh';
 
@@ -36,7 +37,7 @@ type Handled = { response: string; actions: ActionTaken[] };
 
 /** Simplified characters that appear in home names, as the traditional ones nicknames are written in. */
 const S2T: Record<string, string> = Object.fromEntries(
-  [...'开開关關灯燈厅廳门門厨廚书書边邊头頭楼樓区區细細写寫办辦闭閉灭滅闩閂个個后後车車库庫阳陽卧臥风風电電视視机機热熱气氣饭飯园園帘簾间間儿兒'.matchAll(/(.)(.)/g)]
+  [...'开開关關灯燈厅廳门門厨廚书書边邊头頭楼樓区區细細写寫办辦闭閉灭滅闩閂个個后後车車库庫阳陽卧臥风風电電视視机機热熱气氣饭飯园園帘簾间間儿兒画畫龙龍盏盞'.matchAll(/(.)(.)/g)]
     .map(([, s, t]) => [s, t]),
 );
 
@@ -66,6 +67,30 @@ export function homeName(typed: string, names: string[] = [...listDeviceNames(),
     if (other.size) return other.size === 1 ? [...other.values()][0] : typed;
   }
   return typed;
+}
+
+/**
+ * A Chinese name said with its room in front, 客廳油畫燈 or 主人房亞娘床頭燈: the nickname it ends with,
+ * when the front part is that device's room as its own nicknames say it (客廳 from 客廳燈 or 客廳房燈).
+ * Null when the name is already one, or not exactly one nickname fits.
+ */
+export function roomThenName(typed: string, rows: { nicknames: string | null }[] = getDb().prepare('SELECT nicknames FROM devices').all() as { nicknames: string | null }[]): string | null {
+  const wanted = fold(typed);
+  if (!/\p{Script=Han}/u.test(wanted)) return null;
+  const lists = rows.map((r) => { try { const a = JSON.parse(r.nicknames ?? '[]'); return Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } });
+  if (lists.some((l) => l.some((n) => fold(n) === wanted))) return null;
+  const found = new Map<string, string>();
+  for (const list of lists) {
+    const folded = new Set(list.map((n) => fold(n)));
+    for (const n of list) {
+      const f = fold(n);
+      if (f.length < 2 || !wanted.endsWith(f)) continue;
+      const room = wanted.slice(0, -f.length);
+      if (!room || room.length > 4) continue;
+      if (['燈', '房燈'].some((end) => folded.has(room + end))) found.set(f, n);
+    }
+  }
+  return found.size === 1 ? [...found.values()][0] : null;
 }
 
 /**
@@ -368,7 +393,9 @@ function isGarageDoorName(name: string): boolean {
 export async function runNativeCommand(text: string): Promise<(Handled & { ask?: ThermostatAsk; lang?: NativeCommand['lang'] }) | null> {
   const command = parseNativeCommand(text);
   if (!command) return null;
-  const name = homeName(command.name);
+  let name = homeName(command.name);
+  // 客廳油畫燈: the room, then the nickname 油畫燈.
+  if (command.lang !== 'vi') name = roomThenName(name) ?? name;
   // Vietnamese typed without accents is answered with them; Chinese keeps the characters typed.
   if (command.lang === 'vi') command.name = name;
   // "mở cửa ga-ra", "閂車房門": a garage door is closed (and never opened); anything else switched.

@@ -113,6 +113,24 @@ describe('commands typed in Vietnamese and Chinese', () => {
       assert.equal(native.homeName('đèn ngủ', names), 'đèn ngủ');
     });
 
+    it('finds a Chinese nickname said after its room', () => {
+      const j = (a: string[]) => ({ nicknames: JSON.stringify(a) });
+      const rows = [
+        j(['客廳燈', '客廳房燈', '風景畫燈', '油畫燈']),
+        j(['客廳燈', '客廳房燈', '客廳男人燈']),
+        j(['主人房燈', '亞娘床頭燈']),
+        j(['書房燈', '書房角落燈']),
+        j(['廚房燈', '廚房天花燈']),
+      ];
+      assert.equal(native.roomThenName('客廳油畫燈', rows), '油畫燈');
+      assert.equal(native.roomThenName('客厅油画灯', rows), '油畫燈', 'simplified');
+      assert.equal(native.roomThenName('主人房亞娘床頭燈', rows), '亞娘床頭燈');
+      assert.equal(native.roomThenName('客廳燈', rows), null, 'already a name');
+      assert.equal(native.roomThenName('書房亞娘床頭燈', rows), null, 'not her room');
+      assert.equal(native.roomThenName('廚房書房燈', rows), null);
+      assert.equal(native.roomThenName('kitchen lights', rows), null);
+    });
+
     it('finds a Vietnamese room said with or without "phòng" or "nhà"', () => {
       const names = ['đèn bếp', 'đèn nhà bếp', 'đèn phòng khách', 'đèn phòng Brenden', 'đèn tranh'];
       assert.equal(native.homeName('đèn phòng bếp', names), 'đèn bếp');

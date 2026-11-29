@@ -120,6 +120,13 @@ describe('Did you mean…?', () => {
       assert.deepEqual(p.aliases, ["King's lamp", 'Woman bedside lamp'], 'and still switches both');
     });
 
+    it('doesn’t name one device by a nickname others share: the oil painting lamps aren’t 客廳燈', () => {
+      const lamps = { alias: 'Oil painting lamps', nicknames: '["客廳燈","客廳房燈","風景畫燈","油畫燈"]' };
+      const shared = new Set(['客廳燈', '客廳房燈']);
+      assert.equal(c.nameIn(lamps, 'yue', '開客廳油畫燈三分鐘', shared), '油畫燈');
+      assert.equal(c.nameIn(lamps, 'yue', '開客廳燈', new Set([...shared, '風景畫燈', '油畫燈'])), '客廳燈', 'all shared: the best of them');
+    });
+
     it('names a device with no nicknames, or unreadable ones, by its own name', () => {
       assert.equal(c.nameIn({ alias: 'Porch', nicknames: null }, 'vi', 'bật đèn'), 'Porch');
       assert.equal(c.nameIn({ alias: 'Porch', nicknames: 'not json' }, 'yue', '開燈'), 'Porch');

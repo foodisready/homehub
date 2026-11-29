@@ -103,13 +103,17 @@ const HAN = /\p{Script=Han}/u;
  * lamp?". Of its nicknames in that language, the one most like what was said; its own name when it
  * has none. Vietnamese names are told by their accented letters, Chinese ones by their characters.
  */
-export function nameIn(row: { alias: string; nicknames?: string | null }, lang: Lang, said: string): string {
+export function nameIn(row: { alias: string; nicknames?: string | null }, lang: Lang, said: string, others: Set<string> = new Set()): string {
   if (lang === 'en') return row.alias;
   let list: unknown = [];
   try { list = JSON.parse(row.nicknames ?? '[]'); } catch { /* none */ }
   if (!Array.isArray(list)) return row.alias;
-  const fits = list.filter((n): n is string => typeof n === 'string' && !!n.trim()
+  const inLang = list.filter((n): n is string => typeof n === 'string' && !!n.trim()
     && (lang === 'vi' ? !HAN.test(n) && /[^\x00-\x7f]/.test(n) : HAN.test(n)));
+  // Not a nickname other devices share, when they aren't being asked about: "係咪要開客廳燈？" for the
+  // oil painting lamps alone read as the whole living room (2026-11-29). Shared ones only if that's all.
+  const own = inLang.filter((n) => !others.has(fold(n)));
+  const fits = own.length ? own : inLang;
   if (!fits.length) return row.alias;
   const heard = fold(said);
   const words = new Set(heard.split(' '));
@@ -120,6 +124,14 @@ export function nameIn(row: { alias: string; nicknames?: string | null }, lang: 
       : [...new Set(f)].filter((ch) => HAN.test(ch) && heard.includes(ch)).length;
   };
   return fits.reduce((best, n) => (score(n) > score(best) ? n : best), fits[0]);
+}
+
+/** The nicknames of every device not in `rows`, folded: names that would also mean something else. */
+function othersNames(rows: { id: number }[]): Set<string> {
+  const ids = rows.map((r) => r.id);
+  const rest = getDb().prepare(`SELECT nicknames FROM devices WHERE id NOT IN (${ids.map(() => '?').join(',')})`)
+    .all(...ids) as { nicknames: string | null }[];
+  return new Set(rest.flatMap((r) => readNicknames(r.nicknames)).map((n) => fold(n)));
 }
 
 /**
@@ -146,7 +158,7 @@ export function propose(text: string, u: Understanding | null): Reading | null {
     proposal: {
       deviceIds: rows.map((r) => r.id).sort((a, b) => a - b),
       aliases:   rows.map((r) => r.alias),
-      names:     rows.map((r) => nameIn(r, lang, text)),
+      names:     rows.map((r) => nameIn(r, lang, text, othersNames(rows))),
       state,
       minutes:   state && !doors.length ? u.minutes : null,
       door:      doors.length > 0,
