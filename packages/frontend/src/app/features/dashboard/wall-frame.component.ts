@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -7,6 +7,8 @@ import { AppUpdateService } from '../../core/services/app-update.service';
 import { SystemService } from '../../core/services/system.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { setWallHome, wallGoHome } from '../../core/wall-home';
+import { ChatComponent } from '../chat/chat.component';
+import { ChatHistory } from '../chat/chat-history';
 
 interface Weather { unit: 'C' | 'F'; temperature: number; summary: string; today: { high: number; low: number; rain: number } }
 interface Scene { id: number; name: string; icon: string | null }
@@ -21,6 +23,10 @@ const WINDOWED_KEY = 'homehub.wall.windowed';
 const WALL_SIZED = '(min-width: 600px) and (min-height: 600px)';
 const wallSized = () => typeof matchMedia !== 'function' || matchMedia(WALL_SIZED).matches;
 const NIGHT_KEY = 'homehub.wall.night';
+/** "Speak answers" in the Ask HomeHub panel: this tablet's own choice. */
+const SPEAK_KEY = 'homehub.wall.speak';
+/** Closed with ✕, the conversation stays this long, for a second question; then it goes. */
+const CHAT_KEEP_MS = 2 * 60_000;
 /** How long a tap keeps the night screen away. */
 const AWAKE_MS = 2 * 60_000;
 
@@ -46,7 +52,7 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
 @Component({
   selector: 'app-wall-frame',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, ChatComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; min-height: 100vh; padding: 1.1rem clamp(1rem, 2.5vw, 2rem) 2rem; box-sizing: border-box; }
@@ -99,6 +105,18 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
     .check { flex-direction: row !important; align-items: center; gap: 0.5rem !important; font-size: 0.95rem !important; color: var(--text) !important; white-space: nowrap; flex-basis: 100%; }
     .check input { width: auto; margin: 0; }
     .tip { font-size: 0.85rem; color: var(--text-muted); line-height: 1.45; }
+    /* Ask HomeHub: a bar anyone walking past sees, and Chat in a panel down the right, the rooms still in view. */
+    .ask { display: flex; align-items: center; gap: 0.8rem; width: 100%; min-height: 3.4rem; margin-bottom: 1.1rem; padding: 0.6rem 1.2rem; border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--text-muted); font-size: 1.08rem; text-align: left; }
+    .ask b { color: var(--text); font-weight: 600; }
+    .ask svg { width: 1.4rem; height: 1.4rem; color: var(--accent); flex: none; }
+    .chat-btn { right: 8.2rem; display: grid; place-items: center; opacity: 1; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+    .chat-btn.with-lock { right: 11.8rem; }
+    .chat-btn svg { width: 1.25rem; height: 1.25rem; }
+    .chat-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(42vw, 36rem); z-index: 40; background: var(--bg); border-left: 1px solid var(--border);
+      box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; }
+    @media (max-width: 760px) { .chat-panel { width: 100%; border-left: none; } }
+    .chat-panel app-chat { flex: 1; min-height: 0; }
   `],
   template: `
     <div class="top">
@@ -122,6 +140,11 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
       </section>
     </div>
 
+    <button type="button" class="ask" (click)="openChat()" aria-label="Ask HomeHub">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
+      <span><b>Ask HomeHub…</b> “開廚房燈” · “Which lights are on?” · “What’s the weather tomorrow?”</span>
+    </button>
+
     @if (scenes().length) {
       <div class="bar" role="group" aria-label="Scenes">
         @for (s of scenes(); track s.id) {
@@ -131,6 +154,9 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
     }
 
     <div class="rooms"><ng-content /></div>
+    <button type="button" class="menu-btn chat-btn" [class.with-lock]="lock.pinSet()" (click)="openChat()" aria-label="Ask HomeHub">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
+    </button>
     <button type="button" class="menu-btn home-btn" [class.with-lock]="lock.pinSet()" (click)="goHome()" aria-label="Back to the top of the wall display">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7M5 9.5V20h14V9.5" /></svg>
     </button>
@@ -140,6 +166,12 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
       </button>
     }
     <button type="button" class="menu-btn" (click)="openMenu()" aria-label="Wall display settings">⋯</button>
+
+    @if (chatOpen()) {
+      <aside class="chat-panel" aria-label="Ask HomeHub">
+        <app-chat [panel]="true" [speak]="speakAnswers()" (closed)="closeChat()" />
+      </aside>
+    }
 
     @if (asleep()) {
       <div class="night" (click)="wake()" role="button" aria-label="Wake the screen">
@@ -159,6 +191,9 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
             <label class="check"><input type="checkbox" [(ngModel)]="nightOn" (ngModelChange)="saveNight()" /> Dim at night</label>
             <label>From <input type="time" [(ngModel)]="nightFrom" (ngModelChange)="saveNight()" [disabled]="!nightOn" /></label>
             <label>Until <input type="time" [(ngModel)]="nightTo" (ngModelChange)="saveNight()" [disabled]="!nightOn" /></label>
+          </div>
+          <div class="row">
+            <label class="check"><input type="checkbox" [ngModel]="speakAnswers()" (ngModelChange)="setSpeak($event)" /> Speak answers in Ask HomeHub</label>
           </div>
           <p class="tip">
             @if (wakeLock() === 'held') { The screen stays on while this page is open. }
@@ -248,6 +283,32 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   nightTo = this.night().to;
 
   private timers: ReturnType<typeof setInterval>[] = [];
+
+  // ── Ask HomeHub ──
+  private readonly chatHistory = inject(ChatHistory);
+  readonly chatOpen = signal(false);
+  readonly speakAnswers = signal(((): boolean => { try { return localStorage.getItem(SPEAK_KEY) === 'on'; } catch { return false; } })());
+  private chatKeep?: ReturnType<typeof setTimeout>;
+  // Locked: the panel closes and the conversation goes, so whoever unlocks starts fresh.
+  private readonly closeOnLock = effect(() => { if (this.lock.locked()) this.closeChat(true); });
+
+  openChat(): void {
+    clearTimeout(this.chatKeep);
+    this.chatOpen.set(true);
+  }
+
+  /** ✕ (or the panel left alone): closed; the conversation stays 2 minutes for a second question, or goes now. */
+  closeChat(forget = false): void {
+    this.chatOpen.set(false);
+    clearTimeout(this.chatKeep);
+    if (forget) { this.chatHistory.clear(); return; }
+    this.chatKeep = setTimeout(() => { if (!this.chatOpen()) this.chatHistory.clear(); }, CHAT_KEEP_MS);
+  }
+
+  setSpeak(on: boolean): void {
+    this.speakAnswers.set(on);
+    try { localStorage.setItem(SPEAK_KEY, on ? 'on' : 'off'); } catch { /* this visit */ }
+  }
   private screenLock: { release(): Promise<void> } | null = null;
 
   readonly time = computed(() => {
@@ -293,7 +354,8 @@ export class WallFrameComponent implements OnInit, OnDestroy {
 
   readonly asleep = computed(() => {
     const n = this.night();
-    if (!n.on || this.now() < this.awakeUntil() || this.menu()) return false;
+    // Not while someone's asking HomeHub something: the panel closes itself after 2 minutes alone.
+    if (!n.on || this.now() < this.awakeUntil() || this.menu() || this.chatOpen()) return false;
     const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
     const [from, to, at] = [m(n.from), m(n.to), this.minuteOfDay()];
     return from <= to ? at >= from && at < to : at >= from || at < to;
@@ -323,6 +385,7 @@ export class WallFrameComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.timers.forEach(clearInterval);
+    clearTimeout(this.chatKeep);
     document.removeEventListener('visibilitychange', this.onVisible);
     document.removeEventListener('fullscreenchange', this.onFull);
     document.removeEventListener('pointerup', this.onTouch, true);

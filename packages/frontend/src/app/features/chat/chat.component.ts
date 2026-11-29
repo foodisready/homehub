@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed, ViewChild, ElementRef, AfterViewChecked, AfterViewInit, NgZone, OnDestroy } from '@angular/core';
+import { Component, inject, signal, computed, input, output, ViewChild, ElementRef, AfterViewChecked, AfterViewInit, NgZone, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
@@ -6,6 +6,7 @@ import { AiWarmupService } from '../../core/services/ai-warmup.service';
 import { ChatHistory, type ActionTaken, type ChatEntry, type HelpLink } from './chat-history';
 import { suggest, type ChatNames, type Chip } from './chat-suggest';
 import { actionLabel, replyLang } from './action-label';
+import { MIC_LABEL, MIC_ORDER, canListen, defaultMicLang, listenOnce, sayAloud, stopSpeaking, type MicLang } from './speech';
 
 /** "Don't show again" on the Claude hint: this browser only. */
 const HINT_OFF_KEY = 'homehub.chat.claudeHint';
@@ -16,14 +17,36 @@ const MAX_RECENT = 8;
 const ANSWER = /^(?:yes|yeah|yep|ok(?:ay)?|sure|no|nope|có|co|dạ|da|vâng|vang|phải|phai|phẩy|đúng(?: rồi)?|không|khong|係|系|好|是|對|对|嗯|得|唔係|唔好|不是|不要)[.!。！]?$/i;
 /** Device states change: the names are fetched again when they're older than this. */
 const NAMES_STALE_MS = 30_000;
+/** The wall panel's 🎤 language: this tablet's own choice. */
+const MIC_KEY = 'homehub.wall.micLang';
+/** A shared screen: the wall panel's conversation is cleared after this long untouched. */
+const PANEL_IDLE_MS = 2 * 60_000;
 
 
 @Component({
   selector: 'app-chat',
   standalone: true,
+  host: { '[class.panel]': 'panel()' },
   imports: [FormsModule, RouterLink],
   // HttpClient not needed — uses native fetch() for SSE streaming
   styles: [`
+    /* The wall display's Ask HomeHub panel: fills its side panel, bigger, read from a step back. */
+    :host(.panel) { display: flex; flex-direction: column; height: 100%; }
+    :host(.panel) .page { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 1rem 1.1rem 1.1rem; max-width: none; margin: 0; }
+    :host(.panel) .topbar { margin-bottom: 0.8rem; }
+    :host(.panel) .chat-wrap { flex: 1; height: auto; min-height: 0; }
+    :host(.panel) .bubble { font-size: 1.15rem; }
+    :host(.panel) .suggestion-btn, :host(.panel) .typing-chip { font-size: 1.02rem; padding: 0.65rem 1rem; }
+    :host(.panel) .input-row input { font-size: 1.15rem; min-height: 3.3rem; }
+    :host(.panel) .btn-send { min-height: 3.3rem; padding: 0 1.3rem; font-size: 1.05rem; }
+    .close-btn { background: none; border: 1px solid var(--border); color: var(--text); border-radius: 50%; width: 2.6rem; height: 2.6rem; font-size: 1.1rem; padding: 0; }
+    .mic { width: 3.3rem; min-height: 3.3rem; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0; display: grid; place-items: center; flex: none; }
+    .mic.on { background: var(--red); border-color: var(--red); color: #fff; animation: pulse 1.2s infinite; }
+    .mic svg { width: 1.35rem; height: 1.35rem; }
+    .mic-lang { min-height: 3.3rem; min-width: 3.1rem; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-weight: 600; padding: 0 0.6rem; flex: none; }
+    @keyframes pulse { 50% { opacity: 0.7; } }
+    .speak-tip { font-size: 0.85rem; color: var(--text-muted); margin: 0.45rem 0 0; }
+
     .topbar {
       display: flex;
       align-items: center;
@@ -208,11 +231,14 @@ const NAMES_STALE_MS = 30_000;
 
       <div class="topbar">
         <div style="display:flex; align-items:center; gap:1rem">
-          <h1>Chat</h1>
+          <h1>{{ panel() ? 'Ask HomeHub' : 'Chat' }}</h1>
         </div>
-        @if (entries().length > 0) {
-          <button class="suggestion-btn" type="button" (click)="newChat()" [disabled]="loading()">New chat</button>
-        }
+        <div style="display:flex; align-items:center; gap:0.6rem">
+          @if (entries().length > 0) {
+            <button class="suggestion-btn" type="button" (click)="newChat()" [disabled]="loading()">New chat</button>
+          }
+          @if (panel()) { <button class="close-btn" type="button" (click)="close()" aria-label="Close">✕</button> }
+        </div>
       </div>
 
       <div class="chat-wrap" #chatWrap>
@@ -220,7 +246,7 @@ const NAMES_STALE_MS = 30_000;
         <!-- Suggestions (only when history is empty) -->
         @if (entries().length === 0) {
           <div class="suggestions">
-            @for (s of suggestions; track s) {
+            @for (s of starters(); track s) {
               <button class="suggestion-btn" (click)="useSuggestion(s)">{{ s }}</button>
             }
           </div>
@@ -325,14 +351,24 @@ const NAMES_STALE_MS = 30_000;
             type="text"
             placeholder="Ask anything — &quot;turn off all lights&quot;, &quot;what's on right now?&quot;…"
             [(ngModel)]="draft"
-            (ngModelChange)="typed.set($event)"
+            (ngModelChange)="typed.set($event); touch()"
             (focus)="freshNames()"
             (keydown.enter)="send()"
             [disabled]="loading()" />
+          @if (panel() && micOk) {
+            <button type="button" class="mic-lang" (click)="nextMicLang()" [attr.aria-label]="'Listening language: ' + micLabel[micLang()] + '. Tap to change.'">{{ micLabel[micLang()] }}</button>
+            <button type="button" class="mic" [class.on]="listening()" (click)="toggleMic()" [disabled]="loading()" [attr.aria-label]="listening() ? 'Stop listening' : 'Speak'">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+            </button>
+          }
           <button class="btn-send" (click)="send()" [disabled]="!draft.trim() || loading()">
             Send
           </button>
         </div>
+        @if (panel()) {
+          @if (micNote()) { <p class="speak-tip" role="status">{{ micNote() }}</p> }
+          @else if (!micOk) { <p class="speak-tip">To speak, tap the box, then 🎤 on the keyboard.</p> }
+        }
 
       </div>
     </div>
@@ -367,6 +403,63 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   });
 
   draft = '';
+
+  /** The wall display's Ask HomeHub panel (wall-frame): bigger, a ✕, its own 🎤, and cleared when left alone. */
+  readonly panel = input(false);
+  /** Read each answer aloud (the wall's "Speak answers"). */
+  readonly speak = input(false);
+  readonly closed = output<void>();
+
+  /** The wall's own 🎤: only on a secure address with speech recognition. */
+  readonly micOk = canListen();
+  readonly micLabel = MIC_LABEL;
+  readonly micLang = signal<MicLang>(((): MicLang => {
+    try { const v = localStorage.getItem(MIC_KEY) as MicLang | null; if (v && MIC_ORDER.includes(v)) return v; } catch { /* the default */ }
+    return defaultMicLang();
+  })());
+  readonly listening = signal(false);
+  readonly micNote = signal('');
+  private stopMic: (() => void) | null = null;
+  private lastActivity = Date.now();
+  private idleCheck?: ReturnType<typeof setInterval>;
+
+  /** In the panel: this person's recent commands first, then a few questions. */
+  readonly starters = computed(() => this.panel()
+    ? [...this.recentInLanguage().slice(0, 3), 'Which lights are on?', 'What’s the weather tomorrow?', 'How does SOS work?']
+    : this.suggestions);
+
+  close(): void {
+    this.stopMic?.();
+    stopSpeaking();
+    this.closed.emit();
+  }
+
+  nextMicLang(): void {
+    const next = MIC_ORDER[(MIC_ORDER.indexOf(this.micLang()) + 1) % MIC_ORDER.length];
+    this.micLang.set(next);
+    try { localStorage.setItem(MIC_KEY, next); } catch { /* this visit */ }
+  }
+
+  /** One tap: listen, show the words as they come, and send them when the speaker stops. */
+  toggleMic(): void {
+    if (this.listening()) { this.stopMic?.(); return; }
+    stopSpeaking();
+    this.touch();
+    this.micNote.set('Listening…');
+    this.listening.set(true);
+    this.stopMic = listenOnce(this.micLang(),
+      (text) => this.zone.run(() => { this.draft = text; this.typed.set(text); }),
+      (text, error) => this.zone.run(() => {
+        this.listening.set(false);
+        this.stopMic = null;
+        if (error) { this.micNote.set(error === 'not-allowed' || error === 'service-not-allowed' ? 'The microphone isn’t allowed for this page. Allow it in the browser’s settings, or use 🎤 on the keyboard.' : 'Couldn’t hear that. Try again.'); return; }
+        this.micNote.set(text ? '' : 'Didn’t hear anything. Tap 🎤 and speak.');
+        if (text) { this.draft = text; this.send(); }
+      }));
+  }
+
+  /** Something happened in the panel: its 2 minutes start again. */
+  touch(): void { this.lastActivity = Date.now(); }
 
   readonly suggestions = [
     'What can HomeHub do?',
@@ -452,6 +545,13 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     this.shouldScroll = true;   // a kept conversation opens at its latest message
     this.loadRecent();
     this.freshNames();
+    // The wall panel: left alone for 2 minutes, the conversation goes, so the next person starts fresh.
+    this.zone.runOutsideAngular(() => {
+      this.idleCheck = setInterval(() => {
+        if (!this.panel() || this.loading() || this.listening() || Date.now() - this.lastActivity < PANEL_IDLE_MS) return;
+        this.zone.run(() => { this.history.clear(); this.close(); });
+      }, 10_000);
+    });
   }
 
   newChat(): void {
@@ -477,11 +577,13 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
       this.resizeWatch.observe(document.body);
     });
     this.fit();
+    // The panel opens ready to type, or to tap the keyboard's 🎤.
+    if (this.panel()) setTimeout(() => this.chatInput?.nativeElement.focus(), 50);
   }
 
   private fit(): void {
     const el = this.chatWrap?.nativeElement;
-    if (!el) return;
+    if (!el || this.panel()) return;   // the panel's size is its container's
     const top = el.getBoundingClientRect().top + window.scrollY;
     const bottomGap = 24;   // the page's own bottom padding
     // On phones the tab bar is fixed over the bottom of the window: the box to type in goes above it.
@@ -530,6 +632,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     const before = this.entries().at(-1);
     const answering = before?.role === 'assistant' && /[?？]\s*$/.test(before.content);
 
+    this.touch();
     this.draft = '';
     this.typed.set('');
     this.history.add({ role: 'user', content: text });
@@ -605,6 +708,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
                 });
                 this.finish();
                 this.shouldScroll = true;
+                if (this.speak()) sayAloud(finalText);
               } else if (event.type === 'error') {
                 this.history.add({ role: 'assistant', content: event.message, error: true });
                 this.finish();
@@ -623,6 +727,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
 
   /** The reply is in (or failed): ready for the next message. */
   private finish(): void {
+    this.touch();
     this.stopTicker();
     this._loading.set(false);
     this._streamingText.set('');
@@ -635,6 +740,8 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
 
   ngOnDestroy(): void {
     clearInterval(this.ticker);
+    clearInterval(this.idleCheck);
+    this.stopMic?.();
     window.removeEventListener('resize', this.onResize);
     window.visualViewport?.removeEventListener('resize', this.onResize);
     document.removeEventListener('focusin', this.onFocusChange);

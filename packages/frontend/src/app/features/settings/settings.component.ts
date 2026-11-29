@@ -182,8 +182,6 @@ const DRIVER_LABEL: Record<string, string> = {
       background:var(--surface); color:var(--text-muted);
     }
     .role-badge.admin { background:#1e3a5f; color:var(--accent); }
-    .user-more { flex-basis:100%; display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; margin-top:-0.35rem; }
-    .home-only { display:inline-flex; align-items:center; gap:0.35rem; font-size:0.8rem; color:var(--text); cursor:pointer; }
 
     .driver-badge {
       font-size:0.68rem; font-weight:600;
@@ -918,10 +916,10 @@ const DRIVER_LABEL: Record<string, string> = {
                     @if (u.name !== currentUser()) {
                       <button class="btn-sm btn-danger" (click)="deleteUser(u.id, u.name)">✕</button>
                     }
-                    <div class="user-more">
+                    <div style="flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-top:-0.35rem">
                       <span class="row-meta">{{ seenText(u) }}</span>
                       @if (u.role !== 'admin') {
-                        <label class="home-only">
+                        <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.8rem;cursor:pointer">
                           <input type="checkbox" [checked]="!!u.home_only" [disabled]="homeOnlySaving() === u.id" (change)="setHomeOnly(u, $any($event.target))" />
                           Home Wi-Fi only
                         </label>
