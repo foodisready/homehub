@@ -70,6 +70,7 @@ import { backupReadOnly } from './middleware/backup-read-only';
 import { applyRole, isActiveServer } from './system/role';
 import { checkAllSensors } from './sensors/stale-check';
 import { authenticate, requireAdmin } from './middleware/auth';
+import { homeOnlyGuard } from './auth/home-only';
 import { getDb } from './db';
 import { refreshDevices, startPolling } from './kasa/device.cache';
 import { startPowerTimers } from './devices/power';
@@ -133,6 +134,9 @@ app.use('/api/siri', siriRouter);
 app.use('/api', (req: Request, res: Response, next: NextFunction) => {
   authenticate(req, res, next);
 });
+
+// When and from where each person last used HomeHub, and "Home Wi-Fi only" (auth/home-only.ts).
+app.use('/api', homeOnlyGuard);
 
 // A backup HomeHub is read-only, apart from switching things by hand: it's copied from the active one.
 app.use('/api', backupReadOnly);

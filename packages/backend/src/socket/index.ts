@@ -2,6 +2,8 @@ import { Server, type Socket } from 'socket.io';
 import { type Server as HttpServer } from 'http';
 import { verifyAccessToken } from '../auth/auth.service';
 import { logger } from '../logger';
+import { homeOnlyRefusal, mayUseFrom } from '../auth/home-only';
+import { whereFrom } from '../auth/where';
 
 let _io: Server | null = null;
 
@@ -17,12 +19,15 @@ export function initSocket(httpServer: HttpServer): Server {
   _io.use((socket: Socket, next) => {
     const token = socket.handshake.auth?.token as string | undefined;
     if (!token) return next(new Error('Authentication required'));
+    let userId: number;
     try {
-      verifyAccessToken(token);
-      next();
+      userId = Number(verifyAccessToken(token).sub);
     } catch {
-      next(new Error('Invalid or expired token'));
+      return next(new Error('Invalid or expired token'));
     }
+    // "Home Wi-Fi only": no live updates away from home either.
+    if (!mayUseFrom(userId, whereFrom(socket.handshake.address, socket.handshake.headers))) return next(new Error(homeOnlyRefusal().error));
+    next();
   });
 
   _io.on('connection', (socket: Socket) => {

@@ -9,6 +9,7 @@ import {
   SetupError,
 } from '../auth/auth.service';
 import { startLoginAttempt } from '../auth/login-limiter';
+import { homeOnlyRefusal, mayUseFrom, noteSeen, whereOf } from '../auth/home-only';
 import { checkInvite, redeemInvite, InviteError } from '../auth/invites';
 import { logger } from '../logger';
 
@@ -68,10 +69,17 @@ authRouter.post('/login', async (req: Request, res: Response) => {
   }
 
   attempt.succeeded();
+  // The right password, but "Home Wi-Fi only" and not at home.
+  const where = whereOf(req);
+  if (!mayUseFrom(user.id, where)) {
+    logger.warn({ userId: user.id, name: user.name, where }, 'Sign-in refused: home Wi-Fi only');
+    return res.status(403).json(homeOnlyRefusal());
+  }
+  noteSeen(user.id, where);
   const { accessToken, refreshToken } = issueTokens(user);
   res.cookie(REFRESH_COOKIE, refreshToken, cookieOpts(req));
 
-  logger.info({ userId: user.id, name: user.name }, 'User logged in');
+  logger.info({ userId: user.id, name: user.name, where }, 'User logged in');
   res.json({
     accessToken,
     user: { id: user.id, name: user.name, role: user.role },
@@ -164,6 +172,8 @@ authRouter.post('/refresh', (req: Request, res: Response) => {
     const payload = verifyRefreshToken(token);
     const user    = findUserById(payload.sub);
     if (!user) return res.status(401).json({ error: 'User not found', code: 'UNAUTHORIZED' });
+    // Kept, not cleared: back home, the same sign-in works again.
+    if (!mayUseFrom(user.id, whereOf(req))) return res.status(403).json(homeOnlyRefusal());
 
     const { accessToken, refreshToken: newRefresh } = issueTokens(user);
     // Rotate the refresh token

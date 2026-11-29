@@ -60,6 +60,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Set things up from Chat](#set-things-up-from-chat)
 - [AI assistant](#ai-assistant)
 - [Household members](#household-members)
+  - [Home Wi-Fi or away](#home-wi-fi-or-away)
 - [Wall display](#wall-display)
   - [Lock HomeHub on a phone](#lock-homehub-on-a-phone)
 - [Remote access](#remote-access)
@@ -927,15 +928,21 @@ Anyone with the secret can control every device, so share it only with apps you 
 
 ## Household members
 
-The easiest way to add people is an invite. In **Settings → Users**, select **Show an invite code**. Each person scans the QR code with their phone's camera, chooses their own name and password, and is signed in. HomeHub then shows them how to add it to their home screen.
+The easiest way to add people is an invite. In **Settings → People**, select **Show an invite code**. Each person scans the QR code with their phone's camera, chooses their own name and password, and is signed in. HomeHub then shows them how to add it to their home screen.
 
 - An invite works for up to 10 people for 24 hours. **Cancel this invite** stops it straight away.
 - Invited people get family logins, never administrator ones.
 - Open HomeHub at its network address, such as `http://homehub.local:4200`, before showing the code. A code made on `localhost` points phones at an address they can't reach, and HomeHub warns you.
 
-You can also add someone by typing a name and password under **Settings → Users**.
+You can also add someone by typing a name and password under **Settings → People**.
 
 Everyone can switch devices and set timers. Only administrators can add, edit or remove devices, or change settings.
+
+### Home Wi-Fi or away
+
+**Settings → People** shows under each name when they last used HomeHub and from where, such as "Used 5 min ago · on home Wi-Fi" or "Used yesterday · through Tailscale". "Through Tailscale" means away from home, or a phone with Tailscale on at home that opened HomeHub's Tailscale address (`https://….ts.net`); HomeHub can't tell those two apart. People who used HomeHub before v0.3.54 show "Not used since HomeHub started noting it" until they next open it.
+
+Tick **Home Wi-Fi only** under a family member to keep their HomeHub at home. Away from home they can't sign in, use the app, get live updates or use Siri, and the sign-in page tells them it works only on the home Wi-Fi. At home they open HomeHub at its home address, such as `http://192.168.86.88:4200`, not the Tailscale one, which counts as away. Administrators can't be limited, so no one can lock HomeHub's admins out. Who can reach HomeHub from outside at all is set in Tailscale: only phones on your Tailscale network, or ones you shared it with, can ([Remote Access](./REMOTE_ACCESS.md)).
 
 Settings shows one section at a time. Select a section's name to open it, and the one that was open closes. Select it again to close it. Devices starts open, and each browser remembers the section open last.
 

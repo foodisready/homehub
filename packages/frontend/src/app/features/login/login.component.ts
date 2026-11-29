@@ -179,6 +179,9 @@ export class LoginComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    if (this.route.snapshot.queryParamMap.get('why') === 'home-only') {
+      this.error.set('This account works only on the home Wi-Fi. Open HomeHub at its home address when you’re home. An admin can change that in Settings → People.');
+    }
     this.auth.setupNeeded().subscribe({
       next: (needed) => {
         this.setupMode.set(needed);
@@ -200,7 +203,7 @@ export class LoginComponent implements OnInit {
         void this.router.navigateByUrl(this.next());
       },
       error: (err: HttpErrorResponse) => {
-        this.error.set(err.status === 429 ? err.error.error : 'Invalid username or password.');
+        this.error.set(err.status === 429 || err.error?.code === 'HOME_ONLY' ? err.error.error : 'Invalid username or password.');
         this.loading.set(false);
       },
     });

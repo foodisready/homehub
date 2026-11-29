@@ -72,7 +72,18 @@ interface UserRow {
   id:   number;
   name: string;
   role: 'admin' | 'member';
+  /** Refused anywhere but on the home network. */
+  home_only?: boolean;
+  last_seen_at?: string | null;
+  last_seen_where?: 'home' | 'tailscale' | 'internet' | 'local' | null;
 }
+
+const SEEN_WHERE: Record<string, string> = {
+  home: 'on home Wi-Fi',
+  tailscale: 'through Tailscale',
+  internet: 'from the internet',
+  local: 'at home',
+};
 
 interface DiscoveredDevice {
   ip:           string;
@@ -171,6 +182,8 @@ const DRIVER_LABEL: Record<string, string> = {
       background:var(--surface); color:var(--text-muted);
     }
     .role-badge.admin { background:#1e3a5f; color:var(--accent); }
+    .user-more { flex-basis:100%; display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; margin-top:-0.35rem; }
+    .home-only { display:inline-flex; align-items:center; gap:0.35rem; font-size:0.8rem; color:var(--text); cursor:pointer; }
 
     .driver-badge {
       font-size:0.68rem; font-weight:600;
@@ -905,6 +918,15 @@ const DRIVER_LABEL: Record<string, string> = {
                     @if (u.name !== currentUser()) {
                       <button class="btn-sm btn-danger" (click)="deleteUser(u.id, u.name)">✕</button>
                     }
+                    <div class="user-more">
+                      <span class="row-meta">{{ seenText(u) }}</span>
+                      @if (u.role !== 'admin') {
+                        <label class="home-only">
+                          <input type="checkbox" [checked]="!!u.home_only" [disabled]="homeOnlySaving() === u.id" (change)="setHomeOnly(u, $any($event.target))" />
+                          Home Wi-Fi only
+                        </label>
+                      }
+                    </div>
                   }
                 </div>
               }
@@ -915,6 +937,7 @@ const DRIVER_LABEL: Record<string, string> = {
                 <button class="btn-sm btn-primary" style="grid-column:span 2" (click)="addUser()" [disabled]="!newUsername.trim() || !newPassword.trim()">Add user</button>
               </div>
               @if (addUserMsg()) { <p class="msg" [class.ok]="!addUserErr()" [class.err]="addUserErr()">{{ addUserMsg() }}</p> }
+              <p class="row-meta" style="margin-top:0.75rem">“Through Tailscale” is away from home, or a phone with Tailscale on at home using the Tailscale address. <b>Home Wi-Fi only</b> stops a family member using HomeHub anywhere else: signing in, the app and Siri. At home they use HomeHub’s home address{{ homeUrl() ? ', ' + homeUrl() : '' }}. Admins can always use it from anywhere.</p>
             </div>
           }
         </div>
@@ -2310,6 +2333,37 @@ export class SettingsComponent implements OnInit, OnDestroy {
         setTimeout(() => this.cancelUserEdit(), 800);
       },
       error: (err) => { this.userMsg.set(err.error?.error ?? 'Failed'); this.userErr.set(true); },
+    });
+  }
+
+  /** "Used 5 min ago · on home Wi-Fi", or "Not used since this was added". */
+  seenText(u: UserRow): string {
+    if (!u.last_seen_at) return 'Not used since HomeHub started noting it';
+    const mins = Math.max(0, Math.round((Date.now() - Date.parse(u.last_seen_at)) / 60_000));
+    const when = mins < 2 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 48 * 60 ? `${Math.round(mins / 60)} h ago`
+      : new Date(u.last_seen_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const where = u.last_seen_where ? SEEN_WHERE[u.last_seen_where] ?? '' : '';
+    return `Used ${when}${where ? ` · ${where}` : ''}`;
+  }
+
+  readonly homeOnlySaving = signal<number | null>(null);
+
+  /** HomeHub's home address as this page knows it, when it's open on one (http://192.168…:4200). */
+  homeUrl(): string {
+    const h = location.hostname;
+    return /^(192\.168|10)\./.test(h) ? location.origin : '';
+  }
+
+  setHomeOnly(u: UserRow, box: HTMLInputElement): void {
+    const on = box.checked;
+    this.homeOnlySaving.set(u.id);
+    this.http.patch(`/api/users/${u.id}/home-only`, { homeOnly: on }).subscribe({
+      next: () => { this.homeOnlySaving.set(null); this._users.update((list) => list.map((x) => (x.id === u.id ? { ...x, home_only: on } : x))); },
+      error: (err) => {
+        this.homeOnlySaving.set(null);
+        box.checked = !on;   // as it was
+        alert(err.error?.error ?? 'Couldn’t change it.');
+      },
     });
   }
 

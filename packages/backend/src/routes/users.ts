@@ -9,6 +9,7 @@ import {
 } from '../auth/auth.service';
 import { requireAdmin } from '../middleware/auth';
 import { logger } from '../logger';
+import { setHomeOnly } from '../auth/home-only';
 
 export const usersRouter = Router();
 
@@ -65,6 +66,21 @@ usersRouter.patch('/:id/password', async (req: Request, res: Response) => {
   await updatePassword(targetId, newPassword);
   logger.info({ changedBy: requestor.name, targetUser: target.name }, 'Password updated');
   res.status(204).send();
+});
+
+// PATCH /api/users/:id/home-only { homeOnly } — admin only: a family member's HomeHub only on the home Wi-Fi.
+// Never an admin's, so HomeHub's admins can't be locked out.
+usersRouter.patch('/:id/home-only', requireAdmin, (req: Request, res: Response) => {
+  const target = findUserById(Number(req.params.id));
+  if (!target) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
+  const on = (req.body as { homeOnly?: unknown })?.homeOnly;
+  if (typeof on !== 'boolean') return res.status(400).json({ error: 'homeOnly must be true or false', code: 'VALIDATION_ERROR' });
+  if (target.role === 'admin' && on) {
+    return res.status(400).json({ error: 'An admin can always use HomeHub away from home.', code: 'VALIDATION_ERROR' });
+  }
+  setHomeOnly(target.id, on);
+  logger.info({ changedBy: req.user?.name, targetUser: target.name, homeOnly: on }, 'Home Wi-Fi only changed');
+  res.json({ id: target.id, homeOnly: on });
 });
 
 // DELETE /api/users/:id — admin only, cannot delete own account

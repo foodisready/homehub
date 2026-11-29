@@ -44,9 +44,16 @@ export function findUserById(id: number): UserRow | undefined {
   return getDb().prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
 }
 
-export function listUsers(): Omit<UserRow, 'password_hash'>[] {
-  return getDb().prepare('SELECT id, name, role, created_at FROM users ORDER BY name').all() as
-    Omit<UserRow, 'password_hash'>[];
+export interface ListedUser extends Omit<UserRow, 'password_hash'> {
+  /** Refused anywhere but on the home network (auth/home-only.ts). */
+  home_only: boolean;
+  last_seen_at: string | null;
+  last_seen_where: 'home' | 'tailscale' | 'internet' | 'local' | null;
+}
+
+export function listUsers(): ListedUser[] {
+  return (getDb().prepare('SELECT id, name, role, created_at, home_only, last_seen_at, last_seen_where FROM users ORDER BY name').all() as
+    (Omit<ListedUser, 'home_only'> & { home_only: number })[]).map((u) => ({ ...u, home_only: !!u.home_only }));
 }
 
 export async function validateCredentials(name: string, password: string): Promise<UserRow | null> {

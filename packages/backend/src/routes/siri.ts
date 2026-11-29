@@ -16,6 +16,7 @@ import { isPending } from '../nlp/confirm';
 import { withActivity } from '../activity/activity';
 import { createKey, keyOwner, listKeys, removeKey, SiriKeyError } from '../siri/keys';
 import { logger } from '../logger';
+import { mayUseFrom, noteSeen, whereOf } from '../auth/home-only';
 
 export const siriRouter = Router();
 export const siriKeysRouter = Router();
@@ -83,6 +84,14 @@ siriRouter.post('/', async (req: Request, res: Response) => {
     const say = 'HomeHub doesn’t know this Siri key. Make a new one in HomeHub, Settings, Siri.';
     return res.status(401).json({ error: say, say, code: 'UNAUTHORIZED' });
   }
+
+  // "Home Wi-Fi only": Siri too, away from home.
+  const where = whereOf(req);
+  if (!mayUseFrom(owner.userId, where)) {
+    const say = 'Your HomeHub account works only at home, on the home Wi-Fi.';
+    return res.status(403).json({ error: say, say, code: 'HOME_ONLY' });
+  }
+  noteSeen(owner.userId, where);
 
   // Dictation ends a sentence with a full stop: 開廚房燈。
   const raw = typeof req.body?.text === 'string' ? req.body.text : '';

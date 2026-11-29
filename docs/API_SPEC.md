@@ -579,10 +579,16 @@ Total live wattage across all online devices.
 **Response 200**
 ```json
 [
-  { "id": 1, "name": "admin", "role": "admin", "createdAt": "2026-03-01T00:00:00Z" },
-  { "id": 2, "name": "jeff", "role": "member", "createdAt": "2026-03-10T00:00:00Z" }
+  { "id": 1, "name": "admin", "role": "admin", "created_at": "2026-03-01 00:00:00", "home_only": false, "last_seen_at": "2026-11-29T22:10:00.000Z", "last_seen_where": "tailscale" },
+  { "id": 2, "name": "jeff", "role": "member", "created_at": "2026-03-10 00:00:00", "home_only": true, "last_seen_at": null, "last_seen_where": null }
 ]
 ```
+`last_seen_where`: `home` (the home network), `tailscale` (through Tailscale), `internet`, or `local` (HomeHub itself). Written at most once a minute per person, and at once when the place changes. Worked out from the connection and the headers HomeHub's nginx and `tailscale serve` add (backend `auth/where.ts`), never from what the browser sends.
+
+### `PATCH /api/users/:id/home-only` — `admin` only
+**Body** `{ "homeOnly": true }` — **Response 200** `{ "id": 2, "homeOnly": true }`. `400` for an admin (they can't be limited) or a value that isn't true or false; `404` for no such person.
+
+With it on, that person's requests from anywhere but home (`/api/*`, sign-in, refresh, live updates, Siri) answer **403** `{ "error": "This account works only on the home Wi-Fi, at http://…", "code": "HOME_ONLY" }`. The app signs them out and the sign-in page says why.
 
 ---
 
