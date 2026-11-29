@@ -486,12 +486,12 @@ Runs it from the app, switching every device in it. Returns `{ scene, actions: [
 ## Natural Language (NLP)
 
 ### `POST /api/nlp`
-Sends a natural language command to Ollama. Response is streamed via Server-Sent Events.
+A Chat message, answered whole. Each signed-in person has their own pending "Should I…?" question, which a following `yes` or `no` answers.
 
 **Body**
 ```json
 {
-  "message": "Turn off the office lamp if it has been on for more than 2 hours",
+  "message": "How does SOS work?",
   "history": [
     { "role": "user", "content": "What lights are on?" },
     { "role": "assistant", "content": "The office lamp and living room lamp are on." }
@@ -499,16 +499,53 @@ Sends a natural language command to Ollama. Response is streamed via Server-Sent
 }
 ```
 
-**Response** — `Content-Type: text/event-stream`
+**Response** `200`: `{ "response": "…", "actions": [{ "tool", "args", "result" }], "help"?: { "links", "suggestions", "hint"? } }`. `help` is there for a question about using HomeHub (see below). `503` with `chatModelDown` text if nothing could answer.
+
+### `POST /api/nlp/stream`
+The same, as Server-Sent Events, which is what Chat uses. The answer goes through HomeHub's rules first, then a question about using HomeHub, then the AI model (Claude Haiku with the household's key, or the model on this HomeHub).
+
 ```
-data: {"type":"token","content":"I'll"}
-data: {"type":"token","content":" check"}
-data: {"type":"tool_call","tool":"get_energy_metrics","args":{"device_alias":"office-lamp"}}
-data: {"type":"tool_result","tool":"get_energy_metrics","result":{"wattage":8.5}}
-data: {"type":"token","content":" The office lamp has been on for 3h 12m."}
-data: {"type":"action","summary":"Turned off: office-lamp"}
+data: {"type":"meta","by":"rules"}
+data: {"type":"help","links":[{"label":"Open Family","path":"/family"},{"label":"Notifications on this phone","path":"/settings","query":{"section":"notifications"}}],"suggestions":["What can I do with schedules?"]}
+data: {"type":"token","content":"Someone at home can call for help by saying…"}
 data: {"type":"done"}
 ```
+
+- `meta`: sent first. `by` is `rules` or `model`, with `model` naming it (such as `Claude Haiku`).
+- `action`: something done, `{ tool, args, result }`.
+- `help`: under the answer. `links` are buttons to screens (`path`, and `query` such as `{ section: "ai" }` or `{ view: "map" }`); `suggestions` are questions to tap next; `hint` (`admin` or `member`) means Claude could have done more here. It's sent for questions about using HomeHub ("how do I add a second floor to the map?", "what can HomeHub do?", in English, Cantonese, Mandarin and Vietnamese, from `nlp/help.ts`), and with only `hint`, at most once a day per person, under an answer the model on this HomeHub gave.
+- `token`: the answer's text. `done` ends it; `error` ends it with a message to show instead.
+
+---
+
+## Siri
+
+### `POST /api/siri`
+Public: the Siri key is the sign-in. For a Shortcut on an iPhone or iPad. Header `Authorization: Bearer hhs_…`; body `{ "text": "turn on the kitchen lights" }`. Answered as Chat answers it, as the key's owner with a family login.
+
+**Response** `200`: `{ "say": "…", "asking": false, "listen": "no" }`. `say` is plain text for Siri to speak; `asking` (and `listen: "yes"`) when HomeHub asked a yes/no question, so the Shortcut can listen for the answer and send it as the next `text`. `401` for a wrong or removed key and `429` after too many wrong keys (10 from one address, or 100 from all, in 15 minutes); both carry `say` too. `503` with `say` if nothing could answer.
+
+### `GET /api/siri-keys`, `POST /api/siri-keys`, `DELETE /api/siri-keys/:id`
+Signed in. Your Siri keys (an admin sees everyone's, with the owner): `{ id, name, hint, createdAt, lastUsedAt }`. `POST { name }` makes one and returns it with `key`, shown only then; only its hash is kept. At most 20 per person. `DELETE` removes one of yours (an admin, anyone's), `204`.
+
+---
+
+## Spotify
+
+Each person connects their own Spotify, through the household's Spotify app (Development Mode). Errors: `409` `NOT_CONNECTED`, `403` `RECONNECT` (sign in again: the permission is newer than their sign-in), `502` when Spotify didn't answer as expected.
+
+| Method | Path | Who | What |
+|---|---|---|---|
+| `GET` | `/api/spotify` | signed in | Whether Spotify is set up and this person connected; admins also get `clientId`. |
+| `PUT` | `/api/spotify/client` | admin | `{ clientId }`: the household's Spotify app. Empty removes it. |
+| `POST` | `/api/spotify/sign-in` | signed in | `{ origin }` → `{ url }` to sign in at. `400` `NEEDS_HTTPS` on an http:// address. |
+| `POST` | `/api/spotify/callback` | signed in | `{ code, state }` from Spotify → `{ connected, name }`. |
+| `DELETE` | `/api/spotify` | signed in | Disconnects this person's Spotify. |
+| `GET` | `/api/spotify/search?q=` | signed in | Songs, albums and playlists (10 of each). |
+| `GET` | `/api/spotify/library/:what?offset=` | signed in | `recent` (played lately, one per station, playlist or album), `playlists`, `liked` or `albums`, 50 at a time. |
+| `POST` | `/api/spotify/save` | signed in | `{ uri }`: a song (Liked songs), album or playlist into their library. |
+| `GET` | `/api/spotify/own-playlists` | signed in | Playlists they can add a song to. |
+| `POST` | `/api/spotify/playlist-add` | signed in | `{ playlist, uri }`: a song onto the end of one. |
 
 ---
 

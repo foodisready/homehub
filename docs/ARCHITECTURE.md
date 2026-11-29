@@ -119,12 +119,17 @@ User clicks toggle
 ### Natural Language Command
 
 ```
-User types "turn off the office lamp after 10pm"
-  → Angular POST /api/nlp { message }
-  → backend: POST ollama /api/chat (with tool definitions)
-  → Ollama reasons → returns tool call: create_schedule(...)
-  → backend executes tool → writes schedule to SQLite
-  → backend: response streamed back to Angular chat UI
+User types (Chat), or says to Siri (POST /api/siri with a Siri key)
+  → Angular POST /api/nlp/stream { message, history }
+  → backend (nlp.service.ts), first that answers:
+      1. a yes/no to the question HomeHub just asked
+      2. HomeHub's own rules: commands, timers, scenes, the time, weather, temperatures, what's on
+      3. a question about using HomeHub ("how does SOS work?"): help.ts, from the user guide
+         (src/nlp/guide-sections.ts) and this home's setup, with buttons to screens;
+         with Claude, Claude answers from the guide's sections and can set it up
+      4. the AI model fills in a form: "Should I turn on …?", done on a yes
+      5. Claude Haiku (household key) or Ollama with tools: schedules, reminders, check-ins, lookups
+  → answer streamed back to the Chat UI (Siri gets it as plain text to speak)
 ```
 
 ### Solar Schedule (daily)
@@ -158,6 +163,7 @@ User on mobile (outside home)
   - `member` — can toggle plugs, use chat, view schedules/energy
 - Token strategy: short-lived JWT access token + rotating refresh token in `httpOnly` cookie
 - Admin creates household member accounts from the Settings UI (no self-registration)
+- Siri keys (`hhs_…`, one per iPhone or iPad) sign a Shortcut in to `POST /api/siri` only, as their owner with a family login; only a hash is stored, and wrong keys are rate-limited
 
 ---
 
