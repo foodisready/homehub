@@ -37,3 +37,4 @@ A plain `docker compose up` also applies `docker-compose.override.yml`, which ru
 
 - Languages are always listed Cantonese, then Mandarin, then Vietnamese (after English), in docs and on screen.
 - `docs/USER_GUIDE.md` starts with a Contents list of its `##` and `###` headings. Adding, renaming or removing a heading means updating it.
+- Chat answers "how do I…?" from `docs/USER_GUIDE.md` (`packages/backend/src/nlp/help.ts`). After changing the guide, run `node scripts/build-guide.js` in `packages/backend` to rebuild `src/nlp/guide-sections.ts`; `help.test.ts` fails until you do.
