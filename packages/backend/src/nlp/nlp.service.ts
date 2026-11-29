@@ -27,7 +27,7 @@ import { warmupDone, warmupStarted, warmupStep } from './warmup';
 import { cronProblem } from '../routes/cron-check';
 import { PLAN_DECLINED, runSetupTool, setPlan, SETUP_TOOL_NAMES, SETUP_TOOLS, takePlan } from './setup-tools';
 import { HISTORY_TOOL, runHistoryTool } from './history-tool';
-import { answerHelp, claudeHint, helpExtras, helpInstructions, helpQuestion, type HelpAsked, type HelpExtras } from './help';
+import { answerHelp, claudeHint, helpExtras, helpInstructions, helpQuestion, plainAnswer, type HelpAsked, type HelpExtras } from './help';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -952,7 +952,7 @@ async function byHelp(asked: HelpAsked, text: string, history: ChatMessage[], ct
   const claude = !!claudeInUse();
   if (claude && !asked.general) {
     const r = await byClaudeChat(text, history, ctx.who, asked.lang, ctx.admin, helpInstructions(asked, ctx));
-    if (r) return { ...r, help: helpExtras(asked, ctx) };
+    if (r) return { ...r, response: plainAnswer(r.response), help: helpExtras(asked, ctx) };
   }
   const local = answerHelp(asked, ctx, claude);
   return { response: local.response, actions: [], help: local.help };

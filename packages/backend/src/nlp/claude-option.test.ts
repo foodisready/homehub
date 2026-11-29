@@ -710,6 +710,14 @@ describe('Claude Haiku option', () => {
     assert.equal((db.prepare('SELECT COUNT(*) n FROM checkins').get() as { n: number }).n, 0);
   });
 
+  it('with Claude: a help answer is plain text, even when Claude copies the guide’s bold', async () => {
+    choice.setClaudeKey(KEY); choice.setAiMode('claude');
+    anthropic.chat = [message([{ type: 'text', text: 'Press and hold **Call for help** on the **Family** screen, then tap **I’m on it**.' }])];
+    const r = await nlp.processMessage('How does SOS work?', [{ role: 'user', content: 'What does Away mode do?' }, { role: 'assistant', content: 'It sets the thermostats…' }], 'user:1', 'admin');
+    assert.equal(r.response, 'Press and hold Call for help on the Family screen, then tap I’m on it.');
+    assert.match(anthropic.requests.at(-1).system, /Answer only this latest question, without remarks about earlier answers/);
+  });
+
   it('with Claude unreachable, a help question is answered by HomeHub itself, never the local model', async () => {
     choice.setClaudeKey(KEY); choice.setAiMode('claude');
     anthropic.status = 500;

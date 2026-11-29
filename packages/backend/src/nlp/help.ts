@@ -887,12 +887,17 @@ export function helpInstructions(asked: HelpAsked, ctx: HelpContext): string {
   const admin = ctx.admin ? '' : `\nThey aren't an admin: anything only admins can change (adding devices, settings, schedules, scenes, check-ins, the map), they should ask an admin${adminName() ? ` such as ${adminName()}` : ''}.`;
   return `
 
-This message asks how to use HomeHub. Answer from the user guide below and the facts about this home, in the language they wrote in, in up to four short sentences of plain text (no markdown). Name screens and buttons as the guide does. Never describe a feature the guide doesn't have; if the guide doesn't say, say you're not sure and where to look. Buttons to the right screens are shown under your answer, so don't spell out web addresses.
+This message asks how to use HomeHub. Answer only this latest question, without remarks about earlier answers in the conversation, from the user guide below and the facts about this home, in the language they wrote in, in up to four short sentences of plain text. The guide marks screen and button names with ** for bold: never copy the asterisks or any other markdown. Name screens and buttons as the guide does. Never describe a feature the guide doesn't have; if the guide doesn't say, say you're not sure and where to look. Buttons to the right screens are shown under your answer, so don't spell out web addresses.
 ${canSetUp.length ? `Your tools can set this up for them: ${canSetUp.join('; ')}. If they've given what's needed, call the tool, then say plainly what was done (reminders and check-ins are read back and asked first). If not, end by offering to do it and say what to tell you.` : 'Nothing here can be set up from Chat: tell them where to go instead.'}${admin}
 ${facts.length ? `\nFacts about this home:\n${facts.map((f) => `- ${f}`).join('\n')}` : ''}
 
 User guide:
 ${guideText(asked.topics)}`;
+}
+
+/** Claude's answer as plain text: the guide's **bold**, headings and backticks taken out, if it copied them. */
+export function plainAnswer(text: string): string {
+  return text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/^#{1,6}\s+/gm, '').replace(/\*\*/g, '').trim();
 }
 
 /** The buttons and next questions under Claude's answer, as under HomeHub's own. */
