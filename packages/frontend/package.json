@@ -5,7 +5,8 @@
   "scripts": {
     "start": "ng serve --host 0.0.0.0 --port 4201",
     "build": "ng build --configuration production",
-    "test": "ng test"
+    "test": "ng test",
+    "test:unit": "node --test 'src/app/**/*.spec.ts'"
   },
   "license": "AGPL-3.0-only",
   "dependencies": {

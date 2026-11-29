@@ -4,9 +4,15 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { AiWarmupService } from '../../core/services/ai-warmup.service';
 import { ChatHistory, type ActionTaken, type ChatEntry, type HelpLink } from './chat-history';
+import { suggest, type ChatNames, type Chip } from './chat-suggest';
 
 /** "Don't show again" on the Claude hint: this browser only. */
 const HINT_OFF_KEY = 'homehub.chat.claudeHint';
+/** Commands this person used lately, offered when the box is empty: this browser only. */
+const RECENT_KEY = 'homehub.chat.recent';
+const MAX_RECENT = 8;
+/** Device states change: the names are fetched again when they're older than this. */
+const NAMES_STALE_MS = 30_000;
 
 // Human-readable labels for tool names
 const TOOL_LABELS: Record<string, string> = {
@@ -169,6 +175,17 @@ const TOOL_LABELS: Record<string, string> = {
     }
     .suggestion-btn:hover { background: var(--bg); color: var(--text); border-color: var(--accent); }
 
+    /* Suggestions while typing, above the box. One row, scrolled sideways, so the chat doesn't jump. */
+    .typing-chips { display: flex; gap: 0.4rem; overflow-x: auto; margin-top: 0.6rem; padding-bottom: 2px; scrollbar-width: none; }
+    .typing-chips::-webkit-scrollbar { display: none; }
+    .typing-chip {
+      flex: none; background: var(--surface); border: 1px solid var(--border); color: var(--text);
+      border-radius: 999px; padding: 0.4rem 0.85rem; font-size: 0.85rem; white-space: nowrap;
+      touch-action: manipulation;
+    }
+    .typing-chip.send { border-color: var(--accent); color: var(--accent); }
+    .typing-chip:hover { border-color: var(--accent); }
+
     /* A help answer's buttons, and the questions to tap next. */
     .help-links { margin-top: 0.45rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .help-link {
@@ -297,6 +314,17 @@ const TOOL_LABELS: Record<string, string> = {
           }
         </div>
 
+        <!-- Suggestions while typing: a name fills the box, a whole command (⏎) is sent. -->
+        @if (!loading() && chips().length) {
+          <div class="typing-chips" role="list" aria-label="Suggestions">
+            @for (c of chips(); track c.text) {
+              <button type="button" role="listitem" class="typing-chip" [class.send]="c.send"
+                      (mousedown)="$event.preventDefault()" (click)="useChip(c)"
+                      [attr.aria-label]="c.send ? 'Send: ' + c.text : 'Fill in: ' + c.text">{{ c.label }}{{ c.send ? ' ⏎' : '' }}</button>
+            }
+          </div>
+        }
+
         <!-- Input -->
         <div class="input-row">
           <input
@@ -304,6 +332,8 @@ const TOOL_LABELS: Record<string, string> = {
             type="text"
             placeholder="Ask anything — &quot;turn off all lights&quot;, &quot;what's on right now?&quot;…"
             [(ngModel)]="draft"
+            (ngModelChange)="typed.set($event)"
+            (focus)="freshNames()"
             (keydown.enter)="send()"
             [disabled]="loading()" />
           <button class="btn-send" (click)="send()" [disabled]="!draft.trim() || loading()">
@@ -353,6 +383,56 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     'When is sunset today?',
     'Turn off all devices'];
 
+  /** What's typed, for the suggestions; the names they're matched against; and recent commands. */
+  readonly typed = signal('');
+  private readonly names = signal<ChatNames | null>(null);
+  private namesAt = 0;
+  private readonly recent = signal<string[]>([]);
+  readonly chips = computed<Chip[]>(() => {
+    const t = this.typed();
+    // An empty box in a new chat already shows the starter questions.
+    if (!t.trim() && this.entries().length === 0) return [];
+    return suggest(t, this.names(), this.recent());
+  });
+
+  /** The names to suggest, fetched again when they may be out of date (device states change). */
+  freshNames(): void {
+    if (Date.now() - this.namesAt < NAMES_STALE_MS) return;
+    this.namesAt = Date.now();
+    fetch('/api/nlp/names', { headers: { Authorization: `Bearer ${this.auth.accessToken() ?? ''}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((n: ChatNames | null) => { if (n && Array.isArray(n.devices)) this.zone.run(() => this.names.set(n)); })
+      .catch(() => { this.namesAt = 0; });
+  }
+
+  useChip(c: Chip): void {
+    this.draft = c.text;
+    this.typed.set(c.text);
+    if (c.send) { this.send(); return; }
+    // A name: the box keeps the cursor, at the end, for "for 30 minutes" or Send.
+    setTimeout(() => {
+      const box = this.chatInput?.nativeElement;
+      if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
+    });
+  }
+
+  private recentKey(): string { return `${RECENT_KEY}.${this.auth.user()?.id ?? ''}`; }
+
+  private loadRecent(): void {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.recentKey()) ?? '[]');
+      if (Array.isArray(saved)) this.recent.set(saved.filter((x) => typeof x === 'string').slice(0, MAX_RECENT));
+    } catch { /* none */ }
+  }
+
+  /** A command HomeHub's rules carried out: offered again next time the box is empty. */
+  private remember(text: string): void {
+    const t = text.trim();
+    if (!t || t.length > 80) return;
+    this.recent.update((list) => [t, ...list.filter((x) => x.toLowerCase() !== t.toLowerCase())].slice(0, MAX_RECENT));
+    try { localStorage.setItem(this.recentKey(), JSON.stringify(this.recent())); } catch { /* kept for this visit */ }
+  }
+
   /** The Claude hint: which answer's "See how" is open, and whether this browser said "don't show again". */
   readonly hintOpen = signal<number | null>(null);
   readonly hintOff = signal(((): boolean => { try { return localStorage.getItem(HINT_OFF_KEY) === 'off'; } catch { return false; } })());
@@ -368,6 +448,8 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     const id = auth.user()?.id;
     if (id !== undefined) history.open(id);
     this.shouldScroll = true;   // a kept conversation opens at its latest message
+    this.loadRecent();
+    this.freshNames();
   }
 
   newChat(): void {
@@ -443,6 +525,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     this.refocus = !!active && (active === this.chatInput?.nativeElement || active.classList.contains('btn-send'));
 
     this.draft = '';
+    this.typed.set('');
     this.history.add({ role: 'user', content: text });
     this._loading.set(true);
     this._streamingText.set('');
@@ -504,6 +587,10 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
                 this.shouldScroll = true;
               } else if (event.type === 'done') {
                 const finalText = this._streamingText();
+                // Something switched by HomeHub's own rules: a command worth offering again.
+                if (by === 'rules' && actions.some((a) => (a.result as { success?: boolean } | null)?.success !== false && !(a.result as { error?: unknown } | null)?.error)) this.remember(text);
+                // States may have changed: the next suggestions read them again.
+                this.namesAt = 0;
                 this.history.add({
                   role: 'assistant', content: finalText, actions: [...actions], by, model, seconds: seconds(),
                   ...(help.links?.length ? { links: help.links } : {}),

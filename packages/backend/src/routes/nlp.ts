@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { chatModelDown, processMessage, processMessageStream, READ_TOOLS, runReadTool, type ChatMessage } from '../nlp/nlp.service';
 import { getCommandStats } from '../nlp/command-log';
+import { chatNames } from '../nlp/chat-names';
 import { dismissMiss, listMisses, teach, TeachError, type MissSource } from '../nlp/teach';
 import { requireAdmin } from '../middleware/auth';
 import { BUILT_IN, MAX_CUSTOM, MAX_LENGTH, MOMENTS, ReplyError, getReplyChoices, saveReplyChoices } from '../nlp/replies';
@@ -122,6 +123,12 @@ nlpRouter.post('/tools/:name', async (req: Request, res: Response) => {
   const result = await runReadTool(String(req.params['name']), args);
   if (result === null) return res.status(404).json({ error: 'No such read-only tool', code: 'NOT_FOUND' });
   res.json(result);
+});
+
+// GET /api/nlp/names — devices (nicknames, room, on now, what Chat may do), scenes and rooms, for Chat's
+// suggestions while typing. Matched in the app, so nothing is sent as someone types.
+nlpRouter.get('/names', (_req: Request, res: Response) => {
+  res.json(chatNames());
 });
 
 nlpRouter.post('/', async (req: Request, res: Response) => {

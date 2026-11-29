@@ -501,6 +501,9 @@ A Chat message, answered whole. Each signed-in person has their own pending "Sho
 
 **Response** `200`: `{ "response": "…", "actions": [{ "tool", "args", "result" }], "help"?: { "links", "suggestions", "hint"? } }`. `help` is there for a question about using HomeHub (see below). `503` with `chatModelDown` text if nothing could answer.
 
+### `GET /api/nlp/names`
+Signed in. What Chat suggests while someone types, matched in the app: `{ devices: [{ name, nicknames, room, on, mayOn, mayOff, kind }], scenes: [{ name, nicknames }], rooms }`. `on` is null when not known; `mayOn` and `mayOff` follow what Chat may do (protected devices are left out, a garage door is `mayOn: false`); `kind` is `light`, `door` or `other`. `rooms` are those with something listed.
+
 ### `POST /api/nlp/stream`
 The same, as Server-Sent Events, which is what Chat uses. The answer goes through HomeHub's rules first, then a question about using HomeHub, then the AI model (Claude Haiku with the household's key, or the model on this HomeHub).
 

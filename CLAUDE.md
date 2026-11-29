@@ -23,6 +23,10 @@ docker run --rm -v "$PWD/src":/app/src -v "$PWD/test-fixtures":/app/test-fixture
   sh -c 'node_modules/.bin/tsc && node --test --test-concurrency=1 --test-timeout=150000 dist/matter/*.test.js'
 ```
 
+## Frontend tests
+
+Plain logic with no Angular (such as `features/chat/chat-suggest.ts`) is tested with `*.spec.ts` files that Node runs directly: `npm run test:unit` in `packages/frontend`. Import with the `.ts` extension in those files.
+
 ## Production start
 
 Name the compose file explicitly:
