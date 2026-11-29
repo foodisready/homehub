@@ -71,6 +71,12 @@ class FakeSpotify {
     const auth = req.headers.authorization ?? '';
     if (!/^Bearer (at|fresh)\d+$/.test(auth)) return this.json(res, 401, { error: { status: 401 } });
     if (this.refuseOnce) { this.refuseOnce = false; return this.json(res, 401, { error: { status: 401 } }); }
+    if (req.method === 'POST' && url.pathname.endsWith('/items')) {
+      if (this.oldScope) return this.json(res, 403, { error: { status: 403, message: 'Insufficient client scope' } });
+      if (!url.pathname.includes(id22('e'))) return this.json(res, 403, { error: { status: 403, message: 'Forbidden' } });
+      this.saved.push(`${url.pathname} ${body}`);
+      return this.json(res, 201, { snapshot_id: 's1' });
+    }
     if (req.method === 'PUT') {
       if (this.oldScope) return this.json(res, 403, { error: { status: 403, message: 'Insufficient client scope' } });
       // Spotify's own stations can't be followed by a personal app.
@@ -89,7 +95,11 @@ class FakeSpotify {
           playlists: { items: [null, { uri: `spotify:playlist:${id22('c')}`, name: 'Disco Night', owner: { display_name: 'Spotify' }, images: null }, { uri: 'spotify:playlist:bad', name: 'Broken' }], total: 2, next: null },
         });
       case '/api/me/tracks': return this.json(res, 200, { items: [{ track: { uri: `spotify:track:${id22('d')}`, name: 'Liked One', artists: [{ name: 'A' }, { name: 'B' }] } }], total: 1, next: null });
-      case '/api/me/playlists': return this.json(res, 200, { items: [{ uri: `spotify:playlist:${id22('e')}`, name: 'Mine', owner: { display_name: 'Morgan' }, images: img }], total: 51, next: 'x' });
+      case '/api/me/playlists':
+        return this.json(res, 200, url.searchParams.get('offset') === '50'
+          ? { items: [{ uri: `spotify:playlist:${id22('n')}`, name: 'Shared', collaborative: true, owner: { id: 'friend' } }], total: 51, next: null }
+          : { items: [{ uri: `spotify:playlist:${id22('e')}`, name: 'Mine', owner: { id: 'household', display_name: 'Morgan' }, images: img },
+            { uri: `spotify:playlist:${id22('c')}`, name: 'Disco Night', owner: { id: 'spotify', display_name: 'Spotify' } }], total: 51, next: 'x' });
       case '/api/me/albums': return this.json(res, 200, { items: [{ album: { uri: `spotify:album:${id22('f')}`, name: 'Saved Album', artists: [{ name: 'C' }], images: [] } }], total: 1, next: null });
       case '/api/me/player/recently-played': {
         if (this.oldScope) return this.json(res, 403, { error: { status: 403, message: 'Insufficient client scope' } });
@@ -199,7 +209,7 @@ describe('Spotify search and library', () => {
     const r = (await get('/search?q=bee%20gees')).body as unknown as import('./spotify').SearchResult;
     assert.match(sp.lastQuery, /limit=10/);
     assert.match(sp.lastQuery, /type=track%2Calbum%2Cplaylist/);
-    assert.deepEqual(r.tracks, [{ uri: `spotify:track:${id22('a')}`, kind: 'track', title: 'Night Fever', note: 'Bee Gees', art: 'https://i.scdn.co/image/mid' }]);
+    assert.deepEqual(r.tracks, [{ uri: `spotify:track:${id22('a')}`, kind: 'track', title: 'Night Fever', note: 'Song · Bee Gees', art: 'https://i.scdn.co/image/mid' }]);
     assert.equal(r.albums[0].title, 'Spirits Having Flown');
     assert.deepEqual(r.playlists.map((p) => [p.title, p.note, p.art]), [['Disco Night', 'Playlist · Spotify', null]]);
     assert.equal((await get('/search?q=')).status, 400);
@@ -207,7 +217,7 @@ describe('Spotify search and library', () => {
 
   it('reads liked songs, playlists and saved albums', async () => {
     const liked = (await get('/library/liked')).body as { items: { title: string; note: string }[] };
-    assert.deepEqual(liked.items.map((i) => [i.title, i.note]), [['Liked One', 'A, B']]);
+    assert.deepEqual(liked.items.map((i) => [i.title, i.note]), [['Liked One', 'Song · A, B']]);
     const lists = (await get('/library/playlists?offset=50')).body as { total: number; offset: number; items: unknown[] };
     assert.deepEqual([lists.total, lists.offset, lists.items.length], [51, 50, 1]);
     assert.equal(((await get('/library/albums')).body as { items: { title: string }[] }).items[0].title, 'Saved Album');
@@ -219,10 +229,10 @@ describe('Spotify search and library', () => {
     const r = (await get('/library/recent')).body as { items: { uri: string; kind: string; title: string; note: string }[] };
     assert.deepEqual(r.items.map((i) => [i.kind, i.title, i.note]), [
       ['playlist', 'Jacky Cheung’s mix', 'Spotify radio or mix'],
-      ['album', '樂與怒', 'Beyond'],
+      ['album', '樂與怒', 'Album · Beyond'],
       ['playlist', 'Mine', 'Playlist'],
-      ['track', '光輝歲月', 'Beyond'],
-      ['track', '吻別', 'Jacky Cheung'],
+      ['track', '光輝歲月', 'Song · Beyond'],
+      ['track', '吻別', 'Song · Jacky Cheung'],
     ]);
     assert.equal(r.items[0].uri, `spotify:playlist:37i9dQZF1E4${'r'.repeat(11)}`);
     // Signed in before it was asked for: connect again.
@@ -256,6 +266,23 @@ describe('Spotify search and library', () => {
     sp.oldScope = false;
     assert.equal(old.body.code, 'RECONNECT');
     assert.equal((await send('POST', '/save', { uri: 'spotify:artist:x' })).status, 400);
+  });
+
+  it('adds a song to one of their own playlists, and lists only those it can', async () => {
+    assert.match(mod.SCOPES, /playlist-modify-public/);
+    const own = (await get('/own-playlists')).body as unknown as { title: string }[];
+    assert.deepEqual(own.map((p) => p.title), ['Mine', 'Shared']);
+    sp.saved = [];
+    const ok = await send('POST', '/playlist-add', { playlist: `spotify:playlist:${id22('e')}`, uri: `spotify:track:${id22('a')}` });
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    assert.deepEqual(sp.saved, [`/api/playlists/${id22('e')}/items {"uris":["spotify:track:${id22('a')}"]}`]);
+    const theirs = await send('POST', '/playlist-add', { playlist: `spotify:playlist:${id22('c')}`, uri: `spotify:track:${id22('a')}` });
+    assert.match(String(theirs.body.error), /Only your own playlists/);
+    sp.oldScope = true;
+    const old = await send('POST', '/playlist-add', { playlist: `spotify:playlist:${id22('e')}`, uri: `spotify:track:${id22('a')}` });
+    sp.oldScope = false;
+    assert.equal(old.body.code, 'RECONNECT');
+    assert.equal((await send('POST', '/playlist-add', { playlist: `spotify:playlist:${id22('e')}`, uri: `spotify:album:${id22('b')}` })).status, 400);
   });
 
   it('gets a new token when it runs out or is refused, and asks to connect again when Spotify signs it out', async () => {

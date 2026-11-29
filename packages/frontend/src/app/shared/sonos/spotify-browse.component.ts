@@ -5,7 +5,8 @@ import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { SonosArtComponent } from './sonos-art.component';
 
-interface Item { uri: string; kind: 'track' | 'album' | 'playlist'; title: string; note: string | null; art: string | null }
+interface Item { uri: string; kind: 'track' | 'album' | 'playlist'; title: string; note: string | null; art: string | null; album?: { uri: string; title: string } }
+interface OwnPlaylist { uri: string; title: string; art: string | null }
 interface Results { tracks: Item[]; albums: Item[]; playlists: Item[] }
 interface Page { items: Item[]; total: number; offset: number }
 type Shelf = 'recent' | 'playlists' | 'liked' | 'albums';
@@ -41,6 +42,11 @@ const SHELVES: { key: Shelf; label: string }[] = [
       display: grid; place-items: center; background: rgba(0, 0, 0, 0.62); color: #fff; border: 1px solid rgba(255, 255, 255, 0.55); touch-action: manipulation; }
     .save.done { background: #1ed760; border-color: #1ed760; color: #04210f; opacity: 1; }
     .ok { color: #b9f6cf; }
+    .choices { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.9rem; }
+    .choices button { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; text-align: left; padding: 0.75rem 0.9rem;
+      border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-weight: 600; }
+    .choices button small { font-weight: 400; color: var(--text-muted); font-size: 0.78rem; }
+    .choices button.done { border-color: #1ed760; }
     .tile app-sonos-art { width: 6.4rem; height: 6.4rem; border-radius: 8px; }
     .tile b { font-size: 0.8rem; font-weight: 500; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
     .tile small { font-size: 0.7rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -92,6 +98,39 @@ const SHELVES: { key: Shelf; label: string }[] = [
       }
     }
 
+    @if (choosing(); as c) {
+      <div class="hh-scrim" (click)="choosing.set(null)">
+        <div class="hh-sheet" role="dialog" aria-modal="true" aria-labelledby="sp-save" (click)="$event.stopPropagation()">
+          <h3 id="sp-save">“{{ c.title }}”</h3>
+          @if (!lists()) {
+            <div class="choices">
+              <button type="button" [class.done]="saved().has(c.uri)" [disabled]="saved().has(c.uri) || !!saving()" (click)="save(c)">
+                {{ saved().has(c.uri) ? '✓ Liked' : 'Like this song' }}<small>Adds it to Liked songs</small></button>
+              @if (c.album; as al) {
+                <button type="button" [class.done]="saved().has(al.uri)" [disabled]="saved().has(al.uri) || !!saving()" (click)="save({ uri: al.uri, kind: 'album', title: al.title, note: null, art: null })">
+                  {{ saved().has(al.uri) ? '✓ Album saved' : 'Save its album' }}<small>“{{ al.title }}”, to Saved albums</small></button>
+              }
+              <button type="button" [disabled]="!!saving()" (click)="openLists()">Add to a playlist…<small>One of your own playlists</small></button>
+            </div>
+          } @else if (lists() === 'loading') {
+            <p>Reading your playlists…</p>
+          } @else {
+            @let ls = $any(lists());
+            @if (!ls.length) { <p>You have no playlists of your own to add to. Make one in the Spotify app.</p> }
+            <div class="choices">
+              @for (pl of ls; track pl.uri) {
+                <button type="button" [class.done]="added().has(pl.uri)" [disabled]="added().has(pl.uri) || !!saving()" (click)="addTo(c, pl)">
+                  {{ added().has(pl.uri) ? '✓ ' : '' }}{{ pl.title }}</button>
+              }
+            </div>
+          }
+          @if (error()) { <p class="note err" role="alert">{{ error() }}</p> }
+          @if (reconnect() && https) { <div class="choices"><button type="button" [disabled]="signingIn()" (click)="signInAgain()">Connect Spotify again</button></div> }
+          <div class="hh-acts"><button type="button" (click)="lists() ? lists.set(null) : choosing.set(null)">{{ lists() ? 'Back' : 'Done' }}</button></div>
+        </div>
+      </div>
+    }
+
     <ng-template #tile let-i let-saveable="saveable">
       <div class="tile" role="listitem">
         <button class="pick" type="button" [disabled]="busy()" (click)="play.emit(i.uri)" [attr.aria-label]="'Play ' + i.title + (i.note ? ', ' + i.note : '')">
@@ -100,8 +139,8 @@ const SHELVES: { key: Shelf; label: string }[] = [
         </button>
         @if (saveable) {
           @let done = saved().has(i.uri);
-          <button class="save" type="button" [class.done]="done" [disabled]="done || saving() === i.uri" (click)="save(i)"
-                  [attr.aria-label]="(done ? 'Saved to your Spotify: ' : 'Save to your Spotify: ') + i.title">{{ done ? '✓' : '+' }}</button>
+          <button class="save" type="button" [class.done]="done" [disabled]="done || saving() === i.uri" (click)="i.kind === 'track' ? choose(i) : save(i)"
+                  [attr.aria-label]="(done ? 'Saved to your Spotify: ' : i.kind === 'track' ? 'Save or add to a playlist: ' : 'Save to your Spotify: ') + i.title">{{ done ? '✓' : '+' }}</button>
         }
       </div>
     </ng-template>
@@ -128,6 +167,11 @@ export class SpotifyBrowseComponent implements OnInit {
   readonly saved = signal<ReadonlySet<string>>(new Set());
   readonly saving = signal<string | null>(null);
   readonly savedNote = signal('');
+  /** A song whose + was tapped: like it, save its album, or add it to a playlist. */
+  readonly choosing = signal<Item | null>(null);
+  readonly lists = signal<OwnPlaylist[] | 'loading' | null>(null);
+  /** Playlists the song being chosen for was added to. */
+  readonly added = signal<ReadonlySet<string>>(new Set());
   readonly https = location.protocol === 'https:' || location.hostname === '127.0.0.1';
   readonly shelves = SHELVES;
   query = '';
@@ -164,6 +208,33 @@ export class SpotifyBrowseComponent implements OnInit {
     this.http.post<{ url: string }>('/api/spotify/sign-in', { origin: location.origin }).subscribe({
       next: ({ url }) => { location.href = url; },
       error: (err: HttpErrorResponse) => { this.signingIn.set(false); this.fail(err); },
+    });
+  }
+
+  choose(i: Item): void {
+    this.error.set(''); this.reconnect.set(false); this.savedNote.set('');
+    this.lists.set(null); this.added.set(new Set());
+    this.choosing.set(i);
+  }
+
+  openLists(): void {
+    this.error.set(''); this.reconnect.set(false);
+    this.lists.set('loading');
+    this.http.get<OwnPlaylist[]>('/api/spotify/own-playlists').subscribe({
+      next: (l) => this.lists.set(l),
+      error: (err: HttpErrorResponse) => { this.lists.set(null); this.fail(err); },
+    });
+  }
+
+  addTo(song: Item, pl: OwnPlaylist): void {
+    this.saving.set(song.uri); this.error.set(''); this.reconnect.set(false);
+    this.http.post<{ added: true }>('/api/spotify/playlist-add', { playlist: pl.uri, uri: song.uri }).subscribe({
+      next: () => {
+        this.saving.set(null);
+        this.added.update((s) => new Set(s).add(pl.uri));
+        this.savedNote.set(`Added “${song.title}” to ${pl.title}.`);
+      },
+      error: (err: HttpErrorResponse) => { this.saving.set(null); this.fail(err); },
     });
   }
 

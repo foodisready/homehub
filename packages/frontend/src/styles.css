@@ -212,9 +212,10 @@ app-rooms-view .house { touch-action: pan-y; }
 app-rooms-view .bubble .orb > svg.ring.left { transform: rotate(-90deg); }
 app-rooms-view .orb > svg.ring.left circle { stroke: var(--warm); stroke-width: 3; transition: stroke-dasharray 1s linear; }
 
-/* While typing on a phone, the keyboard is up: the bottom tab bar, and the room kept for it, give way to the page. */
+/* While a phone's keyboard is up (core/keyboard.ts): the bottom tab bar, and the room kept for it, give way to the page.
+   Not merely while a box has the cursor: closed with the back gesture, the keyboard left the tab bar hidden. */
 @media (max-width: 899px) and (pointer: coarse) {
-  body:has(:is(textarea, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"], [type="color"], [type="file"])):focus) {
+  html.keyboard-up body {
     & nav.tabs { display: none; }
     & .tab-space { padding-bottom: 0; }
   }

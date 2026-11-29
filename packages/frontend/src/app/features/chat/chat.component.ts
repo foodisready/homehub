@@ -310,7 +310,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     this.zone.runOutsideAngular(() => {
       window.addEventListener('resize', this.onResize);
       window.visualViewport?.addEventListener('resize', this.onResize);
-      // The tab bar hides while a box is being typed in (styles.css).
+      // The tab bar hides while the keyboard is up (core/keyboard.ts, styles.css).
       document.addEventListener('focusin', this.onFocusChange);
       document.addEventListener('focusout', this.onFocusChange);
       this.resizeWatch = new ResizeObserver(this.onResize);

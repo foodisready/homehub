@@ -25,7 +25,8 @@ export function setSpotifyForTests(accounts: string, api: string): void { accoun
 
 // user-read-recently-played: the Recent shelf (v0.3.41). user-library-modify and playlist-modify-private: Save
 // (v0.3.43). Someone connected before one was asked for signs in again for what needs it.
-export const SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played user-library-modify playlist-modify-private';
+// playlist-modify-public: adding a song to one of their playlists (v0.3.45).
+export const SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played user-library-modify playlist-modify-private playlist-modify-public';
 const CLIENT_ID_KEY = 'spotify_client_id';
 const TIMEOUT_MS = 8000;
 
@@ -164,9 +165,11 @@ async function accessToken(userId: number): Promise<string> {
   }
 }
 
+const SAVE_REFUSED = 'Spotify doesn’t let HomeHub save that one. Save it in the Spotify app.';
+
 /** refused: what to say when Spotify refuses for want of a permission the sign-in predates (RECONNECT). */
 async function call<T>(userId: number, path: string, query: Record<string, string | number> = {}, refused?: string,
-  send?: { method: 'PUT'; body?: unknown }): Promise<T> {
+  send?: { method: 'PUT' | 'POST'; body?: unknown; no?: string }): Promise<T> {
   const q = new URLSearchParams(Object.entries(query).map(([k, v]): [string, string] => [k, String(v)]));
   const url = `${apiBase}${path}${[...q].length ? `?${q}` : ''}`;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -191,10 +194,10 @@ async function call<T>(userId: number, path: string, query: Record<string, strin
       // For want of a permission ("Insufficient client scope"): sign in again. Anything else is Spotify's no.
       const why = await res.text().catch(() => '');
       if (!send || /scope/i.test(why)) throw new SpotifyError(refused, 'RECONNECT', 403);
-      throw new SpotifyError('Spotify doesn’t let HomeHub save that one. Save it in the Spotify app.', 'FAILED', 403);
+      throw new SpotifyError(send.no ?? SAVE_REFUSED, 'FAILED', 403);
     }
     if (res.status === 403) throw new SpotifyError('Spotify doesn’t allow that for this account. The person who made the Spotify app needs Premium, and each person must be added to the app on developer.spotify.com (up to 5).', 'FAILED', 403);
-    if (send && res.status === 404) throw new SpotifyError('Spotify doesn’t let HomeHub save that one. Save it in the Spotify app.', 'FAILED', 404);
+    if (send && res.status === 404) throw new SpotifyError(send.no ?? SAVE_REFUSED, 'FAILED', 404);
     if (!res.ok) throw new SpotifyError(`Spotify answered ${res.status}.`, 'FAILED');
     // Saving answers with nothing.
     const text = await res.text();
@@ -213,11 +216,13 @@ export interface SpotifyItem {
   note: string | null;
   /** A web image (https). */
   art: string | null;
+  /** A song's album, so "Save its album" can be offered. */
+  album?: { uri: string; title: string };
 }
 
 interface SpImage { url: string; width?: number | null }
 interface SpArtist { name: string }
-interface SpTrack { uri: string; name: string; artists?: SpArtist[]; album?: { name?: string; images?: SpImage[] } }
+interface SpTrack { uri: string; name: string; artists?: SpArtist[]; album?: { uri?: string; name?: string; images?: SpImage[] } }
 interface SpAlbum { uri: string; name: string; artists?: SpArtist[]; images?: SpImage[] }
 interface SpPlaylist { uri: string; name: string; owner?: { display_name?: string | null }; images?: SpImage[] | null }
 interface SpPage<T> { items: (T | null)[]; total: number; next: string | null }
@@ -233,8 +238,13 @@ function imageOf(images?: SpImage[] | null): string | null {
 const URI = /^spotify:(track|album|playlist):[A-Za-z0-9]{22}$/;
 const artists = (a?: SpArtist[]) => (a ?? []).map((x) => x.name).filter(Boolean).join(', ') || null;
 
-const fromTrack = (t: SpTrack): SpotifyItem => ({ uri: t.uri, kind: 'track', title: t.name, note: artists(t.artists), art: imageOf(t.album?.images) });
-const fromAlbum = (a: SpAlbum): SpotifyItem => ({ uri: a.uri, kind: 'album', title: a.name, note: artists(a.artists), art: imageOf(a.images) });
+// Each says what it is ("Song · Wakin Chau"), so it's plain what + saves it to.
+const by = (kind: string, who: string | null) => (who ? `${kind} · ${who}` : kind);
+const fromTrack = (t: SpTrack): SpotifyItem => ({
+  uri: t.uri, kind: 'track', title: t.name, note: by('Song', artists(t.artists)), art: imageOf(t.album?.images),
+  ...(t.album?.uri && /^spotify:album:[A-Za-z0-9]{22}$/.test(t.album.uri) && t.album.name ? { album: { uri: t.album.uri, title: t.album.name } } : {}),
+});
+const fromAlbum = (a: SpAlbum): SpotifyItem => ({ uri: a.uri, kind: 'album', title: a.name, note: by('Album', artists(a.artists)), art: imageOf(a.images) });
 const fromPlaylist = (p: SpPlaylist): SpotifyItem => ({ uri: p.uri, kind: 'playlist', title: p.name, note: p.owner?.display_name ? `Playlist · ${p.owner.display_name}` : 'Playlist', art: imageOf(p.images) });
 
 const valid = (i: SpotifyItem) => URI.test(i.uri) && !!i.title;
@@ -306,14 +316,14 @@ export async function recent(userId: number): Promise<LibraryPage> {
     if (seen.has(uri)) continue;
     seen.add(uri);
     const art = imageOf(t.album?.images);
-    const by = t.artists?.[0]?.name ?? null;
+    const first = t.artists?.[0]?.name ?? null;
     if (kind === 'album') {
-      items.push({ uri, kind, title: t.album?.name || t.name, note: artists(t.artists), art });
+      items.push({ uri, kind, title: t.album?.name || t.name, note: by('Album', artists(t.artists)), art });
     } else if (kind === 'playlist') {
       const named = await playlistName(userId, uri);
       items.push(named
         ? { uri, kind, title: named.title, note: 'Playlist', art: named.art ?? art }
-        : { uri, kind, title: by ? `${by}’s mix` : 'Spotify mix', note: 'Spotify radio or mix', art });
+        : { uri, kind, title: first ? `${first}’s mix` : 'Spotify mix', note: 'Spotify radio or mix', art });
     } else {
       items.push(fromTrack(t));
     }
@@ -340,4 +350,31 @@ export async function saveToLibrary(userId: number, uri: string): Promise<{ save
   await call(userId, '/me/library', { uris: `spotify:${kind}:${id}` }, refused, { method: 'PUT' });
   logger.info({ userId, kind }, 'Saved to Spotify');
   return { saved: true, kind };
+}
+
+// ── Adding a song to a playlist ────────────────────────────────
+
+export interface OwnPlaylist { uri: string; title: string; art: string | null }
+
+/** The playlists a song can be added to: the person's own, and shared ones they can change. */
+export async function ownPlaylists(userId: number): Promise<OwnPlaylist[]> {
+  const me = await call<{ id?: string }>(userId, '/me');
+  const all: (SpPlaylist & { collaborative?: boolean; owner?: { id?: string; display_name?: string | null } })[] = [];
+  for (let offset = 0; offset < 500; offset += 50) {
+    const r = await call<SpPage<SpPlaylist & { collaborative?: boolean; owner?: { id?: string; display_name?: string | null } }>>(userId, '/me/playlists', { limit: 50, offset });
+    all.push(...r.items.filter((x): x is NonNullable<typeof x> => !!x));
+    if (!r.next) break;
+  }
+  return all.filter((p) => (p.owner?.id === me.id || p.collaborative) && URI.test(p.uri) && p.name)
+    .map((p) => ({ uri: p.uri, title: p.name, art: imageOf(p.images) }));
+}
+
+/** Adds a song to one of the person's playlists, at the end. Through /playlists/{id}/items: /tracks answers 403 Forbidden. */
+export async function addToPlaylist(userId: number, playlist: string, song: string): Promise<{ added: true }> {
+  if (!/^spotify:playlist:[A-Za-z0-9]{22}$/.test(playlist)) throw new SpotifyError('That isn’t a Spotify playlist.', 'FAILED', 400);
+  if (!/^spotify:track:[A-Za-z0-9]{22}$/.test(song)) throw new SpotifyError('Only a song can be added to a playlist.', 'FAILED', 400);
+  await call(userId, `/playlists/${playlist.split(':')[2]}/items`, {}, 'To add to your playlists, Spotify needs you to sign in to it once more.',
+    { method: 'POST', body: { uris: [song] }, no: 'Spotify doesn’t let HomeHub add to that playlist. Only your own playlists, or shared ones, can be added to.' });
+  logger.info({ userId }, 'Added to a Spotify playlist');
+  return { added: true };
 }

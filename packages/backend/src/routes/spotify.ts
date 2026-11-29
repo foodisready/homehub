@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { requireAdmin } from '../middleware/auth';
 import { logger } from '../logger';
 import {
-  SpotifyError, clientId, connection, disconnect, finishSignIn, library, recent, redirectUriFor, saveToLibrary, search, setClientId, signInUrl,
+  SpotifyError, clientId, connection, disconnect, finishSignIn, addToPlaylist, library, ownPlaylists, recent, redirectUriFor, saveToLibrary, search, setClientId, signInUrl,
 } from '../spotify/spotify';
 
 /** Spotify search and library for the Sonos picker, at /api/spotify (spotify/spotify.ts). */
@@ -70,6 +70,19 @@ spotifyRouter.post('/save', async (req: Request, res: Response) => {
   const uri = typeof req.body?.uri === 'string' ? req.body.uri.trim() : '';
   if (!uri) return res.status(400).json({ error: '`uri` is required', code: 'VALIDATION_ERROR' });
   try { res.json(await saveToLibrary(userOf(req), uri)); } catch (err) { failed(res, err); }
+});
+
+/** GET /api/spotify/own-playlists — the playlists this person can add a song to. */
+spotifyRouter.get('/own-playlists', async (req: Request, res: Response) => {
+  try { res.json(await ownPlaylists(userOf(req))); } catch (err) { failed(res, err); }
+});
+
+/** POST /api/spotify/playlist-add { playlist, uri } — a song onto the end of one of their playlists. */
+spotifyRouter.post('/playlist-add', async (req: Request, res: Response) => {
+  const playlist = typeof req.body?.playlist === 'string' ? req.body.playlist.trim() : '';
+  const uri = typeof req.body?.uri === 'string' ? req.body.uri.trim() : '';
+  if (!playlist || !uri) return res.status(400).json({ error: '`playlist` and `uri` are required', code: 'VALIDATION_ERROR' });
+  try { res.json(await addToPlaylist(userOf(req), playlist, uri)); } catch (err) { failed(res, err); }
 });
 
 /** GET /api/spotify/library/:what?offset= — recent (played lately), playlists, liked (songs) or albums, 50 at a time. */

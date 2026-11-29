@@ -10,6 +10,7 @@ import { AppUpdateService } from './core/services/app-update.service';
 import { ReadOnlyNotice } from './core/services/read-only-notice.service';
 import { AiWarmupService } from './core/services/ai-warmup.service';
 import { LockScreenComponent } from './core/lock/lock-screen.component';
+import { watchKeyboard } from './core/keyboard';
 
 @Component({
   selector: 'app-root',
@@ -143,6 +144,7 @@ export class AppComponent {
   constructor() {
     inject(AppUpdateService).start();
     inject(WallReturnService).start();
+    watchKeyboard();
     this.topOfEachPage();
   }
 
