@@ -3,14 +3,15 @@
  * HomeHub's answer. It's answered as Chat answers it (processMessage): the same rules, questions,
  * "係咪要開…？" and timers, in the language it was said in.
  *
- *   POST /api/siri  { text }  Authorization: Bearer hhs_…   →  { say, asking, listen: 'yes' | 'no' }
+ *   POST /api/siri  { text }  Authorization: Bearer hhs_…   →  { say, asking, listen: 'yes' | 'no', heard }
+ *   POST /api/siri/audio?lang=yue  (a recording)            →  the same, heard by the voice bridge
  *
  * asking: HomeHub asked a yes-or-no question ("Should I turn on Porch light?"), and the Shortcut listens
  * for the answer and sends it the same way. Mounted before sign-in: the Siri key is the sign-in.
  *
  * Keys are made and removed in Settings → Siri (/api/siri-keys, signed in).
  */
-import { Router, Request, Response } from 'express';
+import express, { Router, Request, Response } from 'express';
 import { processMessage } from '../nlp/nlp.service';
 import { isPending } from '../nlp/confirm';
 import { withActivity } from '../activity/activity';
@@ -68,7 +69,10 @@ export function forSpeaking(text: string): string {
     .trim();
 }
 
-siriRouter.post('/', async (req: Request, res: Response) => {
+type Owner = NonNullable<ReturnType<typeof keyOwner>>;
+
+/** The Siri key's owner, or null with the answer already sent (a wrong key, or away from home on a home-only account). */
+function signedIn(req: Request, res: Response): Owner | null {
   const header = req.headers.authorization ?? '';
   const owner = header.startsWith('Bearer ') ? keyOwner(header.slice(7).trim()) : null;
   if (!owner) {
@@ -77,28 +81,35 @@ siriRouter.post('/', async (req: Request, res: Response) => {
     const { here, all } = wrongSoFar(address, now);
     if (here.length >= MAX_WRONG || all >= MAX_WRONG_ALL) {
       const say = 'Too many wrong Siri keys. Try again later.';
-      return res.status(429).json({ error: say, say, code: 'RATE_LIMITED' });
+      res.status(429).json({ error: say, say, code: 'RATE_LIMITED' });
+      return null;
     }
     noteWrong(address, here, now);
     logger.warn({ address }, 'Siri request with a wrong key');
     const say = 'HomeHub doesn’t know this Siri key. Make a new one in HomeHub, Settings, Siri.';
-    return res.status(401).json({ error: say, say, code: 'UNAUTHORIZED' });
+    res.status(401).json({ error: say, say, code: 'UNAUTHORIZED' });
+    return null;
   }
 
   // "Home Wi-Fi only": Siri too, away from home.
   const where = whereOf(req);
   if (!mayUseFrom(owner.userId, where)) {
     const say = 'Your HomeHub account works only at home, on the home Wi-Fi.';
-    return res.status(403).json({ error: say, say, code: 'HOME_ONLY' });
+    res.status(403).json({ error: say, say, code: 'HOME_ONLY' });
+    return null;
   }
   noteSeen(owner.userId, where);
+  return owner;
+}
 
+/** What was said, answered as Chat answers it. */
+async function answer(owner: Owner, raw: string, res: Response, via: 'dictation' | 'recording'): Promise<void> {
   // Dictation ends a sentence with a full stop: 開廚房燈。
-  const raw = typeof req.body?.text === 'string' ? req.body.text : '';
   const text = raw.trim().replace(/[。．.!！]+$/u, '').trim().slice(0, 500);
   if (!text) {
     const say = 'I didn’t hear anything.';
-    return res.json({ say, asking: false, listen: 'no' });
+    res.json({ say, asking: false, listen: 'no', heard: '' });
+    return;
   }
 
   const who = `siri:${owner.userId}`;
@@ -106,15 +117,106 @@ siriRouter.post('/', async (req: Request, res: Response) => {
     // A member's reach, whoever it is: switching and asking, not setting HomeHub up by voice.
     const result = await withActivity({ source: 'voice', userId: owner.userId, userName: owner.userName },
       () => processMessage(text, [], who, 'member'));
-    logger.info({ user: owner.userName, key: owner.keyId, text }, 'Siri command');
+    logger.info({ user: owner.userName, key: owner.keyId, text, via }, 'Siri command');
     const asking = isPending(who);
     // listen: the same as asking, as words, for a Shortcut's "If … is yes" (a text match is the dependable one).
-    res.json({ say: forSpeaking(result.response) || 'Done.', asking, listen: asking ? 'yes' : 'no' });
+    res.json({ say: forSpeaking(result.response) || 'Done.', asking, listen: asking ? 'yes' : 'no', heard: text });
   } catch (err) {
     logger.error({ err }, 'Siri command failed');
     const say = 'HomeHub couldn’t answer that just now.';
     res.status(503).json({ error: say, say, code: 'NLP_ERROR' });
   }
+}
+
+siriRouter.post('/', async (req: Request, res: Response) => {
+  const owner = signedIn(req, res);
+  if (!owner) return;
+  await answer(owner, typeof req.body?.text === 'string' ? req.body.text : '', res, 'dictation');
+});
+
+// ── A recording instead of dictation ─────────────────────────────
+//
+//   POST /api/siri/audio?lang=yue   Authorization: Bearer hhs_…   body: the recording (Shortcuts' Record Audio)
+//
+// Siri on iPadOS 27 hears a Shortcut's Dictate Text in Siri's own language when "Hey Siri" starts it, so a
+// Cantonese command arrived as English-sounding words. A recording is heard by HomeHub's voice bridge
+// instead, with its own Cantonese, Mandarin and Vietnamese models, as the voice speakers are.
+
+const RECORDING_LANGS: Record<string, string> = { en: 'English', yue: 'Cantonese', zh: 'Mandarin', vi: 'Vietnamese' };
+const MAX_RECORDING = 5 * 1024 * 1024;   // as nginx allows for /api
+const HEAR_TIMEOUT_MS = 45_000;
+
+/** Where the voice bridge hears recordings: on this computer (recordings.py). */
+const bridgeUrl = () => (process.env.VOICE_RECORDING_URL ?? 'http://127.0.0.1:39501').replace(/\/+$/, '');
+
+class HearingError extends Error {
+  constructor(public status: number, public code: string, message: string) { super(message); }
+}
+
+/** The words in a recording, heard by the voice bridge set to `lang`. */
+async function hearRecording(recording: Buffer, lang: string): Promise<string> {
+  let r: globalThis.Response;
+  try {
+    r = await fetch(`${bridgeUrl()}/recording?lang=${encodeURIComponent(lang)}`, {
+      method: 'POST',
+      headers: { 'X-Internal-Key': process.env.INTERNAL_API_KEY ?? '', 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array(recording),
+      signal: AbortSignal.timeout(HEAR_TIMEOUT_MS),
+    });
+  } catch (err) {
+    if ((err as Error)?.name === 'TimeoutError') {
+      throw new HearingError(504, 'TOO_SLOW', 'HomeHub took too long to listen to that. Try again.');
+    }
+    // Nothing listening: voice control is off, still starting, or the bridge runs on another computer.
+    throw new HearingError(503, 'VOICE_OFF', 'HomeHub can’t listen to recordings until voice control is on and ready, in Settings, Voice control.');
+  }
+  const body = await r.json().catch(() => ({})) as { text?: string; code?: string };
+  if (r.ok) return typeof body.text === 'string' ? body.text : '';
+  if (body.code === 'LANGUAGE_OFF') {
+    throw new HearingError(409, 'LANGUAGE_OFF', `Turn on ${RECORDING_LANGS[lang]} in HomeHub, Settings, Voice control, first.`);
+  }
+  if (body.code === 'BAD_RECORDING') throw new HearingError(400, 'BAD_RECORDING', 'HomeHub couldn’t play that recording.');
+  if (body.code === 'BUSY') throw new HearingError(503, 'BUSY', 'HomeHub is listening to another recording. Try again in a moment.');
+  if (r.status === 401) logger.error('The voice bridge refused HomeHub’s internal key');
+  throw new HearingError(503, 'HEARING_FAILED', 'HomeHub couldn’t listen to that just now.');
+}
+
+siriRouter.post('/audio', express.raw({ type: () => true, limit: MAX_RECORDING }), async (req: Request, res: Response) => {
+  const owner = signedIn(req, res);
+  if (!owner) return;
+  const lang = String(req.query['lang'] ?? 'en');
+  if (!Object.hasOwn(RECORDING_LANGS, lang)) {
+    const say = 'The Shortcut asks for a language HomeHub doesn’t know.';
+    return res.status(400).json({ error: say, say, code: 'VALIDATION_ERROR' });
+  }
+  const recording = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (!recording.length) {
+    const say = 'I didn’t hear anything.';
+    return res.json({ say, asking: false, listen: 'no', heard: '' });
+  }
+  let text: string;
+  try {
+    text = await hearRecording(recording, lang);
+  } catch (err) {
+    if (!(err instanceof HearingError)) throw err;
+    logger.warn({ user: owner.userName, lang, code: err.code }, 'Siri recording not heard');
+    return res.status(err.status).json({ error: err.message, say: err.message, code: err.code });
+  }
+  await answer(owner, text, res, 'recording');
+});
+
+// A body that can't be read (too big, or not what its type says) is answered with words for Siri to say,
+// not the app's bare 500: the Shortcut speaks `say`.
+siriRouter.use((err: { status?: number; type?: string }, _req: Request, res: Response, next: (e?: unknown) => void) => {
+  if (err?.type === 'entity.too.large') {
+    const say = 'That recording is too long for HomeHub.';
+    return res.status(413).json({ error: say, say, code: 'TOO_LARGE' });
+  }
+  if (typeof err?.status === 'number' && err.status >= 400 && err.status < 500) {
+    const say = 'HomeHub couldn’t read what the Shortcut sent.';
+    return res.status(400).json({ error: say, say, code: 'VALIDATION_ERROR' });
+  }
+  next(err);
 });
 
 // ── Settings → Siri (signed in) ─────────────────────────────────

@@ -40,6 +40,10 @@ Questions about a device work the same way: "is the garage closed?", 車房門�
 
 Commands HomeHub didn't understand are listed in **Settings**, from `GET /api/nlp/stats`.
 
+### Siri recordings
+
+The bridge also hears recordings from a Siri Shortcut, for Cantonese, Mandarin and Vietnamese: since iOS and iPadOS 27, Siri hears a Shortcut's Dictate Text in Siri's own language when "Hey Siri" starts it. The Shortcut records, and sends the recording to HomeHub (`POST /api/siri/audio?lang=yue`), which passes it to the bridge on `127.0.0.1:39501` (`RECORDING_PORT`; `0` turns it off) with the internal key. The bridge reads any audio format with PyAV, hears it set to that language with the models above, and gives back the words (`recordings.py`). A Cantonese or Vietnamese command its parsers are sure of comes back with the device's name as HomeHub knows it (适客清油或灯 is sent as 熄客廳油畫燈 when that's a name), and Cantonese in traditional characters, which HomeHub's Chat answers in Cantonese, not Mandarin. It listens only on this computer, so a bridge installed on another computer can't hear Siri recordings.
+
 ## Settings
 
 For a bridge installed with install.sh, settings live in `~/.config/homehub-voice/config.env`; see [config.env.example](config.env.example). After changing them:

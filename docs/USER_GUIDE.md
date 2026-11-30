@@ -1051,7 +1051,11 @@ An iPhone or iPad can't listen for HomeHub's wake words: only Siri can listen wi
 Set it up in **Settings → Siri on iPhone and iPad**, on the iPhone or iPad itself, opened from HomeHub's address starting with **https://** (the Tailscale one):
 
 1. Under **Your Siri keys**, name the device and select **Make a Siri key**. Copy the key: it's shown only once. **Try** sends a command with it, to check it works.
-2. Choose your language, and follow the steps shown to make the Shortcut in the **Shortcuts** app: **Dictate Text**, **Get Contents of URL** (with the address and key, which the page lets you copy), **Get Dictionary Value** for `say`, and **Speak Text**. The shortcut's name is what you say after "Hey Siri": for Cantonese, name it something like 屋企 and set Dictate Text to Cantonese.
+2. Choose your language, and follow the steps shown to make the Shortcut in the **Shortcuts** app. For English: **Dictate Text**, **Get Contents of URL** (with the address and key, which the page lets you copy), **Get Dictionary Value** for `say`, and **Speak Text**. For Cantonese, Mandarin and Vietnamese, **Record Audio** takes the place of Dictate Text, and the recording is sent to HomeHub as a file.
+
+The shortcut's name is what you say after "Hey Siri", and Siri hears it in Siri's own language, so name it with a word Siri knows: with Siri in English, call the Cantonese one **Cantonese**, not 屋企.
+
+Why Cantonese, Mandarin and Vietnamese record: since iPadOS and iOS 27, Siri hears a shortcut's Dictate Text in Siri's own language when "Hey Siri" starts it, so a Cantonese command arrived as English-sounding words ("call Tao Tang"). Tapping the shortcut still dictated correctly. A recording is heard by HomeHub itself, with the same Cantonese, Mandarin and Vietnamese it uses for voice speakers, so that language must be ticked in **Settings → Voice control** (an administrator turns it on). It needs the voice bridge that comes with HomeHub: one installed on another computer can't hear Siri recordings.
 
 Make one shortcut for each language you speak. When HomeHub asks before switching something ("Should I turn on Porch light?"), say "Hey Siri, HomeHub" and then yes or no within two minutes, or add the optional steps on the page so the shortcut listens for the answer itself.
 

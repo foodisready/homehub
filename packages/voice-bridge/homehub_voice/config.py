@@ -43,6 +43,8 @@ class Config:
     # Where Whisper keeps its model; None for its usual cache.
     whisper_dir: Path | None = None
     reply_port: int = 39500
+    # Recordings from a Siri Shortcut, sent on by HomeHub on this computer (see recordings.py). 0: off.
+    recording_port: int = 39501
     # Spoken replies kept for reuse, so a reply said before is ready at once. None: not kept.
     reply_cache_dir: Path | None = None
     # Look for speakers on the network as well as any listed in SPEAKERS.
@@ -102,6 +104,9 @@ def load(env: dict[str, str] | None = None) -> Config:
         raise ConfigError(f'LANGUAGES: {", ".join(sorted(unknown))} isn\'t supported yet. Use en, yue (Cantonese), vi (Vietnamese) and zh (Mandarin).')
     if not port.isdigit():
         raise ConfigError('REPLY_PORT must be a number')
+    recording_port = env.get('RECORDING_PORT', '39501').strip()
+    if not recording_port.isdigit():
+        raise ConfigError('RECORDING_PORT must be a number (0 turns it off)')
 
     return Config(
         homehub_url=url,
@@ -111,6 +116,7 @@ def load(env: dict[str, str] | None = None) -> Config:
         language=env.get('LANGUAGE', '').strip() or 'en',
         piper_voice=voice,
         reply_port=int(port),
+        recording_port=int(recording_port),
         reply_cache_dir=data / 'reply-cache',
         discover=_flag(env.get('DISCOVER'), True),
         cantonese='yue' in extra,

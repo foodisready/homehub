@@ -121,7 +121,8 @@ User clicks toggle
 ### Natural Language Command
 
 ```
-User types (Chat), or says to Siri (POST /api/siri with a Siri key)
+User types (Chat), or says to Siri (POST /api/siri with a Siri key; or POST /api/siri/audio with a
+recording, heard first by the voice bridge on 127.0.0.1:39501 in the language the Shortcut names)
   → Angular POST /api/nlp/stream { message, history }
   → backend (nlp.service.ts), first that answers:
       1. a yes/no to the question HomeHub just asked
@@ -168,7 +169,7 @@ On this HomeHub, `tailscale serve` on the Pi gives `https://….ts.net` and pass
 - Token strategy: short-lived JWT access token + rotating refresh token in `httpOnly` cookie
 - Admin creates household member accounts from the Settings UI (no self-registration)
 - A forgotten password is reset on the HomeHub computer: `docker exec -it homehub-backend-1 node dist/cli/reset-password.js <name>` (`src/cli/reset-password.ts`). There's no emailed reset link, since that would let anyone with the email account in. The command writes the setting `password_reset_at`, and the next sign-in clears the in-memory login limiter when it sees it change (`auth/password-reset.ts`)
-- Siri keys (`hhs_…`, one per iPhone or iPad) sign a Shortcut in to `POST /api/siri` only, as their owner with a family login; only a hash is stored, and wrong keys are rate-limited
+- Siri keys (`hhs_…`, one per iPhone or iPad) sign a Shortcut in to `POST /api/siri` and `POST /api/siri/audio` only, as their owner with a family login; only a hash is stored, and wrong keys are rate-limited
 
 ---
 
@@ -194,6 +195,8 @@ Tables:
 | ollama | 11434 | 11434 (internal only) |
 | tailscale | 41641 | host network |
 | backend: Matter bridge | 5541 (UDP), when sharing is on | host network |
+| voice-bridge: spoken replies for the speakers | 39500 | host network |
+| voice-bridge: Siri recordings, from the backend | 39501 | 127.0.0.1 only |
 
 Ollama is **not** exposed outside the Pi — only the backend calls it internally.
 MCP server is accessible on the tailnet for external AI agent use.

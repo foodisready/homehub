@@ -16,6 +16,7 @@ process.env.JWT_ACCESS_SECRET = 'test-access-secret-test-access-secret';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-test-refresh-secret';
 // No chat model here: what the rules miss isn't sent anywhere.
 process.env.OLLAMA_URL = 'http://127.0.0.1:9';
+process.env.INTERNAL_API_KEY = 'internal-test-key';
 
 import { getDb } from '../db';
 import { siriKeysRouter, siriRouter, forSpeaking, forgetWrongKeys } from './siri';
@@ -146,5 +147,83 @@ describe('Siri commands', () => {
 
   it('reads markdown out as words', () => {
     assert.equal(forSpeaking('**Kitchen** is on.\n\n- Porch: off\n- `Hall`: on'), 'Kitchen is on. Porch: off Hall: on');
+  });
+});
+
+describe('Siri recordings', () => {
+  // The voice bridge, stood in for: what it was sent, and what it hears.
+  let bridge: http.Server;
+  const sent: { lang: string; key: string; bytes: number }[] = [];
+  let hears: { status: number; body: unknown } = { status: 200, body: { text: '熄門口燈。', lang: 'yue' } };
+
+  before(async () => {
+    bridge = http.createServer((req, res) => {
+      const parts: Buffer[] = [];
+      req.on('data', (c: Buffer) => parts.push(c));
+      req.on('end', () => {
+        const url = new URL(req.url ?? '/', 'http://x');
+        sent.push({ lang: url.searchParams.get('lang') ?? '', key: String(req.headers['x-internal-key'] ?? ''), bytes: Buffer.concat(parts).length });
+        res.writeHead(hears.status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(hears.body));
+      });
+    });
+    await new Promise<void>((ok) => bridge.listen(0, '127.0.0.1', () => ok()));
+    process.env.VOICE_RECORDING_URL = `http://127.0.0.1:${(bridge.address() as { port: number }).port}`;
+  });
+  after(async () => {
+    delete process.env.VOICE_RECORDING_URL;
+    await new Promise<void>((ok) => bridge.close(() => ok()));
+  });
+  beforeEach(() => { sent.length = 0; hears = { status: 200, body: { text: '熄門口燈。', lang: 'yue' } }; });
+
+  const recording = Buffer.alloc(4000, 7);   // its contents are the bridge's business
+  const send = async (key: string, lang = 'yue', body: Buffer = recording) => {
+    const r = await fetch(`${base}/api/siri/audio?lang=${lang}`, { method: 'POST', headers: { 'content-type': 'audio/x-m4a', authorization: `Bearer ${key}` }, body: new Uint8Array(body) });
+    return { status: r.status, body: await r.json() as any };
+  };
+  const newKey = async (name: string) => { as(bob); return (await keys('POST', '', { name })).body.key as string; };
+
+  it('has the voice bridge hear it in the language asked for, then answers as for dictation', async () => {
+    const key = await newKey('Bob’s iPad (recording)');
+    const r = await send(key);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(sent, [{ lang: 'yue', key: 'internal-test-key', bytes: 4000 }]);
+    assert.deepEqual(calls, [{ ip: '10.8.0.1', state: false }]);
+    assert.match(r.body.say, /熄咗/);
+    assert.equal(r.body.heard, '熄門口燈', 'what HomeHub heard, for the Shortcut to show');
+  });
+
+  it('never sends the recording on for a wrong key', async () => {
+    const r = await send('hhs_wrong');
+    assert.equal(r.status, 401);
+    assert.equal(sent.length, 0);
+  });
+
+  it('says what to do when the language or voice control is off, or the recording can’t be read', async () => {
+    const key = await newKey('Bob’s iPad (errors)');
+    hears = { status: 409, body: { code: 'LANGUAGE_OFF' } };
+    const off = await send(key, 'vi');
+    assert.equal(off.status, 409);
+    assert.match(off.body.say, /Turn on Vietnamese/);
+    hears = { status: 400, body: { code: 'BAD_RECORDING' } };
+    assert.equal((await send(key)).body.code, 'BAD_RECORDING');
+    assert.equal((await send(key, 'fr')).status, 400, 'a language HomeHub doesn’t know');
+    assert.equal((await send(key, 'constructor')).status, 400, 'nor an object’s own words');
+    hears = { status: 503, body: { code: 'BUSY' } };
+    assert.match((await send(key)).body.say, /another recording/);
+    const big = await send(key, 'yue', Buffer.alloc(6 * 1024 * 1024));
+    assert.equal(big.status, 413);
+    assert.match(big.body.say, /too long/);
+    const silent = await send(key, 'yue', Buffer.alloc(0));
+    assert.equal(silent.body.say, 'I didn’t hear anything.');
+    hears = { status: 200, body: { text: '', lang: 'yue' } };
+    assert.equal((await send(key)).body.say, 'I didn’t hear anything.');
+    assert.deepEqual(calls, []);
+
+    process.env.VOICE_RECORDING_URL = 'http://127.0.0.1:9';   // nothing listening: voice control is off
+    const down = await send(key);
+    process.env.VOICE_RECORDING_URL = `http://127.0.0.1:${(bridge.address() as { port: number }).port}`;
+    assert.equal(down.status, 503);
+    assert.match(down.body.say, /voice control is on/);
   });
 });

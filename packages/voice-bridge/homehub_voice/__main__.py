@@ -15,6 +15,7 @@ import warnings
 from . import __version__, config as cfg
 from .homehub import HomeHub, HomeHubError
 from .pipeline import answer
+from .recordings import RecordingServer, hearer
 from .replies import ReplyCache, ReplyServer, speak_with
 from .speakers import OneAnswers, SpeakerLink, Speakers
 
@@ -83,6 +84,14 @@ async def main() -> int:
         return 0
     listener, voices, ears, vi_ears = loaded
     replies = ReplyServer(conf.reply_port)
+    # Recordings from a Siri Shortcut, sent on by HomeHub (recordings.py). Never stops the speakers.
+    recordings = None
+    if conf.recording_port:
+        try:
+            recordings = RecordingServer(conf.recording_port, conf.internal_key,
+                                         hearer(listener, ears, vi_ears, homehub))
+        except OSError as e:
+            log.warning('Siri recordings can\'t be heard: port %d: %s', conf.recording_port, e.strerror)
     log.info('HomeHub at %s knows %d device and scene names', conf.homehub_url, len(homehub.refresh_names()))
 
     speak = speak_with(replies, ReplyCache(conf.reply_cache_dir), voices)
@@ -232,6 +241,8 @@ async def main() -> int:
         if link.task:
             link.task.cancel()
     replies.close()
+    if recordings:
+        recordings.close()
     return RESTART_EXIT if restart else 0
 
 
