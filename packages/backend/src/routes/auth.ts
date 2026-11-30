@@ -9,6 +9,7 @@ import {
   SetupError,
 } from '../auth/auth.service';
 import { startLoginAttempt } from '../auth/login-limiter';
+import { clearLimitsAfterReset } from '../auth/password-reset';
 import { homeOnlyRefusal, mayUseFrom, noteSeen, whereOf } from '../auth/home-only';
 import { checkInvite, redeemInvite, InviteError } from '../auth/invites';
 import { logger } from '../logger';
@@ -51,6 +52,7 @@ authRouter.post('/login', async (req: Request, res: Response) => {
   }
 
   const address = req.socket.remoteAddress ?? 'unknown';
+  clearLimitsAfterReset();   // a password just reset on the HomeHub computer lifts any block
   const attempt = startLoginAttempt(address, username);
   if (!attempt.allowed) {
     const minutes = Math.ceil(attempt.retryAfterSeconds / 60);

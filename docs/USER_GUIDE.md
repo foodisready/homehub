@@ -1078,6 +1078,16 @@ Garage doors, cameras, water valves and protected devices are never shared, beca
 
 ## Troubleshooting
 
+**Forgot your password:** another administrator can set a new one in **Settings → People**, so it's worth having two admin accounts. If there's no other admin, set one on the HomeHub computer itself: open a terminal on it (or connect to it with `ssh`) and run
+
+```
+docker exec -it homehub-backend-1 node dist/cli/reset-password.js admin
+```
+
+with your account's name in place of `admin`; without a name it lists the accounts. Type the new password twice: nothing shows as you type. It also lifts the 15-minute block after five wrong tries. Only someone who can use the HomeHub computer can do this, which is what keeps it safe.
+
+**"Too many failed login attempts":** after five wrong passwords, that account can't sign in from that device for 15 minutes, even with the right one. Wait, or reset the password as above. A browser may fill in a different saved password for HomeHub's https:// (Tailscale) address than for its home address: select the eye to see what it filled in.
+
 **A device shows as offline:** check that it has power and is on Wi-Fi. Its address may also have changed. Run **Discover on network**, and if it's listed as moved, select **Update address**. Don't add it as a new device, or you'll lose its schedules.
 
 **Discover doesn't find a device:** run it again, because a scan can miss devices. Make sure HomeHub is on the same network as the device, then try adding it by IP address.

@@ -167,6 +167,7 @@ On this HomeHub, `tailscale serve` on the Pi gives `https://….ts.net` and pass
   - `member` — can toggle plugs, use chat, view schedules/energy
 - Token strategy: short-lived JWT access token + rotating refresh token in `httpOnly` cookie
 - Admin creates household member accounts from the Settings UI (no self-registration)
+- A forgotten password is reset on the HomeHub computer: `docker exec -it homehub-backend-1 node dist/cli/reset-password.js <name>` (`src/cli/reset-password.ts`). There's no emailed reset link, since that would let anyone with the email account in. The command writes the setting `password_reset_at`, and the next sign-in clears the in-memory login limiter when it sees it change (`auth/password-reset.ts`)
 - Siri keys (`hhs_…`, one per iPhone or iPad) sign a Shortcut in to `POST /api/siri` only, as their owner with a family login; only a hash is stored, and wrong keys are rate-limited
 
 ---

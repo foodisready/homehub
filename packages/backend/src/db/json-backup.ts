@@ -338,6 +338,8 @@ export const THIS_HOMEHUB_ONLY = [
   'ai_usage',
   // Sharing with Alexa, Google & Apple Home: its pairing passcode and identity are this HomeHub's own.
   'matter_bridge',
+  // When a password was last reset on this HomeHub computer (auth/password-reset.ts).
+  'password_reset_at',
 ];
 
 /** Settings this HomeHub keeps when it already has them: the backup fills them in only if unset. */
