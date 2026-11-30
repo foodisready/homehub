@@ -57,6 +57,21 @@ export function emitAlarmState(view: object): void {
   _io?.emit('alarm:state', view);
 }
 
+type StateListener = (deviceId: number, change: { state?: boolean; online?: boolean }) => void;
+const stateListeners = new Set<StateListener>();
+
+/** Also told whenever open pages are told a device's on/off or online changed (the Matter bridge). */
+export function onDeviceChange(listener: StateListener): () => void {
+  stateListeners.add(listener);
+  return () => stateListeners.delete(listener);
+}
+
+function tell(deviceId: number, change: { state?: boolean; online?: boolean }): void {
+  for (const l of stateListeners) {
+    try { l(deviceId, change); } catch { /* a listener's problem isn't the caller's */ }
+  }
+}
+
 export function emitDeviceState(
   deviceId: number,
   alias: string,
@@ -64,6 +79,7 @@ export function emitDeviceState(
   wattage: number | null,
 ): void {
   _io?.emit('device:state', { id: deviceId, alias, state, wattage });
+  tell(deviceId, { state });
 }
 
 /** A motion sensor reported, so a light's turn-off time may have moved. */
@@ -104,6 +120,7 @@ export function emitDeviceEnergy(
 
 export function emitDeviceOnline(deviceId: number, alias: string, online: boolean): void {
   _io?.emit('device:online', { id: deviceId, alias, online });
+  tell(deviceId, { online });
 }
 
 export function emitSensorReading(

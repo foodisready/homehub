@@ -23,6 +23,7 @@ const CAUSES: { value: ActivitySource | ''; label: string }[] = [
   { value: 'chat', label: 'Chat' },
   { value: 'voice', label: 'Voice' },
   { value: 'assistant', label: 'AI assistant' },
+  { value: 'linked', label: 'Alexa, Google & Apple Home' },
   { value: 'outside', label: 'Outside HomeHub' },
 ];
 

@@ -7,6 +7,7 @@ import { cameraBridgeInstalled } from '../secrets';
 import { getSettings as cameraSettings } from '../cameras/snapshots';
 import { bridgeStandby, bridgeUrl, signInSavedAt } from '../cameras/bridge';
 import { roleStatus } from './role';
+import { sharingOn } from '../matter/bridge/shared';
 import { FAILING_FOR_MS, watchdogStatus } from './watchdog';
 import { pictureHealth } from '../cameras/picture-status';
 import { cameraDevices } from '../cameras/watch';
@@ -369,6 +370,20 @@ function settingsChecks(): HealthItem[] {
 
 const RANK: Record<Level, number> = { error: 0, warn: 1, info: 2, ok: 3 };
 
+/** Sharing with Alexa, Google & Apple Home: shown only while it's turned on. matter.js is loaded then anyway. */
+async function sharing(): Promise<HealthItem[]> {
+  if (!sharingOn()) return [];
+  const base = { id: 'matter-bridge', group: 'Devices' as const, label: 'Alexa, Google & Apple Home', link: '/settings?section=assistants' };
+  const s = (await import('../matter/bridge/bridge')).bridgeStatus();
+  if (!s.running) {
+    return [{ ...base, level: 'warn', detail: s.error
+      ? `Sharing couldn't start: ${s.error}. Turn it off and on again in Settings.`
+      : 'Sharing is starting…' }];
+  }
+  if (!s.apps.length) return [{ ...base, level: 'info', detail: 'On, but no app is connected yet. Scan the code in Settings.' }];
+  return [{ ...base, level: 'ok', detail: `Shared with ${s.apps.map((a) => a.name).join(', ')}` }];
+}
+
 export async function checkHealth(opts: { probe?: Probe; now?: number; dataDir?: string; thermalRoot?: string; hwmonRoot?: string } = {}): Promise<HealthReport> {
   const now = opts.now ?? Date.now();
   const dataDir = opts.dataDir ?? path.dirname(process.env.DB_PATH || path.join(process.cwd(), 'data', 'db.sqlite'));
@@ -378,6 +393,7 @@ export async function checkHealth(opts: { probe?: Probe; now?: number; dataDir?:
     ...cameraPictures(now),
     ...ring(),
     ...sensors(),
+    ...(await sharing()),
     ...voice(now),
     ...backups(dataDir, now),
     ...disk(dataDir),

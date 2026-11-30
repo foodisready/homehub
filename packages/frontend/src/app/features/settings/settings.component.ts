@@ -16,6 +16,7 @@ import { ServerRoleComponent } from './server-role.component';
 import { MailProvider, providerForAddress, providerForHost } from './email-providers';
 import { InviteQrComponent } from '../welcome/invite-qr.component';
 import { MatterPairComponent } from './matter-pair.component';
+import { MatterBridgeComponent } from './matter-bridge.component';
 import { MerossLoginComponent } from './meross-login.component';
 import { HoneywellLoginComponent } from './honeywell-login.component';
 import { AlarmcomLoginComponent } from './alarmcom-login.component';
@@ -123,7 +124,7 @@ const DRIVER_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [SecretInputDirective, NicknameChipsComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
+  imports: [SecretInputDirective, NicknameChipsComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
   styles: [`
     .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; }
     .topbar h1 { font-size:1.4rem; font-weight:700; }
@@ -1090,6 +1091,15 @@ const DRIVER_LABEL: Record<string, string> = {
         @if (isSectionOpen('siri')) { <div class="card"><app-siri-setup /></div> }
       </div>
 
+      @if (isAdmin() && !automations.readOnly()) {
+        <div class="section">
+          <button type="button" id="section-assistants" class="section-title section-toggle" (click)="toggleSection('assistants')" [attr.aria-expanded]="isSectionOpen('assistants')">
+            <span class="chev">{{ isSectionOpen('assistants') ? '▾' : '▸' }}</span> Alexa, Google &amp; Apple Home
+          </button>
+          @if (isSectionOpen('assistants')) { <div class="card"><app-matter-bridge /></div> }
+        </div>
+      }
+
       <div class="section">
         <button type="button" id="section-spotify" class="section-title section-toggle" (click)="toggleSection('spotify')" [attr.aria-expanded]="isSectionOpen('spotify')">
           <span class="chev">{{ isSectionOpen('spotify') ? '▾' : '▸' }}</span> Spotify
@@ -1449,6 +1459,13 @@ export class SettingsComponent implements OnInit, OnDestroy {
         status: sum.honeywell?.rejected ? 'Honeywell: sign in again' : sum.alarm?.rejected ? 'Alarm.com: sign in again' : ringBad ? 'Ring: sign in again' : linked.length ? linked.join(' · ') : 'Accounts and services',
         look: !!sum.honeywell?.rejected || !!sum.alarm?.rejected || ringBad,
         words: 'integrations account sign in honeywell total connect comfort alarm.com alarm security panel meross ring tuya cloud email smtp sms text twilio cameras ai assistant mcp',
+      });
+    }
+    if (full) {
+      out.push({
+        key: 'assistants', name: 'Alexa, Google & Apple Home', group: 'Connections', icon: 'share', hue: '#34c3a0',
+        status: 'Share lights and plugs with other assistants',
+        words: 'alexa google home apple home homekit siri echo nest matter bridge share assistants hey google',
       });
     }
     const push = this.push.state();

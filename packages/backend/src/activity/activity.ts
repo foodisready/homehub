@@ -19,6 +19,7 @@ export type ActivitySource =
   | 'chat' | 'voice' | 'assistant'
   | 'shutoff'    // automatic water shutoff
   | 'away'       // Away mode: lived-in lights, resumed cameras
+  | 'linked'     // Apple Home, Google Home or Alexa, through the Matter bridge; detail names which
   | 'outside'    // a wall switch, the device's own app, or anything else
   | 'homehub';   // HomeHub itself, with no more specific cause
 

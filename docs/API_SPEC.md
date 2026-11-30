@@ -335,6 +335,31 @@ Pairs a Matter device that another Matter app has just shared, and adds each par
 
 Matter devices store `ip` as `matter:<node>:<endpoint>`, and `driverConfig` as `{ nodeId, endpoint, vendor, product }`. Deleting the last device of a node unpairs the node.
 
+### Sharing with Alexa, Google & Apple Home (Matter bridge) — `admin` only
+
+HomeHub appears as a Matter bridge, with each shared device behind it. Every route below answers with the same view:
+
+```json
+{
+  "enabled": true, "running": true, "error": null,
+  "pairing": { "qr": "MT:…", "manual": "34970112332" },
+  "apps": [{ "index": 1, "name": "Apple Home" }],
+  "port": 5541,
+  "devices": [{ "id": 3, "alias": "Kitchen ceiling lights", "shared": true, "kind": "light", "guessedKind": "light", "block": null }]
+}
+```
+
+`pairing` is present only while an app can pair: before any has, or for 15 minutes after `POST /pairing`. `apps[].name` is Apple Home, Google Home, Alexa or SmartThings from the app's Matter vendor ID, else its own label. `block` says why a device can't be shared: `garage`, `camera`, `protected` (marked protected, a water valve, or a leak sensor's shutoff), `matter` (already a Matter device) or `unsupported` (not a plain on/off light or plug). Failures from the bridge itself are **503** `BRIDGE_FAILED`.
+
+- `GET /api/matter-bridge`: the view. Doesn't load matter.js while sharing is off.
+- `PUT /api/matter-bridge` `{ "enabled": boolean }`: turn sharing on (starts the bridge) or off (stops it, keeping pairings).
+- `PUT /api/matter-bridge/devices/:id` `{ "shared"?: boolean, "kind"?: "light" | "plug" | null }`: share a device or not, and what it shows as (`null` goes back to the guess). **409** `NOT_SHAREABLE` with `block` for a blocked device.
+- `POST /api/matter-bridge/pairing`: "Add another app": the code works again for 15 minutes. **409** `SHARING_OFF` while off.
+- `DELETE /api/matter-bridge/apps/:index`: disconnect one app.
+- `POST /api/matter-bridge/reset`: disconnect every app and make a new code.
+
+A command from an app goes through `applyPower`, as the dashboard's does, and is recorded in Activity with `source: "linked"` and `detail` the app's name. It's refused (Matter status UnsupportedAccess) when the device is no longer shared or has become protected.
+
 ---
 
 ### `GET /api/kasa/login` — `admin` only

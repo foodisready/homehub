@@ -69,6 +69,8 @@ Responsibilities:
 - WebSocket via Socket.io for real-time plug state push
 - REST API consumed by frontend, scheduler, and MCP server
 - Ollama HTTP client for natural language processing with tool calling
+- Matter controller (`matter/controller.ts`): uses Matter devices shared with HomeHub
+- Matter bridge (`matter/bridge/`): shares chosen lights and plugs with Apple Home, Google Home and Alexa. A separate matter.js `ServerNode` (storage namespace `homehub-bridge`, port 5541), started only when turned on in Settings. Commands from those apps run `applyPower` with Activity source `linked`; HomeHub's `device:state` and `device:online` changes are mirrored back through `onDeviceChange` in `socket/index.ts`. Garage doors, cameras and protected devices are never shared, and are checked again on every command. Loading matter.js costs about 210 MB of memory, and the bridge about 20 MB more with 30 devices (measured on the Pi 5)
 
 ### `mcp-server` — @modelcontextprotocol/sdk
 
@@ -190,6 +192,7 @@ Tables:
 | mcp-server | 3001 | 3001 (tailnet only) |
 | ollama | 11434 | 11434 (internal only) |
 | tailscale | 41641 | host network |
+| backend: Matter bridge | 5541 (UDP), when sharing is on | host network |
 
 Ollama is **not** exposed outside the Pi — only the backend calls it internally.
 MCP server is accessible on the tailnet for external AI agent use.

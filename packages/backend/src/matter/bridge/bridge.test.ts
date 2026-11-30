@@ -1,0 +1,176 @@
+/**
+ * Sharing with Apple Home, Google Home and Alexa, end to end: HomeHub's own Matter controller plays the
+ * other app. It pairs with the bridge from the bridge's code, sees only the shared devices, switches
+ * one (which reaches the device's driver and is recorded as from that app), hears a change made in
+ * HomeHub, and is refused a device that became protected. Temp DB; the Kasa driver is stood in for.
+ * Needs mDNS, so it runs in the backend dev image with the other Matter tests (see CLAUDE.md).
+ */
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
+import type Database from 'better-sqlite3';
+import { BridgedDeviceBasicInformation } from '@matter/main/clusters';
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'homehub-bridge-test-'));
+
+let db: Database.Database;
+let bridge: typeof import('./bridge');
+let shared: typeof import('./shared');
+let service: typeof import('../service');
+let controller: typeof import('../controller');
+let registry: typeof import('../../drivers/registry');
+let power: typeof import('../../devices/power');
+const switched: { ip: string; on: boolean }[] = [];
+const ids: Record<string, number> = {};
+
+const until = async (check: () => boolean, ms = 10000) => {
+  const start = Date.now();
+  while (!check()) {
+    if (Date.now() - start > ms) throw new Error('Timed out');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+
+describe('Sharing with Alexa, Google & Apple Home', { timeout: 120_000 }, () => {
+  before(async () => {
+    process.env.DB_PATH = path.join(TMP, 'db.sqlite');
+    process.env.MATTER_BRIDGE_PORT = String(5700 + Math.floor(Math.random() * 200));
+    db = (await import('../../db')).getDb();
+    bridge = await import('./bridge');
+    shared = await import('./shared');
+    service = await import('../service');
+    controller = await import('../controller');
+    registry = await import('../../drivers/registry');
+    power = await import('../../devices/power');
+    const kasa = registry.getDriver('kasa');
+    kasa.setPower = async (ip: string, on: boolean) => { switched.push({ ip, on }); };
+    const add = (alias: string, driver: string, share: number, extra: { nicknames?: string[]; is_protected?: number } = {}) => {
+      ids[alias] = Number(db.prepare('INSERT INTO devices (alias, ip, driver_type, nicknames, matter_share, is_protected) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(alias, `10.0.0.${Object.keys(ids).length + 1}`, driver, JSON.stringify(extra.nicknames ?? []), share, extra.is_protected ?? 0).lastInsertRowid);
+    };
+    add('Kitchen ceiling lights', 'kasa', 1);
+    add('Desk fan', 'kasa', 1);
+    add('Porch', 'kasa', 0);
+    add('Garage Left', 'meross', 1);      // ticked somehow, still never shared
+    add('Yoda Cam', 'wyze', 1);
+  });
+
+  after(async () => {
+    await bridge.stopBridge().catch(() => undefined);
+    await controller.stopController().catch(() => undefined);
+    db.close();
+    fs.rmSync(TMP, { recursive: true, force: true });
+  });
+
+  it('decides what may be shared, and what it shows as', () => {
+    assert.equal(shared.guessKind('Kitchen ceiling lights'), 'light');
+    assert.equal(shared.guessKind('Desk fan'), 'plug');
+    assert.equal(shared.guessKind('Oil painting', ['油畫燈']), 'light');
+    assert.equal(shared.guessKind('Bếp', ['đèn bếp']), 'light');
+    assert.equal(shared.shareBlock({ id: 1, alias: 'Garage Left', driver_type: 'meross', is_protected: 0 }), 'garage');
+    assert.equal(shared.shareBlock({ id: 1, alias: 'Yoda Cam', driver_type: 'wyze', is_protected: 0 }), 'camera');
+    assert.equal(shared.shareBlock({ id: 1, alias: 'Main water valve', driver_type: 'tuya', is_protected: 0 }), 'protected');
+    assert.equal(shared.shareBlock({ id: 1, alias: 'TV', driver_type: 'lgtv', is_protected: 0 }), 'unsupported');
+    assert.equal(shared.shareBlock({ id: 1, alias: 'Hallway', driver_type: 'matter', is_protected: 0 }), 'matter');
+    assert.deepEqual(shared.sharedDevices().map((d) => [d.alias, d.kind]).sort(), [['Desk fan', 'plug'], ['Kitchen ceiling lights', 'light']]);
+    assert.equal(shared.labelFor('Kitchen ceiling lights'), 'Kitchen ceiling lights');
+    assert.equal(Buffer.byteLength(shared.labelFor('客廳畫燈客廳畫燈客廳畫燈客廳畫燈')), 30, 'cut whole characters to fit 32 bytes');
+    assert.equal(shared.appName(0x1349), 'Apple Home');
+    assert.equal(shared.appName(0x6006), 'Google Home');
+    assert.equal(shared.appName(0x1217), 'Alexa');
+  });
+
+  it('does nothing while sharing is off', async () => {
+    await bridge.startBridge();
+    assert.equal(bridge.bridgeStatus().running, false);
+  });
+
+  let lights = 0;
+  let fan = 0;
+
+  it('pairs with another app from its code and shows only the shared devices', async () => {
+    await bridge.setBridgeEnabled(true);
+    const status = bridge.bridgeStatus();
+    assert.equal(status.running, true, status.error ?? '');
+    assert.ok(status.pairing, 'a code while nothing is paired');
+    const created = await service.addMatterDevice(status.pairing!.manual);
+    // The names it was shared under. They come back with " 2" only because this test's "other app" is
+    // HomeHub itself, so the originals are already in the same database.
+    assert.deepEqual(created.map((c) => c.alias).sort(), ['Desk fan 2', 'Kitchen ceiling lights 2']);
+    lights = created.find((c) => c.alias.startsWith('Kitchen'))!.id;
+    fan = created.find((c) => c.alias.startsWith('Desk'))!.id;
+    assert.equal(bridge.bridgeStatus().apps.length, 1);
+    assert.equal(bridge.bridgeStatus().pairing, null, 'no code showing once paired');
+  });
+
+  const viaApp = async (id: number, on: boolean) => {
+    const row = db.prepare('SELECT ip, driver_config FROM devices WHERE id = ?').get(id) as { ip: string; driver_config: string };
+    await registry.getDriver('matter').setPower(row.ip, on, JSON.parse(row.driver_config));
+  };
+
+  it('switches the real device when the app asks, and records which app', async () => {
+    await viaApp(lights, true);
+    assert.deepEqual(switched.at(-1), { ip: '10.0.0.1', on: true });
+    const event = db.prepare("SELECT state, source, detail FROM device_events WHERE device_id = ? AND kind = 'power' ORDER BY id DESC LIMIT 1").get(ids['Kitchen ceiling lights']);
+    assert.deepEqual({ ...(event as object) }, { state: 1, source: 'linked', detail: 'HomeHub' });   // the controller's label, as no known vendor
+  });
+
+  it('tells the app when the device changes in HomeHub', async () => {
+    const cache = await import('../../kasa/device.cache');
+    await until(() => cache.getCachedState(lights)?.state === true);   // on, from the step before
+    await power.applyPower({ id: ids['Kitchen ceiling lights'], alias: 'Kitchen ceiling lights', ip: '10.0.0.1', driver_type: 'kasa', driver_config: null }, false);
+    await until(() => cache.getCachedState(lights)?.state === false);
+  });
+
+  it('refuses a device made protected after it was shared', async () => {
+    db.prepare('UPDATE devices SET is_protected = 1 WHERE id = ?').run(ids['Desk fan']);
+    const before = switched.length;
+    await assert.rejects(viaApp(fan, true));
+    assert.equal(switched.length, before, 'the fan was not switched');
+    db.prepare('UPDATE devices SET is_protected = 0 WHERE id = ?').run(ids['Desk fan']);
+  });
+
+  it('opens pairing again for another app, and keeps its pairings over a restart', async () => {
+    await bridge.openPairing();
+    assert.ok(bridge.bridgeStatus().pairing, 'the code shows again');
+    await bridge.stopBridge();
+    await bridge.startBridge();
+    assert.equal(bridge.bridgeStatus().apps.length, 1);
+    await viaApp(lights, true);
+    assert.deepEqual(switched.at(-1), { ip: '10.0.0.1', on: true });
+  });
+
+  it('renames a device in the app when it is renamed in HomeHub', async () => {
+    db.prepare("UPDATE devices SET alias = 'Kitchen lights' WHERE id = ?").run(ids['Kitchen ceiling lights']);
+    await bridge.sync();
+    const row = db.prepare('SELECT driver_config FROM devices WHERE id = ?').get(lights) as { driver_config: string };
+    const { nodeId, endpoint } = JSON.parse(row.driver_config);
+    const node = await controller.connectNode(nodeId);
+    // What the other app reads as the device's name, asked of the bridge itself.
+    const find = (eps: ReturnType<typeof node.getDevices>): (typeof eps)[number] | undefined => {
+      for (const ep of eps) {
+        if (Number(ep.number) === endpoint) return ep;
+        const inner = find(ep.getChildEndpoints());
+        if (inner) return inner;
+      }
+      return undefined;
+    };
+    const info = find(node.getDevices())!.getClusterClient(BridgedDeviceBasicInformation.Cluster)!;
+    assert.equal(await info.getNodeLabelAttribute(true), 'Kitchen lights');
+  });
+
+  it('drops a device unticked, from the app too', async () => {
+    db.prepare('UPDATE devices SET matter_share = 0 WHERE id = ?').run(ids['Desk fan']);
+    await bridge.sync();
+    await assert.rejects(viaApp(fan, false));
+  });
+
+  it('disconnects an app', async () => {
+    const [app] = bridge.bridgeStatus().apps;
+    await bridge.removeApp(app.index);
+    await until(() => bridge.bridgeStatus().apps.length === 0);
+    assert.ok(bridge.bridgeStatus().pairing, 'pairable again once no app is left');
+  });
+});

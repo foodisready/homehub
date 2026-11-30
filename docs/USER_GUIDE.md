@@ -69,6 +69,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Go back a version](#go-back-a-version)
 - [Voice control](#voice-control)
   - [Siri on iPhone and iPad](#siri-on-iphone-and-ipad)
+  - [Alexa, Google & Apple Home](#alexa-google--apple-home)
 - [Troubleshooting](#troubleshooting)
 
 ## Find a setting
@@ -1055,6 +1056,25 @@ Set it up in **Settings → Siri on iPhone and iPad**, on the iPhone or iPad its
 Make one shortcut for each language you speak. When HomeHub asks before switching something ("Should I turn on Porch light?"), say "Hey Siri, HomeHub" and then yes or no within two minutes, or add the optional steps on the page so the shortcut listens for the answer itself.
 
 A Siri key acts as the person who made it, as Chat does, but it can't change HomeHub's settings. Each device has its own key: remove a lost phone's in the same place, and it stops working at once. An administrator sees, and can remove, everyone's keys. An iPhone or iPad away from home reaches HomeHub through Tailscale, so keep Tailscale on it.
+
+### Alexa, Google & Apple Home
+
+HomeHub can share lights and plugs with Apple Home, Google Home and Alexa, so "Hey Siri", "Hey Google" or "Alexa, turn on the kitchen light" works for them, and they show in those apps with their on/off state. They talk to HomeHub over your home network using Matter, not through the cloud. Only on and off: questions, scenes and anything Chat does stay with Chat, the voice speaker and the Siri shortcut.
+
+Set it up in **Settings → Alexa, Google & Apple Home** (administrators only):
+
+1. Turn on **Share devices with other apps**, and tick the devices to share. **Shows as** makes each a light or a plug in the other app, which sets its icon and whether "turn off the lights" includes it; HomeHub guesses from the name.
+2. Scan the code shown in the other app. The page has the steps for each:
+   - **Apple Home:** Home app → **+** → **Add Accessory**, then **Add Anyway** when it says Uncertified Accessory. It needs an Apple TV or HomePod as the home hub.
+   - **Google Home:** Google only adds an uncertified device when your Google account has a test project for it. Once, at console.home.google.com, create a project and add a **Matter** integration with Vendor ID **FFF1** and Product ID **8000**. Then Google Home app → **+** → **Device** → **Matter-enabled device**. It needs a Nest speaker, display or Wi-Fi router.
+   - **Alexa:** Alexa app → **+** → **Device** → **Other** → **Matter**. It needs an Echo that supports Matter.
+3. For a second or third app, select **Add another app**. The same code then works for 15 minutes.
+
+Devices keep the names they have in HomeHub; rename them in the other app if you like. Ticking or unticking a device shows or removes it there within a few seconds. Activity shows what each app switched, such as "turned on from Apple Home".
+
+Garage doors, cameras, water valves and protected devices are never shared, because the other app would get round HomeHub's safeguards; their tick box says why. A device made protected after it was shared stops working in the other app at once. Matter devices HomeHub already uses aren't shared again: add them to the other app directly.
+
+**Connected apps** lists each app; **Remove** disconnects one. Remove HomeHub in that app too. **Start again** disconnects them all and makes a new code. Sharing uses about 230 MB more of the HomeHub computer's memory while it's on, and nothing while it's off.
 
 ## Troubleshooting
 

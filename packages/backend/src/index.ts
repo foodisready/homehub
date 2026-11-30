@@ -80,6 +80,8 @@ import { applyHomeTimezone } from './home/home-settings';
 import { homeSettingsRouter } from './routes/home-settings';
 import { setupRouter } from './routes/setup';
 import { matterRouter } from './routes/matter';
+import { matterBridgeRouter } from './routes/matter-bridge';
+import { sharingOn } from './matter/bridge/shared';
 import { energyUsageRouter } from './routes/energy-usage';
 import { familyRouter, sosButtonRouter } from './routes/family';
 import { startSos } from './family/sos';
@@ -176,6 +178,7 @@ app.use('/api/activity',               activityRouter);
 app.use('/api/home-settings',          homeSettingsRouter);
 app.use('/api/setup',                  setupRouter);
 app.use('/api/matter',                 requireAdmin, matterRouter);
+app.use('/api/matter-bridge',          requireAdmin, matterBridgeRouter);
 app.use('/api/thermostats',            thermostatsRouter);
 app.use('/api/away',                   awayRouter);
 app.use('/api/ai',                     aiRouter);
@@ -210,6 +213,8 @@ httpServer.listen(PORT, async () => {
   startLocalName();          // answer for homehub.local (or <name>-backup.local) on the home network
   noteRunningVersion();   // remember the version before this one, to go back to
   startMatter().catch(() => undefined);   // connect to Matter devices, if there are any
+  // Share devices with Apple Home, Google Home and Alexa, if turned on. matter.js loads only then.
+  if (sharingOn()) void import('./matter/bridge/bridge').then((b) => b.startBridge());
   startHoneywell();          // read Honeywell thermostats on Total Connect Comfort each minute, once signed in
   startAlarmcom();           // read the alarm system from Alarm.com, once signed in
   // Energy: HomeHub's running times, and each device's daily hours on, for estimates.
@@ -270,6 +275,7 @@ process.on('SIGTERM', async () => {
   logger.info('SIGTERM received, shutting down');
   // Matter first, with a limit: a device that doesn't answer mustn't hold up the stop.
   await Promise.race([stopMatter(), new Promise((r) => setTimeout(r, 3000))]);
+  if (sharingOn()) await Promise.race([import('./matter/bridge/bridge').then((b) => b.stopBridge()), new Promise((r) => setTimeout(r, 3000))]);
   httpServer.close(() => {
     logger.info('HTTP server closed');
     process.exit(0);
