@@ -82,9 +82,18 @@ describe('Sharing with Alexa, Google & Apple Home', { timeout: 120_000 }, () => 
     assert.equal(shared.appName(0x1217), 'Alexa');
   });
 
-  it('does nothing while sharing is off', async () => {
+  it('does nothing while sharing is off, or on a backup HomeHub', async () => {
     await bridge.startBridge();
     assert.equal(bridge.bridgeStatus().running, false);
+    db.prepare("INSERT INTO settings (key, value) VALUES ('server_role', 'backup')").run();
+    await bridge.setBridgeEnabled(true);
+    assert.equal(shared.sharingOn(), false);
+    assert.equal(bridge.bridgeStatus().running, false, 'a backup never shares');
+    await bridge.setBridgeEnabled(false);
+    db.prepare("DELETE FROM settings WHERE key = 'server_role'").run();
+    // Its passcode and identity stay on this HomeHub: never in a backup or sent to a backup HomeHub.
+    const { THIS_HOMEHUB_ONLY } = await import('../../db/json-backup');
+    assert.ok(THIS_HOMEHUB_ONLY.includes('matter_bridge'));
   });
 
   let lights = 0;

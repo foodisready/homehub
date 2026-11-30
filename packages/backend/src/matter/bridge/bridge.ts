@@ -12,7 +12,7 @@ import { getAllCachedStates } from '../../kasa/device.cache';
 import { applyPower, assistantMaySwitch, type PowerDevice } from '../../devices/power';
 import { withActivity } from '../../activity/activity';
 import { onDeviceChange } from '../../socket';
-import { appName, labelFor, sharedDevices, type ShareKind } from './shared';
+import { appName, labelFor, sharedDevices, sharingOn, type ShareKind } from './shared';
 
 /**
  * HomeHub as a Matter bridge: one accessory in Apple Home, Google Home or Alexa, with each shared
@@ -226,7 +226,7 @@ async function syncNow(): Promise<void> {
 
 /** At startup, and when turned on: start if sharing is on. Never throws; a failure shows on Settings and Health. */
 export function startBridge(): Promise<void> {
-  if (!bridgeEnabled()) return Promise.resolve();
+  if (!sharingOn()) return Promise.resolve();   // off, or this is a backup HomeHub
   if (node) return Promise.resolve();
   starting ??= startNode()
     .then(() => { lastError = null; })

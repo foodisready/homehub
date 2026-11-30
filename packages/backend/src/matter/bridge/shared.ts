@@ -1,5 +1,6 @@
 import { getDb } from '../../db';
 import { isProtectedDevice } from '../../devices/power';
+import { isActiveServer } from '../../system/role';
 
 /**
  * Which devices HomeHub may share with Apple Home, Google Home and Alexa, and what each shows as there.
@@ -83,8 +84,12 @@ export function appName(vendorId: number | undefined, label?: string): string {
   }
 }
 
-/** Whether sharing is turned on, read without loading matter.js. bridge.ts owns the setting. */
+/**
+ * Whether sharing is turned on, read without loading matter.js. bridge.ts owns the setting. Never on a
+ * backup HomeHub: two bridges answering for the same home would confuse the apps.
+ */
 export function sharingOn(): boolean {
+  if (!isActiveServer()) return false;
   const row = getDb().prepare("SELECT value FROM settings WHERE key = 'matter_bridge'").get() as { value: string } | undefined;
   try { return !!(row && JSON.parse(row.value).enabled); } catch { return false; }
 }

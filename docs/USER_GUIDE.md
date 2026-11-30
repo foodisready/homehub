@@ -1074,7 +1074,7 @@ Devices keep the names they have in HomeHub; rename them in the other app if you
 
 Garage doors, cameras, water valves and protected devices are never shared, because the other app would get round HomeHub's safeguards; their tick box says why. A device made protected after it was shared stops working in the other app at once. Matter devices HomeHub already uses aren't shared again: add them to the other app directly.
 
-**Connected apps** lists each app; **Remove** disconnects one. Remove HomeHub in that app too. **Start again** disconnects them all and makes a new code. Sharing uses about 230 MB more of the HomeHub computer's memory while it's on, and nothing while it's off.
+**Connected apps** lists each app; **Remove** disconnects one. Remove HomeHub in that app too. **Start again** disconnects them all and makes a new code. Sharing uses about 230 MB more of the HomeHub computer's memory while it's on, and nothing while it's off. A backup HomeHub never shares, and the pairing code isn't in backups: after restoring onto a new computer, turn sharing on and add HomeHub to each app again.
 
 ## Troubleshooting
 

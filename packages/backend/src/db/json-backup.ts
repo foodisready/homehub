@@ -336,6 +336,8 @@ export const THIS_HOMEHUB_ONLY = [
   'backup_sync_serve', 'backup_sync_follow',
   // What this HomeHub spent on Claude this month.
   'ai_usage',
+  // Sharing with Alexa, Google & Apple Home: its pairing passcode and identity are this HomeHub's own.
+  'matter_bridge',
 ];
 
 /** Settings this HomeHub keeps when it already has them: the backup fills them in only if unset. */
