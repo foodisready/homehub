@@ -5,6 +5,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { getCachedState } from '../kasa/device.cache';
 import { answerStatusQuestion } from './status';
+import { answerStateQuestion } from './state-question';
 import { answerAsked, answerMissed, FOLLOW_UP_MS } from './question-reader';
 import { describeWeather, getWeather, WeatherError } from '../home/weather';
 import { getDriver } from '../drivers/registry';
@@ -682,6 +683,13 @@ type Handled = { response: string; actions: ActionTaken[]; help?: HelpExtras };
 const CHAT_QUESTION = { timeoutMs: 6_000, windowMs: FOLLOW_UP_MS.chat };
 
 const byRules = async (text: string, who: string): Promise<Handled | null> => {
+  // "Is the garage closed?", 車房門閂咗未？: before the commands, whose verbs are in it. A garage door
+  // found open is offered to be closed, and a yes does it (byAnswer).
+  const stated = answerStateQuestion(text);
+  if (stated) {
+    if (stated.offer) setPending(who, stated.offer);
+    return { response: stated.response, actions: stated.actions };
+  }
   const ruled = await runVacuumCommand(text) ?? await runPowerCommand(text) ?? await runNativeCommand(text);
   if (ruled?.ask) {
     // Turning a thermostat off: asked first, and done on a yes (byAnswer).

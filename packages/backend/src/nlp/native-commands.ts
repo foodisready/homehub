@@ -187,6 +187,7 @@ function viDuration(words: string[]): { rest: string[]; minutes: number } | { la
 }
 
 export function parseVietnamese(text: string): NativeCommand | null {
+  if (asksWhether(text)) return null;
   let words = text.toLowerCase().replace(/[.!?,;:。！？，]+/g, ' ').trim().split(/\s+/).filter(Boolean);
   words = strip(words, VI_BEFORE, 'start');
   if (words.length < 2) return null;
@@ -282,8 +283,35 @@ export function durationAtEnd(text: string): number | null {
 const takeFirst = (text: string, verbs: string[]) => verbs.find((v) => text.startsWith(v));
 const takeLast = (text: string, verbs: string[]) => verbs.find((v) => text.endsWith(v));
 
+// ── Questions about a device, which are never commands ──────────
+
+// 廚房燈開咗未？ 車房門閂咗冇？ 有冇熄廚房燈？ 车库门关了吗？ 厨房灯是不是开着？ 車房門開定閂？
+const ZH_ASKING = /(?:吗|嗎|未|冇|没有|沒有|没|沒|咩)$|有冇|有没有|有沒有|係咪|系咪|係唔係|系唔系|是不是|是否|[開开][定還还]|定[熄閂闩關关]|还是[关熄]|還是[關熄]/;
+// But asking for it is a request: 開燈好嗎, 可以开厨房灯吗, 幫我閂車房門得唔得, 係咪要開廚房燈.
+const ZH_REQUEST = /好吗|好嗎|行吗|行嗎|可以|能不能|能否|得唔得|好唔好|好不好|幫|帮|請|请|唔該|唔该|麻煩|麻烦|要/;
+// "Đèn bếp bật chưa?", "Cửa ga-ra có đóng không?", "Cửa ga-ra mở hay đóng?" (folded, without accents).
+const VI_VERB = '(?:bat|tat|mo|dong|sang)';
+const VI_ASKING = new RegExp(String.raw`(?:^|\s)(?:chua|khong)$|\b${VI_VERB} hay ${VI_VERB}\b`);
+// "Có thể bật đèn được không?", "giúp tôi tắt đèn nhé", "hãy bật đèn": asking for it, not about it.
+// nhé and nha only at the end: folded, nhà (house, in cửa nhà xe) is nha too.
+const VI_REQUEST = /\b(?:co the|giup|gium|dum|lam on|duoc khong)\b|\s(?:nhe|nha)$|^hay /;
+
+/**
+ * Whether the text asks what a device is doing rather than to switch it: 車房門閂咗未？, 厨房灯开了吗？,
+ * "đèn bếp bật chưa?". The verb is in it, so read as a command it would switch: 厨房灯开了吗 turned the
+ * light on, and 车库门关了吗 closed the garage (2026-11-29). state-question.ts answers these.
+ */
+export function asksWhether(text: string): boolean {
+  if (hasChinese(text)) {
+    const t = text.replace(/[\s.!?,;:。！？，、～~]+/g, '').replace(/[呀啊啦喇呢吖喎嘛先]+$/, '');
+    return ZH_ASKING.test(t) && !ZH_REQUEST.test(t);
+  }
+  const f = fold(text).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return VI_ASKING.test(f) && !VI_REQUEST.test(f);
+}
+
 export function parseChinese(text: string): NativeCommand | null {
-  if (!hasChinese(text)) return null;
+  if (!hasChinese(text) || asksWhether(text)) return null;
   const lang: NativeLang = MANDARIN.test(text) ? 'zh' : 'yue';
   let t = text.replace(/[\s.!?,;:。！？，、～~]+/g, '').replace(ZH_BEFORE, '').replace(ZH_AFTER, '');
   if (!t) return null;

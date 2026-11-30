@@ -5,6 +5,7 @@ import { answerCheckinAsk, openCheckinAsks } from '../family/checkin';
 import { Router, Request, Response } from 'express';
 import { reply } from '../nlp/replies';
 import { answerStatusQuestion } from '../nlp/status';
+import { answerStateQuestion } from '../nlp/state-question';
 import { answerIndoorQuestion } from '../nlp/indoor';
 import { spokenDegrees } from '../nlp/questions';
 import { spokenAnswer } from '../nlp/spoken';
@@ -152,6 +153,24 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   const canSay = questions === true || (ask === true && retry !== true);
   const said = typeof heard === 'string' && heard.trim() ? heard.trim() : null;
   const reading = { who: 'voice', lang: language, heard: said, timeoutMs: 4_000, windowMs: FOLLOW_UP_MS.voice };
+
+  // "Is the garage closed?", 車房門閂咗未？, "Cửa ga-ra đóng chưa?": answered from the devices, before the
+  // commands, whose verbs are in it. A garage door found open is offered to be closed, to a bridge that
+  // listens for the yes.
+  const listens = ask === true || questions === true;
+  const stated = answerStateQuestion(said ?? spoken, language, listens);
+  if (stated) {
+    recordVoiceCommand(said ?? text.trim(), true);
+    const lang = stated.said.lang;
+    if (stated.offer) {
+      const confirmId = randomUUID();
+      setPending(`voice:${confirmId}`, stated.offer);
+      const say = spokenAnswer(stated.response, lang);
+      return res.json({ handled: true, response: say, say, lang, actions: stated.actions, confirmId });
+    }
+    if (canSay || lang === 'en') return res.json(sayIt(stated, lang));
+    return res.json({ handled: true, response: stated.response, actions: stated.actions });
+  }
 
   const ruled = await withActivity({ source: 'voice' }, async () => await runVacuumCommand(spoken) ?? runPowerCommand(spoken));
   if (ruled?.ask) {

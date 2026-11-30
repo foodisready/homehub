@@ -123,7 +123,7 @@ User types (Chat), or says to Siri (POST /api/siri with a Siri key)
   → Angular POST /api/nlp/stream { message, history }
   → backend (nlp.service.ts), first that answers:
       1. a yes/no to the question HomeHub just asked
-      2. HomeHub's own rules: commands, timers, scenes, the time, weather, temperatures, what's on
+      2. HomeHub's own rules: commands, timers, scenes, the time, weather, temperatures, what's on, whether a garage door is open or a light on (asked in any of the four languages, before the commands so a question is never read as one)
       3. a question about using HomeHub ("how does SOS work?"): help.ts, from the user guide
          (src/nlp/guide-sections.ts) and this home's setup, with buttons to screens;
          with Claude, Claude answers from the guide's sections and can set it up

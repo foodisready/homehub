@@ -428,6 +428,43 @@ describe('Claude Haiku option', () => {
     }
   });
 
+  it('voice and Chat: "is the garage closed?" is answered, an open door offered to be closed, and a yes closes it', async () => {
+    db.prepare("INSERT INTO devices (alias, ip, room, driver_type, nicknames) VALUES ('Garage', '192.0.2.12', 'Garage', 'meross', '[\"車房門\"]')").run();
+    const id = (db.prepare("SELECT id FROM devices WHERE alias = 'Garage'").get() as { id: number }).id;
+    const { getAllCachedStates } = await import('../kasa/device.cache');
+    const { getDriver } = await import('../drivers/registry');
+    const meross = getDriver('meross');
+    const was = meross.setPower;
+    meross.setPower = async (ip: string, state: boolean) => { switched.push({ ip, state }); };
+    try {
+      getAllCachedStates().set(id, { state: false, wattage: null, online: true, lastPolled: new Date() });
+      const closed = await voice('/command', { text: '車房門閂咗未', ask: true, lang: 'yue' });
+      assert.deepEqual([closed.body.handled, closed.body.say, closed.body.lang, closed.body.confirmId], [true, '車房門閂咗。', 'yue', undefined]);
+
+      getAllCachedStates().set(id, { state: true, wattage: null, online: true, lastPolled: new Date() });
+      const open = await voice('/command', { text: 'is the garage door closed', ask: true, lang: 'en' });
+      assert.equal(open.body.say, 'Garage is open. Should I close Garage?');
+      assert.ok(open.body.confirmId);
+      assert.equal(switched.length, 0, 'nothing switched by the question');
+      const yes = await voice(`/confirm/${open.body.confirmId}`, { answer: 'yes' });
+      assert.equal(yes.body.handled, true);
+      assert.deepEqual(switched, [{ ip: '192.0.2.12', state: false }]);
+
+      // Chat: the same question, and a yes typed after it. (Closing it noted it closed: open again.)
+      switched.length = 0;
+      getAllCachedStates().set(id, { state: true, wattage: null, online: true, lastPolled: new Date() });
+      const asked = await nlp.processMessage('车库门关了吗', [], 'garage-chat', 'member');
+      assert.equal(asked.response, '车房门开着。要关上车房门吗？');
+      assert.equal(switched.length, 0, 'a question never closes it');
+      await nlp.processMessage('yes', [], 'garage-chat', 'member');
+      assert.deepEqual(switched, [{ ip: '192.0.2.12', state: false }]);
+    } finally {
+      meross.setPower = was;
+      getAllCachedStates().delete(id);
+      db.prepare("DELETE FROM devices WHERE alias = 'Garage'").run();
+    }
+  });
+
   it('voice: past the monthly limit, no question', async () => {
     choice.setClaudeKey(KEY); choice.setAiMode('claude'); choice.setMonthlyLimit(0.1);
     choice.recordClaudeUse(1_000_000, 0);

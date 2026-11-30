@@ -257,6 +257,34 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(a.lang, 'yue')
 
 
+class QuestionsTest(unittest.TestCase):
+    """A question about a device is never a command, in any of the languages: HomeHub answers it."""
+
+    def test_never_switched(self):
+        from homehub_voice import cantonese as yue
+        from homehub_voice import vietnamese as vi
+        for q in ['车库门关了吗', '厨房灯开了吗', '厨房灯开着吗？', '厨房灯是不是开着', '厨房灯关了没有']:
+            self.assertIsNone(zh.parse(q, NAMES, SCENES), q)
+        for q in ['車房門閂咗未', '廚房燈開咗未呀', '有冇熄廚房燈', '廚房燈係咪開咗', '車房門開定閂']:
+            self.assertIsNone(yue.parse(q, NAMES, SCENES), q)
+        vi_names = ['đèn bếp', 'cửa ga-ra', 'cửa nhà xe']
+        for q in ['bật đèn bếp chưa', 'đèn bếp bật chưa', 'cửa ga-ra có đóng không', 'cửa ga-ra mở hay đóng', 'đóng cửa nhà xe chưa']:
+            self.assertIsNone(vi.parse(q, vi_names), q)
+        self.assertTrue(yue.asks_whether('車房門閂咗未？'))
+        self.assertTrue(vi.asks_whether('Cửa ga-ra đóng chưa?'))
+
+    def test_requests_still_commands(self):
+        from homehub_voice import cantonese as yue
+        from homehub_voice import vietnamese as vi
+        self.assertFalse(yue.asks_whether('可以打开厨房灯吗'), 'asking for it')
+        self.assertFalse(yue.asks_whether('開燈好嗎'))
+        self.assertEqual(read('把厨房灯关了'), ('off', '廚房燈', None))
+        self.assertEqual(yue.parse('閂車房門', NAMES, SCENES).action, 'off')
+        self.assertEqual(yue.parse('唔該開廚房燈', NAMES, SCENES).action, 'on')
+        self.assertEqual(vi.parse('đóng cửa nhà xe nhé', ['cửa nhà xe']).action, 'off')
+        self.assertFalse(vi.asks_whether('tắt đèn bếp đi'))
+
+
 class SettingsTest(unittest.TestCase):
     def test_languages(self):
         conf = cfg.load({'HOMEHUB_URL': 'http://x', 'HOMEHUB_INTERNAL_KEY': 'k', 'LANGUAGES': 'en zh'})

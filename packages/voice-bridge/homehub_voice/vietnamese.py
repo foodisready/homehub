@@ -296,9 +296,26 @@ def verb_alone(text: str) -> str | None:
     return action if action in ('on', 'off') and not rest else None
 
 
+# A question about a device, which is never a command: "đèn bếp bật chưa?", "bật đèn bếp chưa?", "cửa ga-ra có
+# đóng không?", "cửa ga-ra mở hay đóng?". HomeHub answers these (backend state-question.ts).
+_VERB = r'(?:bat|tat|mo|dong|sang)'
+_ASKING = re.compile(rf'(?:^|\s)(?:chua|khong)$|\b{_VERB} hay {_VERB}\b')
+# "Có thể bật đèn được không?", "giúp tôi tắt đèn nhé", "hãy bật đèn": asking for it. Nhé and nha only at the
+# end: without accents, nhà (house, in cửa nhà xe) is nha too.
+_REQUEST = re.compile(r'\b(?:co the|giup|gium|dum|lam on|duoc khong)\b|\s(?:nhe|nha)$|^hay ')
+
+
+def asks_whether(text: str) -> bool:
+    """Whether Vietnamese words ask what a device is doing rather than to switch it."""
+    t = plain(text).lower()
+    return bool(_ASKING.search(t)) and not _REQUEST.search(t)
+
+
 def parse(text: str, names: list[str], scenes: list[str] | None = None,
           groups: list[list[str]] | None = None) -> Command | None:
     """Reads a Vietnamese command against the home's names. None when it isn't one, or is unclear."""
+    if asks_whether(text):
+        return None
     usable = candidates(names)
     ws, minutes = take_duration(words(text))
     action, verb, rest = read_verb(ws)

@@ -307,8 +307,25 @@ def best_name(heard: tuple[str, ...], names: list[str], sound: Callable[[str], t
     return top, top_score, runner
 
 
+# A question about a device, which is never a command: 廚房燈開咗未？ 有冇閂車房門？ 车库门关了吗？ HomeHub answers
+# these (backend state-question.ts). Read as a command, 车库门关了吗 closed the garage (2026-11-29).
+_ASKING = re.compile(r'(?:吗|嗎|未|冇|没有|沒有|没|沒|咩)$|有冇|有没有|有沒有|係咪|系咪|係唔係|系唔系|是不是|是否'
+                     r'|[開开][定還还]|定[熄閂闩關关]|还是[关熄]|還是[關熄]')
+# But asking for it is a request: 開燈好嗎, 可以开厨房灯吗, 幫我閂車房門得唔得.
+_REQUEST = re.compile(r'好吗|好嗎|行吗|行嗎|可以|能不能|能否|得唔得|好唔好|好不好|幫|帮|請|请|唔該|唔该|麻煩|麻烦|要')
+
+
+def asks_whether(text: str) -> bool:
+    """Whether Chinese words ask what a device is doing rather than to switch it."""
+    t = re.sub(r'[\s.!?,;:。！？，、～~]+', '', text)
+    t = re.sub(r'[呀啊啦喇呢吖喎嘛先]+$', '', t)
+    return bool(_ASKING.search(t)) and not _REQUEST.search(t)
+
+
 def parse(text: str, names: list[str], scenes: list[str] | None = None, groups: list[list[str]] | None = None) -> Command | None:
     """Reads a Cantonese command against the home's Cantonese names. None when unsure."""
+    if asks_whether(text):
+        return None
     cantonese = [n for n in names if has_chinese(n)]
     text, minutes = take_duration(text)
     s = syllables(text)

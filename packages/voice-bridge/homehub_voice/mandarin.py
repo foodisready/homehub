@@ -136,6 +136,8 @@ def verb_alone(text: str) -> str | None:
 
 def parse(text: str, names: list[str], scenes: list[str] | None = None, groups: list[list[str]] | None = None) -> Command | None:
     """Reads a Mandarin command against the home's Chinese names. None when unsure."""
+    if yue.asks_whether(text):   # 车库门关了吗？ is asked, not said
+        return None
     chinese = [n for n in names if has_chinese(n)]
     text, minutes = yue.take_duration(text)
     s = _trim(syllables(text))

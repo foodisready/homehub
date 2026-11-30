@@ -36,6 +36,8 @@ To update it, run `git pull` in the repository, then `./install.sh` again: a bri
 
 Say the wake word, pause about a second, then the command: "Okay Nabu … turn on the office lamp for 20 minutes". The speaker answers when it's done.
 
+Questions about a device work the same way: "is the garage closed?", 車房門閂咗未？, 车库门关了吗？, "Đèn bếp bật chưa?". The bridge's parsers never read one as a command (`asks_whether` in `cantonese.py` and `vietnamese.py`); it's sent to HomeHub as heard, which answers from the devices' states and, for a garage door that's open, asks whether to close it.
+
 Commands HomeHub didn't understand are listed in **Settings**, from `GET /api/nlp/stats`.
 
 ## Settings
