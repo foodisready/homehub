@@ -354,6 +354,7 @@ HomeHub appears as a Matter bridge, with each shared device behind it. Every rou
 - `GET /api/matter-bridge`: the view. Doesn't load matter.js while sharing is off.
 - `PUT /api/matter-bridge` `{ "enabled": boolean }`: turn sharing on (starts the bridge) or off (stops it, keeping pairings).
 - `PUT /api/matter-bridge/devices/:id` `{ "shared"?: boolean, "kind"?: "light" | "plug" | null }`: share a device or not, and what it shows as (`null` goes back to the guess). **409** `NOT_SHAREABLE` with `block` for a blocked device.
+- `PUT /api/matter-bridge/devices` `{ "shared": boolean }`: share every device that may be shared, or none. Blocked devices are left as they are. Each device in the view also has `unnamed`: true when it's still named by its IP address.
 - `POST /api/matter-bridge/pairing`: "Add another app": the code works again for 15 minutes. **409** `SHARING_OFF` while off.
 - `DELETE /api/matter-bridge/apps/:index`: disconnect one app.
 - `POST /api/matter-bridge/reset`: disconnect every app and make a new code.

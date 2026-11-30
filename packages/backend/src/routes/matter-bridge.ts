@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { getDb } from '../db';
 import { logger } from '../logger';
-import { allForSharing, guessKind, kindOf, shareBlock, sharingOn } from '../matter/bridge/shared';
+import { allForSharing, guessKind, kindOf, setAllShared, shareBlock, sharingOn, unnamed } from '../matter/bridge/shared';
 
 // matter.js loads only when sharing is used.
 const bridge = () => import('../matter/bridge/bridge');
@@ -26,6 +26,7 @@ async function view() {
       kind: kindOf(d),
       guessedKind: guessKind(d.alias, nicknames(d.nicknames)),
       block,
+      unnamed: unnamed(d.alias),
     };
   });
   return { ...status, devices };
@@ -64,6 +65,18 @@ matterBridgeRouter.put('/devices/:id', async (req: Request, res: Response) => {
   const db = getDb();
   if (shared !== undefined) db.prepare('UPDATE devices SET matter_share = ? WHERE id = ?').run(shared ? 1 : 0, id);
   if (kind !== undefined) db.prepare('UPDATE devices SET matter_kind = ? WHERE id = ?').run(kind, id);
+  try {
+    if (sharingOn()) await (await bridge()).sync();
+    res.json(await view());
+  } catch (err) { fail(res, err); }
+});
+
+// PUT /api/matter-bridge/devices { shared } — share every light and plug that may be shared, or none
+matterBridgeRouter.put('/devices', async (req: Request, res: Response) => {
+  const shared = req.body?.shared;
+  if (typeof shared !== 'boolean') return res.status(400).json({ error: 'shared must be true or false', code: 'VALIDATION_ERROR' });
+  const changed = setAllShared(shared);
+  logger.info({ by: req.user?.name, shared, changed }, shared ? 'Matter bridge: shared all' : 'Matter bridge: shared none');
   try {
     if (sharingOn()) await (await bridge()).sync();
     res.json(await view());

@@ -1063,7 +1063,7 @@ HomeHub can share lights and plugs with Apple Home, Google Home and Alexa, so "H
 
 Set it up in **Settings → Alexa, Google & Apple Home** (administrators only):
 
-1. Turn on **Share devices with other apps**, and tick the devices to share. **Shows as** makes each a light or a plug in the other app, which sets its icon and whether "turn off the lights" includes it; HomeHub guesses from the name.
+1. Turn on **Share devices with other apps**, and tick the devices to share. **Shows as** makes each a light or a plug in the other app, which sets its icon and whether "turn off the lights" includes it; HomeHub guesses from the name. **Share all lights and plugs** ticks every one that can be shared, and **Share none** unticks them all. A device still named by its address, such as 192.168.86.208, shows as that number in the other app, so name it first.
 2. Scan the code shown in the other app. The page has the steps for each:
    - **Apple Home:** Home app → **+** → **Add Accessory**, then **Add Anyway** when it says Uncertified Accessory. It needs an Apple TV or HomePod as the home hub.
    - **Google Home:** Google only adds an uncertified device when your Google account has a test project for it. Once, at console.home.google.com, create a project and add a **Matter** integration with Vendor ID **FFF1** and Product ID **8000**. Then Google Home app → **+** → **Device** → **Matter-enabled device**. It needs a Nest speaker, display or Wi-Fi router.

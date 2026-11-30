@@ -64,6 +64,17 @@ export function sharedDevices(): (ShareableRow & { kind: ShareKind })[] {
     .map((d) => ({ ...d, kind: kindOf(d) }));
 }
 
+/** Ticks (or unticks) every device that may be shared. Blocked ones are left alone. Returns how many changed. */
+export function setAllShared(on: boolean): number {
+  const ids = allForSharing().filter((d) => shareBlock(d) === null && (d.matter_share === 1) !== on).map((d) => d.id);
+  const set = getDb().prepare('UPDATE devices SET matter_share = ? WHERE id = ?');
+  getDb().transaction(() => { for (const id of ids) set.run(on ? 1 : 0, id); })();
+  return ids.length;
+}
+
+/** A device still named by its address, e.g. "192.168.86.208": it would show as that number in the other app. */
+export const unnamed = (alias: string): boolean => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(alias.trim());
+
 /** The name shown in the other app. Matter allows 32 bytes. */
 export function labelFor(alias: string): string {
   const bytes = Buffer.from(alias, 'utf8');

@@ -170,6 +170,21 @@ describe('Sharing with Alexa, Google & Apple Home', { timeout: 120_000 }, () => 
     assert.equal(await info.getNodeLabelAttribute(true), 'Kitchen lights');
   });
 
+  it('shares all, or none, never a blocked device', () => {
+    db.prepare("INSERT INTO devices (alias, ip, driver_type, matter_share) VALUES ('192.168.86.208', '192.168.86.208', 'kasa', 0)").run();
+    assert.ok(shared.setAllShared(true) >= 2);
+    const on = (alias: string) => (db.prepare('SELECT matter_share s FROM devices WHERE alias = ?').get(alias) as { s: number }).s;
+    assert.equal(on('Porch'), 1);
+    assert.equal(on('192.168.86.208'), 1);
+    assert.ok(shared.unnamed('192.168.86.208') && !shared.unnamed('Porch'));
+    assert.deepEqual(shared.sharedDevices().map((d) => d.alias).includes('Garage Left'), false, 'garage still not shared');
+    shared.setAllShared(false);
+    assert.equal(shared.sharedDevices().length, 0);
+    assert.equal(on('Garage Left'), 1, 'a blocked device is left as it was');
+    db.prepare("DELETE FROM devices WHERE alias = '192.168.86.208'").run();
+    db.prepare('UPDATE devices SET matter_share = 1 WHERE alias IN (?, ?)').run('Kitchen lights', 'Desk fan');
+  });
+
   it('drops a device unticked, from the app too', async () => {
     db.prepare('UPDATE devices SET matter_share = 0 WHERE id = ?').run(ids['Desk fan']);
     await bridge.sync();

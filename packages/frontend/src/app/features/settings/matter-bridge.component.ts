@@ -6,7 +6,7 @@ import qrcode from 'qrcode-generator';
 type Kind = 'light' | 'plug';
 type Block = 'garage' | 'camera' | 'protected' | 'matter' | 'unsupported';
 
-interface SharedDevice { id: number; alias: string; shared: boolean; kind: Kind; guessedKind: Kind; block: Block | null }
+interface SharedDevice { id: number; alias: string; shared: boolean; kind: Kind; guessedKind: Kind; block: Block | null; unnamed: boolean }
 interface BridgeView {
   enabled: boolean;
   running: boolean;
@@ -142,11 +142,18 @@ const QUIET_ZONE = 4;
 
       <h3>Devices to share</h3>
       <p class="muted">Each shows in the other app under the name it has here. “Shows as” decides its icon there, and whether “turn off the lights” includes it.</p>
+      <div class="row">
+        <button type="button" class="btn-sm btn-ghost" [disabled]="busy() || allShared()" (click)="shareAll(true)">Share all lights and plugs</button>
+        <button type="button" class="btn-sm btn-ghost" [disabled]="busy() || noneShared()" (click)="shareAll(false)">Share none</button>
+      </div>
+      @if (unnamedCount()) {
+        <p class="muted">{{ unnamedCount() === 1 ? 'One device has' : unnamedCount() + ' devices have' }} no name yet and would show in the other app as its number. Name it in Settings → Devices first, or leave it unticked.</p>
+      }
       @for (d of v.devices; track d.id) {
         <div class="dev">
           <label>
             <input type="checkbox" [checked]="d.shared" [disabled]="busy() || !!d.block" (change)="setShared(d, $any($event.target).checked)" />
-            {{ d.alias }}
+            {{ d.alias }}@if (d.unnamed && !d.block) { <span class="muted">&nbsp;(no name)</span> }
           </label>
           @if (!d.block) {
             <select [value]="d.kind" [disabled]="busy()" (change)="setKind(d, $any($event.target).value)" [attr.aria-label]="'Show ' + d.alias + ' as'">
@@ -238,6 +245,12 @@ export class MatterBridgeComponent implements OnInit, OnDestroy {
     });
   }
 
+  private readonly shareable = computed(() => (this.view()?.devices ?? []).filter((d) => !d.block));
+  readonly allShared = computed(() => this.shareable().every((d) => d.shared));
+  readonly noneShared = computed(() => this.shareable().every((d) => !d.shared));
+  readonly unnamedCount = computed(() => this.shareable().filter((d) => d.unnamed).length);
+
+  shareAll(on: boolean): void { this.send(this.http.put('/api/matter-bridge/devices', { shared: on })); }
   setEnabled(on: boolean): void { this.send(this.http.put('/api/matter-bridge', { enabled: on })); }
   setShared(d: SharedDevice, shared: boolean): void { this.send(this.http.put(`/api/matter-bridge/devices/${d.id}`, { shared })); }
   setKind(d: SharedDevice, kind: Kind): void { this.send(this.http.put(`/api/matter-bridge/devices/${d.id}`, { kind })); }
