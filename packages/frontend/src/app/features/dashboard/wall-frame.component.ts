@@ -486,7 +486,19 @@ export class WallFrameComponent implements OnInit, OnDestroy {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  /**
+   * ⋯: with a PIN set, it asks for the PIN first, so no one else changes this screen's settings (night hours,
+   * spoken answers, the PIN itself) or leaves the wall display. Leaving from the menu then doesn't ask again.
+   */
   openMenu(): void {
+    this.menuByPin = !!this.lock.pinSet();
+    this.lock.askPin('change the wall display’s settings', () => this.showMenu());
+  }
+
+  /** The PIN was given to open ⋯: Leave and Stop don't ask for it a second time. */
+  private menuByPin = false;
+
+  private showMenu(): void {
     this.lock.refresh();
     this.system.version().subscribe({ next: (v) => this.version.set(v.running), error: () => undefined });
     this.pinMode.set(''); this.pinErr.set(''); this.pinMsg.set('');
@@ -537,7 +549,7 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   /** Off to the rest of HomeHub for a while, after the PIN: it's still a wall tablet, so Home and time bring it back. */
   leave(): void {
     this.menu.set(false);
-    this.lock.askPin('leave the wall display', () => {
+    this.withPin('leave the wall display', () => {
       this.leaving = true;
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
       void this.router.navigateByUrl('/dashboard');
@@ -545,9 +557,14 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   }
 
   /** For good, after the PIN: HomeHub opens on the Dashboard here again, and doesn't come back by itself. */
+  private withPin(what: string, then: () => void): void {
+    if (this.menuByPin) { this.menuByPin = false; then(); return; }
+    this.lock.askPin(what, then);
+  }
+
   stopBeingWall(): void {
     this.menu.set(false);
-    this.lock.askPin('stop using this device as a wall display', () => {
+    this.withPin('stop using this device as a wall display', () => {
       this.leaving = true;
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
       setWallHome(false);
