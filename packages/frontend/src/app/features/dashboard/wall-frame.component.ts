@@ -55,7 +55,7 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
   imports: [FormsModule, ChatComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
-    :host { display: block; min-height: 100vh; padding: 1.1rem clamp(1rem, 2.5vw, 2rem) 2rem; box-sizing: border-box; }
+    :host { display: block; min-height: 100vh; padding: calc(1.1rem + env(safe-area-inset-top, 0px)) clamp(1rem, 2.5vw, 2rem) 2rem; box-sizing: border-box; }
     .top { display: grid; grid-template-columns: auto 1fr minmax(16rem, 26rem); gap: 1rem 2rem; align-items: start; margin-bottom: 1.1rem; }
     @media (max-width: 760px) { .top { grid-template-columns: 1fr auto; } .coming { grid-column: 1 / -1; } }
     .clock { font-size: clamp(3.2rem, 8vw, 5.5rem); font-weight: 700; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
@@ -76,9 +76,9 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
     .scene { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 0.7rem 1.2rem; font-size: 1rem; font-weight: 600; min-height: 3rem; }
     .scene.done { border-color: var(--green); color: #4ade80; }
     .scene:active { transform: scale(0.97); }
-    .menu-btn { position: fixed; right: 1rem; bottom: 1rem; z-index: 20; width: 3rem; height: 3rem; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-size: 1.3rem; padding: 0; opacity: 0.7; }
-    .lock-btn, .home-btn { right: 4.6rem; display: grid; place-items: center; }
-    .home-btn.with-lock { right: 8.2rem; }
+    .menu-btn { position: fixed; right: calc(1rem + env(safe-area-inset-right, 0px)); bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); z-index: 20; width: 3rem; height: 3rem; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-size: 1.3rem; padding: 0; opacity: 0.7; }
+    .lock-btn, .home-btn { right: calc(4.6rem + env(safe-area-inset-right, 0px)); display: grid; place-items: center; }
+    .home-btn.with-lock { right: calc(8.2rem + env(safe-area-inset-right, 0px)); }
     .lock-btn svg, .home-btn svg { width: 1.2rem; height: 1.2rem; }
     .sheet-h { margin: 1.1rem 0 0.4rem; font-size: 0.95rem; }
     .ver { margin-top: 0.9rem; text-align: center; }
@@ -110,11 +110,13 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
       border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--text-muted); font-size: 1.08rem; text-align: left; }
     .ask b { color: var(--text); font-weight: 600; }
     .ask svg { width: 1.4rem; height: 1.4rem; color: var(--accent); flex: none; }
-    .chat-btn { right: 8.2rem; display: grid; place-items: center; opacity: 1; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
-    .chat-btn.with-lock { right: 11.8rem; }
+    .chat-btn { right: calc(8.2rem + env(safe-area-inset-right, 0px)); display: grid; place-items: center; opacity: 1; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+    .chat-btn.with-lock { right: calc(11.8rem + env(safe-area-inset-right, 0px)); }
     .chat-btn svg { width: 1.25rem; height: 1.25rem; }
     .chat-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(42vw, 36rem); z-index: 40; background: var(--bg); border-left: 1px solid var(--border);
-      box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; }
+      box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; box-sizing: border-box;
+      /* A home-screen app on an iPhone draws under the clock and the home bar: keep ✕ and the box clear of them. */
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) 0; }
     @media (max-width: 760px) { .chat-panel { width: 100%; border-left: none; } }
     .chat-panel app-chat { flex: 1; min-height: 0; }
   `],
@@ -168,7 +170,7 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
     <button type="button" class="menu-btn" (click)="openMenu()" aria-label="Wall display settings">⋯</button>
 
     @if (chatOpen()) {
-      <aside class="chat-panel" aria-label="Ask HomeHub">
+      <aside class="chat-panel" aria-label="Ask HomeHub" [style.top.px]="visible()?.top" [style.height.px]="visible()?.height" [style.bottom]="visible() ? 'auto' : null">
         <app-chat [panel]="true" [speak]="speakAnswers()" (closed)="closeChat()" />
       </aside>
     }
@@ -298,14 +300,33 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   // Locked: the panel closes and the conversation goes, so whoever unlocks starts fresh.
   private readonly closeOnLock = effect(() => { if (this.lock.locked()) this.closeChat(true); });
 
+  /**
+   * The part of the screen the keyboard leaves, while it's up. An iPhone's keyboard covers the bottom of the
+   * page and scrolls it, which took the panel's ✕ off the top; the panel follows the visible part instead.
+   */
+  readonly visible = signal<{ top: number; height: number } | null>(null);
+  private readonly onViewport = () => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const covered = window.innerHeight - vv.height > 80;   // a keyboard, not just the address bar
+    this.visible.set(covered ? { top: Math.round(vv.offsetTop), height: Math.round(vv.height) } : null);
+  };
+
   openChat(): void {
     clearTimeout(this.chatKeep);
+    window.visualViewport?.removeEventListener('resize', this.onViewport);
+    window.visualViewport?.removeEventListener('scroll', this.onViewport);
     this.chatOpen.set(true);
+    window.visualViewport?.addEventListener('resize', this.onViewport);
+    window.visualViewport?.addEventListener('scroll', this.onViewport);
   }
 
   /** ✕ (or the panel left alone): closed; the conversation stays 2 minutes for a second question, or goes now. */
   closeChat(forget = false): void {
     this.chatOpen.set(false);
+    window.visualViewport?.removeEventListener('resize', this.onViewport);
+    window.visualViewport?.removeEventListener('scroll', this.onViewport);
+    this.visible.set(null);
     clearTimeout(this.chatKeep);
     if (forget) { this.chatHistory.clear(); return; }
     this.chatKeep = setTimeout(() => { if (!this.chatOpen()) this.chatHistory.clear(); }, CHAT_KEEP_MS);
@@ -402,6 +423,8 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.timers.forEach(clearInterval);
     clearTimeout(this.chatKeep);
+    window.visualViewport?.removeEventListener('resize', this.onViewport);
+    window.visualViewport?.removeEventListener('scroll', this.onViewport);
     document.removeEventListener('visibilitychange', this.onVisible);
     document.removeEventListener('fullscreenchange', this.onFull);
     document.removeEventListener('pointerup', this.onTouch, true);

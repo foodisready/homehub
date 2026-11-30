@@ -39,7 +39,7 @@ const PANEL_IDLE_MS = 2 * 60_000;
     :host(.panel) .suggestion-btn, :host(.panel) .typing-chip { font-size: 1.02rem; padding: 0.65rem 1rem; }
     :host(.panel) .input-row input { font-size: 1.15rem; min-height: 3.3rem; }
     :host(.panel) .btn-send { min-height: 3.3rem; padding: 0 1.3rem; font-size: 1.05rem; }
-    .close-btn { background: none; border: 1px solid var(--border); color: var(--text); border-radius: 50%; width: 2.6rem; height: 2.6rem; font-size: 1.1rem; padding: 0; }
+    .close-btn { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 50%; width: 3rem; height: 3rem; font-size: 1.2rem; padding: 0; flex: none; }
     .mic { width: 3.3rem; min-height: 3.3rem; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0; display: grid; place-items: center; flex: none; }
     .mic.on { background: var(--red); border-color: var(--red); color: #fff; animation: pulse 1.2s infinite; }
     .mic svg { width: 1.35rem; height: 1.35rem; }
