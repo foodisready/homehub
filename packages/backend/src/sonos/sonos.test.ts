@@ -438,6 +438,20 @@ describe('Sonos speakers', () => {
       assert.match(queueOps()[2].body, new RegExp(`<CurrentURI>x-rincon-queue:${LIVING}#0</CurrentURI>`), 'the leader’s queue');
     });
 
+    it('with shuffle on, replaces the queue in order and shuffles again once the new music plays', async () => {
+      sonos.playMode = 'SHUFFLE_NOREPEAT';
+      await music.playOn('127.0.0.1', KITCHEN, (await music.libraryOf('127.0.0.1')).playlists[0]);
+      const steps = sonos.sent.filter((x) => /Queue|SetAVTransportURI|Seek|^Play$|SetPlayMode/.test(x.action));
+      assert.deepEqual(steps.map((x) => x.action), ['SetPlayMode', 'AddURIToQueue', 'RemoveTrackRangeFromQueue', 'SetAVTransportURI', 'Seek', 'Play', 'SetPlayMode']);
+      assert.match(steps[0].body, /<NewPlayMode>NORMAL<\/NewPlayMode>/, 'in order while the queue changes');
+      assert.equal(sonos.playMode, 'SHUFFLE_NOREPEAT', 'shuffle as they had it');
+
+      sonos.playMode = 'SHUFFLE'; sonos.sent = [];
+      sonos.favorites = [...FAVORITES, favorite('FV:2/9', 'Closed Service Song', 'x-sonos-http:dead.mp3?sid=151&flags=32&sn=2', 'instantPlay', 'object.item.audioItem.musicTrack')];
+      await assert.rejects(new driverMod.SonosDriver().setPower('127.0.0.1', true, { uuid: KITCHEN, play: { id: 'FV:2/9', title: 'Closed Service Song' } }));
+      assert.equal(sonos.playMode, 'SHUFFLE', 'a refusal leaves shuffle on too');
+    });
+
     it('plays a Sonos playlist through the queue', async () => {
       await music.playOn('127.0.0.1', KITCHEN, (await music.libraryOf('127.0.0.1')).playlists[0]);
       const add = queueOps().find((x) => x.action === 'AddURIToQueue')!.body;

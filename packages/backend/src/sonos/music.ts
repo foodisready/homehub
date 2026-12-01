@@ -151,11 +151,27 @@ export async function playOn(leaderIp: string, coordinatorUuid: string, p: Pick<
     await soap(leaderIp, 'AVTransport', 'SetAVTransportURI', { InstanceID: 0, CurrentURI: p.uri, CurrentURIMetaData: p.meta });
   } else {
     if (!coordinatorUuid) throw new SonosError('Couldn’t tell which speaker holds the queue', 'FAILED');
+    // With shuffle on, Sonos numbers the queue in its shuffled order: "added at the end" lands
+    // anywhere, removing tracks 1 to n removes the wrong ones, and track 1 is some old song (a
+    // Green Day song chosen played 春風秋雨, 2026-11-30). So shuffle is off while the queue is
+    // replaced, and back on once the new music plays: Sonos keeps that song and shuffles the rest.
+    const mode = tagOf(await soap(leaderIp, 'AVTransport', 'GetTransportSettings', { InstanceID: 0 }).catch(() => ''), 'PlayMode') ?? 'NORMAL';
+    const { shuffle, repeat } = playModeOf(mode);
+    if (shuffle) await soap(leaderIp, 'AVTransport', 'SetPlayMode', { InstanceID: 0, NewPlayMode: playModeFor(false, repeat) });
+    const restore = () => shuffle
+      ? soap(leaderIp, 'AVTransport', 'SetPlayMode', { InstanceID: 0, NewPlayMode: mode }).then(() => undefined, () => undefined)
+      : Promise.resolve();
     // Added at the end first: if Sonos refuses it (a service that's closed, or signed out), the
     // queue and what's playing are left as they were. Only then do the old tracks go.
-    const added = await soap(leaderIp, 'AVTransport', 'AddURIToQueue', {
-      InstanceID: 0, EnqueuedURI: p.uri, EnqueuedURIMetaData: p.meta, DesiredFirstTrackNumberEnqueued: 0, EnqueueAsNext: 0,
-    });
+    let added: string;
+    try {
+      added = await soap(leaderIp, 'AVTransport', 'AddURIToQueue', {
+        InstanceID: 0, EnqueuedURI: p.uri, EnqueuedURIMetaData: p.meta, DesiredFirstTrackNumberEnqueued: 0, EnqueueAsNext: 0,
+      });
+    } catch (err) {
+      await restore();
+      throw err;
+    }
     const first = Number(tagOf(added, 'FirstTrackNumberEnqueued'));
     if (first > 1) {
       await soap(leaderIp, 'AVTransport', 'RemoveTrackRangeFromQueue', { InstanceID: 0, UpdateID: 0, StartingIndex: 1, NumberOfTracks: first - 1 });
@@ -163,6 +179,9 @@ export async function playOn(leaderIp: string, coordinatorUuid: string, p: Pick<
     await soap(leaderIp, 'AVTransport', 'SetAVTransportURI', { InstanceID: 0, CurrentURI: `x-rincon-queue:${coordinatorUuid}#0`, CurrentURIMetaData: '' });
     // From the top. Play starts there anyway on a fresh queue, so a refusal here isn't fatal.
     await soap(leaderIp, 'AVTransport', 'Seek', { InstanceID: 0, Unit: 'TRACK_NR', Target: 1 }).catch(() => undefined);
+    await soap(leaderIp, 'AVTransport', 'Play', { InstanceID: 0, Speed: 1 });
+    await restore();
+    return;
   }
   await soap(leaderIp, 'AVTransport', 'Play', { InstanceID: 0, Speed: 1 });
 }
