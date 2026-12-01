@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { ShelfArrowsDirective } from './shelf-arrows.directive';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { NgTemplateOutlet } from '@angular/common';
@@ -26,7 +27,7 @@ const SHELVES: { key: Shelf; label: string }[] = [
 @Component({
   selector: 'app-spotify-browse',
   standalone: true,
-  imports: [FormsModule, RouterLink, SonosArtComponent, NgTemplateOutlet],
+  imports: [FormsModule, RouterLink, SonosArtComponent, NgTemplateOutlet, ShelfArrowsDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
@@ -70,9 +71,9 @@ const SHELVES: { key: Shelf; label: string }[] = [
       </form>
       @if (results(); as r) {
         @if (!r.tracks.length && !r.albums.length && !r.playlists.length) { <p class="note">Nothing found on Spotify.</p> }
-        @if (r.tracks.length) { <h5>Songs</h5> <div class="shelf" role="list" aria-label="Songs">@for (i of r.tracks; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: true }" /> }</div> }
-        @if (r.albums.length) { <h5>Albums</h5> <div class="shelf" role="list" aria-label="Albums">@for (i of r.albums; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: true }" /> }</div> }
-        @if (r.playlists.length) { <h5>Playlists</h5> <div class="shelf" role="list" aria-label="Playlists">@for (i of r.playlists; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: true }" /> }</div> }
+        @if (r.tracks.length) { <h5>Songs</h5> <div class="shelf" appShelfArrows role="list" aria-label="Songs">@for (i of r.tracks; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: true }" /> }</div> }
+        @if (r.albums.length) { <h5>Albums</h5> <div class="shelf" appShelfArrows role="list" aria-label="Albums">@for (i of r.albums; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: true }" /> }</div> }
+        @if (r.playlists.length) { <h5>Playlists</h5> <div class="shelf" appShelfArrows role="list" aria-label="Playlists">@for (i of r.playlists; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: true }" /> }</div> }
       }
       <div class="tabs" role="group" aria-label="Your Spotify">
         @for (s of shelves; track s.key) { <button type="button" [attr.aria-pressed]="shelf() === s.key" (click)="openShelf(s.key)">{{ s.label }}</button> }
@@ -80,7 +81,7 @@ const SHELVES: { key: Shelf; label: string }[] = [
       @if (shelf(); as key) {
         @if (page(); as p) {
           @if (!p.items.length) { <p class="note">Nothing here yet.</p> }
-          <div class="shelf" role="list" [attr.aria-label]="label(key)">
+          <div class="shelf" appShelfArrows role="list" [attr.aria-label]="label(key)">
             @for (i of p.items; track i.uri) { <ng-container *ngTemplateOutlet="tile; context: { $implicit: i, saveable: key === 'recent' }" /> }
             @if (p.offset + 50 < p.total) { <button class="more" type="button" (click)="loadShelf(key, p.offset + 50)">Next 50 ›</button> }
           </div>

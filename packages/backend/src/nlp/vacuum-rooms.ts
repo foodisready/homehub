@@ -52,7 +52,9 @@ export function readVacuumCommand(text: string): Heard | null {
   }
 
   // Vietnamese, accents folded: "hút bụi nhà bếp", "quét phòng khách và nhà bếp".
-  m = t.match(/^(?:(?:cho|bao|kêu|keu) (?:robot|may hut bui|robot hut bui) )?(?:hut bui|quet|don dep|don|ve sinh|lau) (?:o |cho )?(.+?)(?: di| nhe| nha)?$/);
+  // "Cả nhà" (the whole house) folds to "ca nha", whose "nha" is also the polite "nha" at the end: kept.
+  m = t.match(/^(?:(?:cho|bao|kêu|keu) (?:robot|may hut bui|robot hut bui) )?(?:hut bui|quet|don dep|don|ve sinh|lau) (?:o |cho )?((?:ca|khap|toan bo) nha)(?: di| nhe| nha)?$/)
+    ?? t.match(/^(?:(?:cho|bao|kêu|keu) (?:robot|may hut bui|robot hut bui) )?(?:hut bui|quet|don dep|don|ve sinh|lau) (?:o |cho )?(.+?)(?: di| nhe| nha)?$/);
   if (m) return { lang: 'vi', rooms: m[1].split(/\s*(?:,| va )\s*/).map((r) => r.trim()).filter(Boolean) };
   return null;
 }

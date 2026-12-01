@@ -435,6 +435,14 @@ describe('Roomba rooms', () => {
       assert.equal(robot.sent.at(-1)?.regions, undefined);
     });
 
+    it('hút bụi cả nhà, the whole house in Vietnamese, isn’t read as a room "cả" with a polite "nha"', async () => {
+      robot.cycle = 'none'; robot.phase = 'charge'; robot.report(); await tick();
+      const r = await voice.runVacuumCommand('hút bụi cả nhà nha');
+      assert.ok(r, 'understood');
+      assert.equal(robot.sent.at(-1)?.command, 'start');
+      assert.equal(robot.sent.at(-1)?.regions, undefined);
+    });
+
     it('leaves anything else for the other rules: a room it doesn’t have, or a light', async () => {
       assert.equal(await voice.runVacuumCommand('clean the garage'), null);
       assert.equal(await voice.runVacuumCommand('turn on the kitchen light'), null);

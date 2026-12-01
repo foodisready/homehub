@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { ShelfArrowsDirective } from './shelf-arrows.directive';
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +17,7 @@ export interface RecentItem { key: string; kind: string; title: string; note: st
 @Component({
   selector: 'app-sonos-picker',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, SonosArtComponent, SpotifyBrowseComponent],
+  imports: [FormsModule, NgTemplateOutlet, SonosArtComponent, SpotifyBrowseComponent, ShelfArrowsDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
@@ -43,7 +44,7 @@ export interface RecentItem { key: string; kind: string; title: string; note: st
       <div class="pick">
         @if (recent().length) {
           <h4 id="pick-recent">Recently played</h4>
-          <div class="shelf" role="list" aria-labelledby="pick-recent">
+          <div class="shelf" appShelfArrows role="list" aria-labelledby="pick-recent">
             @for (r of recent(); track r.key) {
               <button class="tile" type="button" role="listitem" [disabled]="busy()" (click)="playRecent(r)">
                 <app-sonos-art [deviceId]="deviceId()" [art]="r.art" />
@@ -55,13 +56,13 @@ export interface RecentItem { key: string; kind: string; title: string; note: st
         @if (library(); as lib) {
           @if (lib.favorites.length) {
             <h4 id="pick-fav">Sonos Favorites</h4>
-            <div class="shelf" role="list" aria-labelledby="pick-fav">
+            <div class="shelf" appShelfArrows role="list" aria-labelledby="pick-fav">
               @for (c of lib.favorites; track c.id) { <ng-container *ngTemplateOutlet="choiceTpl; context: { $implicit: c }" /> }
             </div>
           }
           @if (lib.playlists.length) {
             <h4 id="pick-lists">Sonos playlists</h4>
-            <div class="shelf" role="list" aria-labelledby="pick-lists">
+            <div class="shelf" appShelfArrows role="list" aria-labelledby="pick-lists">
               @for (c of lib.playlists; track c.id) { <ng-container *ngTemplateOutlet="choiceTpl; context: { $implicit: c }" /> }
             </div>
           }

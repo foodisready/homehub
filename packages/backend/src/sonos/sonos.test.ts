@@ -655,6 +655,14 @@ describe('Sonos speakers', () => {
     let nlp: typeof import('../nlp/music');
     let spotifyServer: http.Server;
     const searches: string[] = [];
+    // Spotify's own speakers, and what HomeHub asked them to do.
+    const spDevices = [
+      { id: 'dev-office', name: 'Office Display', type: 'CastVideo', is_active: false, is_restricted: false, supports_volume: true, volume_percent: 40 },
+      { id: 'dev-echo', name: 'theone’s Echo Show 5 2nd Gen', type: 'Speaker', is_active: false, is_restricted: false, supports_volume: true, volume_percent: 30 },
+      { id: 'dev-phone', name: 'Pixel 8', type: 'Smartphone', is_active: false, is_restricted: false, supports_volume: false, volume_percent: null },
+    ];
+    let spPlaying: { device: typeof spDevices[number]; is_playing: boolean } | null = null;
+    const spSent: string[] = [];
     const id22 = (c: string) => c.repeat(22);
     const track = (id: string, name: string, artist: string) => ({ uri: `spotify:track:${id22(id)}`, name, artists: [{ name: artist }], album: { uri: `spotify:album:${id22(id.toUpperCase())}`, name: `${name} album`, images: [] } });
     const page = <T>(items: T[]) => ({ items, total: items.length, next: null });
@@ -674,6 +682,14 @@ describe('Sonos speakers', () => {
         }
         if (u.pathname === '/api/me/playlists') return res.end(JSON.stringify(page([{ uri: `spotify:playlist:${id22('c')}`, name: 'Sunday Chill', owner: { display_name: 'Jeff' }, images: [] }])));
         if (u.pathname === '/api/me/albums') return res.end(JSON.stringify(page([])));
+        if (u.pathname === '/api/me/player/devices') return res.end(JSON.stringify({ devices: spDevices }));
+        if (u.pathname === '/api/me/player' && req.method === 'GET') { if (!spPlaying) { res.statusCode = 204; return res.end(); } return res.end(JSON.stringify(spPlaying)); }
+        if (u.pathname.startsWith('/api/me/player/') && (req.method === 'PUT' || req.method === 'POST')) {
+          let body = '';
+          req.on('data', (c) => { body += c; });
+          req.on('end', () => { spSent.push(`${req.method} ${u.pathname.slice(4)}${u.search}${body ? ` ${body}` : ''}`); res.setHeader('content-type', 'text/plain'); res.end('etagLikeAnswer'); });
+          return;
+        }
         res.statusCode = 404; res.end('{}');
       });
       await new Promise<void>((ok) => spotifyServer.listen(0, '127.0.0.1', () => ok()));
@@ -701,6 +717,9 @@ describe('Sonos speakers', () => {
         ['Play the album Dookie', { op: 'play', what: 'Dookie', kind: 'album' }],
         ['play my Chill playlist', { op: 'play', what: 'Chill', kind: 'playlist' }],
         ['play some Jacky Cheung', { op: 'play', what: 'Jacky Cheung', kind: 'artist' }],
+        ['play my Sunday Chill playlist on google home', { op: 'play', what: 'Sunday Chill', kind: 'playlist', room: 'google home' }],
+        ['pause google home', { op: 'pause', room: 'google home' }], ['resume the echo', { op: 'resume', room: 'echo' }],
+        ['skip the kitchen sonos', { op: 'next', room: 'kitchen' }], ['stop the dishwasher', null],
         ['play it again', { op: 'restart' }], ['restart the song in the kitchen', { op: 'restart', room: 'kitchen' }], ['從頭播呢首歌', { op: 'restart', lang: 'yue' }],
         ['从头播放', { op: 'restart', lang: 'zh' }], ['继续播放', { op: 'resume', lang: 'zh' }], ['phát lại bài này', { op: 'restart', lang: 'vi' }],
         ['phát lại bài trước', { op: 'previous' }], ['play Again by Lenny Kravitz', { op: 'play', what: 'Again', by: 'Lenny Kravitz' }],
@@ -796,6 +815,33 @@ describe('Sonos speakers', () => {
       assert.equal((await nlp.runMusicCommand('pause the music', who))!.response, 'Paused Living room Sonos.');
       assert.equal(sonos.state.localhost, 'PAUSED_PLAYBACK');
       assert.equal((await nlp.runMusicCommand('play music in the bathroom', who))!.response, 'There’s no Sonos speaker for “bathroom”.');
+    });
+
+    it('plays and controls a Google or Echo speaker through Spotify, when no Sonos is in the room said', async () => {
+      spSent.length = 0;
+      assert.equal((await nlp.runMusicCommand('play Good Riddance by Green Day on the office display', who))!.response,
+        'Playing Good Riddance (Time of Your Life) by Green Day on Office Display.');
+      assert.deepEqual(spSent.at(-1), `PUT /me/player/play?device_id=dev-office {"uris":["spotify:track:${id22('g')}"]}`);
+      assert.equal((await nlp.runMusicCommand('play my Sunday Chill playlist on the echo', who))!.response, 'Playing the playlist Sunday Chill on theone’s Echo Show 5 2nd Gen.');
+      assert.deepEqual(spSent.at(-1), `PUT /me/player/play?device_id=dev-echo {"context_uri":"spotify:playlist:${id22('c')}"}`);
+      assert.equal((await nlp.runMusicCommand('喺書房播陳奕迅嘅歌', who))!.response, '喺 Office Display 播緊歌單「陳奕迅 精選」。');
+      assert.equal((await nlp.runMusicCommand('louder in the office', who))!.response, 'Louder on Office Display.');
+      assert.equal(spSent.at(-1), `PUT /me/player/volume?device_id=dev-office&volume_percent=${40 + nlp.SAID_STEP}`);
+      assert.match((await nlp.runMusicCommand('louder on the pixel', who))!.response, /can’t change that speaker’s volume/);
+      for (const said of ['google home', 'the Google Nest Hub', 'google']) assert.equal(nlp.connectForRoom(said, spDevices.map((d) => ({ id: d.id, name: d.name, type: d.type, active: false, volume: null })))?.name, 'Office Display', said);
+      assert.equal((await nlp.runMusicCommand('pause google home', who))!.response, 'Paused Office Display.');
+      assert.equal((await nlp.runMusicCommand('play my Sunday Chill playlist on alexa', who))!.response, 'Playing the playlist Sunday Chill on theone’s Echo Show 5 2nd Gen.');
+      // No room and no Sonos playing: what Spotify is playing, wherever it is.
+      spPlaying = { device: spDevices[0], is_playing: true };
+      try {
+        assert.equal((await nlp.runMusicCommand('pause the music', who))!.response, 'Paused Office Display.');
+        assert.equal(spSent.at(-1), 'PUT /me/player/pause?device_id=dev-office');
+        assert.equal((await nlp.runMusicCommand('play it again', who))!.response, 'Starting the song again on Office Display.');
+        assert.equal(spSent.at(-1), 'PUT /me/player/seek?device_id=dev-office&position_ms=0');
+      } finally { spPlaying = null; }
+      // Neither a Sonos nor a Spotify speaker: as before.
+      assert.equal((await nlp.runMusicCommand('play music in the garage', who))!.response, 'There’s no Sonos speaker for “garage”.');
+      assert.ok(!sonos.sent.some((x) => x.action === 'SetAVTransportURI' && /dev-/.test(x.body)), 'no Sonos was touched');
     });
 
     it('a protected speaker is left alone, and asked for by name is refused', async () => {

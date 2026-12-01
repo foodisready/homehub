@@ -31,6 +31,7 @@ import { warmupDone, warmupStarted, warmupStep } from './warmup';
 import { cronProblem } from '../routes/cron-check';
 import { PLAN_DECLINED, runSetupTool, setPlan, SETUP_TOOL_NAMES, SETUP_TOOLS, takePlan } from './setup-tools';
 import { HISTORY_TOOL, runHistoryTool } from './history-tool';
+import { commandsAnswer, commandsQuestion } from './command-list';
 import { answerHelp, claudeHint, helpExtras, helpInstructions, helpQuestion, plainAnswer, type HelpAsked, type HelpExtras } from './help';
 
 export interface ChatMessage {
@@ -765,6 +766,14 @@ export function homeNames(): HomeNames {
 }
 
 /** A yes or no to the question this person was just asked. Anything else drops the question. */
+/** "Show me music commands", "what can I say?": the grouped list (command-list.ts). */
+function byCommandList(text: string, who: string): Handled | null {
+  const asked = commandsQuestion(text);
+  if (!asked) return null;
+  const { response, suggestions } = commandsAnswer(asked, who);
+  return { response, actions: [], help: { links: [], suggestions } };
+}
+
 async function byAnswer(text: string, who: string): Promise<Handled | null> {
   // Setting something up from Chat (setup-tools.ts): saved only on a yes.
   const plan = takePlan(who);
@@ -1004,6 +1013,9 @@ export async function processMessage(
   const answered = await byAnswer(userMessage, who);
   if (answered) return answered;
 
+  const listed = byCommandList(userMessage, who);
+  if (listed) return listed;
+
   const handled = await byRules(userMessage, who);
   if (handled) {
     recordCommand(userMessage, 'rules');
@@ -1058,6 +1070,15 @@ export async function* processMessageStream(
     yield { type: 'meta', by: 'rules' };
     for (const action of answered.actions) yield { type: 'action', action };
     yield { type: 'token', content: answered.response };
+    yield { type: 'done' };
+    return;
+  }
+
+  const listed = byCommandList(userMessage, who);
+  if (listed) {
+    yield { type: 'meta', by: 'rules' };
+    if (listed.help) yield { type: 'help', ...listed.help };
+    yield { type: 'token', content: listed.response };
     yield { type: 'done' };
     return;
   }

@@ -220,3 +220,17 @@ app-rooms-view .orb > svg.ring.left circle { stroke: var(--warm); stroke-width: 
     & .tab-space { padding-bottom: 0; }
   }
 }
+
+/* ‹ › on a row of tiles that scrolls sideways, with a mouse (shared/sonos/shelf-arrows.directive.ts).
+   Sticky, so they stay at the row's edges as it scrolls; the negative margins keep them from taking room. */
+.shelf-arrow {
+  position: sticky; z-index: 2; flex: none; align-self: center;
+  width: 2.2rem; height: 2.2rem; border-radius: 50%; padding: 0;
+  display: grid; place-items: center; font-size: 1.4rem; line-height: 1;
+  background: rgba(0, 0, 0, 0.72); color: #fff; border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); cursor: pointer;
+}
+.shelf-arrow:hover { background: rgba(0, 0, 0, 0.88); }
+.shelf-arrow.back { left: 0.2rem; margin-right: -2.8rem; }
+.shelf-arrow.on { right: 0.2rem; margin-left: -2.8rem; }
+.shelf-arrow[hidden] { display: none; }

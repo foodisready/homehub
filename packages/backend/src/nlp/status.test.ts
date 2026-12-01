@@ -45,7 +45,7 @@ describe('what is on', () => {
 
   it('lists exactly the devices that are on', () => {
     const answer = "On now: Air purifier, Brenden's left bedside lamp and Brenden's right bedside lamp. Offline, so not known: Hallway lamp.";
-    for (const q of ['Which devices are on right now?', "What's on?", 'what is on', 'Is anything on?', 'Which devices are currently on?']) {
+    for (const q of ['Which devices are on right now?', "What's on?", 'What’s on?', 'what is on', 'Is anything on?', 'Which devices are currently on?']) {
       assert.equal(ask(q), answer, q);
     }
     assert.doesNotMatch(ask('Which devices are on?')!, /Ethan|Front Door/);

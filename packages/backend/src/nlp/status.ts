@@ -15,7 +15,7 @@ const STATE = String.raw`(?:still\s+|currently\s+)?(?:turned\s+|switched\s+|left
 const KIND = String.raw`(devices?|lights?|lamps?|things|plugs?)`;
 
 // "Which devices are on right now?", "what's on?", "is anything on?", "are any lights on?"
-const LIST = new RegExp(String.raw`^(?:(?:which|what)\s+(?:${KIND}\s+)?(?:are|is)|what'?s|is\s+anything|are\s+any\s+${KIND})\s+${STATE}${TIME}$`);
+const LIST = new RegExp(String.raw`^(?:(?:which|what)\s+(?:${KIND}\s+)?(?:are|is)|what['’]?s|is\s+anything|are\s+any\s+${KIND})\s+${STATE}${TIME}$`);
 // "Is the kitchen light on?", "are Brenden's lamps off?"
 const ONE = new RegExp(String.raw`^(?:is|are)\s+(.+?)\s+${STATE}${TIME}$`);
 

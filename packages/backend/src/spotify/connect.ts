@@ -1,0 +1,62 @@
+/**
+ * Spotify's own speakers ("Spotify Connect"): a Google speaker or display, an Echo, a phone, any device
+ * the Spotify app can play on. HomeHub asks Spotify to play there, so it needs the person's Spotify
+ * account to have Premium, and a device only shows while Spotify knows of it (a Google or Echo speaker
+ * drops off a while after it was last used with Spotify).
+ *
+ * Sonos speakers are played by HomeHub itself (sonos/play.ts); this is for the others.
+ */
+import { call } from './spotify';
+
+export interface ConnectDevice {
+  id: string;
+  name: string;
+  /** Spotify's word for it: "Speaker" (an Echo), "CastVideo" and "CastAudio" (Google), "Smartphone"… */
+  type: string;
+  active: boolean;
+  /** 0–100, or null when Spotify can't change its volume. */
+  volume: number | null;
+}
+
+interface SpDevice { id: string | null; name: string; type: string; is_active: boolean; is_restricted: boolean; supports_volume?: boolean; volume_percent: number | null }
+
+const RECONNECT = 'To play on Google and Echo speakers, Spotify needs you to connect it again: Settings → Spotify, Disconnect, then Connect.';
+const GONE = 'That speaker isn’t available to Spotify right now. Play something on it once from the Spotify app, then ask again.';
+
+/** The devices Spotify can play on now. A device Spotify won't take commands for isn't listed. */
+export async function connectDevices(userId: number): Promise<ConnectDevice[]> {
+  const r = await call<{ devices?: SpDevice[] }>(userId, '/me/player/devices', {}, RECONNECT);
+  return (r?.devices ?? [])
+    .filter((d): d is SpDevice & { id: string } => !!d.id && !d.is_restricted)
+    .map((d) => ({ id: d.id, name: d.name, type: d.type, active: d.is_active, volume: d.supports_volume === false ? null : d.volume_percent ?? null }));
+}
+
+/** What Spotify is playing now, and where; null when nothing is. */
+export async function connectNowPlaying(userId: number): Promise<{ device: ConnectDevice; playing: boolean } | null> {
+  const p = await call<{ is_playing?: boolean; device?: SpDevice } | undefined>(userId, '/me/player', {}, RECONNECT);
+  if (!p?.device?.id || p.device.is_restricted) return null;
+  const d = p.device;
+  return { device: { id: d.id!, name: d.name, type: d.type, active: d.is_active, volume: d.supports_volume === false ? null : d.volume_percent ?? null }, playing: !!p.is_playing };
+}
+
+export type ConnectOp = 'resume' | 'pause' | 'next' | 'previous' | 'restart' | 'volume';
+
+/** Starts a song, album or playlist (its spotify: address) on the device. */
+export async function connectPlay(userId: number, deviceId: string, uri: string): Promise<void> {
+  const body = uri.startsWith('spotify:track:') ? { uris: [uri] } : { context_uri: uri };
+  await call(userId, '/me/player/play', { device_id: deviceId }, RECONNECT, { method: 'PUT', body, no: GONE, plain: true });
+}
+
+/** Pause, carry on, skip, start the song again, or set the volume (`level`, 0–100), on the device. */
+export async function connectControl(userId: number, deviceId: string, op: ConnectOp, level?: number): Promise<void> {
+  const q = { device_id: deviceId };
+  const send = (method: 'PUT' | 'POST', no = GONE) => ({ method, no, plain: true });
+  switch (op) {
+    case 'resume': return call<void>(userId, '/me/player/play', q, RECONNECT, send('PUT'));
+    case 'pause': return call<void>(userId, '/me/player/pause', q, RECONNECT, send('PUT'));
+    case 'next': return call<void>(userId, '/me/player/next', q, RECONNECT, send('POST', 'What’s playing can’t skip.'));
+    case 'previous': return call<void>(userId, '/me/player/previous', q, RECONNECT, send('POST', 'What’s playing can’t skip.'));
+    case 'restart': return call<void>(userId, '/me/player/seek', { ...q, position_ms: 0 }, RECONNECT, send('PUT', 'What’s playing can’t start over.'));
+    case 'volume': return call<void>(userId, '/me/player/volume', { ...q, volume_percent: Math.max(0, Math.min(100, Math.round(level ?? 0))) }, RECONNECT, send('PUT', 'Spotify can’t change that speaker’s volume.'));
+  }
+}

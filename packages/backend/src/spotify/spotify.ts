@@ -170,8 +170,8 @@ async function accessToken(userId: number): Promise<string> {
 const SAVE_REFUSED = 'Spotify doesn’t let HomeHub save that one. Save it in the Spotify app.';
 
 /** refused: what to say when Spotify refuses for want of a permission the sign-in predates (RECONNECT). */
-async function call<T>(userId: number, path: string, query: Record<string, string | number> = {}, refused?: string,
-  send?: { method: 'PUT' | 'POST'; body?: unknown; no?: string }): Promise<T> {
+export async function call<T>(userId: number, path: string, query: Record<string, string | number> = {}, refused?: string,
+  send?: { method: 'PUT' | 'POST'; body?: unknown; no?: string; plain?: boolean }): Promise<T> {
   const q = new URLSearchParams(Object.entries(query).map(([k, v]): [string, string] => [k, String(v)]));
   const url = `${apiBase}${path}${[...q].length ? `?${q}` : ''}`;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -206,8 +206,9 @@ async function call<T>(userId: number, path: string, query: Record<string, strin
     if (res.status === 403) throw new SpotifyError('Spotify doesn’t allow that for this account. The person who made the Spotify app needs Premium, and each person must be added to the app on developer.spotify.com (up to 5).', 'FAILED', 403);
     if (send && res.status === 404) throw new SpotifyError(send.no ?? SAVE_REFUSED, 'FAILED', 404);
     if (!res.ok) throw new SpotifyError(`Spotify answered ${res.status}.`, 'FAILED');
-    // Saving answers with nothing.
+    // Saving answers with nothing; the player with a short code that isn't JSON (plain).
     const text = await res.text();
+    if (send?.plain) return undefined as T;
     return (text ? JSON.parse(text) : undefined) as T;
   }
   throw new SpotifyError('Spotify refused the sign-in. Connect Spotify again.', 'NOT_CONNECTED', 409);

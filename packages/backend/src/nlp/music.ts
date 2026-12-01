@@ -24,6 +24,7 @@ import { soundSystem } from '../sonos/system';
 import { playSpotifyOn } from '../sonos/play';
 import { noteRecent } from '../sonos/recent';
 import { clientId, connection, library, search, SpotifyError, type SpotifyItem } from '../spotify/spotify';
+import { connectControl, connectDevices, connectNowPlaying, connectPlay, type ConnectDevice } from '../spotify/connect';
 import { noteState } from '../kasa/device.cache';
 import { emitDeviceState } from '../socket';
 import { isProtectedDevice } from '../devices/power';
@@ -196,6 +197,10 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
   const r = !rooms ? null : /\s+(?:in|on|at|through)\s+(?:the\s+)?(.+?)(?:\s+(?:sonos|speakers?))?$/.exec(s);
   const roomless = r ? s.slice(0, r.index) : s;
   for (const [re, op] of EN_CONTROLS) if (re.test(roomless)) return { op, lang: 'en', ...(r ? { room: r[1] } : {}) };
+  // "Pause Google Home", "resume the echo", "skip the kitchen sonos": only a speaker's name, so "stop the
+  // dishwasher" stays a device command.
+  const named = !rooms || r ? null : /^(pause|stop|resume|unpause|skip)\s+(?:the\s+)?((?:google|nest|echo|alexa|amazon)\b.*|.+?\s+(?:sonos|speaker|display))$/.exec(s);
+  if (named) return { op: named[1] === 'skip' ? 'next' : /^(?:resume|unpause)$/.test(named[1]) ? 'resume' : 'pause', lang: 'en', room: named[2].replace(/\s+(?:sonos|speaker)$/, '') };
   const vol = /^(?:set\s+|turn\s+)?(?:the\s+)?volume\s+(?:to\s+|at\s+)?(\d{1,3})(?:\s*%|\s+percent)?$/.exec(roomless);
   if (vol && Number(vol[1]) <= 100) return { op: 'volume', level: Number(vol[1]), lang: 'en', ...(r ? { room: r[1] } : {}) };
   const m = /^(?:play|put on|start playing|listen to)\s+(.+)$/.exec(s);
@@ -261,6 +266,15 @@ export function speakerForRoom(said: string, rows: Speaker[] = speakerRows(), st
   return hits.length === 1 ? hits[0] : null;
 }
 
+/** The Sonos speaker playing now, if any. */
+async function sonosPlaying(rows: Speaker[]): Promise<Speaker | null> {
+  if (!rows.length) return null;
+  try {
+    const playing = (await soundSystem()).groups.find((g) => g.playing);
+    return playing ? rows.find((r) => r.id === playing.deviceId) ?? null : null;
+  } catch { return null; }
+}
+
 /** Where music goes with no room said: what's playing, else the only speaker. Null to ask which. */
 async function speakerByDefault(): Promise<Speaker | null> {
   const rows = speakerRows();
@@ -270,6 +284,76 @@ async function speakerByDefault(): Promise<Speaker | null> {
     if (playing) return rows.find((r) => r.id === playing.deviceId) ?? null;
   } catch { /* unreachable: ask */ }
   return null;
+}
+
+// ── Spotify's own speakers (Google, Echo) ───────────────────────
+
+/**
+ * The Spotify speaker a room or name was said for: "office", "the Office Display", "echo", "alexa",
+ * "google", 書房. Null when none fits, or more than one.
+ */
+export function connectForRoom(said: string, devices: ConnectDevice[]): ConnectDevice | null {
+  const w = fold(said).replace(/\b(?:the|my|speakers?|loa)\b|喇叭|音箱|部|個|个|度/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!w) return null;
+  const words = ROOM_WORDS.filter(([re]) => re.test(w)).flatMap(([, en]) => en);
+  // "Google Home", "the Nest Hub Max", "Alexa", "the Echo Dot": the kind of speaker, when there's one of it.
+  const brand = /^(?:echo|alexa|amazon)\b/.test(w) ? 'echo' : /^(?:google|nest)\b/.test(w) ? 'google' : null;
+  const hits = devices.filter((d) => {
+    const n = fold(d.name).replace(/\s+/g, ' ').trim();
+    if (brand === 'echo') return /\becho\b/.test(n);
+    if (brand === 'google') return d.type.startsWith('Cast');
+    return n.includes(w) || words.some((x) => n.includes(x));
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** The Spotify account and speaker, for a room no Sonos speaker is in. Null when there's none, or no Spotify. */
+async function connectFor(room: string, who: string): Promise<{ user: number; device: ConnectDevice } | null> {
+  const user = spotifyUser(who);
+  if (!user) return null;
+  try {
+    const device = connectForRoom(room, await connectDevices(user.id));
+    return device ? { user: user.id, device } : null;
+  } catch { return null; }
+}
+
+/** With no room said and no Sonos playing: the Spotify speaker playing now, if any. */
+async function connectPlayingNow(who: string): Promise<{ user: number; device: ConnectDevice } | null> {
+  const user = spotifyUser(who);
+  if (!user) return null;
+  try {
+    const now = await connectNowPlaying(user.id);
+    return now?.playing ? { user: user.id, device: now.device } : null;
+  } catch { return null; }
+}
+
+async function runOnConnect(ask: MusicAsk, on: { user: number; device: ConnectDevice }, who: string): Promise<MusicAnswer> {
+  const { lang } = ask;
+  const { device } = on;
+  try {
+    if (ask.op === 'play') {
+      const found = await find(ask, null, who);
+      if (!found || found === 'no-spotify' || found.from !== 'spotify') return { response: SAY.notFound(lang, ask.what), actions: [action({ what: ask.what }, { error: 'not found' })], lang };
+      await connectPlay(on.user, device.id, found.item.uri);
+      logger.info({ device: device.name, what: ask.what, chose: found.item.title, by: who }, 'Music started on a Spotify speaker by Chat or voice');
+      return { response: SAY.playing(lang, nameOf(found, lang), device.name), actions: [action({ what: ask.what, speaker: device.name }, { success: true, alias: device.name, title: found.item.title })], lang };
+    }
+    if (ask.op === 'louder' || ask.op === 'quieter') {
+      if (device.volume === null) return { response: SAY.failed(lang, 'Spotify can’t change that speaker’s volume.'), actions: [], lang };
+      await connectControl(on.user, device.id, 'volume', device.volume + (ask.op === 'louder' ? SAID_STEP : -SAID_STEP));
+    } else {
+      await connectControl(on.user, device.id, ask.op, ask.op === 'volume' ? ask.level : undefined);
+    }
+    logger.info({ device: device.name, op: ask.op, by: who }, 'Music control on a Spotify speaker by Chat or voice');
+    return {
+      response: SAY.done(lang, ask.op, device.name, ask.op === 'volume' ? ask.level : undefined),
+      actions: [action({ op: ask.op, speaker: device.name }, { success: true, alias: device.name })], lang,
+    };
+  } catch (err) {
+    const why = err instanceof SpotifyError ? err.message : `${device.name} didn’t do that.`;
+    logger.warn({ device: device.name, op: ask.op, reason: (err as Error).message }, 'Spotify speaker command failed');
+    return { response: SAY.failed(lang, why), actions: [action({ op: ask.op }, { error: why })], lang };
+  }
 }
 
 // ── What to play ────────────────────────────────────────────────
@@ -308,9 +392,9 @@ function bestOf(items: SpotifyItem[], ask: { what: string; by?: string }): Spoti
   return best?.item ?? null;
 }
 
-async function find(ask: Extract<MusicAsk, { op: 'play' }>, speaker: Speaker, who: string): Promise<Found | null | 'no-spotify'> {
-  // 1. Sonos Favorites and playlists, by name.
-  if (ask.kind !== 'track') {
+async function find(ask: Extract<MusicAsk, { op: 'play' }>, speaker: Speaker | null, who: string): Promise<Found | null | 'no-spotify'> {
+  // 1. Sonos Favorites and playlists, by name (only for a Sonos speaker: a favorite plays only there).
+  if (speaker && ask.kind !== 'track') {
     try {
       const lib = await libraryOf(speaker.ip);
       const own = [...lib.favorites, ...lib.playlists]
@@ -425,12 +509,22 @@ export async function runMusicCommand(text: string, who: string): Promise<MusicA
   if (!ask) return null;
   const { lang } = ask;
   const rows = speakerRows();
+  let speaker: Speaker | null = null;
+  let room = ask.room;
+  // A room no Sonos speaker is in may be a Spotify speaker: a Google speaker, an Echo.
+  if (room && !speakerForRoom(room)) {
+    const on = await connectFor(room, who);
+    if (on) return runOnConnect(ask, on, who);
+  }
+  // "Pause", "next song" with no room and no Sonos playing: the Spotify speaker playing, if any.
+  if (!room && ask.op !== 'play' && !(await sonosPlaying(rows))) {
+    const on = await connectPlayingNow(who);
+    if (on) return runOnConnect(ask, on, who);
+  }
   if (!rows.length) {
     // "play X" with no speakers isn't ours to refuse when it may mean something else; the controls are.
     return ask.op === 'play' ? null : { response: SAY.none(lang), actions: [], lang };
   }
-  let speaker: Speaker | null = null;
-  let room = ask.room;
   if (room) {
     speaker = speakerForRoom(room);
     // "play Live in Berlin", 播放在希望的田野上: not a room, so part of what to play.
