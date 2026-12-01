@@ -110,6 +110,8 @@ function voiceSpeakersIn(room: string): string[] {
 function messageOf(after: string, ask = false): string {
   let m = after.trim().replace(/^[:：,，、]\s*/, '')
     .replace(/^(?:講|讲|說|说|話|话|聽|听)(?:俾佢知|給他聽|给他听|佢知)?[:：,，]?\s*/, '')
+    // 話俾大家知食飯喇, 话给Ethan知道: the 知 (道) of "let … know".
+    .replace(/^(?:知道|知)[:：,，]?\s*/, '')
     .replace(/^(?:that|là|rằng)\s+/i, '').trim();
   if (/^to\s+/i.test(m)) m = `${ask ? 'please ' : ''}${m.replace(/^to\s+/i, '')}`;
   return m.replace(/[\s。.!！]+$/, '').trim();
@@ -168,9 +170,9 @@ export function readPage(text: string): PageAsk | null {
     if (m) return page({ kind: 'everyone' }, messageOf(m[1]));
     m = /^(?:同|跟|對|对|和|話俾|话给|告訴|告诉|通知)(.+)$/.exec(s);
     if (m) { const to = targetAtStart(m[1]); return to ? page(to.to, messageOf(to.after)) : null; }
-    // 叫Ethan落嚟食飯: only a person, since 叫 is also "is called".
+    // 叫Ethan落嚟食飯, 叫大家落嚟食飯: a person or everyone, since 叫 is also "is called" (叫咩名).
     m = /^叫(.+)$/.exec(s);
-    if (m) { const to = targetAtStart(m[1]); return to?.to.kind === 'person' ? page(to.to, messageOf(to.after)) : null; }
+    if (m) { const to = targetAtStart(m[1]); return to?.to.kind === 'person' || to?.to.kind === 'everyone' ? page(to.to, messageOf(to.after)) : null; }
     return null;
   }
 
