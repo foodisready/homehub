@@ -1,0 +1,204 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
+import { SonosArtComponent } from './sonos-art.component';
+import { SpotifyBrowseComponent } from './spotify-browse.component';
+
+interface Speaker { id: string; name: string; type: string; active: boolean; volume: number | null }
+interface Speakers { speakers: Speaker[]; now: { deviceId: string; playing: boolean; item: { title: string; artist: string | null; art: string | null } | null } | null }
+
+/** Spotify is asked less often than the Sonos speakers: it limits how often it's asked. */
+const REFRESH_MS = 10000;
+const STEP = 5;
+
+/**
+ * On the Music page: the home's Google and Echo speakers (and TVs) in the signed-in person's own
+ * Spotify. Choose one, then music for it; play, pause, skip and volume. Spotify plays it, so it needs
+ * their Spotify connected, with Premium, and a speaker shows only while Spotify knows of it.
+ */
+@Component({
+  selector: 'app-spotify-speakers',
+  standalone: true,
+  imports: [RouterLink, SonosArtComponent, SpotifyBrowseComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    :host { display: block; margin-top: 1rem; }
+    .group { display: flex; flex-direction: column; gap: 0.8rem; }
+    .head { display: flex; justify-content: space-between; gap: 0.5rem; align-items: baseline; }
+    .head h2 { font-size: 1rem; font-weight: 650; margin: 0; }
+    .state { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
+    .state.on { color: #b9f6cf; }
+    .now { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
+    .now app-sonos-art { width: 4.5rem; height: 4.5rem; border-radius: 8px; }
+    .track { min-width: 0; }
+    .track b, .track span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .track b { font-size: 1.05rem; font-weight: 600; }
+    .track span { font-size: 0.82rem; color: var(--text-muted); }
+    .row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+    .round { width: 2.6rem; height: 2.6rem; padding: 0; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 50%; display: grid; place-items: center; }
+    .round.main { width: 3rem; height: 3rem; background: var(--green); border-color: var(--green); color: #04140c; }
+    .round svg { width: 1.1rem; height: 1.1rem; }
+    .label { font-size: 0.8rem; color: var(--text-muted); margin: 0 0 0.35rem; }
+    .vol { display: flex; align-items: center; gap: 0.5rem; }
+    .vol .name { flex: 1; min-width: 0; font-size: 0.88rem; }
+    .vol .value { min-width: 2rem; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .step { width: 2.2rem; height: 2.2rem; padding: 0; font-size: 1.1rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 50%; }
+    .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .chip { font-size: 0.82rem; padding: 0.4rem 0.75rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); color: var(--text-muted); }
+    .chip[aria-pressed="true"] { border-color: #1ed760; color: #b9f6cf; background: color-mix(in srgb, #1ed760 12%, var(--bg)); }
+    .pick-toggle { align-self: flex-start; font-size: 0.85rem; padding: 0.45rem 0.9rem; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius); }
+    button:disabled { opacity: 0.5; }
+    .note { font-size: 0.78rem; color: var(--text-muted); margin: 0; line-height: 1.4; }
+    .err { color: #fbbf24; }
+  `],
+  template: `
+    @if (connected() === 'not-connected') {
+      <p class="note">To play on your Google and Echo speakers here too, <a routerLink="/settings" [queryParams]="{ section: 'spotify' }">connect Spotify in Settings</a>.</p>
+    } @else if (connected() === 'connected') {
+      <section class="card group" aria-labelledby="sp-speakers">
+        <div class="head">
+          <h2 id="sp-speakers">Google &amp; Echo speakers</h2>
+          @if (chosen(); as c) { <span class="state" [class.on]="playingHere()">{{ playingHere() ? 'Playing' : nowHere() ? 'Paused' : 'Through Spotify' }}</span> }
+        </div>
+        @if (list(); as l) {
+          @if (!l.speakers.length) {
+            <p class="note">None of your Google or Echo speakers is available to Spotify right now. Play something on one from the Spotify app once, and it shows here.</p>
+          } @else {
+            <div>
+              <p class="label" id="sp-on">Play on</p>
+              <div class="chips" role="group" aria-labelledby="sp-on">
+                @for (d of l.speakers; track d.id) {
+                  <button class="chip" type="button" [attr.aria-pressed]="chosen()?.id === d.id" (click)="pick(d.id)">{{ d.name }}</button>
+                }
+              </div>
+            </div>
+            @if (chosen(); as c) {
+              <div class="now">
+                <app-sonos-art [deviceId]="0" [art]="nowHere()?.item?.art" />
+                <div class="track">
+                  @if (nowHere()?.item; as i) { <b>{{ i.title }}</b> @if (i.artist) { <span>{{ i.artist }}</span> } }
+                  @else { <span>Nothing playing on {{ c.name }}</span> }
+                </div>
+              </div>
+              @if (nowHere()) {
+                <div class="row">
+                  <button class="round" type="button" [disabled]="busy()" (click)="control('previous')" aria-label="Previous">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>
+                  </button>
+                  <button class="round main" type="button" [disabled]="busy()" (click)="control(playingHere() ? 'pause' : 'resume')" [attr.aria-label]="playingHere() ? 'Pause' : 'Play'">
+                    @if (playingHere()) { <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg> }
+                    @else { <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z" /></svg> }
+                  </button>
+                  <button class="round" type="button" [disabled]="busy()" (click)="control('next')" aria-label="Next">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
+                  </button>
+                </div>
+              }
+              @if (c.volume !== null) {
+                <div class="vol">
+                  <span class="name">Volume</span>
+                  <button class="step" type="button" [disabled]="busy()" (click)="volume(c, -STEP)" [attr.aria-label]="c.name + ' quieter'">−</button>
+                  <span class="value">{{ c.volume }}</span>
+                  <button class="step" type="button" [disabled]="busy()" (click)="volume(c, STEP)" [attr.aria-label]="c.name + ' louder'">+</button>
+                </div>
+              }
+              <button class="pick-toggle" type="button" [attr.aria-expanded]="choosing()" (click)="choosing.set(!choosing())">{{ choosing() ? 'Close' : 'Choose music' }}</button>
+              @if (choosing()) { <app-spotify-browse [deviceId]="0" [busy]="busy()" (play)="play($event)" /> }
+            }
+          }
+        } @else if (!error()) {
+          <p class="note">Asking Spotify for your speakers…</p>
+        }
+        @if (error()) { <p class="note err" role="alert">{{ error() }}</p> }
+        <p class="note">Your own Spotify plays these, so what you play shows in your Spotify app, and it needs Premium. Shuffle, the queue and grouping rooms are for Sonos speakers only.</p>
+      </section>
+    }
+  `,
+})
+export class SpotifySpeakersComponent implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly STEP = STEP;
+
+  /** Whether this person's Spotify is connected; 'none' when Spotify isn't set up here at all. */
+  readonly connected = signal<'connected' | 'not-connected' | 'none' | null>(null);
+  readonly list = signal<Speakers | null>(null);
+  readonly busy = signal(false);
+  readonly error = signal('');
+  readonly choosing = signal(false);
+  /** The speaker chosen on this page; until then, the one playing, else the first. */
+  private readonly picked = signal<string | null>(null);
+
+  readonly chosen = computed(() => {
+    const l = this.list();
+    if (!l?.speakers.length) return null;
+    const want = this.picked() ?? l.now?.deviceId;
+    return l.speakers.find((d) => d.id === want) ?? l.speakers[0];
+  });
+  readonly nowHere = computed(() => {
+    const n = this.list()?.now;
+    return n && n.deviceId === this.chosen()?.id ? n : null;
+  });
+  readonly playingHere = computed(() => !!this.nowHere()?.playing);
+
+  ngOnInit(): void {
+    this.http.get<{ setUp: boolean; connected: boolean }>('/api/spotify').subscribe({
+      next: (s) => {
+        this.connected.set(s.connected ? 'connected' : s.setUp ? 'not-connected' : 'none');
+        if (!s.connected) return;
+        this.refresh();
+        const timer = setInterval(() => { if (document.visibilityState === 'visible' && !this.busy()) this.refresh(); }, REFRESH_MS);
+        this.destroyRef.onDestroy(() => clearInterval(timer));
+      },
+      error: () => this.connected.set('none'),
+    });
+  }
+
+  refresh(): void {
+    this.http.get<Speakers>('/api/spotify/speakers').subscribe({
+      next: (l) => { this.list.set(l); if (this.error().startsWith('Couldn’t ask')) this.error.set(''); },
+      error: (e: HttpErrorResponse) => this.error.set(e.error?.error ?? 'Couldn’t ask Spotify for your speakers. Trying again shortly.'),
+    });
+  }
+
+  pick(id: string): void {
+    this.picked.set(id);
+    this.error.set('');
+  }
+
+  play(uri: string): void {
+    const d = this.chosen();
+    if (!d) return;
+    this.send(this.http.post<Speakers>(`/api/spotify/speakers/${encodeURIComponent(d.id)}/play`, { uri }), () => this.choosing.set(false));
+  }
+
+  control(op: 'resume' | 'pause' | 'next' | 'previous'): void {
+    const d = this.chosen();
+    if (d) this.send(this.http.post<Speakers>(`/api/spotify/speakers/${encodeURIComponent(d.id)}/control`, { op }));
+  }
+
+  volume(d: Speaker, by: number): void {
+    const level = Math.max(0, Math.min(100, (d.volume ?? 0) + by));
+    this.send(this.http.post<Speakers>(`/api/spotify/speakers/${encodeURIComponent(d.id)}/control`, { op: 'volume', level }));
+  }
+
+  private send(req: Observable<Speakers>, done?: () => void): void {
+    this.busy.set(true);
+    this.error.set('');
+    req.subscribe({
+      next: (l) => {
+        this.busy.set(false);
+        this.list.set(l);
+        done?.();
+        // Spotify takes a moment to say what it's now playing.
+        setTimeout(() => this.refresh(), 1500);
+      },
+      error: (e: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.error.set(e.error?.error ?? 'Spotify didn’t do that. Try again.');
+        this.refresh();
+      },
+    });
+  }
+}

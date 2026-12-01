@@ -5,6 +5,7 @@ import { SonosPickerComponent } from '../../shared/sonos/sonos-picker.component'
 import { SonosArtComponent } from '../../shared/sonos/sonos-art.component';
 import { SonosQueueComponent } from '../../shared/sonos/sonos-queue.component';
 import { SpotifyLikeComponent } from '../../shared/sonos/spotify-like.component';
+import { SpotifySpeakersComponent } from '../../shared/sonos/spotify-speakers.component';
 
 interface Room { deviceId: number | null; name: string; volume: number | null; muted: boolean }
 interface Group {
@@ -28,7 +29,7 @@ const STEP = 2;
 @Component({
   selector: 'app-music',
   standalone: true,
-  imports: [SonosPickerComponent, RouterLink, SonosArtComponent, SonosQueueComponent, SpotifyLikeComponent],
+  imports: [SonosPickerComponent, RouterLink, SonosArtComponent, SonosQueueComponent, SpotifyLikeComponent, SpotifySpeakersComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .topbar { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
@@ -155,6 +156,7 @@ const STEP = 2;
       } @else if (!readError()) {
         <p class="note">Checking the speakers…</p>
       }
+      <app-spotify-speakers />
     </div>
   `,
 })

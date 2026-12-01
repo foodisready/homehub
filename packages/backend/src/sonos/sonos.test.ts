@@ -878,6 +878,52 @@ describe('Sonos speakers', () => {
       } finally { db.prepare('UPDATE devices SET is_protected = 0').run(); }
     });
 
+    it('the Music page: lists the home’s Google and Echo speakers, plays and controls them, and nothing else', async () => {
+      const express = (await import('express')).default;
+      const { spotifyRouter } = await import('../routes/spotify');
+      const app = express();
+      app.use(express.json());
+      const me = Number(who.slice(5));
+      app.use((req, _res, next) => { req.user = { sub: me, name: 'Jeff', role: 'admin' } as never; next(); });
+      app.use('/api/spotify', spotifyRouter);
+      const server = await new Promise<http.Server>((ok) => { const s = app.listen(0, '127.0.0.1', () => ok(s)); });
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/spotify/speakers`;
+      const post = (p: string, body: unknown) => fetch(`${base}/${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      // Spotify also lists the Kitchen Sonos, by its room's name: the page plays that itself.
+      spDevices.push({ id: 'dev-sonos', name: 'Kitchen', type: 'Speaker', is_active: false, is_restricted: false, supports_volume: true, volume_percent: 10 });
+      spPlaying = { device: spDevices[1], is_playing: true, item: { name: 'Basket Case', artists: [{ name: 'Green Day' }], album: { images: [{ url: 'https://i.scdn.co/image/x' }] } } } as never;
+      spSent.length = 0;
+      try {
+        const list = await (await fetch(base)).json() as { speakers: { id: string; name: string }[]; now: unknown };
+        assert.deepEqual(list.speakers.map((d) => d.id), ['dev-office', 'dev-echo'], 'not the phone, not the Sonos');
+        assert.deepEqual(list.now, { deviceId: 'dev-echo', playing: true, item: { title: 'Basket Case', artist: 'Green Day', art: 'https://i.scdn.co/image/x' } });
+        assert.equal((await post('dev-office/play', { uri: `spotify:playlist:${id22('c')}` })).status, 200);
+        assert.equal(spSent.at(-1), `PUT /me/player/play?device_id=dev-office {"context_uri":"spotify:playlist:${id22('c')}"}`);
+        assert.equal((await post('dev-echo/control', { op: 'pause' })).status, 200);
+        assert.equal(spSent.at(-1), 'PUT /me/player/pause?device_id=dev-echo');
+        assert.equal((await post('dev-echo/control', { op: 'volume', level: 35 })).status, 200);
+        assert.equal(spSent.at(-1), 'PUT /me/player/volume?device_id=dev-echo&volume_percent=35');
+        const sent = spSent.length;
+        for (const [p, body, status] of [
+          ['dev-phone/control', { op: 'pause' }, 404], ['dev-sonos/play', { uri: `spotify:track:${id22('g')}` }, 404],
+          ['dev-office/play', { uri: 'https://evil.example/x' }, 400], ['dev-office/control', { op: 'restart' }, 400],
+          ['dev-office/control', { op: 'volume', level: 101 }, 400], ['nope/control', { op: 'next' }, 404],
+        ] as [string, unknown, number][]) assert.equal((await post(p, body)).status, status, p);
+        // A protected device Spotify also lists: not shown, not played.
+        db.prepare("INSERT INTO devices (alias, ip, room, driver_type, is_protected) VALUES ('Office Display', '10.9.9.9', 'Office', 'lgtv', 1)").run();
+        try {
+          const l2 = await (await fetch(base)).json() as { speakers: { id: string }[] };
+          assert.deepEqual(l2.speakers.map((d) => d.id), ['dev-echo']);
+          assert.equal((await post('dev-office/control', { op: 'next' })).status, 404);
+        } finally { db.prepare("DELETE FROM devices WHERE alias = 'Office Display'").run(); }
+        assert.equal(spSent.length, sent, 'nothing refused reached Spotify');
+      } finally {
+        spDevices.pop();
+        spPlaying = null;
+        await new Promise<void>((ok) => server.close(() => ok()));
+      }
+    });
+
     it('a protected speaker is left alone, and asked for by name is refused', async () => {
       db.prepare("UPDATE devices SET is_protected = 1 WHERE alias = 'Living room Sonos'").run();
       try {

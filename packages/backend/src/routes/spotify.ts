@@ -4,6 +4,8 @@ import { logger } from '../logger';
 import {
   SpotifyError, clientId, connection, disconnect, finishSignIn, addToPlaylist, isSaved, library, ownPlaylists, recent, redirectUriFor, saveToLibrary, search, setClientId, signInUrl,
 } from '../spotify/spotify';
+import { connectControl, connectPlay, type ConnectOp } from '../spotify/connect';
+import { homeSpeakers } from '../nlp/music';
 
 /** Spotify search and library for the Sonos picker, at /api/spotify (spotify/spotify.ts). */
 export const spotifyRouter = Router();
@@ -102,4 +104,51 @@ spotifyRouter.get('/library/:what', async (req: Request, res: Response) => {
   const raw = typeof req.query.offset === 'string' ? req.query.offset : '0';
   const offset = /^\d{1,6}$/.test(raw) ? Number(raw) : 0;
   try { res.json(await library(userOf(req), what, offset)); } catch (err) { failed(res, err); }
+});
+
+// ── Google and Echo speakers, through Spotify (spotify/connect.ts) ──
+
+const PLAYABLE = /^spotify:(?:track|album|playlist|artist):[A-Za-z0-9]{1,64}$/;
+const OPS: readonly ConnectOp[] = ['resume', 'pause', 'next', 'previous', 'volume'];
+
+/** One of this person's home speakers by Spotify's id, as listed now; else answered 404 and null. */
+async function speakerFor(req: Request, res: Response) {
+  const { speakers } = await homeSpeakers(userOf(req));
+  const d = speakers.find((s) => s.id === req.params.id);
+  if (!d) res.status(404).json({ error: 'That speaker isn’t available to Spotify right now. Play something on it once from the Spotify app, then try again.', code: 'NOT_FOUND' });
+  return d ?? null;
+}
+
+/** GET /api/spotify/speakers — this person's Google and Echo speakers in their Spotify, and what's playing on one. */
+spotifyRouter.get('/speakers', async (req: Request, res: Response) => {
+  try { res.json(await homeSpeakers(userOf(req))); } catch (err) { failed(res, err); }
+});
+
+/** POST /api/spotify/speakers/:id/play { uri } — a song, album, playlist or artist on that speaker. */
+spotifyRouter.post('/speakers/:id/play', async (req: Request, res: Response) => {
+  const uri = typeof req.body?.uri === 'string' ? req.body.uri.trim() : '';
+  if (!PLAYABLE.test(uri)) return res.status(400).json({ error: 'Choose a song, album or playlist.', code: 'VALIDATION_ERROR' });
+  try {
+    const d = await speakerFor(req, res);
+    if (!d) return;
+    await connectPlay(userOf(req), d.id, uri);
+    logger.info({ device: d.name, uri, by: req.user?.sub }, 'Music started on a Spotify speaker from the Music page');
+    res.json(await homeSpeakers(userOf(req)));
+  } catch (err) { failed(res, err); }
+});
+
+/** POST /api/spotify/speakers/:id/control { op, level? } — resume, pause, next, previous, or volume (level 0–100). */
+spotifyRouter.post('/speakers/:id/control', async (req: Request, res: Response) => {
+  const { op, level } = (req.body ?? {}) as { op?: unknown; level?: unknown };
+  if (!OPS.includes(op as ConnectOp)) return res.status(400).json({ error: `op must be one of ${OPS.join(', ')}`, code: 'VALIDATION_ERROR' });
+  if (op === 'volume' && !(typeof level === 'number' && Number.isInteger(level) && level >= 0 && level <= 100)) {
+    return res.status(400).json({ error: 'level must be a whole number from 0 to 100', code: 'VALIDATION_ERROR' });
+  }
+  try {
+    const d = await speakerFor(req, res);
+    if (!d) return;
+    if (op === 'volume' && d.volume === null) return res.status(409).json({ error: 'Spotify can’t change that speaker’s volume.', code: 'FAILED' });
+    await connectControl(userOf(req), d.id, op as ConnectOp, op === 'volume' ? level as number : undefined);
+    res.json(await homeSpeakers(userOf(req)));
+  } catch (err) { failed(res, err); }
 });

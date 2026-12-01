@@ -579,6 +579,9 @@ Each person connects their own Spotify, through the household's Spotify app (Dev
 | `DELETE` | `/api/spotify` | signed in | Disconnects this person's Spotify. |
 | `GET` | `/api/spotify/search?q=` | signed in | Songs, albums and playlists (10 of each). |
 | `GET` | `/api/spotify/library/:what?offset=` | signed in | `recent` (played lately, one per station, playlist or album), `playlists`, `liked` or `albums`, 50 at a time. |
+| `GET` | `/api/spotify/speakers` | signed in | `{ speakers: [{ id, name, type, active, volume }], now: { deviceId, playing, item: { title, artist, art } } \| null }`: the home's speakers (Google, Echo, TVs) in this person's own Spotify. Not phones or computers, not a Sonos (Spotify's device named exactly like a Sonos room), never one named like a protected device. `now` only when it's on one of them. |
+| `POST` | `/api/spotify/speakers/:id/play` | signed in | `{ uri }`: a `spotify:track/album/playlist/artist:` address on that speaker. 404 if it isn't in the list above now. Answers as `GET /speakers`. |
+| `POST` | `/api/spotify/speakers/:id/control` | signed in | `{ op, level? }`: `resume`, `pause`, `next`, `previous`, or `volume` with `level` 0–100 (409 when Spotify can't change its volume). 404 as above. Answers as `GET /speakers`. |
 | `POST` | `/api/spotify/save` | signed in | `{ uri }`: a song (Liked songs), album or playlist into their library. |
 | `GET` | `/api/spotify/saved?uri=` | signed in | `{ saved }`: whether the song, album or playlist is in their library already (a song: in Liked songs). Used by the ♡ beside a Spotify song playing, whose address is the group's `nowPlaying.spotify` (`spotify:track:…`). |
 | `GET` | `/api/spotify/own-playlists` | signed in | Playlists they can add a song to. |

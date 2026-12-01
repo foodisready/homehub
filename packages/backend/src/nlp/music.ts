@@ -24,7 +24,7 @@ import { soundSystem } from '../sonos/system';
 import { playSpotifyOn } from '../sonos/play';
 import { noteRecent } from '../sonos/recent';
 import { clientId, connection, library, search, SpotifyError, type SpotifyItem } from '../spotify/spotify';
-import { connectControl, connectDevices, connectNowPlaying, connectPlay, type ConnectDevice } from '../spotify/connect';
+import { connectControl, connectDevices, connectNowPlaying, connectPlay, type ConnectDevice, type ConnectItem } from '../spotify/connect';
 import { noteState } from '../kasa/device.cache';
 import { emitDeviceState } from '../socket';
 import { isProtectedDevice } from '../devices/power';
@@ -319,24 +319,50 @@ function usable(devices: ConnectDevice[], own: boolean): ConnectDevice[] {
   return devices.filter((d) => (own || HOME_SPEAKER.test(d.type)) && !protectedNamed(d.name));
 }
 
-/** Every protected device's names (any kind, not only speakers), folded: its name and nicknames. */
-function protectedNames(): string[] {
-  const rows = getDb().prepare('SELECT alias, nicknames, driver_type, is_protected FROM devices').all() as { alias: string; nicknames: string | null; driver_type: string | null; is_protected: number }[];
-  return rows.filter((r) => isProtectedDevice({ ...r, driver_type: r.driver_type ?? undefined } as never)).flatMap((r) => {
+type DeviceNames = { alias: string; nicknames: string | null; driver_type: string | null; is_protected: number };
+
+/** Devices' names, folded: each one's name and nicknames ("Kitchen Sonos" also as "Kitchen"). */
+function namesOf(rows: DeviceNames[]): string[] {
+  return rows.flatMap((r) => {
     let nick: unknown = [];
     try { nick = JSON.parse(r.nicknames ?? '[]'); } catch { /* none */ }
-    return [r.alias, ...(Array.isArray(nick) ? nick.filter((n): n is string => typeof n === 'string') : [])];
+    return [r.alias, r.alias.replace(/\s+sonos$/i, ''), ...(Array.isArray(nick) ? nick.filter((n): n is string => typeof n === 'string') : [])];
   }).map((n) => fold(n).replace(/\s+/g, ' ').trim()).filter((n) => n.length >= 3);
 }
 
-/**
- * Whether a name, said or Spotify's, could be a protected device: either name in the other, loosely, as
- * names are matched elsewhere ("office display" and "Office Display TV"). Erring towards refusing.
- */
-function protectedNamed(name: string): boolean {
+function deviceRows(): DeviceNames[] {
+  return getDb().prepare('SELECT alias, nicknames, driver_type, is_protected FROM devices').all() as DeviceNames[];
+}
+
+/** Every protected device's names (any kind, not only speakers). */
+function protectedNames(): string[] {
+  return namesOf(deviceRows().filter((r) => isProtectedDevice({ ...r, driver_type: r.driver_type ?? undefined } as never)));
+}
+
+/** Either name in the other, loosely, as names are matched elsewhere ("office display" and "Office Display TV"). */
+function namedLike(name: string, names: string[]): boolean {
   const w = fold(name).replace(/\b(?:the|my|speakers?|loa)\b/g, ' ').replace(/\s+/g, ' ').trim();
   if (w.length < 3) return false;
-  return protectedNames().some((n) => n.includes(w) || w.includes(n));
+  return names.some((n) => n.includes(w) || w.includes(n));
+}
+
+/** Whether a name, said or Spotify's, could be a protected device. Erring towards refusing. */
+function protectedNamed(name: string): boolean {
+  return namedLike(name, protectedNames());
+}
+
+/**
+ * The home's Google and Echo speakers (TVs, receivers) in this person's own Spotify, for the Music page:
+ * not their phone or computer, never one named like a protected device, and not a Sonos, which the page
+ * plays itself. Whether one is playing, and what, comes with it.
+ */
+export async function homeSpeakers(userId: number): Promise<{ speakers: ConnectDevice[]; now: { deviceId: string; playing: boolean; item: ConnectItem | null } | null }> {
+  const [devices, now] = await Promise.all([connectDevices(userId), connectNowPlaying(userId)]);
+  // Spotify lists a Sonos by its room's name, exactly: only that, so a "Kitchen Display" stays.
+  const sonos = new Set(namesOf(deviceRows().filter((r) => r.driver_type === 'sonos')));
+  const speakers = usable(devices, false).filter((d) => !sonos.has(fold(d.name).replace(/\s+/g, ' ').trim())).sort((a, b) => a.name.localeCompare(b.name));
+  const here = now && speakers.find((d) => d.id === now.device.id);
+  return { speakers, now: here ? { deviceId: here.id, playing: now.playing, item: now.item } : null };
 }
 
 /** The Spotify account and speaker, for a room no Sonos speaker is in. Null when there's none, or no Spotify. */
