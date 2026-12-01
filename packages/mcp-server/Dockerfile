@@ -1,4 +1,4 @@
-FROM node:24-alpine AS builder
+FROM node:24.22.3-alpine AS builder
 
 WORKDIR /app
 
@@ -10,7 +10,7 @@ RUN npm run build
 RUN npm prune --production
 
 # ── Production stage ────────────────────────────────────────────
-FROM node:24-alpine AS production
+FROM node:24.22.3-alpine AS production
 
 RUN addgroup -S appgroup && adduser -S -G appgroup appuser
 

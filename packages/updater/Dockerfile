@@ -1,5 +1,5 @@
 # HomeHub's updater: Node and the Docker command line, nothing else.
-FROM node:24-alpine AS production
+FROM node:24.22.3-alpine AS production
 RUN apk add --no-cache docker-cli docker-cli-compose
 WORKDIR /app
 COPY package.json server.js ./

@@ -1,4 +1,6 @@
-FROM node:24-alpine AS dev
+# Node pinned to a release better-sqlite3 has prebuilt binaries for (24.23.0 had none on musl, so the
+# release build tried to compile it and failed, 2026-12-01). Move it up once they exist.
+FROM node:24.22.3-alpine AS dev
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -6,7 +8,7 @@ COPY . .
 CMD ["npm", "run", "dev"]
 
 # ── Build stage ─────────────────────────────────────────────────
-FROM node:24-alpine AS builder
+FROM node:24.22.3-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -15,7 +17,7 @@ RUN npm run build
 RUN npm prune --production
 
 # ── Production stage ─────────────────────────────────────────────
-FROM node:24-alpine AS production
+FROM node:24.22.3-alpine AS production
 
 RUN addgroup -S appgroup && adduser -S -G appgroup appuser
 # A new named volume inherits this ownership, which lets appuser write the DB.

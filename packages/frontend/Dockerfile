@@ -1,5 +1,5 @@
 # ── Build stage ─────────────────────────────────────────────────
-FROM node:24-alpine AS builder
+FROM node:24.22.3-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -16,7 +16,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget -qO- http://127.0.0.1/index.html || exit 1
 
 # ── Dev stage ────────────────────────────────────────────────────
-FROM node:24-alpine AS dev
+FROM node:24.22.3-alpine AS dev
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
