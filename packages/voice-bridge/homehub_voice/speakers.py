@@ -702,9 +702,10 @@ class Speakers:
                 except Exception as e:  # noqa: BLE001 — one speaker failing mustn't stop the others
                     log.warning('%s: could not change its wake words: %s', l.who, e)
 
-    async def announce(self, text: str, lang: str, ask: int | None = None) -> tuple[list[str], str]:
-        """Says it on every speaker that can. The names of those that did, or why none did."""
-        links = [l for l in self.links.values() if l.usable and l.connected]
+    async def announce(self, text: str, lang: str, ask: int | None = None, only: list[str] | None = None) -> tuple[list[str], str]:
+        """Says it on every speaker that can, or only those named (a page to one room). The names of those
+        that did, or why none did."""
+        links = [l for l in self.links.values() if l.usable and l.connected and (only is None or l.name in only)]
         able = [l for l in links if l.can_announce]
         if not links:
             return [], 'no speaker is connected'

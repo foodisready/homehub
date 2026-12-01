@@ -787,6 +787,45 @@ describe('Sonos speakers', () => {
       assert.equal((await nlp.runMusicCommand('play music in the bathroom', who))!.response, 'There’s no Sonos speaker for “bathroom”.');
     });
 
+    it('a protected speaker is left alone, and asked for by name is refused', async () => {
+      db.prepare("UPDATE devices SET is_protected = 1 WHERE alias = 'Living room Sonos'").run();
+      try {
+        sonos.sent = [];
+        assert.equal((await nlp.runMusicCommand('pause the music in the living room', who))!.response, 'Living room Sonos is protected, so it can only be changed from its card.');
+        // With it out, the kitchen is the only speaker Chat may use.
+        assert.equal((await nlp.runMusicCommand('next song', who))!.response, 'Next song on Kitchen Sonos.');
+        assert.equal(sonos.sent.filter((x) => x.host === 'localhost' && /Pause|Next|Play/.test(x.action)).length, 0);
+      } finally {
+        db.prepare('UPDATE devices SET is_protected = 0').run();
+      }
+    });
+
+    it('a page plays on the speaker, then the queue goes back to its song, volume and playing', async () => {
+      const clip = await import('./clip');
+      clip.setClipTimingForTests(5, 5, 50);
+      sonos.state.localhost = 'PLAYING';
+      sonos.volume.localhost = 12;
+      sonos.sent = [];
+      await clip.playClip('localhost', { uuid: LIVING }, 'http://10.0.0.2:39500/page.wav', 0, 'Dinner is ready');
+      const steps = sonos.sent.filter((x) => x.host === 'localhost' && /SetAVTransportURI|SetVolume|Play|Seek/.test(x.action))
+        .map((x) => `${x.action} ${/<CurrentURI>([^<]*)/.exec(x.body)?.[1] ?? /<DesiredVolume>(\d+)/.exec(x.body)?.[1] ?? /<Target>([^<]*)/.exec(x.body)?.[1] ?? ''}`.trim());
+      assert.deepEqual(steps, [
+        'SetAVTransportURI http://10.0.0.2:39500/page.wav', `SetVolume ${clip.PAGE_MIN_VOLUME}`, 'Play',
+        'SetVolume 12', `SetAVTransportURI x-rincon-queue:${KITCHEN}#0`, 'Seek 73', 'Play',
+      ]);
+      assert.equal(sonos.volume.localhost, 12);
+    });
+
+    it('a paused speaker says it and stays paused, back on its music', async () => {
+      const clip = await import('./clip');
+      sonos.state['127.0.0.1'] = 'PAUSED_PLAYBACK';
+      sonos.sent = [];
+      await clip.playClip('127.0.0.1', { uuid: KITCHEN }, 'http://10.0.0.2:39500/p2.wav', 0);
+      const after = sonos.sent.filter((x) => x.host === '127.0.0.1').map((x) => x.action);
+      assert.equal(after.filter((a) => a === 'Play').length, 1, 'played the words only');
+      assert.ok(after.lastIndexOf('SetAVTransportURI') > after.indexOf('Play'), 'its music put back after');
+    });
+
     it('through Chat, with a tag for what’s playing', async () => {
       const { processMessage } = await import('../nlp/nlp.service');
       const r = await processMessage('play Morning Song in the kitchen', [], who, 'admin');

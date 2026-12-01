@@ -405,6 +405,24 @@ export const TOPICS: Topic[] = [
     },
   },
   {
+    id: 'intercom',
+    guide: ['Intercom'],
+    words: {
+      en: /\bintercom\b|\bpage (?:someone|a room|the|my|everyone)\b|\bpaging\b|\bannounce(?:ment)?s?\b|\bbroadcast\b/,
+      yue: /廣播|對講|通知(?:屋企人|大家)|叫人/,
+      zh: /广播|对讲|通知(?:家里人|家人|大家)/,
+      vi: /thông báo cho|liên lạc nội bộ|gọi cả nhà|báo cho người nhà|nhắn người nhà/,
+    },
+    say: L(
+      'HomeHub works as an intercom: say or type “tell the kitchen dinner is ready”, “tell Ethan to come downstairs” or “announce we leave in 5 minutes”. It’s said on the voice speakers and the Sonos speakers (which then go back to their music), and a family member also gets it on their phone. They can answer with “reply I’m coming”.',
+      'HomeHub可以做對講機：講或者打「同廚房講食飯喇」、「叫Ethan落嚟食飯」、「廣播五分鐘後出發」。語音喇叭同Sonos喇叭會講出嚟（講完Sonos會繼續播返之前嘅歌），家人部手機亦會收到。佢可以用「覆佢話就嚟」回覆。',
+      'HomeHub可以当对讲机：说或打“跟厨房说吃饭了”、“跟Ethan说下来吃饭”、“广播五分钟后出发”。语音音箱和Sonos音箱会播出来（播完Sonos会继续放之前的歌），家人的手机也会收到。对方可以用“回复马上来”回复。',
+      'HomeHub dùng được như hệ thống liên lạc nội bộ: nói hoặc gõ “thông báo cho phòng khách ăn cơm”, “nói với Ethan xuống ăn cơm” hoặc “thông báo 5 phút nữa đi”. Lời nhắn được nói trên loa giọng nói và loa Sonos (rồi Sonos phát tiếp nhạc cũ), và người nhà còn nhận trên điện thoại. Họ có thể trả lời bằng “trả lời con xuống ngay”.',
+    ),
+    q: L('How do I page someone at home?', '點樣通知屋企人？', '怎么通知家里人？', 'Báo cho người nhà thế nào?'),
+    links: [],
+  },
+  {
     id: 'voice',
     guide: ['Voice control'],
     words: {

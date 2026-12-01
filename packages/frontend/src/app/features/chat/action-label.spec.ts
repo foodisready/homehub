@@ -37,5 +37,6 @@ describe('Action tags', () => {
     assert.equal(actionLabel({ tool: 'play_music', result: { success: true, alias: 'Kitchen Sonos', title: '十年' } }, 'yue'), '播緊：十年');
     assert.equal(actionLabel({ tool: 'play_music', result: { success: true, alias: 'Kitchen Sonos' } }), 'Music: Kitchen Sonos');
     assert.equal(actionLabel({ tool: 'play_music', result: { error: 'x' } }, 'vi'), 'Không được: Nhạc');
+    assert.equal(actionLabel({ tool: 'page', result: { success: true, alias: 'Ethan' } }, 'yue'), '通知咗：Ethan');
   });
 });

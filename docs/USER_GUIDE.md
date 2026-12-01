@@ -41,6 +41,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 - [Daily check-in](#daily-check-in)
   - [Ask at home first](#ask-at-home-first)
   - [Make the alert hard to miss](#make-the-alert-hard-to-miss)
+- [Intercom](#intercom)
 - [Call for help (SOS)](#call-for-help-sos)
 - [Scenes](#scenes)
   - [Pause cameras by voice](#pause-cameras-by-voice)
@@ -695,6 +696,22 @@ A check-in alert, like a call for help, reaches a sleeping phone at once, buzzes
 - **iPhone:** open **Settings → Focus → Do Not Disturb → Apps** and add **HomeHub** (from the Home Screen).
 
 Then select **Send a test alert** on the check-in to see how it arrives.
+
+## Intercom
+
+Page a room, a family member or everyone, from Chat, Siri or a voice speaker, in English, Cantonese, Mandarin or Vietnamese:
+
+- **A room:** "tell the kitchen dinner is ready", "page the master bedroom: time to get up", 同廚房講食飯喇, 跟厨房说吃饭了, "thông báo cho phòng khách ăn cơm". It's said on that room's Sonos speaker, and on any voice speaker whose name has the room in it, such as "Kitchen speaker".
+- **A family member:** "tell Ethan to come downstairs", "ask Ethan to take out the trash", "let Mum know the car is here", 叫Ethan落嚟食飯, 跟Ethan说下来吃饭, "nói với Ethan xuống ăn cơm". HomeHub doesn't know which room they're in, so it's said on every speaker, starting with their name, and also goes to their phone as a notification (if they've turned notifications on).
+- **Everyone:** "announce we leave in 5 minutes", "tell everyone dinner is ready", 廣播五分鐘後出發, 广播吃饭了, "thông báo ăn cơm".
+
+It's said in the language you used, starting with who sent it when HomeHub knows: "Jeff says: dinner is ready", "Ethan，Jeff話：落嚟食飯". Chat answers with where it went, such as **Paging Kitchen & Patio Sonos and HomeHub Voice**, and tags it **Paged: …**.
+
+A Sonos speaker that was playing pauses for the message, then carries on: the same song at the same place, or the same station, at the same volume. One that was quiet is turned up to 30 for the message, then put back. Speakers grouped together all say it. Saying it on a Sonos needs voice control on (**Settings → Voice control**), since the voice bridge makes the speech; a voice speaker needs it too.
+
+To answer, say or type "reply I'm coming", 覆佢話就嚟, 回复马上来 or "trả lời con xuống ngay" within 15 minutes. The reply goes to the phone of whoever paged from Chat or Siri, or is said on the voice speakers if the page came from one.
+
+The intercom is one way, a message at a time: you can't hold a conversation through it, or listen in to a room. Protected speakers aren't used.
 
 ## Call for help (SOS)
 

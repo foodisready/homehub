@@ -36,6 +36,7 @@ const TOOLS: Record<string, Words> = {
   delete_schedule:    { en: 'Deleted schedule',    yue: '刪除咗時間表', zh: '删除了定时',   vi: 'Đã xóa lịch' },
   get_sunrise_sunset: { en: 'Checked solar times', yue: '睇咗日出日落', zh: '查看了日出日落', vi: 'Đã xem giờ mặt trời' },
   play_music:         { en: 'Music',               yue: '音樂',         zh: '音乐',         vi: 'Nhạc' },
+  page:               { en: 'Paged',               yue: '通知咗',       zh: '已通知',       vi: 'Đã báo' },
 };
 
 const ON: Words = { en: 'Turned on', yue: '已開', zh: '已打开', vi: 'Đã bật' };
@@ -59,6 +60,7 @@ export function actionLabel(action: TaggedAction, lang: ReplyLang = 'en'): strin
   if (action.tool === 'set_power_state' && r?.alias) return `${(r.state === 'on' ? ON : OFF)[lang]}${sep(lang)}${r.alias}`;
   if (action.tool === 'play_music' && r?.title) return `${PLAYING[lang]}${sep(lang)}${r.title}`;
   if (action.tool === 'play_music' && r?.alias) return `${base}${sep(lang)}${r.alias}`;
+  if (action.tool === 'page' && r?.alias) return `${base}${sep(lang)}${r.alias}`;
   if (action.tool === 'create_schedule' && r?.label) return `${CREATED[lang]}${sep(lang)}${quoted(lang, r.label)}`;
   if (action.tool === 'delete_schedule' && r?.deleted_id) return `${base} #${r.deleted_id}`;
   return base;

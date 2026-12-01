@@ -126,7 +126,7 @@ recording, heard first by the voice bridge on 127.0.0.1:39501 in the language th
   → Angular POST /api/nlp/stream { message, history }
   → backend (nlp.service.ts), first that answers:
       1. a yes/no to the question HomeHub just asked
-      2. HomeHub's own rules: commands, timers, scenes, the time, weather, temperatures, what's on, whether a garage door is open or a light on (asked in any of the four languages, before the commands so a question is never read as one); music on the Sonos speakers (nlp/music.ts: "play … in the kitchen", next, louder, volume, pause), found in Sonos Favorites, then the asker's Spotify library, then a Spotify search, and played through Sonos (sonos/play.ts)
+      2. HomeHub's own rules: commands, timers, scenes, the time, weather, temperatures, what's on, whether a garage door is open or a light on (asked in any of the four languages, before the commands so a question is never read as one); music on the Sonos speakers (nlp/music.ts: "play … in the kitchen", next, louder, volume, pause), found in Sonos Favorites, then the asker's Spotify library, then a Spotify search, and played through Sonos (sonos/play.ts); the intercom (family/page.ts: "tell the kitchen dinner is ready", "reply …"), said on the voice speakers as an announcement and on Sonos (sonos/clip.ts: speech from the voice bridge, then what was playing put back), and to a paged person's phone
       3. a question about using HomeHub ("how does SOS work?"): help.ts, from the user guide
          (src/nlp/guide-sections.ts) and this home's setup, with buttons to screens;
          with Claude, Claude answers from the guide's sections and can set it up
@@ -196,7 +196,7 @@ Tables:
 | tailscale | 41641 | host network |
 | backend: Matter bridge | 5541 (UDP), when sharing is on | host network |
 | voice-bridge: spoken replies for the speakers | 39500 | host network |
-| voice-bridge: Siri recordings, from the backend | 39501 | 127.0.0.1 only |
+| voice-bridge: Siri recordings, and speech for pages on Sonos (`/speech`), from the backend | 39501 | 127.0.0.1 only |
 
 Ollama is **not** exposed outside the Pi — only the backend calls it internally.
 MCP server is accessible on the tailnet for external AI agent use.

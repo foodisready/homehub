@@ -19,6 +19,7 @@ import hmac
 import http.server
 import io
 import json
+import re
 import logging
 import threading
 import time
@@ -148,8 +149,15 @@ def hearer(listener, ears, vi_ears, homehub) -> Callable[[bytes, str], str]:
     return hear
 
 
+MAX_SPEECH_CHARS = 500   # a page is a sentence or two
+
+
 class RecordingServer:
-    def __init__(self, port: int, key: str, hear: Callable[[bytes, str], str], host: str = '127.0.0.1') -> None:
+    """POST /recording: a Siri recording, heard. POST /speech {text, lang, host}: the words made into speech,
+    as the URL `host` (a Sonos speaker) can play it from, and how many seconds it plays."""
+
+    def __init__(self, port: int, key: str, hear: Callable[[bytes, str], str], host: str = '127.0.0.1',
+                 speak: Callable[..., str] | None = None) -> None:
         # One recording at a time: each waits on the same models as the speakers, so a queue of them would
         # hold up spoken commands. Another arriving meanwhile is told HomeHub is busy.
         busy = threading.BoundedSemaphore(1)
@@ -166,10 +174,12 @@ class RecordingServer:
 
             def do_POST(self) -> None:  # noqa: N802
                 url = urllib.parse.urlparse(self.path)
-                if url.path != '/recording':
+                if url.path not in ('/recording', '/speech') or (url.path == '/speech' and speak is None):
                     return self._send(404, {'error': 'Not found', 'code': 'NOT_FOUND'})
                 if not hmac.compare_digest(self.headers.get('X-Internal-Key', '').encode('utf-8', 'replace'), key_bytes):
                     return self._send(401, {'error': 'Wrong key', 'code': 'UNAUTHORIZED'})
+                if url.path == '/speech':
+                    return self._speech()
                 lang = (urllib.parse.parse_qs(url.query).get('lang') or ['en'])[0]
                 if lang not in LANGUAGES:
                     return self._send(400, {'error': f'Unknown language {lang}', 'code': 'VALIDATION_ERROR'})
@@ -199,6 +209,32 @@ class RecordingServer:
                     busy.release()
                 log.info('Siri recording (%s, %d KB) heard as %r in %.1fs', lang, size // 1024, text, time.monotonic() - t0)
                 self._send(200, {'text': text, 'lang': lang})
+
+            def _speech(self) -> None:
+                try:
+                    size = int(self.headers.get('Content-Length', ''))
+                    body = json.loads(self.rfile.read(size)) if 0 < size <= 8192 else None
+                except (ValueError, json.JSONDecodeError):
+                    body = None
+                if not isinstance(body, dict):
+                    return self._send(400, {'error': 'Send {text, lang, host}', 'code': 'VALIDATION_ERROR'})
+                text, lang, target = body.get('text'), body.get('lang'), body.get('host')
+                if not isinstance(text, str) or not text.strip() or len(text) > MAX_SPEECH_CHARS:
+                    return self._send(400, {'error': f'text: 1 to {MAX_SPEECH_CHARS} characters', 'code': 'VALIDATION_ERROR'})
+                if lang not in LANGUAGES:
+                    return self._send(400, {'error': f'Unknown language {lang}', 'code': 'VALIDATION_ERROR'})
+                # Only an address: it picks which of this computer's addresses the speaker can reach.
+                if not isinstance(target, str) or not re.fullmatch(r'[A-Za-z0-9.\-]{1,253}', target):
+                    return self._send(400, {'error': 'host: the speaker\'s address', 'code': 'VALIDATION_ERROR'})
+                t0 = time.monotonic()
+                try:
+                    made = speak(text.strip(), target, lang)
+                except Exception:
+                    log.exception('speech for %s couldn\'t be made', target)
+                    return self._send(500, {'error': 'The speech couldn\'t be made', 'code': 'FAILED'})
+                seconds = getattr(speak, 'seconds', lambda _u: 0.0)(made)
+                log.info('speech for %s (%s, %.1fs long) made in %.1fs', target, lang, seconds, time.monotonic() - t0)
+                self._send(200, {'url': made, 'seconds': seconds})
 
             def log_message(self, fmt, *args):
                 log.debug('recording: ' + fmt, *args)

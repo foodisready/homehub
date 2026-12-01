@@ -84,17 +84,17 @@ async def main() -> int:
         return 0
     listener, voices, ears, vi_ears = loaded
     replies = ReplyServer(conf.reply_port)
-    # Recordings from a Siri Shortcut, sent on by HomeHub (recordings.py). Never stops the speakers.
+    speak = speak_with(replies, ReplyCache(conf.reply_cache_dir), voices)
+    # Recordings from a Siri Shortcut, sent on by HomeHub (recordings.py), and speech for HomeHub to play on
+    # its Sonos speakers (a page). Never stops the speakers.
     recordings = None
     if conf.recording_port:
         try:
             recordings = RecordingServer(conf.recording_port, conf.internal_key,
-                                         hearer(listener, ears, vi_ears, homehub))
+                                         hearer(listener, ears, vi_ears, homehub), speak=speak)
         except OSError as e:
             log.warning('Siri recordings can\'t be heard: port %d: %s', conf.recording_port, e.strerror)
     log.info('HomeHub at %s knows %d device and scene names', conf.homehub_url, len(homehub.refresh_names()))
-
-    speak = speak_with(replies, ReplyCache(conf.reply_cache_dir), voices)
 
     speakers: Speakers
     one_answers = OneAnswers()   # so two speakers that hear the same command don't both answer
@@ -148,7 +148,9 @@ async def main() -> int:
         aid = str(a['id'])
         try:
             ask = a.get('ask') if isinstance(a.get('ask'), int) else None
-            said, error = await speakers.announce(str(a.get('text') or ''), str(a.get('lang') or 'en'), ask)
+            # A page to some rooms names their speakers (HomeHub v0.3.69 and later); else every speaker says it.
+            only = [str(n) for n in a['speakers']] if isinstance(a.get('speakers'), list) else None
+            said, error = await speakers.announce(str(a.get('text') or ''), str(a.get('lang') or 'en'), ask, only)
             await asyncio.get_running_loop().run_in_executor(None, homehub.announced, aid, said, error)
         except Exception as e:  # noqa: BLE001 — HomeHub gives up on it after two minutes
             log.warning('reminder %r failed: %s', a.get('text'), e)

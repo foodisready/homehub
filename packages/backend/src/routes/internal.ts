@@ -1,4 +1,5 @@
 import { runMusicCommand } from '../nlp/music';
+import { runPageCommand } from '../family/page';
 import { announcementDone, answerAsk, openAsks, pendingAnnouncements } from '../family/reminders';
 import { runVacuumCommand } from '../nlp/vacuum-rooms';
 import { cancel as cancelSos, openAlert as openSos, raise as raiseSos, reach as sosReach } from '../family/sos';
@@ -175,6 +176,13 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
 
   // "Play Good Riddance in the kitchen", 喺廚房播陳奕迅嘅歌, 下一首: the Sonos speakers. What was heard, when
   // the bridge sent its own English for it.
+  // "Tell the kitchen dinner is ready", 廣播食飯喇, "reply I'm coming": the intercom.
+  const paged = await runPageCommand(said ?? spoken, 'voice');
+  if (paged) {
+    recordVoiceCommand(said ?? text.trim(), true);
+    if (canSay || paged.lang === 'en') return res.json(sayIt(paged, paged.lang as VoiceLanguage));
+    return res.json({ handled: true, response: paged.response, actions: paged.actions });
+  }
   const music = await runMusicCommand(said ?? spoken, 'voice');
   if (music) {
     recordVoiceCommand(said ?? text.trim(), true);

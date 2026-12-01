@@ -1,0 +1,266 @@
+/**
+ * The intercom: paging a room, a family member or everyone from Chat, Siri or a voice speaker, in English,
+ * Cantonese, Mandarin and Vietnamese, and replying.
+ *
+ *   "announce dinner is ready", "tell the kitchen dinner is ready", "tell Ethan to come downstairs",
+ *   廣播食飯喇, 同廚房講食飯喇, 叫Ethan落嚟食飯, 广播吃饭了, 跟Ethan说下来吃饭, "thông báo ăn cơm",
+ *   "nói với Ethan xuống ăn cơm"; and "reply I'm coming", 覆佢話就嚟, 回复马上来, "trả lời con xuống ngay".
+ *
+ * The words are said on the voice speakers (as reminders are: family/reminders.ts) and on the Sonos
+ * speakers, which then go back to what they were playing (sonos/clip.ts). A page to a family member also
+ * goes to their phone, since HomeHub doesn't know which room they're in, and is said everywhere.
+ */
+import { getDb } from '../db';
+import { logger } from '../logger';
+import { announce } from './reminders';
+import { connectedVoiceSpeakers, getVoiceSettings, type VoiceLanguage } from '../system/voice-bridge';
+import { sendPushToUsers } from '../push/push.service';
+import { playClip, speechFor } from '../sonos/clip';
+import { fold, hasChinese, MANDARIN } from '../nlp/native-commands';
+import { speakerForRoom, speakerRows, type Speaker } from '../nlp/music';
+import { userIdOf } from '../nlp/help';
+import type { Lang } from '../nlp/confirm';
+import type { ActionTaken } from '../nlp/nlp.service';
+
+export type PageTarget = { kind: 'everyone' } | { kind: 'room'; said: string } | { kind: 'person'; id: number; name: string };
+export type PageAsk = { op: 'page'; to: PageTarget; message: string; lang: Lang } | { op: 'reply'; message: string; lang: Lang };
+export interface PageAnswer { response: string; actions: ActionTaken[]; lang: Lang }
+
+/** A reply is to the last page, while it's this fresh. */
+export const REPLY_WITHIN_MS = 15 * 60_000;
+
+// ── Who and where ───────────────────────────────────────────────
+
+const EVERYONE = /^(?:everyone|everybody|everywhere|the whole (?:house|home|family)|the (?:house|family)|all (?:the )?rooms|大家|所有人|全屋(?:人)?|成間屋|全家(?:人)?|每個人|每个人|ca nha|moi nguoi|khap nha|tat ca moi nguoi|tat ca)(?=$|[\s,:，：、]|[^\x00-\x7f])/;
+
+const clean = (s: string) => fold(s).replace(/\s+/g, ' ').trim();
+
+function people(): { id: number; name: string }[] {
+  return getDb().prepare('SELECT id, name FROM users ORDER BY length(name) DESC').all() as { id: number; name: string }[];
+}
+
+/** Who or where `rest` starts with, and what's said after it. Null when it starts with no one known. */
+export function targetAtStart(rest: string): { to: PageTarget; after: string } | null {
+  const raw = rest.trim().replace(/\s+/g, ' ').replace(/^(?:the|in the|to the|on the)\s+/i, '');
+  const f = clean(raw);
+  // Folding keeps one letter for one (accents and 繁/简 only), so a folded length cuts the original.
+  const cut = (n: number): string => (clean(raw.slice(0, n)) === f.slice(0, n) ? raw.slice(n) : raw.slice(Math.min(n, raw.length)));
+  const ev = EVERYONE.exec(f);
+  if (ev) return { to: { kind: 'everyone' }, after: cut(ev[0].length) };
+  for (const p of people()) {
+    const n = clean(p.name);
+    if (n && f.startsWith(n) && (f.length === n.length || /[\s,:，：、]|[^\x00-\x7f]/.test(f[n.length]))) return { to: { kind: 'person', id: p.id, name: p.name }, after: cut(n.length) };
+  }
+  // A room: the longest start of it that names a Sonos speaker or a voice speaker ("kitchen", 廚房, "phòng khách").
+  const words = raw.split(/\s+/);
+  const latin = !hasChinese(raw);
+  const tries: string[] = latin
+    ? Array.from({ length: Math.min(4, words.length) }, (_, i) => words.slice(0, Math.min(4, words.length) - i).join(' '))
+    : Array.from({ length: Math.min(6, raw.length) }, (_, i) => raw.slice(0, Math.min(6, raw.length) - i)).filter((s) => s.length >= 2);
+  for (const t of tries) {
+    const said = t.replace(/[:：,，、]+$/, '').replace(/(?:度|嗰度|那里|那裡)$/, '');
+    if (speakerForRoom(said, undefined, true) || voiceSpeakersIn(said).length) return { to: { kind: 'room', said }, after: raw.slice(t.length) };
+  }
+  return null;
+}
+
+function voiceSpeakersIn(room: string): string[] {
+  const w = clean(room);
+  if (w.length < 3) return [];
+  return connectedVoiceSpeakers().filter((n) => clean(n).includes(w));
+}
+
+/** The message after the target: without "that", "to", a colon, or 講/说/là. */
+function messageOf(after: string, ask = false): string {
+  let m = after.trim().replace(/^[:：,，、]\s*/, '')
+    .replace(/^(?:講|讲|說|说|話|话|聽|听)(?:俾佢知|給他聽|给他听|佢知)?[:：,，]?\s*/, '')
+    .replace(/^(?:that|là|rằng)\s+/i, '').trim();
+  if (/^to\s+/i.test(m)) m = `${ask ? 'please ' : ''}${m.replace(/^to\s+/i, '')}`;
+  return m.replace(/[\s。.!！]+$/, '').trim();
+}
+
+// ── Reading what was said ───────────────────────────────────────
+
+function langOf(t: string): Lang {
+  if (hasChinese(t)) {
+    const simplified = [...t].some((c) => /[㐀-鿿]/.test(c) && fold(c) !== c);
+    return !/[嘅啲喺咗吓唔冇返咩乜]|講|話/.test(t) && (simplified || MANDARIN.test(t) || /[说跟对复马来这们么]/.test(t)) ? 'zh' : 'yue';
+  }
+  return /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]/i.test(t) ? 'vi' : 'en';
+}
+
+/** A page or a reply, if that's what this is. */
+export function readPage(text: string): PageAsk | null {
+  const t = text.trim();
+  if (!t || t.length > 300) return null;
+  const lang = langOf(t);
+  const page = (to: PageTarget, message: string): PageAsk | null => (message ? { op: 'page', to, message, lang } : null);
+
+  if (lang === 'en') {
+    const s = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?(?:please\s+|can you\s+|could you\s+)?/i, '');
+    let m = /^(?:reply|answer|respond)(?:\s+to\s+(?:them|him|her))?\s*[:,]?\s+(?:with\s+|that\s+)?(.+)$/i.exec(s);
+    if (m) return { op: 'reply', message: messageOf(m[1]), lang };
+    m = /^(?:announce|broadcast)\s*[:,]?\s+(.+)$/i.exec(s);
+    if (m) {
+      const to = /^(?:to|in|on)\s+/i.test(m[1]) ? targetAtStart(m[1].replace(/^(?:to|in|on)\s+/i, '')) : null;
+      return to ? page(to.to, messageOf(to.after)) : page({ kind: 'everyone' }, messageOf(m[1]));
+    }
+    m = /^let\s+(.+?)\s+know\s+(?:that\s+)?(.+)$/i.exec(s);
+    if (m) { const to = targetAtStart(m[1]); return to && !to.after.trim() ? page(to.to, messageOf(m[2])) : null; }
+    m = /^(page|tell|ask|call)\s+(.+)$/i.exec(s);
+    if (m) {
+      if (/^(?:me|us|you)\b/i.test(m[2])) return null;
+      const to = targetAtStart(m[2]);
+      // "Call" only for a person: "call the kitchen" could mean anything.
+      if (!to || (m[1].toLowerCase() === 'call' && to.to.kind !== 'person')) return null;
+      return page(to.to, messageOf(to.after, m[1].toLowerCase() === 'ask'));
+    }
+    return null;
+  }
+
+  if (lang === 'yue' || lang === 'zh') {
+    const s = t.replace(/^(?:唔該|唔该|請|请|幫我|帮我|麻煩你?|麻烦你?)/, '').replace(/[。！!]+$/, '');
+    let m = /^(?:覆|回覆|回复|答|回)(?:返|佢|他|她|吓|一下)?(?:話|话|说|說)?[:：，,\s]*(.+)$/.exec(s);
+    if (m && m[1].length >= 2) return { op: 'reply', message: messageOf(m[1]), lang };
+    m = /^(?:廣播|广播)[:：，,\s]*(.+)$/.exec(s);
+    if (m) return page({ kind: 'everyone' }, messageOf(m[1]));
+    m = /^(?:同|跟|對|对|和|話俾|话给|告訴|告诉|通知)(.+)$/.exec(s);
+    if (m) { const to = targetAtStart(m[1]); return to ? page(to.to, messageOf(to.after)) : null; }
+    // 叫Ethan落嚟食飯: only a person, since 叫 is also "is called".
+    m = /^叫(.+)$/.exec(s);
+    if (m) { const to = targetAtStart(m[1]); return to?.to.kind === 'person' ? page(to.to, messageOf(to.after)) : null; }
+    return null;
+  }
+
+  // Vietnamese
+  const s = t.replace(/^(?:làm ơn|hãy)\s+/i, '').replace(/[.!]+$/, '');
+  let m = /^(?:trả lời|nhắn lại)\s*[:,]?\s+(?:là\s+)?(.+)$/i.exec(s);
+  if (m) return { op: 'reply', message: messageOf(m[1]), lang };
+  m = /^(?:thông báo|báo)\s+(?:cho\s+)?(.+)$/i.exec(s);
+  if (m) { const to = targetAtStart(m[1]); return to ? page(to.to, messageOf(to.after)) : page({ kind: 'everyone' }, messageOf(m[1])); }
+  m = /^(?:nói với|nhắn|gọi)\s+(.+)$/i.exec(s);
+  if (m) { const to = targetAtStart(m[1]); return to ? page(to.to, messageOf(to.after)) : null; }
+  return null;
+}
+
+// ── Saying it ───────────────────────────────────────────────────
+
+const SAYS = {
+  en: (from: string | null, msg: string, to?: string) => `${to ? `${to}, ` : ''}${from ? `${from} says: ` : ''}${msg}`,
+  yue: (from: string | null, msg: string, to?: string) => `${to ? `${to}，` : ''}${from ? `${from}話：` : ''}${msg}`,
+  zh: (from: string | null, msg: string, to?: string) => `${to ? `${to}，` : ''}${from ? `${from}说：` : ''}${msg}`,
+  vi: (from: string | null, msg: string, to?: string) => `${to ? `${to}, ` : ''}${from ? `${from} nhắn: ` : ''}${msg}`,
+} satisfies Record<Lang, unknown>;
+
+const list = (lang: Lang, names: string[]) => (lang === 'yue' || lang === 'zh' ? names.join('、') : names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${{ en: 'and', vi: 'và' }[lang]} ${names.at(-1)}`);
+
+const SAY = {
+  paging: (lang: Lang, where: string[], msg: string) => ({
+    en: `Paging ${list(lang, where)}: “${msg}”`, yue: `通知緊${list(lang, where)}：「${msg}」`,
+    zh: `正在通知${list(lang, where)}：“${msg}”`, vi: `Đang báo ${list(lang, where)}: “${msg}”`,
+  }[lang]),
+  phone: (lang: Lang, name: string) => ({ en: `${name}’s phone`, yue: `${name}部手機`, zh: `${name}的手机`, vi: `điện thoại của ${name}` }[lang]),
+  nowhere: (lang: Lang) => ({
+    en: 'There’s nowhere to say it: no voice speaker is connected and no Sonos speaker can be used.',
+    yue: '冇地方講到：冇語音喇叭連接，亦冇 Sonos 喇叭用得。', zh: '没有地方可以播：没有连接语音音箱，也没有可用的 Sonos 音箱。',
+    vi: 'Không có chỗ nào để nói: không có loa giọng nói nào kết nối và không dùng được loa Sonos nào.',
+  }[lang]),
+  noRoom: (lang: Lang, room: string) => ({ en: `There’s no speaker in “${room}” to page.`, yue: `「${room}」冇喇叭可以通知。`, zh: `“${room}”没有音箱可以通知。`, vi: `Không có loa nào ở “${room}” để báo.` }[lang]),
+  noReply: (lang: Lang) => ({ en: 'There’s no page in the last 15 minutes to reply to.', yue: '過去15分鐘冇通知可以覆。', zh: '过去15分钟没有可以回复的通知。', vi: 'Không có lời nhắn nào trong 15 phút qua để trả lời.' }[lang]),
+  replied: (lang: Lang, to: string) => ({ en: `Sent your reply to ${to}.`, yue: `已經覆咗${to}。`, zh: `已回复${to}。`, vi: `Đã gửi trả lời cho ${to}.` }[lang]),
+  replyFrom: (lang: Lang, from: string) => ({ en: `Reply from ${from}`, yue: `${from}嘅回覆`, zh: `${from}的回复`, vi: `Trả lời từ ${from}` }[lang]),
+  messageFrom: (lang: Lang, from: string) => ({ en: `Message from ${from}`, yue: `${from}嘅訊息`, zh: `${from}的消息`, vi: `Tin nhắn từ ${from}` }[lang]),
+  someone: (lang: Lang) => ({ en: 'someone at home', yue: '屋企人', zh: '家里人', vi: 'người ở nhà' }[lang]),
+};
+
+/** The last page, for a reply: who sent it, and to whom. */
+let lastPage: { fromUserId: number | null; fromVoice: boolean; fromName: string | null; to: string; lang: Lang; at: number } | null = null;
+/** For tests. */
+export function forgetPagesForTests(): void { lastPage = null; }
+
+function nameOf(who: string): { id: number | null; name: string | null } {
+  const id = userIdOf(who);
+  if (id === null) return { id: null, name: null };
+  const row = getDb().prepare('SELECT name FROM users WHERE id = ?').get(id) as { name: string } | undefined;
+  return { id, name: row?.name ?? null };
+}
+
+const configOf = (s: Speaker): Record<string, unknown> | undefined => { try { return s.driver_config ? JSON.parse(s.driver_config) : undefined; } catch { return undefined; } };
+
+/** Says the words on these Sonos speakers, each then back to what it was playing. In the background. */
+function sayOnSonos(speakers: Speaker[], text: string, lang: Lang): void {
+  for (const s of speakers) {
+    speechFor(text, lang, s.ip)
+      .then(({ url, seconds }) => playClip(s.ip, configOf(s), url, seconds, text))
+      .then(() => logger.info({ speaker: s.alias }, 'Page said on Sonos'))
+      .catch((err) => logger.warn({ speaker: s.alias, reason: (err as Error).message }, 'Page not said on Sonos'));
+  }
+}
+
+function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | null): string[] {
+  const where: string[] = [];
+  const voiceNames = voice ?? connectedVoiceSpeakers();
+  if (voiceNames.length && getVoiceSettings().enabled) {
+    announce(text, lang as VoiceLanguage, null, Date.now(), null, undefined, voice ?? undefined);
+    where.push(...voiceNames);
+  }
+  if (sonos.length) { sayOnSonos(sonos, text, lang); where.push(...sonos.map((s) => s.alias)); }
+  return where;
+}
+
+/** A page or a reply, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice"). */
+export async function runPageCommand(text: string, who: string): Promise<PageAnswer | null> {
+  const ask = readPage(text);
+  if (!ask) return null;
+  const { lang } = ask;
+  const me = nameOf(who);
+  const action = (args: Record<string, unknown>, result: Record<string, unknown>): ActionTaken => ({ tool: 'page', args, result });
+
+  if (ask.op === 'reply') {
+    if (!lastPage || Date.now() - lastPage.at > REPLY_WITHIN_MS) return { response: SAY.noReply(lang), actions: [], lang };
+    const from = me.name ?? lastPage.to;
+    const spoken = SAYS[lang](from, ask.message);
+    if (lastPage.fromUserId !== null && lastPage.fromUserId !== me.id) {
+      sendPushToUsers([lastPage.fromUserId], SAY.replyFrom(lang, from), ask.message, { url: '/chat' });
+    }
+    // Paged from a voice speaker: the answer is said back on the speakers.
+    if (lastPage.fromVoice) deliver(spoken, lang, [], null);
+    const to = lastPage.fromName ?? SAY.someone(lang);
+    logger.info({ from, to, by: who }, 'Page reply');
+    return { response: SAY.replied(lang, to), actions: [action({ reply: ask.message }, { success: true, to })], lang };
+  }
+
+  let sonos: Speaker[] = [];
+  let voice: string[] | null = null;
+  let label: string;
+  let spoken: string;
+  const push: number[] = [];
+  if (ask.to.kind === 'room') {
+    const s = speakerForRoom(ask.to.said, undefined, true);
+    sonos = s ? [s] : [];
+    voice = voiceSpeakersIn(ask.to.said);
+    if (!sonos.length && !voice.length) return { response: SAY.noRoom(lang, ask.to.said), actions: [], lang };
+    label = s?.alias ?? voice[0];
+    spoken = SAYS[lang](me.name, ask.message);
+  } else {
+    // Everyone, or a person: where they are isn't known, so every speaker says it.
+    sonos = speakerRows();
+    if (ask.to.kind === 'person') {
+      label = ask.to.name;
+      spoken = SAYS[lang](me.name, ask.message, ask.to.name);
+      if (ask.to.id !== me.id) push.push(ask.to.id);
+    } else {
+      label = { en: 'everyone', yue: '大家', zh: '大家', vi: 'cả nhà' }[lang];
+      spoken = SAYS[lang](me.name, ask.message);
+    }
+  }
+  const where = deliver(spoken, lang, sonos, voice);
+  if (push.length && ask.to.kind === 'person') {
+    sendPushToUsers(push, SAY.messageFrom(lang, me.name ?? SAY.someone(lang)), ask.message, { url: '/chat' });
+    where.push(SAY.phone(lang, ask.to.name));
+  }
+  if (!where.length) return { response: SAY.nowhere(lang), actions: [action({ to: label }, { error: 'nowhere to say it' })], lang };
+  lastPage = { fromUserId: me.id, fromVoice: who === 'voice', fromName: me.name, to: label, lang, at: Date.now() };
+  logger.info({ to: label, where, by: who }, 'Page');
+  return { response: SAY.paging(lang, where, ask.message), actions: [action({ to: label }, { success: true, alias: label })], lang };
+}

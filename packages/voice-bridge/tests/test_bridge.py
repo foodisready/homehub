@@ -1089,6 +1089,9 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         made[0].can_announce = True
         made[0].announce = yes
         self.assertEqual(await group.announce('Pills', 'en'), (['Kitchen'], ''))
+        # A page to some rooms: only the speakers named.
+        self.assertEqual(await group.announce('Dinner', 'en', None, ['Kitchen']), (['Kitchen'], ''))
+        self.assertEqual(await group.announce('Dinner', 'en', None, ['Bedroom']), ([], 'no speaker is connected'))
 
     async def test_not_a_speaker_is_left_alone(self):
         FakeClient.voice_flags = 0

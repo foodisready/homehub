@@ -52,6 +52,11 @@ const TWO_BRIDGES_MS = 2.5 * 60_000;
 const LEGACY_ID = 'legacy';
 
 /** Every bridge that checked in lately: more than one means two answer each command. */
+/** The voice speakers connected now, by name: a page can go to the ones in a room. */
+export function connectedVoiceSpeakers(): string[] {
+  return (last?.speakers ?? []).filter((s) => s.connected).map((s) => s.name);
+}
+
 export function recentBridges(now = Date.now()): { id: string; kind: BridgeReport['kind'] }[] {
   return [...bridges].filter(([, b]) => now - b.at <= TWO_BRIDGES_MS).map(([id, b]) => ({ id, kind: b.kind }));
 }

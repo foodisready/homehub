@@ -26,6 +26,7 @@ import { noteRecent } from '../sonos/recent';
 import { clientId, connection, library, search, SpotifyError, type SpotifyItem } from '../spotify/spotify';
 import { noteState } from '../kasa/device.cache';
 import { emitDeviceState } from '../socket';
+import { isProtectedDevice } from '../devices/power';
 
 export type MusicKind = 'track' | 'album' | 'playlist' | 'artist';
 type Control = 'resume' | 'pause' | 'next' | 'previous' | 'louder' | 'quieter';
@@ -203,11 +204,15 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ── Which speaker ───────────────────────────────────────────────
 
-interface Speaker { id: number; alias: string; ip: string; room: string | null; nicknames: string | null; driver_config: string | null }
+export interface Speaker { id: number; alias: string; ip: string; room: string | null; nicknames: string | null; driver_config: string | null; is_protected: number; driver_type: string }
 
-function speakerRows(): Speaker[] {
-  return getDb().prepare("SELECT id, alias, ip, room, nicknames, driver_config FROM devices WHERE driver_type = 'sonos' ORDER BY alias").all() as Speaker[];
+/** Every Sonos speaker, protected ones too (so one asked for by name is refused, not mistaken for another). */
+function allSpeakers(): Speaker[] {
+  return getDb().prepare("SELECT id, alias, ip, room, nicknames, driver_config, is_protected, driver_type FROM devices WHERE driver_type = 'sonos' ORDER BY alias").all() as Speaker[];
 }
+
+/** The speakers Chat and voice may play and pause: a protected one only from its card, as with any device. */
+export const speakerRows = (): Speaker[] => allSpeakers().filter((s) => !isProtectedDevice(s));
 
 const configOf = (s: Speaker): Record<string, unknown> | undefined => { try { return s.driver_config ? JSON.parse(s.driver_config) : undefined; } catch { return undefined; } };
 
@@ -225,18 +230,20 @@ const ROOM_WORDS: [RegExp, string[]][] = [
   [/地庫|地下室|basement|tang ham/, ['basement']],
 ];
 
-/** The speaker a room was said for: by its name, room or nickname. Null when none, or more than one. */
-export function speakerForRoom(said: string): Speaker | null {
+/**
+ * The speaker a room was said for: by its name, room or nickname. Null when none, or more than one.
+ * strict: the words must be only a room, not a room with more after it (a page's "kitchen dinner is ready").
+ */
+export function speakerForRoom(said: string, rows: Speaker[] = speakerRows(), strict = false): Speaker | null {
   const w = fold(said).replace(/\b(?:the|sonos|speakers?|loa)\b|喇叭|音箱|部|個|个|度/g, ' ').replace(/\s+/g, ' ').trim();
   if (!w) return null;
-  const rows = speakerRows();
-  const words = ROOM_WORDS.filter(([re]) => re.test(w)).flatMap(([, en]) => en);
+  const words = ROOM_WORDS.filter(([re]) => (strict ? new RegExp(`^(?:${re.source})$`) : re).test(w)).flatMap(([, en]) => en);
   const hits = rows.filter((r) => {
     let nick: unknown = [];
     try { nick = JSON.parse(r.nicknames ?? '[]'); } catch { /* none */ }
     const names = [r.alias, r.room ?? '', ...(Array.isArray(nick) ? nick.filter((n): n is string => typeof n === 'string') : [])]
       .map((n) => fold(n).replace(/\s+/g, ' ').trim()).filter(Boolean);
-    return names.some((n) => n.includes(w) || (w.length >= 4 && w.includes(n)) || words.some((x) => n.includes(x)));
+    return names.some((n) => n.includes(w) || (!strict && w.length >= 4 && w.includes(n)) || words.some((x) => n.includes(x)));
   });
   return hits.length === 1 ? hits[0] : null;
 }
@@ -364,6 +371,7 @@ const SAY = {
     zh: `哪个音箱？说上房间，比如“在厨房播放”：${rooms.join('、')}。`,
     vi: `Loa nào? Nói kèm phòng, ví dụ “phát ở phòng bếp”: ${rooms.join(', ')}.`,
   }[lang]),
+  protectedOne: (lang: Lang, name: string) => ({ en: `${name} is protected, so it can only be changed from its card.`, yue: `${name} 受保護，淨係可以喺佢張卡度改。`, zh: `${name} 受保护，只能在它的卡片上更改。`, vi: `${name} được bảo vệ, chỉ đổi được trên thẻ của nó.` }[lang]),
   noRoom: (lang: Lang, room: string) => ({ en: `There’s no Sonos speaker for “${room}”.`, yue: `「${room}」冇 Sonos 喇叭。`, zh: `“${room}”没有 Sonos 音箱。`, vi: `Không có loa Sonos nào cho “${room}”.` }[lang]),
   none: (lang: Lang) => ({ en: 'There are no Sonos speakers in HomeHub yet.', yue: 'HomeHub 仲未有 Sonos 喇叭。', zh: 'HomeHub 还没有 Sonos 音箱。', vi: 'HomeHub chưa có loa Sonos nào.' }[lang]),
   notFound: (lang: Lang, what: string) => ({ en: `I couldn’t find “${what}” in your Sonos Favorites or on Spotify.`, yue: `喺 Sonos 最愛同 Spotify 都搵唔到「${what}」。`, zh: `在 Sonos 收藏和 Spotify 里都没找到“${what}”。`, vi: `Không tìm thấy “${what}” trong Sonos Favorites hay trên Spotify.` }[lang]),
@@ -414,6 +422,8 @@ export async function runMusicCommand(text: string, who: string): Promise<MusicA
     const whole = !speaker && ask.op === 'play' ? readMusic(text, false) : null;
     if (whole) { ask = whole; room = undefined; }
     else if (!speaker) {
+      const locked = speakerForRoom(room, allSpeakers());
+      if (locked && isProtectedDevice(locked)) return { response: SAY.protectedOne(lang, locked.alias), actions: [], lang };
       return { response: SAY.noRoom(lang, room), actions: [], lang };
     }
   }

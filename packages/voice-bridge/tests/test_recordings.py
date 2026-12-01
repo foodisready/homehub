@@ -121,7 +121,14 @@ class ServerTest(unittest.TestCase):
                 raise LanguageOff(lang)
             heard.append((len(pcm), lang))
             return ' 開書房燈 '
-        cls.server = RecordingServer(0, KEY, hear)
+        spoken: list[tuple[str, str, str]] = []
+        cls.spoken = spoken
+
+        def speak(text: str, host: str, lang: str = 'en') -> str:
+            spoken.append((text, host, lang))
+            return f'http://10.0.0.2:39500/{len(spoken)}.wav'
+        speak.seconds = lambda url: 2.5   # type: ignore[attr-defined]
+        cls.server = RecordingServer(0, KEY, hear, speak=speak)
 
     @classmethod
     def tearDownClass(cls):
@@ -157,6 +164,31 @@ class ServerTest(unittest.TestCase):
         status, body = self.post(b'not audio' * 100)
         self.assertEqual((status, body['code']), (400, 'BAD_RECORDING'))
         self.assertEqual(self.post(b'x', path='/other')[0], 404)
+
+
+    def speech(self, body: object, key: str = KEY):
+        req = urllib.request.Request(f'http://127.0.0.1:{self.server.port}/speech', data=json.dumps(body).encode(),
+                                     headers={'X-Internal-Key': key, 'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.load(r)
+        except urllib.error.HTTPError as e:
+            return e.code, json.load(e)
+
+    def test_makes_speech_for_a_sonos_to_play(self):
+        status, body = self.speech({'text': ' 食飯喇 ', 'lang': 'yue', 'host': '192.168.86.30'})
+        self.assertEqual(status, 200)
+        self.assertEqual(body['seconds'], 2.5)
+        self.assertTrue(body['url'].startswith('http://10.0.0.2:39500/'))
+        self.assertEqual(self.spoken[-1], ('食飯喇', '192.168.86.30', 'yue'))
+
+    def test_speech_only_with_the_key_and_sensible_words(self):
+        self.assertEqual(self.speech({'text': 'Hi', 'lang': 'en', 'host': '10.0.0.3'}, key='wrong')[0], 401)
+        self.assertEqual(self.speech({'text': '', 'lang': 'en', 'host': '10.0.0.3'})[0], 400)
+        self.assertEqual(self.speech({'text': 'x' * 501, 'lang': 'en', 'host': '10.0.0.3'})[0], 400)
+        self.assertEqual(self.speech({'text': 'Hi', 'lang': 'fr', 'host': '10.0.0.3'})[0], 400)
+        self.assertEqual(self.speech({'text': 'Hi', 'lang': 'en', 'host': 'http://evil/x'})[0], 400)
+        self.assertEqual(self.speech(['not', 'an', 'object'])[0], 400)
 
 
 if __name__ == '__main__':
