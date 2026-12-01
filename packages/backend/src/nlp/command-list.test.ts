@@ -32,7 +32,8 @@ before(() => {
   }
   const add = db.prepare('INSERT INTO devices (alias, ip, room, driver_type, nicknames) VALUES (?, ?, ?, ?, ?)');
   add.run('192.168.86.208', '127.0.0.2', null, 'shelly', null);
-  add.run('Kitchen ceiling lights', '127.0.0.3', 'Kitchen', 'shelly', JSON.stringify(['廚房燈', 'đèn bếp']));
+  add.run('Kitchen ceiling lights', '127.0.0.3', 'Kitchen', 'shelly', JSON.stringify(['厨房吸顶灯', '廚房燈', 'đèn bếp']));
+  add.run("Ethan's bed side lamp", '127.0.0.7', "Ethan's room", 'kasa', null);
   add.run('Kitchen & Patio Sonos', '127.0.0.1', 'Kitchen', 'sonos', JSON.stringify(['廚房喇叭']));
   add.run('Garage Left', '127.0.0.4', 'Garage', 'meross', JSON.stringify(['車房門', 'cửa gara']));
   add.run('Foyer camera', '127.0.0.5', 'Foyer', 'wyze', null);
@@ -84,7 +85,11 @@ describe('Showing what can be said', () => {
     assert.match(sample, /^Some things to try:/);
     assert.match(sample, /show me all commands/);
     assert.equal(commandsAnswer({ lang: 'en', groups: ['family'] }, `user:${jeff}`).response, 'There’s nothing in this home for that yet.', 'reminders need Claude');
-    assert.match(commandsAnswer({ lang: 'yue', groups: ['lights'] }, `user:${jeff}`).response, /^你可以講：\n\n燈同插蘇\n• 開廚房燈/);
+    assert.match(commandsAnswer({ lang: 'yue', groups: ['lights'] }, `user:${jeff}`).response, /^你可以講：\n\n燈同插蘇\n• 開廚房燈/, 'traditional for Cantonese');
+    assert.match(commandsAnswer({ lang: 'zh', groups: ['lights'] }, `user:${jeff}`).response, /• 打开厨房吸顶灯/, 'simplified for Mandarin');
+    assert.match(r.response, /\n\nGarage door\n• close the Garage Left/);
+    assert.match(r.response, /\n\nCameras\n• pause the cameras/);
+    assert.match(r.response, /• is the garage door open\?/);
   });
 
   it('answers in Chat with buttons to tap', async () => {

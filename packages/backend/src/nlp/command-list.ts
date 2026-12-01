@@ -70,6 +70,9 @@ function chineseLang(t: string): Lang {
 
 interface Device { id: number; alias: string; room: string | null; driver_type?: string; driver_config: string | null; nicknames: string | null; is_protected: number }
 
+/** Characters only simplified Chinese writes this way: 灯 for 燈, 门 for 門… */
+const SIMPLIFIED = /[灯门关开这们么个说过车厅厨间头书楼画顶边库卧]/;
+
 const NOT_SWITCHED = new Set(['sonos', 'lgtv', 'roomba', 'honeywell', 'wyze', 'meross']);
 const ipNamed = (alias: string) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(alias.trim());
 const nicks = (d: Device): string[] => { try { const a = JSON.parse(d.nicknames ?? '[]'); return Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
@@ -82,6 +85,7 @@ export interface Home {
   speakerRoom: string | null;
   person: string | null;
   garage: Device | null;
+  garageName: Record<Lang, string>;
   camera: Device | null;
   vacuum: string | null;
   thermostats: boolean;
@@ -97,12 +101,15 @@ function home(who: string): Home {
   // A light with names in Chinese and Vietnamese too, then one with a room, then a short name.
   const named = (d: Device) => Number(nicks(d).some((n) => hasChinese(n))) + Number(nicks(d).some((n) => /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]/i.test(n)));
   const light = [...lights].sort((a, b) => named(b) - named(a) || Number(!a.room) - Number(!b.room) || a.alias.length - b.alias.length)[0] ?? null;
-  const own = (lang: Lang): string => {
-    if (!light) return '';
-    const n = nicks(light);
+  const own = (lang: Lang, d: Device | null = light): string => {
+    if (!d) return '';
+    const n = nicks(d);
+    const chinese = n.filter((x) => hasChinese(x));
+    const simplified = (x: string) => SIMPLIFIED.test(x);
     const pick = lang === 'vi' ? n.find((x) => /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]/i.test(x))
-      : lang === 'yue' || lang === 'zh' ? n.find((x) => hasChinese(x)) : undefined;
-    return pick ?? light.alias;
+      : lang === 'yue' ? chinese.find((x) => !simplified(x)) ?? chinese[0]
+      : lang === 'zh' ? chinese.find(simplified) ?? chinese[0] : undefined;
+    return pick ?? d.alias;
   };
   const speakers = devices.filter((d) => d.driver_type === 'sonos' && !isProtectedDevice(d));
   const voice = getVoiceSettings().enabled ? connectedVoiceSpeakers() : [];
@@ -113,7 +120,10 @@ function home(who: string): Home {
     .sort((a, b) => Number(a.name.includes('@')) - Number(b.name.includes('@')))
     .map((u) => spokenName(u.name))
     // An account named after a room or a device (a kitchen tablet's "kitchen", an "Ipad") isn't someone to page.
-    .filter((n) => /^[A-Z][a-z]{2,}$/.test(n) && !devices.some((d) => fold(d.room ?? '') === fold(n) || fold(d.alias).includes(fold(n))) && !/^(?:admin|ipad|iphone|tablet|kiosk|guest)$/i.test(n));
+    .filter((n) => /^[A-Z][a-z]{2,}$/.test(n) && !devices.some((d) => fold(d.room ?? '') === fold(n) || fold(d.alias) === fold(n)) && !/^(?:admin|ipad|iphone|tablet|kiosk|guest)$/i.test(n));
+  // Garage doors and cameras count as protected from plain switching, yet Chat closes and pauses them;
+  // only one marked protected by hand is left out.
+  const garage = devices.find((d) => isGarageDoor(d) && d.is_protected !== 1) ?? null;
   const scene = (db.prepare('SELECT name FROM scenes ORDER BY id').all() as { name: string }[]).map((s) => s.name).find((n) => n.length <= 30) ?? null;
   const count = (sql: string): number => { try { return (db.prepare(sql).get() as { n: number }).n; } catch { return 0; } };
   return {
@@ -121,8 +131,9 @@ function home(who: string): Home {
     scene,
     speakerRoom: speakers.find((s) => s.room)?.room ?? null,
     person: people[0] ?? null,
-    garage: devices.find((d) => isGarageDoor(d) && !isProtectedDevice(d)) ?? null,
-    camera: devices.find((d) => isCamera(d) && !isProtectedDevice(d)) ?? null,
+    garage,
+    garageName: { en: own('en', garage), yue: own('yue', garage), zh: own('zh', garage), vi: own('vi', garage) },
+    camera: devices.find((d) => isCamera(d) && d.is_protected !== 1) ?? null,
     vacuum: devices.find((d) => d.driver_type === 'roomba' && !isProtectedDevice(d))?.alias ?? null,
     thermostats: count('SELECT COUNT(*) n FROM thermostats') > 0,
     intercom: speakers.length > 0 || voice.length > 0,
@@ -197,7 +208,7 @@ export function examples(g: GroupId, lang: Lang, h: Home): string[] {
         h.garage ? ['cửa gara đóng chưa?'] : [],
       );
     case 'garage':
-      return h.garage ? L(['close the garage door'], ['閂車房門'], ['关车库门'], ['đóng cửa gara']) : [];
+      return h.garage ? L([`close the ${h.garageName.en}`], [`閂${h.garageName.yue}`], [`关${h.garageName.zh}`], [`đóng ${h.garageName.vi}`]) : [];
     case 'cameras':
       return h.camera ? L(['pause the cameras', 'resume the cameras'], [], [], []) : [];
     case 'vacuum':
