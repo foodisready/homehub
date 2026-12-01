@@ -41,3 +41,15 @@ The idea: in the kitchen, an open palm turns on all the lights, one finger the c
 - https://docs.sunfounder.com/projects/ai-lab-kit/en/latest/mediapipe/mp_13_hand_count_auto_tts.html
 - https://community.home-assistant.io/t/superhome-control-your-home-with-hand-gestures/1000911
 - https://wiki.seeedstudio.com/grove_gesture_paj7660/
+
+## First test at home (2026-12-01)
+
+The Kitchen Island camera (Wyze Pan V3, 1920×1080, on the breakfast-area counter), daylight, MediaPipe on the Pi 4 (one core, in a throwaway container).
+
+- **The Pi 4:** the newest MediaPipe (0.10.3x) won't run: it needs the AES instructions the Pi 4's processor lacks. 0.10.18 runs: about 0.3 s a picture for the hand landmarker, about 0.15 s on a 1000×650 crop.
+- **From the back counter, about 5 m:** the hand is about 20–25 pixels across. Found in the whole picture: never. In a crop around the person: found almost every time, but the gesture wasn't told reliably (a fist right; one finger read as 2–4; the trained recogniser got one finger half the time and never the fist).
+- **About 3 m, beside the stools, in a 300–500 px crop around the person:** the trained gesture recogniser's own gestures, which match the plan, read right: open palm, pointing up 0.95, victory 0.86–0.89, closed fist in one crop of three. Between gestures it reads nothing.
+- **Pictures:** single snapshots come every 4–17 s; a real version reads the live stream (go2rtc) at 2–3 a second.
+- **Not tested:** the dark (the camera's IR night vision), and finding the person automatically (the crops were placed by hand).
+
+**So:** gestures can work within about 3 m of this camera, with a person found first (a pose or person detector) and the picture cropped around them, then MediaPipe's gesture recogniser (Open_Palm, Pointing_Up, Victory, Closed_Fist), held about a second. Beyond that, arm signals (pose) instead of fingers, or a camera nearer.
