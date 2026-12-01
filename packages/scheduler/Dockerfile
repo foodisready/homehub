@@ -10,6 +10,9 @@ CMD ["npm", "run", "dev"]
 # ── Build stage ─────────────────────────────────────────────────
 FROM node:24.22.3-alpine AS builder
 WORKDIR /app
+# better-sqlite3 downloads a prebuilt binary; when that download fails (as it did on GitHub's builders,
+# 2026-12-01), it compiles itself, which needs these. Only in this stage: the image doesn't keep them.
+RUN apk add --no-cache python3 make g++
 COPY package*.json ./
 RUN npm ci
 COPY . .

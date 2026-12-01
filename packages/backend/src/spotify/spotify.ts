@@ -26,7 +26,9 @@ export function setSpotifyForTests(accounts: string, api: string): void { accoun
 // user-read-recently-played: the Recent shelf (v0.3.41). user-library-modify and playlist-modify-private: Save
 // (v0.3.43). Someone connected before one was asked for signs in again for what needs it.
 // playlist-modify-public: adding a song to one of their playlists (v0.3.45).
-export const SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played user-library-modify playlist-modify-private playlist-modify-public';
+/** user-read-playback-state and user-modify-playback-state: Spotify's own speakers list, to play on a Google
+ *  or Echo speaker; user-read-private: whether the account has Premium, which that needs. */
+export const SCOPES = 'playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played user-library-modify playlist-modify-private playlist-modify-public user-read-playback-state user-modify-playback-state user-read-private';
 const CLIENT_ID_KEY = 'spotify_client_id';
 const TIMEOUT_MS = 8000;
 
@@ -183,6 +185,11 @@ async function call<T>(userId: number, path: string, query: Record<string, strin
       });
     } catch (err) {
       throw new SpotifyError(`Couldn’t reach Spotify: ${(err as Error).message}`, 'FAILED');
+    }
+    if (res.status === 401) {
+      // "Permissions missing": a permission the sign-in predates, not a bad token.
+      const why = await res.clone().text().catch(() => '');
+      if (/permissions missing|scope/i.test(why)) throw new SpotifyError(refused ?? 'Connect Spotify again in Settings → Spotify, to give HomeHub the new permission.', 'RECONNECT', 403);
     }
     if (res.status === 401 && attempt === 0) {
       // The token was refused early: get a new one and try once more.

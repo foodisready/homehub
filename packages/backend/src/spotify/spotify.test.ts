@@ -34,6 +34,7 @@ class FakeSpotify {
   lastQuery = '';
   /** Signed in before user-read-recently-played was asked for. */
   oldScope = false;
+  permissionsMissing = false;
   /** What was saved: method, path and body. */
   saved: string[] = [];
 
@@ -81,6 +82,7 @@ class FakeSpotify {
       const uri = url.searchParams.get('uris') ?? '';
       return this.json(res, 200, [this.saved.some((x) => x.includes(encodeURIComponent(uri)))]);
     }
+    if (this.permissionsMissing && url.pathname.startsWith('/api/me/player')) return this.json(res, 401, { error: { status: 401, message: 'Permissions missing' } });
     if (req.method === 'PUT') {
       if (this.oldScope) return this.json(res, 403, { error: { status: 403, message: 'Insufficient client scope' } });
       // Spotify's own stations can't be followed by a personal app.
@@ -297,6 +299,18 @@ describe('Spotify search and library', () => {
     sp.oldScope = false;
     assert.equal(old.body.code, 'RECONNECT');
     assert.equal((await send('POST', '/playlist-add', { playlist: `spotify:playlist:${id22('e')}`, uri: `spotify:album:${id22('b')}` })).status, 400);
+  });
+
+  it('asks to sign in again when Spotify says a permission is missing, without dropping the sign-in', async () => {
+    assert.match(mod.SCOPES, /user-read-playback-state user-modify-playback-state user-read-private/);
+    sp.permissionsMissing = true;
+    try {
+      const before = sp.refreshes;
+      const r = await get('/library/recent');
+      assert.match(String(r.body.error), /sign in to it once more/);
+      assert.equal(sp.refreshes, before, 'not a bad token: no refresh');
+      assert.equal(((await get('')).body as { connected: boolean }).connected, true);
+    } finally { sp.permissionsMissing = false; }
   });
 
   it('gets a new token when it runs out or is refused, and asks to connect again when Spotify signs it out', async () => {
