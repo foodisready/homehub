@@ -11,7 +11,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import type Database from 'better-sqlite3';
-import { BridgedDeviceBasicInformation } from '@matter/main/clusters';
+import { BasicInformation, BridgedDeviceBasicInformation, OnOff } from '@matter/main/clusters';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'homehub-bridge-test-'));
 
@@ -133,6 +133,62 @@ describe('Sharing with Alexa, Google & Apple Home', { timeout: 120_000 }, () => 
     await until(() => cache.getCachedState(lights)?.state === false);
   });
 
+  it('turns a device on for a while with a HomeHub timer, when the app asks (“on for 35 minutes”)', async () => {
+    const row = db.prepare('SELECT driver_config FROM devices WHERE id = ?').get(lights) as { driver_config: string };
+    const { nodeId, endpoint } = JSON.parse(row.driver_config);
+    const node = await controller.connectNode(nodeId);
+    type Ep = ReturnType<typeof node.getDevices>[number];
+    const find = (eps: Ep[]): Ep | undefined => {
+      for (const ep of eps) {
+        if (Number(ep.number) === endpoint) return ep;
+        const inner = find(ep.getChildEndpoints());
+        if (inner) return inner;
+      }
+      return undefined;
+    };
+    // The client for the Lighting feature: its typings, like the server's, are cast (see bridge.ts).
+    const onOff = find(node.getDevices())!.getClusterClient(OnOff.Cluster.with(OnOff.Feature.Lighting) as unknown as typeof OnOff.Cluster)! as unknown as {
+      getFeatureMapAttribute(fresh?: boolean): Promise<{ lighting: boolean }>;
+      onWithTimedOff(r: { onOffControl: { acceptOnlyWhenOn: boolean }; onTime: number; offWaitTime: number }): Promise<void>;
+    };
+    assert.equal((await onOff.getFeatureMapAttribute(true)).lighting, true, 'an On/Off Light has the Lighting feature');
+
+    await onOff.onWithTimedOff({ onOffControl: { acceptOnlyWhenOn: false }, onTime: 35 * 600, offWaitTime: 0 });
+    assert.deepEqual(switched.at(-1), { ip: '10.0.0.1', on: true });
+    const timer = db.prepare("SELECT (julianday(timer_off_at) - julianday('now')) * 1440 AS minutes FROM devices WHERE id = ?").get(ids['Kitchen ceiling lights']) as { minutes: number | null };
+    assert.ok(timer.minutes !== null && Math.abs(timer.minutes - 35) < 1, `a HomeHub timer for 35 minutes (${timer.minutes})`);
+    const event = db.prepare("SELECT source, detail FROM device_events WHERE device_id = ? AND kind = 'power' ORDER BY id DESC LIMIT 1").get(ids['Kitchen ceiling lights']);
+    assert.deepEqual({ ...(event as object) }, { source: 'linked', detail: 'HomeHub' });
+
+    // HomeHub's timer runs out: the device goes off, and the app hears it.
+    const cache = await import('../../kasa/device.cache');
+    await until(() => cache.getCachedState(lights)?.state === true);
+    db.prepare("UPDATE devices SET timer_off_at = datetime('now', '-1 minute'), override_until = datetime('now', '-1 minute') WHERE id = ?").run(ids['Kitchen ceiling lights']);
+    await power.sweepPowerTimers();
+    assert.deepEqual(switched.at(-1), { ip: '10.0.0.1', on: false }, 'the timer switched the real device off');
+    await until(() => cache.getCachedState(lights)?.state === false);
+
+    // Only when on: a device that's off stays off, and the command still succeeds.
+    const before = switched.length;
+    await onOff.onWithTimedOff({ onOffControl: { acceptOnlyWhenOn: true }, onTime: 600, offWaitTime: 0 });
+    assert.equal(switched.length, before, 'acceptOnlyWhenOn left it off');
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(cache.getCachedState(lights)?.state, false, 'and the app still sees it off');
+
+    // Switching it off from the app cancels a timer, as switching by hand does.
+    await onOff.onWithTimedOff({ onOffControl: { acceptOnlyWhenOn: false }, onTime: 600, offWaitTime: 0 });
+    await viaApp(lights, false);
+    const cleared = db.prepare('SELECT timer_off_at FROM devices WHERE id = ?').get(ids['Kitchen ceiling lights']) as { timer_off_at: string | null };
+    assert.equal(cleared.timer_off_at, null);
+  });
+
+  it('counts an app’s time in whole minutes, as HomeHub’s timers do', () => {
+    assert.equal(bridge.timedMinutes(35 * 600), 35);
+    assert.equal(bridge.timedMinutes(50), 1, 'five seconds is a minute, not none');
+    assert.equal(bridge.timedMinutes(0), undefined);
+    assert.equal(bridge.timedMinutes(0xffff), undefined, 'no time limit');
+  });
+
   it('refuses a device made protected after it was shared', async () => {
     db.prepare('UPDATE devices SET is_protected = 1 WHERE id = ?').run(ids['Desk fan']);
     const before = switched.length;
@@ -149,6 +205,26 @@ describe('Sharing with Alexa, Google & Apple Home', { timeout: 120_000 }, () => 
     assert.equal(bridge.bridgeStatus().apps.length, 1);
     await viaApp(lights, true);
     assert.deepEqual(switched.at(-1), { ip: '10.0.0.1', on: true });
+  });
+
+  it('tells paired apps once, after an update, that its devices changed (so they read the Lighting feature)', async () => {
+    const row = db.prepare('SELECT driver_config FROM devices WHERE id = ?').get(lights) as { driver_config: string };
+    const versionNow = async () => {
+      const node = await controller.connectNode(JSON.parse(row.driver_config).nodeId);
+      return (node.getRootClusterClient(BasicInformation.Cluster) as unknown as { getConfigurationVersionAttribute(fresh: boolean): Promise<number> }).getConfigurationVersionAttribute(true);
+    };
+    const first = await versionNow();
+    // As a bridge paired before the Lighting feature had it.
+    const s = JSON.parse((db.prepare("SELECT value FROM settings WHERE key = 'matter_bridge'").get() as { value: string }).value);
+    db.prepare("UPDATE settings SET value = ? WHERE key = 'matter_bridge'").run(JSON.stringify({ ...s, shape: 1 }));
+    await bridge.stopBridge();
+    await bridge.startBridge();
+    assert.equal(await versionNow(), first + 1, 'raised once');
+    await bridge.stopBridge();
+    await bridge.startBridge();
+    assert.equal(await versionNow(), first + 1, 'and not again');
+    await viaApp(lights, true);
+    assert.deepEqual(switched.at(-1), { ip: '10.0.0.1', on: true }, 'still paired and working');
   });
 
   it('renames a device in the app when it is renamed in HomeHub', async () => {

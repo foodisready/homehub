@@ -3,8 +3,9 @@ import { Environment, Logger, LogLevel, ServerNode, Endpoint, Seconds, StorageSe
 import { DeviceCommissioner, FabricManager } from '@matter/main/protocol';
 import { AggregatorEndpoint } from '@matter/main/endpoints';
 import { OnOffLightDevice, OnOffPlugInUnitDevice } from '@matter/main/devices';
-import { AdministratorCommissioningServer, BridgedDeviceBasicInformationServer, OnOffServer } from '@matter/main/behaviors';
+import { AdministratorCommissioningServer, BasicInformationServer, BridgedDeviceBasicInformationServer, OnOffServer } from '@matter/main/behaviors';
 import { Status, StatusResponseError } from '@matter/main/types';
+import { OnOff } from '@matter/main/clusters';
 import { SqliteStorageDriver } from '../storage';
 import { getDb } from '../../db';
 import { logger } from '../../logger';
@@ -28,7 +29,14 @@ const PORT = Number(process.env.MATTER_BRIDGE_PORT) || 5541;
 /** How long "Add another app" keeps the code working. */
 export const WINDOW_SECONDS = 15 * 60;
 
-interface Saved { enabled: boolean; passcode: number; discriminator: number; serial: string }
+interface Saved { enabled: boolean; passcode: number; discriminator: number; serial: string; shape?: number }
+
+/**
+ * What the shared devices look like to the apps. When it changes for devices already paired (2: the
+ * OnOff Lighting feature, for "on for 35 minutes"), the bridge's ConfigurationVersion goes up once, so
+ * Apple Home, Google Home and Alexa read them again instead of keeping what they first saw.
+ */
+const SHAPE = 2;
 
 /** Passcodes the Matter spec forbids: all one digit, 12345678 and 87654321. */
 const BAD_PASSCODES = new Set([0, 11111111, 22222222, 33333333, 44444444, 55555555, 66666666, 77777777, 88888888, 99999999, 12345678, 87654321]);
@@ -52,6 +60,22 @@ function save(s: Saved): void {
 }
 
 export const bridgeEnabled = (): boolean => saved().enabled;
+
+/** Once per change of SHAPE: tells paired apps to read the devices again. Never stops the bridge. */
+async function announceNewShape(): Promise<void> {
+  const s = saved();
+  if ((s.shape ?? 1) >= SHAPE) return;
+  try {
+    if (node?.state.commissioning.commissioned) {
+      await (node as unknown as { act(f: (agent: { get(t: unknown): { increaseConfigurationVersion(): Promise<void> } }) => Promise<void>): Promise<void> })
+        .act((agent) => agent.get(BasicInformationServer).increaseConfigurationVersion());
+      logger.info({ shape: SHAPE }, 'Matter bridge: told paired apps its devices changed');
+    }
+    save({ ...saved(), shape: SHAPE });
+  } catch (err) {
+    logger.warn({ err: String((err as Error)?.message ?? err) }, 'Matter bridge: could not raise its configuration version');
+  }
+}
 
 /**
  * The parts of matter.js's ServerNode and Endpoint used here. Its own types don't resolve fully under
@@ -81,36 +105,72 @@ let lastError: string | null = null;
 /** The node's id for a device's endpoint. */
 const endpointId = (deviceId: number) => `device-${deviceId}`;
 
-/** A command from Apple Home, Google Home or Alexa. */
-async function command(endpointName: string, on: boolean, fabricIndex: number | undefined): Promise<void> {
+/**
+ * How long an app's "on for a while" (OnWithTimedOff) asks for, in whole minutes as HomeHub's timers
+ * count them: onTime is in tenths of a second, and 0 or 0xFFFF means no time limit. A few seconds
+ * rounds up to a minute rather than to none.
+ */
+export function timedMinutes(onTime: number | undefined | null): number | undefined {
+  if (!onTime || onTime === 0xffff) return undefined;
+  return Math.max(1, Math.round(onTime / 600));
+}
+
+/** A command from Apple Home, Google Home or Alexa. `minutes`: turn it off again after that long (a HomeHub timer). */
+async function command(endpointName: string, on: boolean, fabricIndex: number | undefined, minutes?: number): Promise<void> {
   const deviceId = Number(endpointName.replace('device-', ''));
   const device = getDb().prepare('SELECT * FROM devices WHERE id = ?').get(deviceId) as (PowerDevice & { matter_share: number }) | undefined;
-  // Checked again here: a device made protected, or unticked, after it was shared isn't switched.
-  if (!device || !device.matter_share || !sharedDevices().some((d) => d.id === deviceId) || !assistantMaySwitch(device, on)) {
-    throw new StatusResponseError('HomeHub does not share this device', Status.UnsupportedAccess);
-  }
   const fabric = fabricIndex === undefined ? undefined : node?.state.commissioning.fabrics[fabricIndex];
   const detail = appName(fabric?.rootVendorId, fabric?.label);
+  // Checked again here: a device made protected, or unticked, after it was shared isn't switched.
+  if (!device || !device.matter_share || !sharedDevices().some((d) => d.id === deviceId) || !assistantMaySwitch(device, on)) {
+    logger.info({ deviceId, on, app: detail }, 'Matter bridge: refused a device it does not share');
+    throw new StatusResponseError('HomeHub does not share this device', Status.UnsupportedAccess);
+  }
   try {
-    await withActivity({ source: 'linked', detail }, () => applyPower(device, on));
+    await withActivity({ source: 'linked', detail }, () => applyPower(device, on, on ? minutes : undefined));
+    if (minutes) logger.info({ deviceId, app: detail, minutes }, 'Matter bridge: on with a timer');
   } catch (err) {
     logger.warn({ deviceId, on, app: detail, err: String((err as Error)?.message ?? err) }, 'Matter bridge: could not switch device');
     throw new StatusResponseError('Device unreachable', Status.Failure);
   }
 }
 
-/** On/off that switches the real device before saying it did. */
-class HomeHubOnOff extends OnOffServer {
+/**
+ * On/off that switches the real device before saying it did. With Matter's Lighting feature, which an
+ * On/Off Light must have and which lets an app say "on for 35 minutes" (OnWithTimedOff). That timer is
+ * HomeHub's own, so it shows in HomeHub, lasts over a restart, and is cancelled by switching the device
+ * by hand as any timer is; matter.js's countdown, which would live only in memory, is never started.
+ * Off with effect and on with recall go through off() and on().
+ */
+// Cast: matter.js's feature types don't resolve under this project's module resolution (see BridgeNode).
+const LightingOnOffServer = (OnOffServer as unknown as { with(...features: unknown[]): unknown }).with(OnOff.Feature.Lighting) as typeof OnOffServer;
+class HomeHubOnOff extends LightingOnOffServer {
+  private get fabricIndex() { return (this.context as { fabric?: number }).fabric; }
   override async on() {
-    await command(this.endpoint.id, true, (this.context as { fabric?: number }).fabric);
+    await command(this.endpoint.id, true, this.fabricIndex);
     await super.on();
   }
   override async off() {
-    await command(this.endpoint.id, false, (this.context as { fabric?: number }).fabric);
+    await command(this.endpoint.id, false, this.fabricIndex);
     await super.off();
   }
   override async toggle() {
     if (this.state.onOff) await this.off(); else await this.on();
+  }
+  /**
+   * "On for 35 minutes". Two deliberate differences from the spec's own countdown, to behave as HomeHub's
+   * timers do everywhere else: a new time replaces a timer already running (the spec keeps the longer),
+   * and OnTime reads 0 rather than counting down (HomeHub shows the countdown). OffWaitTime, which the
+   * spec uses to keep a light off for a while, is never set by HomeHub, so it doesn't hold the light off.
+   */
+  async onWithTimedOff(request: { onOffControl: { acceptOnlyWhenOn?: boolean }; onTime: number; offWaitTime: number }) {
+    if (request.onOffControl.acceptOnlyWhenOn && !this.state.onOff) return;
+    await command(this.endpoint.id, true, this.fabricIndex, timedMinutes(request.onTime));
+    const state = this.state as { onTime?: number | null; offWaitTime?: number | null };
+    state.onTime = 0;
+    state.offWaitTime = 0;
+    // The base on(), not HomeHub's (which would switch the device again): onOff, scene control and stored scenes.
+    await super.on();
   }
 }
 
@@ -165,6 +225,7 @@ async function startNode(): Promise<void> {
   aggregator = agg as unknown as BridgeNode;
   await sync();
   await node.start();
+  await announceNewShape();
   unlisten = onDeviceChange((deviceId, change) => {
     const e = endpoints.get(deviceId);
     if (!e) return;

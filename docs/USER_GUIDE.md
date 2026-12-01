@@ -1063,7 +1063,7 @@ A Siri key acts as the person who made it, as Chat does, but it can't change Hom
 
 ### Alexa, Google & Apple Home
 
-HomeHub can share lights and plugs with Apple Home, Google Home and Alexa, so "Hey Siri", "Hey Google" or "Alexa, turn on the kitchen light" works for them, and they show in those apps with their on/off state. They talk to HomeHub over your home network using Matter, not through the cloud. Only on and off: questions, scenes and anything Chat does stay with Chat, the voice speaker and the Siri shortcut.
+HomeHub can share lights and plugs with Apple Home, Google Home and Alexa, so "Hey Siri", "Hey Google" or "Alexa, turn on the kitchen light" works for them, and they show in those apps with their on/off state. They talk to HomeHub over your home network using Matter, not through the cloud. On and off, and on for a while: "Hey Google, turn on the kitchen ceiling for 35 minutes" sets a HomeHub timer, which shows in HomeHub and turns it off on time as any timer does. Questions, scenes and anything else Chat does stay with Chat, the voice speaker and the Siri shortcut.
 
 Set it up in **Settings → Alexa, Google & Apple Home** (administrators only):
 
