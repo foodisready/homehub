@@ -212,6 +212,12 @@ const SAY = {
   replied: (lang: Lang, to: string) => ({ en: `Sent your reply to ${to}.`, yue: `已經覆咗${to}。`, zh: `已回复${to}。`, vi: `Đã gửi trả lời cho ${to}.` }[lang]),
   replyFrom: (lang: Lang, from: string) => ({ en: `Reply from ${from}`, yue: `${from}嘅回覆`, zh: `${from}的回复`, vi: `Trả lời từ ${from}` }[lang]),
   messageFrom: (lang: Lang, from: string) => ({ en: `Message from ${from}`, yue: `${from}嘅訊息`, zh: `${from}的消息`, vi: `Tin nhắn từ ${from}` }[lang]),
+  noPhone: (lang: Lang, name: string) => ({
+    en: ` ${name} hasn’t turned on HomeHub notifications, so nothing went to their phone: they can in Settings → Notifications on it.`,
+    yue: ` ${name}未開 HomeHub 通知，所以冇傳去佢部手機：喺佢手機嘅「設定 → 通知」開。`,
+    zh: ` ${name}还没开 HomeHub 通知，所以没有发到他们的手机：可以在手机的“设置 → 通知”里打开。`,
+    vi: ` ${name} chưa bật thông báo HomeHub nên không gửi tới điện thoại: bật trong Cài đặt → Thông báo trên điện thoại đó.`,
+  }[lang]),
   someone: (lang: Lang) => ({ en: 'someone at home', yue: '屋企人', zh: '家里人', vi: 'người ở nhà' }[lang]),
 };
 
@@ -226,6 +232,8 @@ function nameOf(who: string): { id: number | null; name: string | null } {
   const row = getDb().prepare('SELECT name FROM users WHERE id = ?').get(id) as { name: string } | undefined;
   return { id, name: row ? spokenName(row.name) : null };
 }
+
+const hasPhone = (userId: number): boolean => !!getDb().prepare('SELECT 1 FROM push_subscriptions WHERE user_id = ? LIMIT 1').get(userId);
 
 const configOf = (s: Speaker): Record<string, unknown> | undefined => { try { return s.driver_config ? JSON.parse(s.driver_config) : undefined; } catch { return undefined; } };
 
@@ -302,12 +310,16 @@ export async function runPageCommand(text: string, who: string): Promise<PageAns
     }
   }
   const where = deliver(spoken, lang, sonos, voice);
+  // Their phone only when it can be told: one with HomeHub notifications on.
+  let note = '';
   if (push.length && ask.to.kind === 'person') {
-    sendPushToUsers(push, SAY.messageFrom(lang, me.name ?? SAY.someone(lang)), ask.message, { url: '/chat' });
-    where.push(SAY.phone(lang, ask.to.name));
+    if (hasPhone(push[0])) {
+      sendPushToUsers(push, SAY.messageFrom(lang, me.name ?? SAY.someone(lang)), ask.message, { url: '/chat' });
+      where.push(SAY.phone(lang, ask.to.name));
+    } else note = SAY.noPhone(lang, ask.to.name);
   }
   if (!where.length) return { response: SAY.nowhere(lang), actions: [action({ to: label }, { error: 'nowhere to say it' })], lang };
   lastPage = { fromUserId: me.id, fromVoice: who === 'voice', fromName: me.name, to: label, lang, at: Date.now() };
   logger.info({ to: label, where, by: who }, 'Page');
-  return { response: SAY.paging(lang, where, ask.message), actions: [action({ to: label }, { success: true, alias: label })], lang };
+  return { response: SAY.paging(lang, where, ask.message) + note, actions: [action({ to: label }, { success: true, alias: label })], lang };
 }

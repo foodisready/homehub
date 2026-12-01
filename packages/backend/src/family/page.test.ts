@@ -25,6 +25,7 @@ before(() => {
   const db = getDb();
   jeff = Number(db.prepare("INSERT INTO users (name, password_hash, role) VALUES ('Jeff', 'x', 'admin')").run().lastInsertRowid);
   ethan = Number(db.prepare("INSERT INTO users (name, password_hash) VALUES ('Ethan', 'x')").run().lastInsertRowid);
+  db.prepare("INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (?, 'https://push.invalid/e', 'k', 'a')").run(ethan);
   setVoiceSettings({ enabled: true, languages: ['en', 'yue', 'zh', 'vi'] });
   recordBridgeReport({ speakers: [
     { name: 'Kitchen speaker', address: '10.1.0.5', connected: true },
@@ -112,7 +113,11 @@ describe('The intercom', () => {
       assert.equal(r.response, 'Paging Kitchen speaker: “this is a test”', 'the kitchen tablet’s account isn’t a person');
       clearQueueForTests();
       const b = (await runPageCommand('tell brenden to come downstairs', `user:${jeff}`))!;
-      assert.equal(b.response, 'Paging Kitchen speaker, Den speaker and Brenden’s phone: “come downstairs”');
+      assert.equal(b.response, 'Paging Kitchen speaker and Den speaker: “come downstairs” Brenden hasn’t turned on HomeHub notifications, so nothing went to their phone: they can in Settings → Notifications on it.');
+      db.prepare("INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (?, 'https://push.invalid/b', 'k', 'a')").run(brenden);
+      clearQueueForTests();
+      const b2 = (await runPageCommand('tell brenden to come downstairs', `user:${jeff}`))!;
+      assert.equal(b2.response, 'Paging Kitchen speaker, Den speaker and Brenden’s phone: “come downstairs”', 'with notifications on, to the phone too');
       assert.equal(pendingAnnouncements()[0].text, 'Brenden, Jeff says: come downstairs');
       // Replying from that account: called by name, never by the email.
       clearQueueForTests();
