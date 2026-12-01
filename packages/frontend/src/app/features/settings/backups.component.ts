@@ -134,9 +134,9 @@ const COUNT_LABELS: [string, string, string][] = [
   `],
   template: `
     <p class="intro">
-      Saves your devices, rooms, schedules, scenes, motion rules, users and logins as a JSON file
+      Saves your devices, rooms, schedules, scenes, motion rules, the floor map, users and logins as a JSON file
       in HomeHub's <code>data/backups</code> folder. Energy history isn't included.
-      Passwords and keys show as <code>&lt;hidden&gt;</code>, and stay as they are when you save an edit.
+      Passwords, keys and floor pictures show as <code>&lt;hidden&gt;</code>, and stay as they are when you save an edit.
     </p>
     <p class="intro">
       To move to another HomeHub, such as a Raspberry Pi, use <b>Download</b> here, then <b>Upload a backup</b>

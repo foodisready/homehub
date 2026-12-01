@@ -44,6 +44,8 @@ describe('Read-only backup', () => {
       ['PATCH', '/users/2/password'], ['POST', '/users'],
       ['POST', '/push/subscribe'], ['PUT', '/setup'],
       ['POST', '/sensors/4/events/9/ack'], ['POST', '/cameras/12/ptz'],
+      ['POST', '/spotify/sign-in'], ['POST', '/spotify/callback'], ['DELETE', '/spotify'], ['POST', '/spotify/save'],
+      ['POST', '/spotify/speakers/abc123/play'], ['POST', '/spotify/speakers/abc123/control'],
     ];
     const refused: [string, string][] = [
       ['POST', '/devices'], ['PATCH', '/devices/7'], ['DELETE', '/devices/7'], ['POST', '/devices/discover'],
@@ -55,6 +57,7 @@ describe('Read-only backup', () => {
       ['POST', '/matter/pair'], ['POST', '/kasa/login'], ['PUT', '/cameras/settings'],
       ['POST', '/setup/starters'], ['POST', '/setup/invites'],
       ['POST', '/devices/7/on/extra'], ['POST', '/systemx'],
+      ['PUT', '/spotify/client'], ['POST', '/spotify/speakers/a/b/play'],
     ];
     for (const [m, p] of allowed) assert.equal(ro.allowedOnBackup(m, p), true, `${m} ${p}`);
     for (const [m, p] of refused) assert.equal(ro.allowedOnBackup(m, p), false, `${m} ${p}`);

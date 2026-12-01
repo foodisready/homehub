@@ -102,8 +102,10 @@ const httpServer = createServer(app);
 initSocket(httpServer);
 
 app.use(cors({ origin: process.env.CORS_ORIGIN || 'http://localhost:4200', credentials: true }));
-// Edited JSON backups (Settings → Backups) can pass the default 100 kB.
-app.use(express.json({ limit: '5mb' }));
+// Edited JSON backups (Settings → Backups) can pass the default 100 kB. A backup with floor pictures can
+// pass 5 MB too: /api/backups reads its own, larger, only after an administrator is signed in.
+const jsonBody = express.json({ limit: '5mb' });
+app.use((req, res, next) => (req.path.startsWith('/api/backups/') ? next() : jsonBody(req, res, next)));
 app.use(cookieParser());
 
 // ── Public routes ──────────────────────────────────────────────

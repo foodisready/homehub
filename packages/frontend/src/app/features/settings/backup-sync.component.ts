@@ -71,7 +71,7 @@ export function ago(iso: string | null, now = Date.now()): string {
           } @else if (s.serving) {
             <p>
               A backup HomeHub is paired, and copies this one every {{ s.everyMinutes }} minutes.
-              @if (s.serving.last) { It last copied {{ ago(s.serving.last.at) }}. } @else { It hasn't copied yet. }
+              @if (s.serving.last) { The backup at <b>{{ plainAddress(s.serving.last.address) }}</b> last copied {{ ago(s.serving.last.at) }}. } @else { It hasn't copied yet. }
             </p>
             <div class="actions">
               <button class="btn-sm btn-ghost" (click)="makeCode()" [disabled]="busy()">New pairing code</button>
@@ -123,6 +123,11 @@ export function ago(iso: string | null, now = Date.now()): string {
 })
 export class BackupSyncComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
+
+  /** "::ffff:192.168.86.23", as the server saw it, shown as 192.168.86.23. */
+  plainAddress(a: string): string {
+    return a.replace(/^::ffff:/i, '');
+  }
   /** After a copy was restored here, so the backup list and devices can reload. */
   readonly copied = output<void>();
   readonly icon = SYNC_ICON;

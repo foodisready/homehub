@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import express, { Router, Request, Response } from 'express';
 import { logger } from '../logger';
 import {
   BackupError, createBackup, deleteBackup, importBackup, listBackups, readFull, readMasked, restoreBackup, saveEdited,
@@ -11,6 +11,8 @@ import { notifyScheduler } from './schedules';
 
 /** Admin-only JSON backups. Mounted behind requireAdmin. */
 export const backupsRouter = Router();
+// A backup's text, floor pictures included: index.ts leaves /api/backups to this, after the admin check.
+backupsRouter.use(express.json({ limit: '40mb' }));
 
 function fail(res: Response, err: unknown): void {
   if (err instanceof BackupError) {

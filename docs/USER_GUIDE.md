@@ -817,7 +817,7 @@ Garage doors, devices with "valve" in their name, and devices used for automatic
 
 ## Backups
 
-Open **Settings → Backups** and select **Back up now**, with an optional note such as "before moving to the Pi". HomeHub saves your devices, rooms, schedules, scenes, motion rules, users and logins as a JSON file in its `data/backups` folder. Energy history isn't included.
+Open **Settings → Backups** and select **Back up now**, with an optional note such as "before moving to the Pi". HomeHub saves your devices, rooms, schedules, scenes, motion rules, the floor map (its pictures and where each room is), users and logins as a JSON file in its `data/backups` folder. Energy history isn't included. A floor picture shows as `<hidden>` in **View / Edit**, like a password, and stays as it is when you save an edit.
 
 Each backup has three buttons: the pencil (**View / Edit**), the arrow (**Download**), and **⋯**, which holds **Email**, **Restore** and **Delete**.
 
@@ -874,7 +874,7 @@ You can keep a second HomeHub, such as an old laptop, as a backup ready to take 
 Choose each HomeHub's part in **Settings → Preferences → This server** (administrators only):
 
 - **Active** runs everything. This is the default, so a single HomeHub needs no change.
-- **Backup** is a standby copy. It runs no schedules, motion lights, timers or automatic water shutoff. Its voice and camera bridges wait, so the voice speaker and cameras stay with the active HomeHub. It answers to `homehub-backup.local` instead of `homehub.local`. It doesn't check Tuya plugs on its own, because a Tuya plug takes one connection at a time and the active HomeHub would find it busy; their state there updates when you switch one. It's read-only, because its settings are copied from the active HomeHub (see [Keeping the backup up to date](#keeping-the-backup-up-to-date)): you can switch devices on and off and run scenes by hand, but devices, rooms, schedules, scenes and settings are changed on the active HomeHub. Its own accounts, backups, and **This server** can still be changed, so it can always be made active. Once it's active, everything can be changed again.
+- **Backup** is a standby copy. It runs no schedules, motion lights, timers or automatic water shutoff. Its voice and camera bridges wait, so the voice speaker and cameras stay with the active HomeHub. It answers to `homehub-backup.local` instead of `homehub.local`. It doesn't check Tuya plugs on its own, because a Tuya plug takes one connection at a time and the active HomeHub would find it busy; their state there updates when you switch one. It's read-only, because its settings are copied from the active HomeHub (see [Keeping the backup up to date](#keeping-the-backup-up-to-date)): you can switch devices on and off and run scenes by hand, but devices, rooms, schedules, scenes and settings are changed on the active HomeHub. Its own accounts, backups, Spotify sign-ins and **This server** can still be changed, so it can always be made active. Playing on Google and Echo speakers through Spotify works there too. Once it's active, everything can be changed again.
 - **Development** is the same as Backup, for a development copy. It answers to `homehub-dev.local`.
 
 A banner on every page of a backup says so, with the active HomeHub's address when it can see it on your network. Your voice and camera choices, and your Wyze sign-in, are kept on a backup, ready for when it becomes active.
@@ -891,7 +891,11 @@ A backup can copy the active HomeHub every hour, so it's ready to take over with
 2. On the **active** HomeHub, open **Settings → Backups** and select **Pair a backup HomeHub**. It shows a pairing code, once.
 3. On the **backup**, open **Settings → Backups**, enter the code and select **Pair**. Leave the address empty if the backup has found the active HomeHub on your network; otherwise enter the active HomeHub's IP address, such as 192.168.1.20.
 
-The backup copies straight away, then every hour when something has changed. **Settings → Backups** on the backup shows when it last copied, and why not if it couldn't; **Sync now** copies at once. The copy is restored like any backup: accounts already on the backup keep their passwords, and accounts only on the active HomeHub are added. Matter pairings, the Wyze sign-in and energy history aren't copied.
+The backup copies straight away, then every hour when something has changed. **Settings → Backups** on the backup shows when it last copied, and why not if it couldn't; **Sync now** copies at once. On the active HomeHub, it shows the address of the backup that copies it, such as 192.168.86.23, and when it last did. The copy includes the floor map. It's restored like any backup: accounts already on the backup keep their passwords, and accounts only on the active HomeHub are added, so a password changed on the active HomeHub later isn't copied. Matter pairings, the Wyze and Ring sign-ins, Spotify sign-ins, Siri keys, and energy and activity history aren't copied.
+
+Both HomeHubs need a version that knows about the floor map in backups (December 2026 or later). An older backup refuses the copy and says the floor map is unknown, so update the backup first.
+
+**Spotify on the backup:** connect it there separately, in **Settings → Spotify** on the backup, which a backup allows. Spotify must know the backup's address first: in your app on developer.spotify.com, add the backup's address followed by `/spotify-callback`, such as `https://homehub-ubuntu.tailbe48.ts.net/spotify-callback`, under Redirect URIs.
 
 It's safe both ways. Only a backup copies, and only an active HomeHub hands out its settings, so an active HomeHub is never overwritten. If the active HomeHub is off or can't be reached, the backup keeps the copy it has, and it won't take a copy with no devices in it. The copy travels on your home network, from port 3000 on the active HomeHub, and only to a HomeHub with the code; ten wrong codes in a row make the active HomeHub refuse for ten minutes.
 

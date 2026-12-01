@@ -34,6 +34,9 @@ export const BACKUP_TABLES = [
   'checkins',
   'reminders',
   'sos_buttons',
+  // The dashboard's map: each floor's picture (base64 in the file), and where each room is on it.
+  'floor_maps',
+  'floor_pins',
 ] as const;
 type TableName = typeof BACKUP_TABLES[number];
 
@@ -43,10 +46,17 @@ const JSON_COLUMNS: Partial<Record<TableName, string[]>> = {
   sensors: ['config'],
 };
 
+/** Columns holding a picture or other bytes: base64 text in the file. */
+const BLOB_COLUMNS: Partial<Record<TableName, string[]>> = {
+  floor_maps: ['image'],
+};
+
 /** Shown in place of passwords and keys when a backup is viewed. */
 export const HIDDEN = '<hidden>';
 
 const SECRET_FIELD = /pass|secret|hash|token|^key$|localkey|^auth$|p256dh/i;
+/** Not secret, but too long to read or edit: hidden in View / Edit the same way, and put back on save. */
+const LONG_FIELD = /^image$/;
 /** `settings` rows are key/value, so the row's key says whether its value is secret. */
 const SECRET_SETTING = /pass|secret|auth|token|key/i;
 
@@ -82,7 +92,9 @@ function filePath(name: string): string {
   return path.join(backupDir(), name);
 }
 
-const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : 'id');
+const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' ? 'floor_id' : 'id');
+/** The order rows are written in; a floor's pins have no id of their own. */
+const orderOf = (table: string) => (table === 'floor_pins' ? 'floor_id, room' : pkOf(table));
 
 function columns(db: Database.Database, table: string): Set<string> {
   return new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));
@@ -94,9 +106,12 @@ export function snapshot(note?: string): BackupFile {
   const db = getDb();
   const tables: BackupFile['tables'] = {};
   for (const t of BACKUP_TABLES) {
-    let rows = db.prepare(`SELECT * FROM ${t} ORDER BY ${pkOf(t)}`).all() as Row[];
+    let rows = db.prepare(`SELECT * FROM ${t} ORDER BY ${orderOf(t)}`).all() as Row[];
     if (t === 'settings') rows = rows.filter((r) => !THIS_HOMEHUB_ONLY.includes(r.key as string));
     for (const row of rows) {
+      for (const col of BLOB_COLUMNS[t] ?? []) {
+        if (Buffer.isBuffer(row[col])) row[col] = (row[col] as Buffer).toString('base64');
+      }
       for (const col of JSON_COLUMNS[t] ?? []) {
         if (typeof row[col] === 'string') {
           try { row[col] = JSON.parse(row[col] as string); } catch { /* keep text */ }
@@ -212,7 +227,7 @@ export function deleteBackup(name: string): void {
 // ── Hiding secrets ────────────────────────────────────────────────
 
 function maskValue(value: unknown, key: string): unknown {
-  if (typeof value === 'string' && value !== '' && SECRET_FIELD.test(key)) return HIDDEN;
+  if (typeof value === 'string' && value !== '' && (SECRET_FIELD.test(key) || LONG_FIELD.test(key))) return HIDDEN;
   if (Array.isArray(value)) return value.map((v) => maskValue(v, ''));
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskValue(v, k)]));
@@ -351,6 +366,7 @@ function insertRow(
 ): Database.RunResult {
   const cols = columns(db, t);
   const jsonCols = new Set(JSON_COLUMNS[t] ?? []);
+  const blobCols = new Set(BLOB_COLUMNS[t] ?? []);
   const merged: Row = { ...row, ...opts.set };
   const keys = Object.keys(merged).filter((k) => cols.has(k) && !opts.omit?.includes(k));
   if (keys.length === 0) throw new BackupError(`${t} row ${i + 1} has no known fields`);
@@ -358,6 +374,11 @@ function insertRow(
     const v = merged[k];
     if (v === HIDDEN) throw new BackupError(`${t} row ${i + 1}: ${k} is still ${HIDDEN}`);
     if (jsonCols.has(k) && v !== null && typeof v === 'object') return JSON.stringify(v);
+    if (blobCols.has(k)) {
+      const bytes = typeof v === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(v) ? Buffer.from(v, 'base64') : null;
+      if (!bytes?.length) throw new BackupError(`${t} row ${i + 1}: ${k} must be the picture as base64 text`);
+      return bytes;
+    }
     if (typeof v === 'boolean') return v ? 1 : 0;
     if (v !== null && typeof v === 'object') {
       throw new BackupError(`${t} row ${i + 1}: ${k} must be text, a number or null`);

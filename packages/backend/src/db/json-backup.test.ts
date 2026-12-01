@@ -20,7 +20,7 @@ let jb: typeof import('./json-backup');
 
 const db = () => getDb();
 const aliases = () => (db().prepare('SELECT alias FROM devices ORDER BY id').all() as { alias: string }[]).map((r) => r.alias);
-const TABLES = ['energy_readings', 'schedules', 'settings', 'thermostats', 'devices', 'notification_preferences', 'push_subscriptions', 'users'];
+const TABLES = ['floor_pins', 'floor_maps', 'energy_readings', 'schedules', 'settings', 'thermostats', 'devices', 'notification_preferences', 'push_subscriptions', 'users'];
 const count = (sql: string) => (db().prepare(sql).get() as { n: number }).n;
 
 function seed(): void {
@@ -293,6 +293,36 @@ describe('JSON backups', () => {
     } finally {
       db().prepare('DELETE FROM motion_rules').run();
     }
+  });
+
+  it('keeps the floor map: each picture, hidden when viewed and kept through an edit, and where the rooms are', () => {
+    const picture = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(3000, 7)]);
+    db().prepare("INSERT INTO floor_maps (id, name, position, image, mime) VALUES (4, 'Ground floor', 0, ?, 'image/png')").run(picture);
+    db().prepare("INSERT INTO floor_pins (floor_id, room, x, y) VALUES (4, 'Kitchen', 0.25, 0.5), (4, 'Den', 0.75, 0.4)").run();
+    const { name, counts } = jb.createBackup();
+    assert.equal(counts.floor_maps, 1);
+    assert.equal(counts.floor_pins, 2);
+    const shown = JSON.parse(jb.readMasked(name));
+    assert.equal(shown.tables.floor_maps[0].image, jb.HIDDEN, 'too long to read');
+    shown.tables.floor_maps[0].name = 'Downstairs';
+    jb.saveEdited(name, JSON.stringify(shown));
+    db().prepare('DELETE FROM floor_pins').run();
+    db().prepare('DELETE FROM floor_maps').run();
+    jb.restoreBackup(name);
+    const f = db().prepare('SELECT name, image, mime FROM floor_maps WHERE id = 4').get() as { name: string; image: Buffer; mime: string };
+    assert.equal(f.name, 'Downstairs');
+    assert.ok(Buffer.isBuffer(f.image) && f.image.equals(picture), 'the same picture, byte for byte');
+    assert.deepEqual(db().prepare('SELECT room, x, y FROM floor_pins ORDER BY room').all(), [{ room: 'Den', x: 0.75, y: 0.4 }, { room: 'Kitchen', x: 0.25, y: 0.5 }]);
+    // Moved to another HomeHub by download and upload.
+    const moved = jb.importBackup(jb.readFull(name));
+    assert.equal(moved.counts.floor_maps, 1);
+  });
+
+  it('refuses a floor picture that isn’t base64', () => {
+    const { name } = jb.createBackup();
+    const data = JSON.parse(jb.readFull(name));
+    data.tables.floor_maps = [{ id: 1, name: 'Up', position: 0, image: 'not a picture!', mime: 'image/png' }];
+    assert.throws(() => jb.importBackup(JSON.stringify(data)), /floor_maps row 1: image must be the picture as base64 text/);
   });
 
   it('deletes a backup', () => {

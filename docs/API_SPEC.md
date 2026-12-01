@@ -811,7 +811,7 @@ Meross garage doors use `driverType: "meross"`. `state: true` means open. They'r
 
 ## Backups — `admin` only
 
-JSON backups of settings tables (users, devices, sensors, scenes, scene_actions, schedules, motion_rules, settings, notification_preferences, push_subscriptions), stored in `data/backups`. History tables aren't included.
+JSON backups of settings tables (users, devices, thermostats, thermostat_schedule, sensors, scenes, scene_actions, schedules, motion_rules, motion_rule_devices, ip_cameras, settings, notification_preferences, push_subscriptions, checkins, reminders, sos_buttons, floor_maps, floor_pins), stored in `data/backups`. History tables aren't included. `floor_maps.image` is the picture as base64 text, shown as `<hidden>` by View / Edit and put back on save. Request bodies under `/api/backups` may be up to 40 MB (5 MB elsewhere), read only after the admin check. The hourly backup sync (`GET /sync/snapshot`) carries the same tables; the active HomeHub's `GET /api/backups/sync` gives `serving.last.address`, the backup that last copied it.
 
 | Method | Path | Does |
 |---|---|---|

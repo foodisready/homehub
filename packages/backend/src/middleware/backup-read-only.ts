@@ -10,7 +10,7 @@ import { otherAnswering } from '../discovery/local-name';
  *
  * Still allowed on a backup, because they change nothing that's copied:
  * switching devices on and off and running scenes by hand, chat commands, this
- * HomeHub's own accounts, notifications on this browser, backups and syncing,
+ * HomeHub's own accounts, its own Spotify sign-ins and playing through them, notifications on this browser, backups and syncing,
  * and everything under /system: becoming active, updating, restarting voice.
  *
  * Checked on each request, so it ends the moment this HomeHub becomes active.
@@ -33,6 +33,11 @@ const ALLOWED: [string, RegExp][] = [
   ['PUT', /^\/setup$/],                                 // where the welcome steps are up to
   ['POST', /^\/sensors\/[^/]+\/events\/[^/]+\/ack$/],
   ['POST', /^\/cameras\/[^/]+\/(ptz|snapshots)$/],
+  // Spotify: each HomeHub's own sign-in (never copied), the person's Spotify library, and playing on
+  // Google and Echo speakers. Not PUT /spotify/client: the household's Spotify app is a copied setting.
+  ['POST', /^\/spotify\/(sign-in|callback|save|playlist-add)$/],
+  ['DELETE', /^\/spotify$/],
+  ['POST', /^\/spotify\/speakers\/[^/]+\/(play|control)$/],
 ];
 
 export function allowedOnBackup(method: string, path: string): boolean {
