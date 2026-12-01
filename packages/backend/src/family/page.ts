@@ -22,7 +22,8 @@ import { userIdOf } from '../nlp/help';
 import type { Lang } from '../nlp/confirm';
 import type { ActionTaken } from '../nlp/nlp.service';
 
-export type PageTarget = { kind: 'everyone' } | { kind: 'room'; said: string } | { kind: 'person'; id: number; name: string };
+/** Everyone; with `name`, someone without a HomeHub account, called by name on every speaker. */
+export type PageTarget = { kind: 'everyone'; name?: string } | { kind: 'room'; said: string } | { kind: 'person'; id: number; name: string };
 export type PageAsk = { op: 'page'; to: PageTarget; message: string; lang: Lang } | { op: 'reply'; message: string; lang: Lang };
 export interface PageAnswer { response: string; actions: ActionTaken[]; lang: Lang }
 
@@ -35,9 +36,33 @@ const EVERYONE = /^(?:everyone|everybody|everywhere|the whole (?:house|home|fami
 
 const clean = (s: string) => fold(s).replace(/\s+/g, ' ').trim();
 
-function people(): { id: number; name: string }[] {
-  return getDb().prepare('SELECT id, name FROM users ORDER BY length(name) DESC').all() as { id: number; name: string }[];
+/**
+ * How a person is said and heard: their account name, or for an email the part before the @ without the
+ * digits at the end ("brendenlu9@…" → "Brendenlu"). Never the whole email.
+ */
+export function spokenName(name: string): string {
+  const local = name.includes('@') ? name.split('@')[0] : name;
+  const n = local.replace(/[\d._-]+$/, '') || local;
+  return /^[a-z]/.test(n) ? n[0].toUpperCase() + n.slice(1) : n;
 }
+
+/**
+ * The people who can be paged, with the names that call them. An account named after a room (a kitchen
+ * tablet's "kitchen") is a room, not a person.
+ */
+function people(): { id: number; name: string; calls: string[] }[] {
+  const rows = getDb().prepare('SELECT id, name FROM users').all() as { id: number; name: string }[];
+  return rows
+    .filter((r) => !(speakerForRoom(r.name, undefined, true) || voiceSpeakersIn(r.name).length))
+    .map((r) => {
+      const local = r.name.includes('@') ? r.name.split('@')[0] : r.name;
+      const calls = [...new Set([r.name, local, local.replace(/[\d._-]+$/, '')].map(clean).filter((c) => c.length >= 2))];
+      return { id: r.id, name: spokenName(r.name), calls };
+    });
+}
+
+/** Words that come after "tell" or "ask" but aren't someone to page. */
+const NOT_A_NAME = /^(?:me|us|you|him|her|them|it|this|that|alexa|siri|google|homehub|sonos|spotify|chat|hey|the|a|an|my|your|our|his|their|someone|somebody|anyone|people|what|how|why|when|where|who|which|whether|if)$/i;
 
 /** Who or where `rest` starts with, and what's said after it. Null when it starts with no one known. */
 export function targetAtStart(rest: string): { to: PageTarget; after: string } | null {
@@ -47,10 +72,11 @@ export function targetAtStart(rest: string): { to: PageTarget; after: string } |
   const cut = (n: number): string => (clean(raw.slice(0, n)) === f.slice(0, n) ? raw.slice(n) : raw.slice(Math.min(n, raw.length)));
   const ev = EVERYONE.exec(f);
   if (ev) return { to: { kind: 'everyone' }, after: cut(ev[0].length) };
-  for (const p of people()) {
-    const n = clean(p.name);
-    if (n && f.startsWith(n) && (f.length === n.length || /[\s,:，：、]|[^\x00-\x7f]/.test(f[n.length]))) return { to: { kind: 'person', id: p.id, name: p.name }, after: cut(n.length) };
-  }
+  const ps = people();
+  const ends = (n: string) => f.startsWith(n) && (f.length === n.length || /[\s,:，：、]|[^\x00-\x7f]/.test(f[n.length]));
+  let best: { id: number; name: string; n: string } | null = null;
+  for (const p of ps) for (const n of p.calls) if (ends(n) && (!best || n.length > best.n.length)) best = { id: p.id, name: p.name, n };
+  if (best) return { to: { kind: 'person', id: best.id, name: best.name }, after: cut(best.n.length) };
   // A room: the longest start of it that names a Sonos speaker or a voice speaker ("kitchen", 廚房, "phòng khách").
   const words = raw.split(/\s+/);
   const latin = !hasChinese(raw);
@@ -60,6 +86,16 @@ export function targetAtStart(rest: string): { to: PageTarget; after: string } |
   for (const t of tries) {
     const said = t.replace(/[:：,，、]+$/, '').replace(/(?:度|嗰度|那里|那裡)$/, '');
     if (speakerForRoom(said, undefined, true) || voiceSpeakersIn(said).length) return { to: { kind: 'room', said }, after: raw.slice(t.length) };
+  }
+  // Not a room: the first word of a longer account name, said as people say it: "Brenden" for "brendenlu9@…". Only
+  // when it's just one person's.
+  const first = /^[a-z]{4,}(?=$|[\s,:])/.exec(f)?.[0];
+  if (first && !NOT_A_NAME.test(first)) {
+    const whose = ps.filter((p) => p.calls.some((c) => c.startsWith(first)));
+    if (whose.length === 1) {
+      const said = raw.slice(0, first.length);
+      return { to: { kind: 'person', id: whose[0].id, name: said[0].toUpperCase() + said.slice(1) }, after: cut(first.length) };
+    }
   }
   return null;
 }
@@ -111,6 +147,12 @@ export function readPage(text: string): PageAsk | null {
     if (m) {
       if (/^(?:me|us|you)\b/i.test(m[2])) return null;
       const to = targetAtStart(m[2]);
+      // "Tell Grandma to come down": no account, but plainly someone to call, by name, on every speaker.
+      const named = /^([A-Za-z][a-z'’]+)\s+to\s+(\S.*)$/.exec(m[2]);
+      if (!to && named && /^(?:tell|ask)$/i.test(m[1]) && !NOT_A_NAME.test(named[1])) {
+        const name = named[1][0].toUpperCase() + named[1].slice(1);
+        return page({ kind: 'everyone', name }, messageOf(`to ${named[2]}`, m[1].toLowerCase() === 'ask'));
+      }
       // "Call" only for a person: "call the kitchen" could mean anything.
       if (!to || (m[1].toLowerCase() === 'call' && to.to.kind !== 'person')) return null;
       return page(to.to, messageOf(to.after, m[1].toLowerCase() === 'ask'));
@@ -182,7 +224,7 @@ function nameOf(who: string): { id: number | null; name: string | null } {
   const id = userIdOf(who);
   if (id === null) return { id: null, name: null };
   const row = getDb().prepare('SELECT name FROM users WHERE id = ?').get(id) as { name: string } | undefined;
-  return { id, name: row?.name ?? null };
+  return { id, name: row ? spokenName(row.name) : null };
 }
 
 const configOf = (s: Speaker): Record<string, unknown> | undefined => { try { return s.driver_config ? JSON.parse(s.driver_config) : undefined; } catch { return undefined; } };
@@ -218,7 +260,9 @@ export async function runPageCommand(text: string, who: string): Promise<PageAns
 
   if (ask.op === 'reply') {
     if (!lastPage || Date.now() - lastPage.at > REPLY_WITHIN_MS) return { response: SAY.noReply(lang), actions: [], lang };
-    const from = me.name ?? lastPage.to;
+    // Only a signed-in replier is named: from a voice speaker, whoever answered isn't known, so it isn't
+    // put in the paged person's mouth.
+    const from = me.name ?? SAY.someone(lang);
     const spoken = SAYS[lang](from, ask.message);
     if (lastPage.fromUserId !== null && lastPage.fromUserId !== me.id) {
       sendPushToUsers([lastPage.fromUserId], SAY.replyFrom(lang, from), ask.message, { url: '/chat' });
@@ -249,6 +293,9 @@ export async function runPageCommand(text: string, who: string): Promise<PageAns
       label = ask.to.name;
       spoken = SAYS[lang](me.name, ask.message, ask.to.name);
       if (ask.to.id !== me.id) push.push(ask.to.id);
+    } else if (ask.to.name) {
+      label = ask.to.name;
+      spoken = SAYS[lang](me.name, ask.message, ask.to.name);
     } else {
       label = { en: 'everyone', yue: '大家', zh: '大家', vi: 'cả nhà' }[lang];
       spoken = SAYS[lang](me.name, ask.message);

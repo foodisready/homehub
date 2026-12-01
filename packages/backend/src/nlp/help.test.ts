@@ -60,6 +60,9 @@ describe('Which messages are questions about using HomeHub', () => {
       ['SOS hoạt động thế nào?', 'sos'],
       ['Làm sao thêm tầng vào bản đồ?', 'map'],
       ['How do I add HomeHub to Google Home?', 'linked'],
+      ['can I play an album by voice', 'music'],
+      ['can you play a playlist', 'music'],
+      ['how do I test the intercom', 'intercom'],
       ['how do I set up Alexa?', 'linked'],
       ['how do I make the Apple TV a home hub?', 'linked'],
       ['點樣加 HomeHub 落 Google Home？', 'linked'],
@@ -68,6 +71,7 @@ describe('Which messages are questions about using HomeHub', () => {
       ['how do I add a Matter device from Google Home?', 'devices'],
     ];
     for (const [text, id] of cases) assert.equal(topic(text), id, text);
+    assert.equal(topic('can you play a playlist called Chill'), null, 'that one is played');
   });
 
   it('knows each topic’s own question, the ones offered to tap, in every language', () => {

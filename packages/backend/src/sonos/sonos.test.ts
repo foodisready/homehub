@@ -701,6 +701,9 @@ describe('Sonos speakers', () => {
         ['Play the album Dookie', { op: 'play', what: 'Dookie', kind: 'album' }],
         ['play my Chill playlist', { op: 'play', what: 'Chill', kind: 'playlist' }],
         ['play some Jacky Cheung', { op: 'play', what: 'Jacky Cheung', kind: 'artist' }],
+        ['play it again', { op: 'restart' }], ['restart the song in the kitchen', { op: 'restart', room: 'kitchen' }], ['從頭播呢首歌', { op: 'restart', lang: 'yue' }],
+        ['从头播放', { op: 'restart', lang: 'zh' }], ['继续播放', { op: 'resume', lang: 'zh' }], ['phát lại bài này', { op: 'restart', lang: 'vi' }],
+        ['phát lại bài trước', { op: 'previous' }], ['play Again by Lenny Kravitz', { op: 'play', what: 'Again', by: 'Lenny Kravitz' }],
         ['next song', { op: 'next' }], ['turn it down', { op: 'quieter' }], ['set the volume to 25 in the kitchen', { op: 'volume', level: 25, room: 'kitchen' }],
         ['pause the music', { op: 'pause' }], ['play music', { op: 'resume' }],
         ['喺廚房播陳奕迅嘅歌', { op: 'play', what: '陳奕迅', kind: 'artist', room: '廚房', lang: 'yue' }],
@@ -713,6 +716,10 @@ describe('Sonos speakers', () => {
         ['bài tiếp theo', { op: 'next' }], ['âm lượng 20', { op: 'volume', level: 20 }],
         ['turn on the kitchen lights', null], ['turn off the kitchen sonos', null], ['what is playing', null],
         ['開廚房燈', null], ['放水', null], ['bật đèn bếp', null],
+        // Asking what can be done, not naming anything.
+        ['can you play a playlist', null], ['can you play an album by voice?', null], ['can you play a song', null], ['play something', null],
+        ['can you play the Dookie album', { op: 'play', what: 'Dookie', kind: 'album' }],
+        ['can you play a playlist called Chill', { op: 'play', what: 'Chill', kind: 'playlist' }],
       ];
       for (const [text, want] of cases) {
         const got = nlp.readMusic(text) as Record<string, unknown> | null;
@@ -782,6 +789,10 @@ describe('Sonos speakers', () => {
       assert.match(sonos.sent.find((x) => x.action === 'SetRelativeGroupVolume')!.body, new RegExp(`<Adjustment>${nlp.SAID_STEP}</Adjustment>`));
       assert.equal((await nlp.runMusicCommand('âm lượng 20 ở phòng khách', who))!.response, 'Âm lượng Living room Sonos: 20.');
       assert.equal(sonos.volume.localhost, 20);
+      assert.equal((await nlp.runMusicCommand('play it again in the kitchen', who))!.response, 'Starting the song again on Kitchen Sonos.');
+      const seek = sonos.sent.filter((x) => x.host === '127.0.0.1' && x.action === 'Seek').at(-1)!;
+      assert.match(seek.body, /<Unit>REL_TIME<\/Unit><Target>0:00:00<\/Target>/);
+      sonos.state['127.0.0.1'] = 'PAUSED_PLAYBACK';
       assert.equal((await nlp.runMusicCommand('pause the music', who))!.response, 'Paused Living room Sonos.');
       assert.equal(sonos.state.localhost, 'PAUSED_PLAYBACK');
       assert.equal((await nlp.runMusicCommand('play music in the bathroom', who))!.response, 'There’s no Sonos speaker for “bathroom”.');

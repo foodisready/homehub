@@ -545,7 +545,7 @@ export const TOPICS: Topic[] = [
     id: 'music',
     guide: ['Play music by voice and in Chat', 'Connect Spotify', 'Sonos speakers'],
     words: {
-      en: /\bspotify\b|\bsonos\b|\bmusic\b|\bplaylists?\b|\bsongs?\b/,
+      en: /\bspotify\b|\bsonos\b|\bmusic\b|\bplaylists?\b|\bsongs?\b|\balbums?\b/,
       yue: /音樂|歌|播歌|spotify|sonos/,
       zh: /音乐|歌|放歌|spotify|sonos/,
       vi: /nhạc|bài hát|spotify|sonos/,
@@ -713,7 +713,7 @@ export const TOPICS: Topic[] = [
 
 /** Asking how something works or is done, in each language. A topic's words must be there too. */
 const ASKING: Record<Lang, RegExp> = {
-  en: /\bhow (do|can|does|should|would|could|will|to)\b|\bwhat (can|could) (i|we|you|homehub|it)\b|\bwhat (does|do|is|are|'s)\b.*\b(do|for|mean|work|works|add|change)\b|\bwhat('s| is| are) (a |an |the )?(sos|away mode|scenes?|check-?ins?|wall display|motion lights?|protected devices?|siri|claude|activity)\b|\bis (there|it) (a way|possible)\b|\bcan (i|we|homehub|it)\b|\bwhere (do|can|is|are|should)\b|\bexplain\b|\btell me (about|how)\b|\bhelp (me )?(with|to set|set|understand|use)\b|\bteach me\b|\bshow me how\b|\b(i|we) (want|need|'d like|would like) to (know|learn|understand|set up)\b|\bguide\b|\binstructions?\b|\bwho (gets|is|will be|would be) (told|notified|alerted|called)\b/,
+  en: /\bhow (do|can|does|should|would|could|will|to)\b|\bwhat (can|could) (i|we|you|homehub|it)\b|\bwhat (does|do|is|are|'s)\b.*\b(do|for|mean|work|works|add|change)\b|\bwhat('s| is| are) (a |an |the )?(sos|away mode|scenes?|check-?ins?|wall display|motion lights?|protected devices?|siri|claude|activity)\b|\bis (there|it) (a way|possible)\b|\bcan (i|we|homehub|it)\b|\b(can|could) you play (a|an|any) (songs?|albums?|playlists?|artists?|music)( by voice| in chat| with siri)?\W*$|\bwhere (do|can|is|are|should)\b|\bexplain\b|\btell me (about|how)\b|\bhelp (me )?(with|to set|set|understand|use)\b|\bteach me\b|\bshow me how\b|\b(i|we) (want|need|'d like|would like) to (know|learn|understand|set up)\b|\bguide\b|\binstructions?\b|\bwho (gets|is|will be|would be) (told|notified|alerted|called)\b/,
   yue: /點(樣|先|可以|設|整|用|加|改|開始|set|做|睇|知)|如何|可唔可以|可以點|有咩用|係咩|咩(嚟|黎)|識唔識|教(吓)?我|喺邊(度)?|邊度(設定|改|搵|加|睇)|會唔會|點運作|做啲咩|做咩|(通知|話俾|話畀)邊個|邊個(會)?(收到|知)/,
   zh: /怎么|怎樣|怎样|如何|能不能|可不可以|是什么|干什么|做什么|有什么用|教我|在哪|会不会|通知谁|谁(会)?(收到|知道)/,
   vi: /làm sao|làm thế nào|như thế nào|thế nào|cách (nào|để|dùng|cài|làm)|có thể .{0,30}không|là gì|làm (được )?gì|dùng để|hướng dẫn|chỉ (tôi|giúp)|ở đâu|ai (được|sẽ được) báo|báo cho ai|thêm gì/,

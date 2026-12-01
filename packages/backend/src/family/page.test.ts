@@ -97,6 +97,38 @@ describe('The intercom', () => {
     clearQueueForTests();
     await runPageCommand('reply coming', `user:${ethan}`);
     assert.equal(pendingAnnouncements()[0].text, 'Ethan says: coming');
+    // A reply from a voice speaker isn't said to be from the person paged: nobody knows who answered.
+    await runPageCommand('tell Ethan to come down', `user:${jeff}`);
+    clearQueueForTests();
+    assert.equal((await runPageCommand('reply coming', 'voice'))!.response, 'Sent your reply to Jeff.');
+  });
+
+  it('an account named after a room is the room; a person is called the way people say their name', async () => {
+    const db = getDb();
+    const kitchen = Number(db.prepare("INSERT INTO users (name, password_hash) VALUES ('kitchen', 'x')").run().lastInsertRowid);
+    const brenden = Number(db.prepare("INSERT INTO users (name, password_hash) VALUES ('brendenlu9@example.com', 'x')").run().lastInsertRowid);
+    try {
+      const r = (await runPageCommand('tell the kitchen this is a test', `user:${jeff}`))!;
+      assert.equal(r.response, 'Paging Kitchen speaker: “this is a test”', 'the kitchen tablet’s account isn’t a person');
+      clearQueueForTests();
+      const b = (await runPageCommand('tell brenden to come downstairs', `user:${jeff}`))!;
+      assert.equal(b.response, 'Paging Kitchen speaker, Den speaker and Brenden’s phone: “come downstairs”');
+      assert.equal(pendingAnnouncements()[0].text, 'Brenden, Jeff says: come downstairs');
+      // Replying from that account: called by name, never by the email.
+      clearQueueForTests();
+      await runPageCommand('reply coming', `user:${brenden}`);
+      await runPageCommand('tell everyone hi', `user:${brenden}`);
+      assert.equal(pendingAnnouncements()[0].text, 'Brendenlu says: hi');
+    } finally {
+      db.prepare('DELETE FROM users WHERE id IN (?, ?)').run(kitchen, brenden);
+    }
+  });
+
+  it('someone without an account is called by name on every speaker; assistants and pronouns aren’t', async () => {
+    const r = (await runPageCommand('tell grandma to come for dinner', `user:${jeff}`))!;
+    assert.equal(r.response, 'Paging Kitchen speaker and Den speaker: “come for dinner”');
+    assert.equal(pendingAnnouncements()[0].text, 'Grandma, Jeff says: come for dinner');
+    for (const t of ['tell alexa to turn off the lights', 'ask google to play music', 'tell them to stop', 'tell Bob hello']) assert.equal(readPage(t), null, t);
   });
 
   it('with voice control off and no Sonos, there’s nowhere to say it', async () => {

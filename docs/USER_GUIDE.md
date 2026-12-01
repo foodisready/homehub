@@ -257,7 +257,7 @@ Speakers grouped in the Sonos app play together: play, pause and skip on any of 
 Say what to play, in Chat, to Siri or to a voice speaker, in English, Cantonese, Mandarin or Vietnamese:
 
 - **A song, album, artist or playlist:** "play Good Riddance by Green Day in the kitchen", "play the album Dookie", "play my Sunday Chill playlist", "play some Jacky Cheung", 喺廚房播陳奕迅嘅歌, 播首十年, 播放周杰伦的专辑, "phát bài Diễm Xưa ở phòng khách", "phát nhạc Trịnh Công Sơn".
-- **The controls:** "next song", "previous song", "louder", "quieter", "volume 30", "pause the music", "play music" (carry on); 下一首, 上一首, 大聲啲, 細聲啲, 音量調到三十, 暫停音樂; 下一首, 大声点, 小声点, 暂停音乐; "bài tiếp theo", "to lên", "nhỏ lại", "âm lượng 30", "tạm dừng nhạc".
+- **The controls:** "next song", "previous song", "louder", "quieter", "volume 30", "pause the music", "resume the music" or "play music" (carry on), "play it again" or "start over" (the song from the beginning); 下一首, 上一首, 大聲啲, 細聲啲, 音量調到三十, 暫停音樂, 繼續播, 從頭播; 下一首, 大声点, 小声点, 暂停音乐, 继续播放, 从头播放; "bài tiếp theo", "to lên", "nhỏ lại", "âm lượng 30", "tạm dừng nhạc", "tiếp tục phát nhạc", "phát lại từ đầu". A radio station can't start over.
 
 HomeHub says what it chose, such as "Playing Good Riddance (Time of Your Life) by Green Day on Kitchen Sonos", and Chat tags it **Playing: …**. It looks in this order:
 
@@ -702,7 +702,7 @@ Then select **Send a test alert** on the check-in to see how it arrives.
 Page a room, a family member or everyone, from Chat, Siri or a voice speaker, in English, Cantonese, Mandarin or Vietnamese:
 
 - **A room:** "tell the kitchen dinner is ready", "page the master bedroom: time to get up", 同廚房講食飯喇, 跟厨房说吃饭了, "thông báo cho phòng khách ăn cơm". It's said on that room's Sonos speaker, and on any voice speaker whose name has the room in it, such as "Kitchen speaker".
-- **A family member:** "tell Ethan to come downstairs", "ask Ethan to take out the trash", "let Mum know the car is here", 叫Ethan落嚟食飯, 跟Ethan说下来吃饭, "nói với Ethan xuống ăn cơm". HomeHub doesn't know which room they're in, so it's said on every speaker, starting with their name, and also goes to their phone as a notification (if they've turned notifications on).
+- **A family member:** "tell Ethan to come downstairs", "ask Ethan to take out the trash", "let Mum know the car is here", 叫Ethan落嚟食飯, 跟Ethan说下来吃饭, "nói với Ethan xuống ăn cơm". HomeHub doesn't know which room they're in, so it's said on every speaker, starting with their name, and also goes to their phone as a notification (if they've turned notifications on). Use the name they're called, not their sign-in: an account signed in with an email is found by the start of it ("Brenden" for brendenlu9@…). Someone without a HomeHub account, such as "tell Grandma to come for dinner", is called by name on every speaker, with nothing sent to a phone. An account named after a room, such as a kitchen tablet's "kitchen", is the room.
 - **Everyone:** "announce we leave in 5 minutes", "tell everyone dinner is ready", 廣播五分鐘後出發, 广播吃饭了, "thông báo ăn cơm".
 
 It's said in the language you used, starting with who sent it when HomeHub knows: "Jeff says: dinner is ready", "Ethan，Jeff話：落嚟食飯". Chat answers with where it went, such as **Paging Kitchen & Patio Sonos and HomeHub Voice**, and tags it **Paged: …**.

@@ -18,7 +18,7 @@ import { userIdOf } from './help';
 import type { Lang } from './confirm';
 import type { ActionTaken } from './nlp.service';
 import { leaderFor, playChoice } from '../drivers/SonosDriver';
-import { SonosError, pause, play, setVolume, skip, stepGroupVolume, stepVolume } from '../sonos/protocol';
+import { SonosError, pause, play, setVolume, skip, soap, stepGroupVolume, stepVolume } from '../sonos/protocol';
 import { libraryOf, parseSpotifyLink, type Playable } from '../sonos/music';
 import { soundSystem } from '../sonos/system';
 import { playSpotifyOn } from '../sonos/play';
@@ -29,7 +29,7 @@ import { emitDeviceState } from '../socket';
 import { isProtectedDevice } from '../devices/power';
 
 export type MusicKind = 'track' | 'album' | 'playlist' | 'artist';
-type Control = 'resume' | 'pause' | 'next' | 'previous' | 'louder' | 'quieter';
+type Control = 'resume' | 'pause' | 'next' | 'previous' | 'louder' | 'quieter' | 'restart';
 export type MusicAsk =
   | { op: 'play'; what: string; kind?: MusicKind; by?: string; room?: string; lang: Lang }
   | { op: Control; room?: string; lang: Lang }
@@ -56,6 +56,7 @@ export function chineseNumber(s: string): number | null {
 }
 
 const EN_CONTROLS: [RegExp, Control][] = [
+  [/^(?:restart|replay|start (?:it )?over|restart (?:the |this )?(?:song|track)|replay (?:the |this )?(?:song|track)|start (?:the |this )?(?:song|track) (?:over|again)|play (?:it|this|that|this song|that song|the song) (?:again|from the (?:beginning|start|top))|(?:go )?back to the (?:beginning|start) of (?:the |this )?(?:song|track))$/, 'restart'],
   [/^(?:skip|next|next (?:song|track)|skip (?:this |the )?(?:song|track)|(?:play|skip to) the next (?:song|track))$/, 'next'],
   [/^(?:previous|previous (?:song|track)|last song|go back a (?:song|track)|play the (?:previous|last) (?:song|track)|back one (?:song|track))$/, 'previous'],
   [/^(?:louder|a (?:bit|little) louder|make it louder|volume up|turn (?:it|the music|the volume|the sound) up|turn up (?:the )?(?:music|volume|sound))$/, 'louder'],
@@ -65,6 +66,7 @@ const EN_CONTROLS: [RegExp, Control][] = [
 ];
 
 const ZH_CONTROLS: [RegExp, Control][] = [
+  [/^(?:重新播(?:放)?|重播|由頭(?:再)?播|從頭(?:再)?播(?:放)?|从头(?:再)?播(?:放)?|再播(?:一次|一遍|多次)|播多(?:一)?次)(?:呢首|這首|这首|首)?(?:歌)?$/, 'restart'],
   [/^(?:下一首|播下一首|跳(?:過|过)(?:呢首|這首|这首)?(?:歌)?|(?:換|换|轉|转)(?:下)?一首)(?:歌)?$/, 'next'],
   [/^(?:上一首|播上一首|(?:返|回到)上一首)(?:歌)?$/, 'previous'],
   [/^(?:大聲|大声|較大聲|校大聲|調大聲|调大声|(?:聲|声)音?大|音量大|调大(?:音量|声音)?|調大(?:音量|聲音)?)(?:一)?(?:啲|點|点|些)?$/, 'louder'],
@@ -74,6 +76,7 @@ const ZH_CONTROLS: [RegExp, Control][] = [
 ];
 
 const VI_CONTROLS: [RegExp, Control][] = [
+  [/^(?:phat lai(?: bai nay)?(?: tu dau)?|nghe lai(?: bai nay)?(?: tu dau)?|phat tu dau)$/, 'restart'],
   [/^(?:bai tiep(?: theo)?|bai sau|chuyen bai|qua bai|bo qua bai(?: nay)?)$/, 'next'],
   [/^(?:bai truoc|quay lai bai truoc|phat lai bai truoc)$/, 'previous'],
   [/^(?:to len|to hon|tang am luong|van to(?: len)?|mo to(?: len)?)$/, 'louder'],
@@ -85,13 +88,23 @@ const VI_CONTROLS: [RegExp, Control][] = [
 /** "play the album Dookie", "Dookie album", "songs by Green Day", "Good Riddance by Green Day". */
 function englishWhat(raw: string): { what: string; kind?: MusicKind; by?: string } | null {
   let w = raw.trim().replace(/^(?:me\s+)?/, '');
+  // "Can you play a playlist?", "an album by voice": asking what HomeHub can do, not naming one.
+  if (/^(?:a|an|any|one|my)\s+(?:songs?|tracks?|albums?|playlists?|artists?|music)(?:\s+(?:by voice|in chat|through chat|with (?:siri|chat|my voice)))?[\s?]*$/i.test(w)) return null;
   let m: RegExpExecArray | null;
+  // "a playlist called Chill", "the song named Yellow"
+  if ((m = /^(?:a|an|the|my)\s+(song|track|album|playlist)\s+(?:called|named)\s+(.+)$/i.exec(w))) {
+    const kind = (m[1].toLowerCase() === 'song' ? 'track' : m[1].toLowerCase()) as MusicKind;
+    return kind === 'playlist' ? { what: m[2], kind } : withBy(m[2], kind);
+  }
   if ((m = /^(?:some\s+)?(?:songs|music|tracks)\s+(?:by|from)\s+(.+)$/.exec(w)) || (m = /^some\s+(.+)$/.exec(w))) return { what: m[1], kind: 'artist' };
   if ((m = /^(?:the\s+)?album\s+(.+)$/.exec(w)) || (m = /^(?:the\s+)?(.+?)\s+album$/.exec(w))) { w = m[1]; return withBy(w, 'album'); }
   if ((m = /^(?:the\s+|my\s+)?playlist\s+(.+)$/.exec(w)) || (m = /^(?:the\s+|my\s+)?(.+?)\s+playlist$/.exec(w))) return { what: m[1], kind: 'playlist' };
   if ((m = /^(?:the\s+)?(?:song|track)\s+(.+)$/.exec(w))) return withBy(m[1], 'track');
   return withBy(w);
 }
+
+/** Nothing named: "a", "something", "it". */
+const NAMES_NOTHING = /^(?:a|an|any|one|some|something|anything|it|that|this)$/;
 
 function withBy(w: string, kind?: MusicKind): { what: string; kind?: MusicKind; by?: string } {
   const m = /^(.+?)\s+by\s+(.+)$/.exec(w);
@@ -137,7 +150,7 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
     // Simplified characters (ones fold() changes) or Mandarin words: Mandarin. Else Cantonese.
     const simplified = [...t].some((c) => /[㐀-鿿]/.test(c) && fold(c) !== c);
     const cantonese = /[嘅啲喺咗吓唔冇返咩乜]|大聲|細聲/.test(t);
-    const lang: Lang = !cantonese && (simplified || MANDARIN.test(t) || /[的在了吧些点]|什么|一下/.test(t)) ? 'zh' : 'yue';
+    const lang: Lang = !cantonese && (simplified || MANDARIN.test(t) || /[的在了吧些点继续乐声这们么个调换转头开关听说过灯]|什么|一下/.test(t)) ? 'zh' : 'yue';
     let s = t.replace(/^(?:唔該|唔该|請|请|幫我|帮我|麻煩你?|麻烦你?)/, '').replace(/(?:吖|啦|呀|吧|唔該|唔该|謝謝|谢谢)$/, '').trim();
     let room: string | undefined;
     let m = !rooms ? null : /^(?:喺|在|去)(.+?)(?:度|那里|那裡|這裡|这里|呢度)?(?=播|放|下一首|上一首|大|細|细|小|暫停|暂停|停|繼續|继续|音量)/.exec(s);
@@ -194,10 +207,10 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
   if (r) {
     const inRoom = new RegExp(`\\s+(?:in|on|at|through)\\s+(?:the\\s+)?${escapeRe(r[1])}(?:\\s+(?:sonos|speakers?))?$`, 'i');
     const what = englishWhat(asked.replace(inRoom, ''));
-    return what ? { op: 'play', ...what, lang: 'en', room: r[1] } : null;
+    return what && !NAMES_NOTHING.test(what.what.toLowerCase()) ? { op: 'play', ...what, lang: 'en', room: r[1] } : null;
   }
   const what = englishWhat(asked);
-  return what ? { op: 'play', ...what, lang: 'en' } : null;
+  return what && !NAMES_NOTHING.test(what.what.toLowerCase()) ? { op: 'play', ...what, lang: 'en' } : null;
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -386,11 +399,13 @@ const SAY = {
     resume: { en: `Playing on ${room}.`, yue: `${room} 繼續播。`, zh: `${room} 继续播放。`, vi: `Tiếp tục phát trên ${room}.` },
     pause: { en: `Paused ${room}.`, yue: `${room} 暫停咗。`, zh: `${room} 已暂停。`, vi: `Đã tạm dừng ${room}.` },
     next: { en: `Next song on ${room}.`, yue: `${room} 播下一首。`, zh: `${room} 播放下一首。`, vi: `Bài tiếp theo trên ${room}.` },
+    restart: { en: `Starting the song again on ${room}.`, yue: `${room} 由頭再播。`, zh: `${room} 从头播放。`, vi: `Phát lại từ đầu trên ${room}.` },
     previous: { en: `Previous song on ${room}.`, yue: `${room} 播返上一首。`, zh: `${room} 播放上一首。`, vi: `Bài trước trên ${room}.` },
     louder: { en: `Louder on ${room}.`, yue: `${room} 大聲咗。`, zh: `${room} 调大了。`, vi: `Đã vặn to ${room}.` },
     quieter: { en: `Quieter on ${room}.`, yue: `${room} 細聲咗。`, zh: `${room} 调小了。`, vi: `Đã vặn nhỏ ${room}.` },
     volume: { en: `${room} volume ${level}.`, yue: `${room} 音量 ${level}。`, zh: `${room} 音量 ${level}。`, vi: `Âm lượng ${room}: ${level}.` },
   }[op][lang]),
+  cantRestart: (lang: Lang) => ({ en: 'What’s playing can’t start over: a radio station, say.', yue: '而家播緊嘅嘢唔可以由頭播，例如電台。', zh: '现在播放的内容不能从头播放，比如电台。', vi: 'Nội dung đang phát không thể phát lại từ đầu, ví dụ đài radio.' }[lang]),
   cantSkip: (lang: Lang) => ({ en: 'What’s playing can’t skip.', yue: '而家播緊嘅嘢唔可以跳。', zh: '现在播放的内容不能跳过。', vi: 'Nội dung đang phát không thể chuyển bài.' }[lang]),
   nothing: (lang: Lang) => ({ en: 'There’s nothing to play on it yet: ask for a song, album or playlist.', yue: '佢仲未有嘢播：講首歌、專輯或者歌單。', zh: '它还没有可播放的内容：说一首歌、专辑或歌单。', vi: 'Chưa có gì để phát: hãy nói tên bài hát, album hoặc playlist.' }[lang]),
 };
@@ -463,6 +478,13 @@ export async function runMusicCommand(text: string, who: string): Promise<MusicA
         emitDeviceState(speaker.id, speaker.alias, false, null);
         break;
       case 'next': case 'previous': await skip(leaderIp, ask.op === 'next'); break;
+      case 'restart':
+        // A radio station or a stream has no start to go back to.
+        try { await soap(leaderIp, 'AVTransport', 'Seek', { InstanceID: 0, Unit: 'REL_TIME', Target: '0:00:00' }); }
+        catch (err) { if (err instanceof SonosError && err.code !== 'UNREACHABLE') return { response: SAY.cantRestart(lang), actions: [], lang }; throw err; }
+        await play(leaderIp);
+        nowPlayingOn(speaker);
+        break;
       case 'louder': case 'quieter': {
         const by = ask.op === 'louder' ? SAID_STEP : -SAID_STEP;
         // Rooms playing together go up together, as the Music page's All rooms does.
