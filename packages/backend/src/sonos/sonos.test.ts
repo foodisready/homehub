@@ -844,6 +844,32 @@ describe('Sonos speakers', () => {
       assert.ok(!sonos.sent.some((x) => x.action === 'SetAVTransportURI' && /dev-/.test(x.body)), 'no Sonos was touched');
     });
 
+    it('with someone else’s Spotify, only the home’s speakers, never their phone or what they’re playing; never a protected device', async () => {
+      spSent.length = 0;
+      // A voice speaker plays with the household’s Spotify: the Echo is fine, Jeff’s phone isn’t.
+      assert.equal((await nlp.runMusicCommand('play Good Riddance on the echo', 'voice'))!.response, 'Playing Good Riddance (Time of Your Life) by Green Day on theone’s Echo Show 5 2nd Gen.');
+      assert.equal((await nlp.runMusicCommand('pause the music on the pixel', 'voice'))!.response, 'There’s no Sonos speaker for “pixel”.');
+      // No room, no Sonos playing, Jeff’s Spotify playing on the Office Display: not the voice speaker’s to pause.
+      spPlaying = { device: spDevices[0], is_playing: true };
+      try {
+        const before = spSent.length;
+        await nlp.runMusicCommand('pause the music', 'voice');
+        assert.equal(spSent.slice(before).filter((x) => x.includes('/pause')).length, 0);
+      } finally { spPlaying = null; }
+      // A protected device Spotify also lists isn’t reached through it.
+      db.prepare("INSERT INTO devices (alias, ip, room, driver_type, is_protected) VALUES ('Office Display', '10.9.9.9', 'Office', 'lgtv', 1)").run();
+      try {
+        const before = spSent.length;
+        assert.doesNotMatch((await nlp.runMusicCommand('play Good Riddance on the office display', who))!.response, /Office Display/);
+        assert.equal(spSent.length, before);
+      } finally { db.prepare("DELETE FROM devices WHERE alias = 'Office Display'").run(); }
+      // A protected Sonos named: refused, not looked for on Spotify.
+      db.prepare("UPDATE devices SET is_protected = 1 WHERE alias = 'Living room Sonos'").run();
+      try {
+        assert.equal((await nlp.runMusicCommand('play Good Riddance in the living room', who))!.response, 'Living room Sonos is protected, so it can only be changed from its card.');
+      } finally { db.prepare('UPDATE devices SET is_protected = 0').run(); }
+    });
+
     it('a protected speaker is left alone, and asked for by name is refused', async () => {
       db.prepare("UPDATE devices SET is_protected = 1 WHERE alias = 'Living room Sonos'").run();
       try {

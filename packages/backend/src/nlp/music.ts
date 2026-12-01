@@ -307,23 +307,42 @@ export function connectForRoom(said: string, devices: ConnectDevice[]): ConnectD
   return hits.length === 1 ? hits[0] : null;
 }
 
+/** The home's own speakers, as Spotify calls them: an Echo, a Google speaker or display, a TV or a receiver. */
+const HOME_SPEAKER = /^(?:Speaker|CastAudio|CastVideo|TV|AVR|STB|AudioDongle)$/;
+
+/**
+ * The Spotify speakers that may be used. With someone else's Spotify (the asker has none, or a voice
+ * speaker asked), only the home's own speakers: never that person's phone or computer. Never one named
+ * like a protected HomeHub device, such as a protected Sonos that Spotify also lists.
+ */
+function usable(devices: ConnectDevice[], own: boolean): ConnectDevice[] {
+  const locked = allSpeakers().filter((s) => isProtectedDevice(s)).map((s) => fold(s.alias).trim());
+  const lockedOthers = (getDb().prepare('SELECT alias FROM devices WHERE is_protected = 1').all() as { alias: string }[]).map((d) => fold(d.alias).trim());
+  const protectedNames = new Set([...locked, ...lockedOthers]);
+  return devices.filter((d) => (own || HOME_SPEAKER.test(d.type)) && !protectedNames.has(fold(d.name).trim()));
+}
+
 /** The Spotify account and speaker, for a room no Sonos speaker is in. Null when there's none, or no Spotify. */
 async function connectFor(room: string, who: string): Promise<{ user: number; device: ConnectDevice } | null> {
   const user = spotifyUser(who);
   if (!user) return null;
   try {
-    const device = connectForRoom(room, await connectDevices(user.id));
+    const device = connectForRoom(room, usable(await connectDevices(user.id), user.own));
     return device ? { user: user.id, device } : null;
   } catch { return null; }
 }
 
-/** With no room said and no Sonos playing: the Spotify speaker playing now, if any. */
+/**
+ * With no room said and no Sonos playing: what the asker's own Spotify is playing, if it's on one of the
+ * home's speakers. Never someone else's Spotify: what they're listening to is theirs.
+ */
 async function connectPlayingNow(who: string): Promise<{ user: number; device: ConnectDevice } | null> {
   const user = spotifyUser(who);
-  if (!user) return null;
+  if (!user?.own) return null;
   try {
     const now = await connectNowPlaying(user.id);
-    return now?.playing ? { user: user.id, device: now.device } : null;
+    if (!now?.playing || !usable([now.device], false).length) return null;
+    return { user: user.id, device: now.device };
   } catch { return null; }
 }
 
@@ -511,8 +530,11 @@ export async function runMusicCommand(text: string, who: string): Promise<MusicA
   const rows = speakerRows();
   let speaker: Speaker | null = null;
   let room = ask.room;
-  // A room no Sonos speaker is in may be a Spotify speaker: a Google speaker, an Echo.
+  // A room no Sonos speaker is in may be a Spotify speaker: a Google speaker, an Echo. A protected
+  // speaker named is refused here, before Spotify is asked.
   if (room && !speakerForRoom(room)) {
+    const locked = speakerForRoom(room, allSpeakers());
+    if (locked && isProtectedDevice(locked)) return { response: SAY.protectedOne(lang, locked.alias), actions: [], lang };
     const on = await connectFor(room, who);
     if (on) return runOnConnect(ask, on, who);
   }
