@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { getDb } from '../db';
 import { logger } from '../logger';
-import { allForSharing, guessKind, kindOf, setAllShared, shareBlock, sharingOn, unnamed } from '../matter/bridge/shared';
+import { allForSharing, cleanAppName, guessKind, kindOf, setAllShared, shareBlock, sharingOn, unnamed } from '../matter/bridge/shared';
 
 // matter.js loads only when sharing is used.
 const bridge = () => import('../matter/bridge/bridge');
@@ -27,6 +27,7 @@ async function view() {
       guessedKind: guessKind(d.alias, nicknames(d.nicknames)),
       block,
       unnamed: unnamed(d.alias),
+      appName: d.matter_name,
     };
   });
   return { ...status, devices };
@@ -52,12 +53,17 @@ matterBridgeRouter.put('/', async (req: Request, res: Response) => {
   } catch (err) { fail(res, err); }
 });
 
-// PUT /api/matter-bridge/devices/:id { shared?, kind? } — share a device or not, and show it as a light or a plug
+// PUT /api/matter-bridge/devices/:id { shared?, kind?, name? } — share a device or not, show it as a light or a plug,
+// and the name the other apps get (null for its own)
 matterBridgeRouter.put('/devices/:id', async (req: Request, res: Response) => {
   const id = Number(req.params.id);
   const row = allForSharing().find((d) => d.id === id);
   if (!row) return res.status(404).json({ error: 'Device not found', code: 'DEVICE_NOT_FOUND' });
   const { shared, kind } = req.body ?? {};
+  let name: string | null | undefined;
+  try { name = cleanAppName(req.body?.name); } catch (err) {
+    return res.status(400).json({ error: (err as Error).message, code: 'VALIDATION_ERROR' });
+  }
   if (shared !== undefined && typeof shared !== 'boolean') return res.status(400).json({ error: 'shared must be true or false', code: 'VALIDATION_ERROR' });
   if (kind !== undefined && kind !== 'light' && kind !== 'plug' && kind !== null) return res.status(400).json({ error: "kind must be 'light' or 'plug'", code: 'VALIDATION_ERROR' });
   const block = shareBlock(row);
@@ -65,6 +71,7 @@ matterBridgeRouter.put('/devices/:id', async (req: Request, res: Response) => {
   const db = getDb();
   if (shared !== undefined) db.prepare('UPDATE devices SET matter_share = ? WHERE id = ?').run(shared ? 1 : 0, id);
   if (kind !== undefined) db.prepare('UPDATE devices SET matter_kind = ? WHERE id = ?').run(kind, id);
+  if (name !== undefined) db.prepare('UPDATE devices SET matter_name = ? WHERE id = ?').run(name === row.alias ? null : name, id);
   try {
     if (sharingOn()) await (await bridge()).sync();
     res.json(await view());

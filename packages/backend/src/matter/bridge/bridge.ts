@@ -12,7 +12,7 @@ import { getAllCachedStates } from '../../kasa/device.cache';
 import { applyPower, assistantMaySwitch, type PowerDevice } from '../../devices/power';
 import { withActivity } from '../../activity/activity';
 import { onDeviceChange } from '../../socket';
-import { appName, labelFor, sharedDevices, sharingOn, type ShareKind } from './shared';
+import { appLabelOf, appName, sharedDevices, sharingOn, type ShareKind } from './shared';
 
 /**
  * HomeHub as a Matter bridge: one accessory in Apple Home, Google Home or Alexa, with each shared
@@ -199,7 +199,7 @@ async function syncNow(): Promise<void> {
   }
   const cache = getAllCachedStates();
   for (const d of want.values()) {
-    const label = labelFor(d.alias);
+    const label = appLabelOf(d);
     const now = cache.get(d.id);
     const existing = endpoints.get(d.id);
     if (existing) {

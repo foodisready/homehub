@@ -24,6 +24,7 @@ export interface ShareableRow {
   nicknames: string | null;
   matter_share: number;
   matter_kind: string | null;
+  matter_name: string | null;
 }
 
 export function shareBlock(d: Pick<ShareableRow, 'id' | 'alias' | 'driver_type' | 'is_protected'>): ShareBlock | null {
@@ -50,7 +51,7 @@ const nicknamesOf = (raw: string | null): string[] => {
 export const kindOf = (d: Pick<ShareableRow, 'alias' | 'nicknames' | 'matter_kind'>): ShareKind =>
   d.matter_kind === 'light' || d.matter_kind === 'plug' ? d.matter_kind : guessKind(d.alias, nicknamesOf(d.nicknames));
 
-const COLUMNS = 'id, alias, driver_type, is_protected, nicknames, matter_share, matter_kind';
+const COLUMNS = 'id, alias, driver_type, is_protected, nicknames, matter_share, matter_kind, matter_name';
 
 /** Every device, for the Settings page. */
 export function allForSharing(): ShareableRow[] {
@@ -75,6 +76,20 @@ export function setAllShared(on: boolean): number {
 /** A device still named by its address, e.g. "192.168.86.208": it would show as that number in the other app. */
 export const unnamed = (alias: string): boolean => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(alias.trim());
 
+/** The name the other apps get: the one chosen for them, or the device's own. */
+export const appLabelOf = (d: Pick<ShareableRow, 'alias' | 'matter_name'>): string => labelFor(d.matter_name?.trim() || d.alias);
+
+/** A name chosen for the other apps, as saved: trimmed, at most 32 bytes (Matter's limit), or null for the device's own. */
+export function cleanAppName(raw: unknown): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  if (typeof raw !== 'string') throw new Error('name must be text');
+  const name = raw.replace(/\s+/g, ' ').trim();
+  if (!name) return null;
+  if (Buffer.byteLength(name) > 32) throw new Error('A name for the other apps can be at most 32 characters (fewer for 廣東話 or tiếng Việt).');
+  return name;
+}
+
 /** The name shown in the other app. Matter allows 32 bytes. */
 export function labelFor(alias: string): string {
   const bytes = Buffer.from(alias, 'utf8');
@@ -88,6 +103,8 @@ export function labelFor(alias: string): string {
 export function appName(vendorId: number | undefined, label?: string): string {
   switch (vendorId) {
     case 0x1349: return 'Apple Home';
+    // Apple adds this second pairing itself, so its devices can share the accessory again. Leave it.
+    case 0x1384: return 'Apple Home (iCloud Keychain)';
     case 0x6006: return 'Google Home';
     case 0x1217: return 'Alexa';
     case 0x110a: return 'SmartThings';

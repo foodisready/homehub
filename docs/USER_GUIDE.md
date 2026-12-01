@@ -1074,11 +1074,11 @@ Set it up in **Settings → Alexa, Google & Apple Home** (administrators only):
    - **Alexa:** Alexa app → **+** → **Device** → **Other** → **Matter**. It needs an Echo that supports Matter.
 3. For a second or third app, select **Add another app**. The same code then works for 15 minutes.
 
-Devices keep the names they have in HomeHub; rename them in the other app if you like. Ticking or unticking a device shows or removes it there within a few seconds. Activity shows what each app switched, such as "turned on from Apple Home".
+The other apps get one name for each device: Matter has no nicknames, so 廚房燈 or "counter lights" don't reach them. That's its name in HomeHub, or a shorter one you type under **Name in other apps**, such as "Kitchen lights" for Kitchen ceiling lights: easier to say to Google or Alexa, and it changes nothing in HomeHub. Leave it empty for the device's own name. An app may keep the name it first got: if a new one doesn't show, rename the device in that app, which you can always do there anyway. Ticking or unticking a device shows or removes it there within a few seconds. Activity shows what each app switched, such as "turned on from Apple Home".
 
 Garage doors, cameras, water valves and protected devices are never shared, because the other app would get round HomeHub's safeguards; their tick box says why. A device made protected after it was shared stops working in the other app at once. Matter devices HomeHub already uses aren't shared again: add them to the other app directly.
 
-**Connected apps** lists each app; **Remove** disconnects one. Remove HomeHub in that app too. **Start again** disconnects them all and makes a new code. Sharing uses about 230 MB more of the HomeHub computer's memory while it's on, and nothing while it's off. A backup HomeHub never shares, and the pairing code isn't in backups: after restoring onto a new computer, turn sharing on and add HomeHub to each app again.
+**Connected apps** lists each app; **Remove** disconnects one. Apple Home shows twice, as Apple Home and Apple Home (iCloud Keychain): Apple adds the second itself so your Apple devices can share HomeHub, so leave it. Remove HomeHub in that app too. **Start again** disconnects them all and makes a new code. Sharing uses about 230 MB more of the HomeHub computer's memory while it's on, and nothing while it's off. A backup HomeHub never shares, and the pairing code isn't in backups: after restoring onto a new computer, turn sharing on and add HomeHub to each app again.
 
 ## Troubleshooting
 

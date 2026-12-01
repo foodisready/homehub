@@ -353,7 +353,7 @@ HomeHub appears as a Matter bridge, with each shared device behind it. Every rou
 
 - `GET /api/matter-bridge`: the view. Doesn't load matter.js while sharing is off.
 - `PUT /api/matter-bridge` `{ "enabled": boolean }`: turn sharing on (starts the bridge) or off (stops it, keeping pairings).
-- `PUT /api/matter-bridge/devices/:id` `{ "shared"?: boolean, "kind"?: "light" | "plug" | null }`: share a device or not, and what it shows as (`null` goes back to the guess). **409** `NOT_SHAREABLE` with `block` for a blocked device.
+- `PUT /api/matter-bridge/devices/:id` `{ "shared"?: boolean, "kind"?: "light" | "plug" | null, "name"?: string | null }`: share a device or not, what it shows as (`null` goes back to the guess), and its name in the other apps (`name`: at most 32 bytes, Matter's limit; empty, `null` or the device's own name clears it). Each device in the view has `appName`, `null` when the apps get its own name. **400** for a longer name; **409** `NOT_SHAREABLE` with `block` for a blocked device. Connected apps are named from their vendor ID: Apple Home (0x1349), Apple Home (iCloud Keychain) (0x1384, Apple's own second pairing), Google Home, Alexa, SmartThings.
 - `PUT /api/matter-bridge/devices` `{ "shared": boolean }`: share every device that may be shared, or none. Blocked devices are left as they are. Each device in the view also has `unnamed`: true when it's still named by its IP address.
 - `POST /api/matter-bridge/pairing`: "Add another app": the code works again for 15 minutes. **409** `SHARING_OFF` while off.
 - `DELETE /api/matter-bridge/apps/:index`: disconnect one app.

@@ -6,7 +6,7 @@ import qrcode from 'qrcode-generator';
 type Kind = 'light' | 'plug';
 type Block = 'garage' | 'camera' | 'protected' | 'matter' | 'unsupported';
 
-interface SharedDevice { id: number; alias: string; shared: boolean; kind: Kind; guessedKind: Kind; block: Block | null; unnamed: boolean }
+interface SharedDevice { id: number; alias: string; shared: boolean; kind: Kind; guessedKind: Kind; block: Block | null; unnamed: boolean; appName: string | null }
 interface BridgeView {
   enabled: boolean;
   running: boolean;
@@ -85,6 +85,8 @@ const QUIET_ZONE = 4;
     .dev label { display:flex; align-items:center; gap:0.5rem; flex:1; min-width:10rem; }
     .dev input[type=checkbox] { width:1.05rem; height:1.05rem; }
     .dev select { font-size:0.82rem; padding:0.2rem 0.4rem; }
+    .appname { flex-basis:100%; display:flex; align-items:center; gap:0.4rem; margin:0 0 0 1.6rem; font-size:0.78rem; color:var(--text-muted); }
+    .appname input { flex:1; min-width:0; max-width:16rem; font-size:0.82rem; padding:0.2rem 0.45rem; }
     .why { flex-basis:100%; font-size:0.75rem; color:var(--text-muted); margin:-0.15rem 0 0 1.6rem; }
     .btn-sm { padding:0.35rem 0.8rem; font-size:0.82rem; }
     .row { display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.7rem; }
@@ -141,7 +143,7 @@ const QUIET_ZONE = 4;
       }
 
       <h3>Devices to share</h3>
-      <p class="muted">Each shows in the other app under the name it has here. “Shows as” decides its icon there, and whether “turn off the lights” includes it.</p>
+      <p class="muted">Each shows in the other apps under its name here, or under the <b>name in other apps</b> you give it: a short one that’s easy to say, such as “Kitchen lights”. The other apps get only that one name, not its nicknames. “Shows as” decides its icon there, and whether “turn off the lights” includes it.</p>
       <div class="row">
         <button type="button" class="btn-sm btn-ghost" [disabled]="busy() || allShared()" (click)="shareAll(true)">Share all lights and plugs</button>
         <button type="button" class="btn-sm btn-ghost" [disabled]="busy() || noneShared()" (click)="shareAll(false)">Share none</button>
@@ -160,6 +162,12 @@ const QUIET_ZONE = 4;
               <option value="light">Shows as a light</option>
               <option value="plug">Shows as a plug</option>
             </select>
+            @if (d.shared) {
+              <label class="appname">Name in other apps
+                <input type="text" maxlength="32" [value]="d.appName ?? ''" [placeholder]="d.alias" [disabled]="busy()"
+                       (change)="setAppName(d, $any($event.target).value)" [attr.aria-label]="'Name of ' + d.alias + ' in other apps'" />
+              </label>
+            }
           } @else {
             <div class="why">{{ blocked[d.block] }}</div>
           }
@@ -253,6 +261,9 @@ export class MatterBridgeComponent implements OnInit, OnDestroy {
   shareAll(on: boolean): void { this.send(this.http.put('/api/matter-bridge/devices', { shared: on })); }
   setEnabled(on: boolean): void { this.send(this.http.put('/api/matter-bridge', { enabled: on })); }
   setShared(d: SharedDevice, shared: boolean): void { this.send(this.http.put(`/api/matter-bridge/devices/${d.id}`, { shared })); }
+  /** Empty goes back to the device's own name. */
+  setAppName(d: SharedDevice, name: string): void { this.send(this.http.put(`/api/matter-bridge/devices/${d.id}`, { name: name.trim() || null })); }
+
   setKind(d: SharedDevice, kind: Kind): void { this.send(this.http.put(`/api/matter-bridge/devices/${d.id}`, { kind })); }
   addAnother(): void { this.send(this.http.post('/api/matter-bridge/pairing', {})); }
 

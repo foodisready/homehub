@@ -168,6 +168,14 @@ describe('Sharing with Alexa, Google & Apple Home', { timeout: 120_000 }, () => 
     };
     const info = find(node.getDevices())!.getClusterClient(BridgedDeviceBasicInformation.Cluster)!;
     assert.equal(await info.getNodeLabelAttribute(true), 'Kitchen lights');
+
+    // A name chosen for the other apps wins over HomeHub's own, and clearing it brings that back.
+    db.prepare("UPDATE devices SET matter_name = 'Ceiling' WHERE id = ?").run(ids['Kitchen ceiling lights']);
+    await bridge.sync();
+    assert.equal(await info.getNodeLabelAttribute(true), 'Ceiling');
+    db.prepare('UPDATE devices SET matter_name = NULL WHERE id = ?').run(ids['Kitchen ceiling lights']);
+    await bridge.sync();
+    assert.equal(await info.getNodeLabelAttribute(true), 'Kitchen lights');
   });
 
   it('shares all, or none, never a blocked device', () => {

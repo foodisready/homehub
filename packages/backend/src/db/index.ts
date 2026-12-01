@@ -219,6 +219,8 @@ function migrate(db: Database.Database): void {
   // Shared with Apple Home, Google Home and Alexa (the Matter bridge), and what it shows as there: 'light' or 'plug'.
   try { db.exec('ALTER TABLE devices ADD COLUMN matter_share INTEGER NOT NULL DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE devices ADD COLUMN matter_kind TEXT'); } catch {}
+  // The name Apple Home, Google Home and Alexa get, when it isn't the device's own (one name: Matter has no nicknames).
+  try { db.exec('ALTER TABLE devices ADD COLUMN matter_name TEXT'); } catch {}
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_devices_mac ON devices(driver_type, mac) WHERE mac IS NOT NULL');
 
   // Recreate schedules to add auto_off trigger type + duration_minutes column
