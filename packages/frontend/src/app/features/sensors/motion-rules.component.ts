@@ -103,6 +103,7 @@ interface FoundSensor { ip: string; name: string; model: string; needsLogin: boo
     .card-rule .now { font-size: 0.8rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
     .card-rule .now.live { color: #4ade80; font-weight: 600; }
     .card-rule .now.warn { color: #fbbf24; }
+    .meta .warn { color: #fbbf24; }
     .add { width: 100%; border: 1px dashed var(--border); border-radius: 16px; padding: 0.8rem; background: none; color: var(--accent); font-weight: 600; }
     .page-in { animation: hh-slide .28s cubic-bezier(.2, .8, .2, 1); }
     .btn-remove { background: transparent; border: 1px solid var(--border); color: var(--text-muted); padding: 0.3rem 0.7rem; font-size: 0.8rem; }
@@ -115,7 +116,7 @@ interface FoundSensor { ip: string; name: string; model: string; needsLogin: boo
         <button type="button" class="card-rule" (click)="openRule(rule.id)">
           <span class="what"><b>{{ sensorName(rule) }}</b><span class="arrow" aria-hidden="true">→</span><b>{{ lightNames(rule) }}</b></span>
           <span class="how">{{ summary(rule) }}</span>
-          <span class="now" [class.live]="rule.status.kind === 'occupied' || rule.status.kind === 'counting'" [class.warn]="!hasSensor(rule) || rule.status.kind === 'offline'">{{ nowText(rule) }}</span>
+          <span class="now" [class.live]="rule.status.kind === 'occupied' || rule.status.kind === 'counting'" [class.warn]="!hasSensor(rule) || rule.status.kind === 'offline' || rule.status.kind === 'no_power'">{{ nowText(rule) }}</span>
         </button>
       }
       <button type="button" class="add" (click)="openRule('new')">+ Add motion light</button>
@@ -144,8 +145,10 @@ interface FoundSensor { ip: string; name: string; model: string; needsLogin: boo
             }
             @case ('held') { {{ rule.lights.length > 1 ? 'A light is' : 'The light is' }} on a keep-on timer, so this rule won't turn it off yet. }
             @case ('offline') { {{ rule.lights.length > 1 ? 'The lights are offline.' : 'The light is offline.' }} }
+            @case ('no_power') { {{ noPowerNote(rule) }} }
             @default { {{ offText(rule) }} Last motion {{ rule.lastMotionAt | date:'short' }} }
           }
+          @if (rule.status.kind !== 'no_power' && noPowerNote(rule); as note) { <div class="warn">{{ note }}</div> }
           @if (skippedNote(rule); as note) { <div>{{ note }}</div> }
         </div>
         <div class="sensor">
@@ -417,6 +420,7 @@ export class MotionRulesComponent implements OnInit, OnDestroy {
       case 'occupied': return 'Motion now';
       case 'counting': return `Off in ${this.countdown(rule.status)}`;
       case 'held': return 'On a keep-on timer';
+      case 'no_power': return 'No power: wall switch?';
       case 'offline': return rule.lights.length > 1 ? 'Lights offline' : 'Light offline';
       default: return rule.lastMotionAt ? `Off · last motion ${this.ago(rule.lastMotionAt)}` : 'Off';
     }
@@ -488,8 +492,17 @@ export class MotionRulesComponent implements OnInit, OnDestroy {
   lightState(rule: MotionRule, light: MotionRule['lights'][number], device: Device): string {
     if (!device.online) return 'Offline';
     if (!device.state) return 'Off';
+    if (light.status.kind === 'no_power') return 'On, but no power';
     if (rule.lights.length > 1 && light.status.kind === 'counting') return `On, off in ${this.countdown(light.status)}`;
     return 'On';
+  }
+
+  /** Lights that are on but drawing no power, usually cut at the wall switch: motion can't light them. */
+  noPowerNote(rule: MotionRule): string | null {
+    const dark = rule.lights.filter((l) => l.status.kind === 'no_power').map((l) => l.alias);
+    if (!dark.length) return null;
+    const names = dark.length === 1 ? dark[0] : `${dark.slice(0, -1).join(', ')} and ${dark.at(-1)}`;
+    return `${names} ${dark.length === 1 ? 'is' : 'are'} on but drawing no power, so the wall switch may be off. Motion can't light ${dark.length === 1 ? 'it' : 'them'} until it's switched back on; then ${dark.length === 1 ? 'its' : 'their'} time starts again.`;
   }
 
   countdown(status: { offAt?: string }): string {

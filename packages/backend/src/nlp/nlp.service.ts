@@ -1,4 +1,5 @@
 import { answerAppNamesQuestion } from './app-names';
+import { runMusicCommand } from './music';
 import SunCalc from 'suncalc';
 import { solarLocation } from '../home/home-settings';
 import { getDb } from '../db';
@@ -694,6 +695,9 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // "What does Alexa call the kitchen lights?": only read, and before the commands, as "call" isn't one.
   const appNames = answerAppNamesQuestion(text);
   if (appNames) return { response: appNames.response, actions: [] };
+  // "Play Good Riddance in the kitchen", 下一首, "volume 30": the Sonos speakers, before the device commands.
+  const music = await runMusicCommand(text, who);
+  if (music) return { response: music.response, actions: music.actions };
   const ruled = await runVacuumCommand(text) ?? await runPowerCommand(text) ?? await runNativeCommand(text);
   if (ruled?.ask) {
     // Turning a thermostat off: asked first, and done on a yes (byAnswer).

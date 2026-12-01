@@ -331,6 +331,21 @@ describe('Away mode', () => {
       assert.throws(() => a.saveAwaySettings({ lights: [9999] }), /no device 9999/);
       assert.deepEqual(a.awayView().lamps.map((l) => l.alias), ['Living room lamp']);
     });
+
+    it('offers no speakers, TVs or devices still named by their address, unless already chosen', () => {
+      const add = db.prepare('INSERT INTO devices (alias, ip, driver_type) VALUES (?, ?, ?)');
+      const sonos = Number(add.run('Kitchen Sonos', '10.0.0.40', 'sonos').lastInsertRowid);
+      const tv = Number(add.run('Den TV', '10.0.0.41', 'lgtv').lastInsertRowid);
+      const bare = Number(add.run('10.0.0.42', '10.0.0.42', 'kasa').lastInsertRowid);
+      try {
+        assert.deepEqual(a.awayView().lamps.map((l) => l.alias), ['Living room lamp']);
+        a.saveAwaySettings({ lights: [sonos] });
+        assert.deepEqual(a.awayView().lamps.map((l) => l.alias), ['Kitchen Sonos', 'Living room lamp'], 'so it can be unchosen');
+      } finally {
+        a.saveAwaySettings({ lights: [] });
+        db.prepare('DELETE FROM devices WHERE id IN (?, ?, ?)').run(sonos, tv, bare);
+      }
+    });
   });
 
   describe('settings', () => {

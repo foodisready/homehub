@@ -79,10 +79,27 @@ USER_GUIDE (new section and Contents entry, then rebuild guide sections), API_SP
 ## Learned while building
 
 - An app is added while the bridge's commissioning window is open: always, until the first app pairs; then for 15 minutes after "Add another app". matter.js only lets a paired app open that window through the cluster command, so HomeHub opens it through matter.js's `DeviceCommissioner` directly, and disconnects an app through its `Fabric.leave()`.
-- HomeHub isn't Matter-certified, so it uses the test vendor ID 0xFFF1 and product 0x8000. Apple Home warns "Uncertified Accessory" and adds it anyway. Google Home only adds it if the Google account has a Developer Console project with a Matter integration for that vendor and product. Alexa is expected to add it; to be confirmed.
+- HomeHub isn't Matter-certified, so it uses the test vendor ID 0xFFF1 and product 0x8000. Apple Home warns "Uncertified Accessory" and adds it anyway. Google Home only adds it if the Google account has a Developer Console project with a Matter integration for that vendor and product. Alexa adds it too (confirmed 2026-11-30).
 - A device renamed or deleted in HomeHub reaches the bridge within a minute (it rechecks its list every minute).
 
 ## Decided (2026-11-30)
 
 - All three assistants will be used: Apple Home (Apple TV hub), Google Home and Alexa. Phase 2 is required, not optional.
 - The Settings page is called **Alexa, Google & Apple Home**.
+
+## Certification (looked into 2026-12-01; not now)
+
+Being Matter-certified would remove Apple's "Uncertified Accessory" warning and Google's Developer Console step, allow the Matter logo, and open the separate **Works with Google Home**, **Works with Alexa** and **Works with Apple Home** programmes (each needs Matter certification first). Until then, say "use it with Alexa, Google Home and Apple Home" in plain words: no logos or "Works with" badges.
+
+What it takes:
+
+1. **Join the Connectivity Standards Alliance (CSA)** at Adopter level, the lowest that can certify. Usually quoted at about $7,000 a year; one source gives $20,000, so check CSA's current price list. Members get their own **Vendor ID**, replacing the test 0xFFF1 / 0x8000.
+2. **Test at an Authorised Test Lab (ATL).** Labs quote their own prices. Then CSA's certification fee per product (about $2,000 in 2023).
+3. **Device attestation.** Each certified device carries its own Device Attestation Certificate, from a CSA-approved certificate provider, listed on CSA's Distributed Compliance Ledger, with a private key that must stay secret on that device. This fits HomeHub boxes made and provisioned before they ship. It doesn't fit a free download installed on anyone's Pi, since the same key can't be handed to everyone.
+4. **Recertify after changes.** FastTrack makes later versions cheaper once the first certification is done.
+
+There's also a **software component** certification, for software running on a supported operating environment: a Linux Matter bridge (Becker-Antriebe, 2026) and the Open Home Foundation Matter Server (Home Assistant) are certified that way. It's the same membership and testing, and attestation still applies to the product.
+
+**Decided:** not now. For one household, uncertified works fully: one warning in Apple, one 10-minute Google step. Revisit when HomeHub is sold as a box (see the homehub-business plans). Before paying anything, get an ATL quote and CSA's current fees, and check whether matter.js (HomeHub's Matter library) is certified as a component, which could shorten testing.
+
+Sources: [AWS Matter FAQs](https://docs.aws.amazon.com/prescriptive-guidance/latest/strategy-matter-standard/fa-qs.html), [How Matter certification works](https://matter-smarthome.de/en/development/how-the-matter-certification-works/), [Future Electronics](https://www.futureelectronics.com/ftm/power-management/future-electronics-understanding-matter-certification), [FastTrack FAQ](https://handbook.buildwithmatter.com/certification/fast-track-recertification-faq/), [Nordic: Matter certification](https://nrfconnectdocs.nordicsemi.com/ncs/latest/nrf/protocols/matter/end_product/certification.html), [CSA: Matter Compliant Platform Certification](https://csa-iot.org/newsroom/matter-compliant-platform-certification-building-on-proven-foundations-for-faster-trusted-smart-home-innovation/), [Home Assistant: Matter certification](https://www.home-assistant.io/blog/2025/03/10/matter-certification/).

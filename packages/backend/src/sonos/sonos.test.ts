@@ -650,4 +650,148 @@ describe('Sonos speakers', () => {
       assert.equal((await post(kitchen, 'group-volume', { step: 5 })).status, 400);
     });
   });
+
+  describe('music by Chat and voice', () => {
+    let nlp: typeof import('../nlp/music');
+    let spotifyServer: http.Server;
+    const searches: string[] = [];
+    const id22 = (c: string) => c.repeat(22);
+    const track = (id: string, name: string, artist: string) => ({ uri: `spotify:track:${id22(id)}`, name, artists: [{ name: artist }], album: { uri: `spotify:album:${id22(id.toUpperCase())}`, name: `${name} album`, images: [] } });
+    const page = <T>(items: T[]) => ({ items, total: items.length, next: null });
+
+    before(async () => {
+      nlp = await import('../nlp/music');
+      spotifyServer = http.createServer((req, res) => {
+        const u = new URL(req.url ?? '', 'http://x');
+        res.setHeader('content-type', 'application/json');
+        if (u.pathname === '/api/search') {
+          const q = u.searchParams.get('q') ?? '';
+          searches.push(q);
+          if (/good riddance/i.test(q)) return res.end(JSON.stringify({ tracks: page([track('g', 'Good Riddance (Time of Your Life)', 'Green Day')]), albums: page([]), playlists: page([]) }));
+          if (/陳奕迅/.test(q)) return res.end(JSON.stringify({ tracks: page([track('e', '十年', '陳奕迅')]), albums: page([]), playlists: page([{ uri: `spotify:playlist:${id22('p')}`, name: '陳奕迅 精選', owner: { display_name: 'Fan' }, images: [] }]) }));
+          if (/live in berlin/i.test(q)) return res.end(JSON.stringify({ tracks: page([]), albums: page([{ uri: `spotify:album:${id22('b')}`, name: 'Live in Berlin', artists: [{ name: 'Depeche Mode' }], images: [] }]), playlists: page([]) }));
+          return res.end(JSON.stringify({ tracks: page([]), albums: page([]), playlists: page([]) }));
+        }
+        if (u.pathname === '/api/me/playlists') return res.end(JSON.stringify(page([{ uri: `spotify:playlist:${id22('c')}`, name: 'Sunday Chill', owner: { display_name: 'Jeff' }, images: [] }])));
+        if (u.pathname === '/api/me/albums') return res.end(JSON.stringify(page([])));
+        res.statusCode = 404; res.end('{}');
+      });
+      await new Promise<void>((ok) => spotifyServer.listen(0, '127.0.0.1', () => ok()));
+      const sp = await import('../spotify/spotify');
+      const port = (spotifyServer.address() as AddressInfo).port;
+      sp.setSpotifyForTests(`http://127.0.0.1:${port}/accounts`, `http://127.0.0.1:${port}/api`);
+      sp.setClientId('0123456789abcdef0123456789abcdef');
+      db.prepare("DELETE FROM devices WHERE driver_type = 'sonos'").run();
+      db.prepare("INSERT INTO devices (alias, ip, room, driver_type, driver_config, nicknames) VALUES ('Kitchen Sonos', '127.0.0.1', 'Kitchen', 'sonos', ?, ?)").run(JSON.stringify({ uuid: KITCHEN }), JSON.stringify(['廚房喇叭']));
+      db.prepare("INSERT INTO devices (alias, ip, room, driver_type, driver_config) VALUES ('Living room Sonos', 'localhost', 'Living room', 'sonos', ?)").run(JSON.stringify({ uuid: LIVING }));
+      const user = Number(db.prepare("INSERT INTO users (name, password_hash, role) VALUES ('Jeff', 'x', 'admin')").run().lastInsertRowid);
+      db.prepare('INSERT INTO spotify_accounts (user_id, refresh_token, access_token, expires_at) VALUES (?, ?, ?, ?)').run(user, 'rt', 'at', Date.now() + 3_600_000);
+      who = `user:${user}`;
+    });
+    let who = '';
+
+    after(() => { spotifyServer.close(); });
+    beforeEach(() => { searches.length = 0; });
+
+    const played = (host: string) => sonos.sent.filter((x) => x.host === host && (x.action === 'AddURIToQueue' || x.action === 'SetAVTransportURI'));
+
+    it('reads what to play, and the controls, in each language, and leaves everything else alone', () => {
+      const cases: [string, Record<string, unknown> | null][] = [
+        ['play Good Riddance by Green Day in the kitchen', { op: 'play', what: 'Good Riddance', by: 'Green Day', room: 'kitchen' }],
+        ['Play the album Dookie', { op: 'play', what: 'Dookie', kind: 'album' }],
+        ['play my Chill playlist', { op: 'play', what: 'Chill', kind: 'playlist' }],
+        ['play some Jacky Cheung', { op: 'play', what: 'Jacky Cheung', kind: 'artist' }],
+        ['next song', { op: 'next' }], ['turn it down', { op: 'quieter' }], ['set the volume to 25 in the kitchen', { op: 'volume', level: 25, room: 'kitchen' }],
+        ['pause the music', { op: 'pause' }], ['play music', { op: 'resume' }],
+        ['喺廚房播陳奕迅嘅歌', { op: 'play', what: '陳奕迅', kind: 'artist', room: '廚房', lang: 'yue' }],
+        ['播陳奕迅嘅十年', { op: 'play', what: '十年', by: '陳奕迅', lang: 'yue' }],
+        ['播放周杰伦的专辑', { op: 'play', what: '周杰伦', kind: 'album', lang: 'zh' }],
+        ['下一首', { op: 'next' }], ['大聲啲', { op: 'louder', lang: 'yue' }], ['细声点', { op: 'quieter', lang: 'zh' }],
+        ['音量調到三十', { op: 'volume', level: 30 }], ['暫停音樂', { op: 'pause' }],
+        ['phát bài Diễm Xưa', { op: 'play', what: 'Diễm Xưa', kind: 'track', lang: 'vi' }],
+        ['phát nhạc Trịnh Công Sơn ở phòng khách', { op: 'play', what: 'Trịnh Công Sơn', kind: 'artist', room: 'phòng khách' }],
+        ['bài tiếp theo', { op: 'next' }], ['âm lượng 20', { op: 'volume', level: 20 }],
+        ['turn on the kitchen lights', null], ['turn off the kitchen sonos', null], ['what is playing', null],
+        ['開廚房燈', null], ['放水', null], ['bật đèn bếp', null],
+      ];
+      for (const [text, want] of cases) {
+        const got = nlp.readMusic(text) as Record<string, unknown> | null;
+        if (!want) { assert.equal(got, null, text); continue; }
+        for (const [k, v] of Object.entries(want)) assert.deepEqual(got?.[k], v, `${text}: ${k}`);
+      }
+    });
+
+    it('plays a Sonos Favorite by name, in the room said', async () => {
+      const r = (await nlp.runMusicCommand('play Morning Song in the kitchen', who))!;
+      assert.equal(r.response, 'Playing Morning Song on Kitchen Sonos.');
+      assert.ok(played('127.0.0.1').length, 'started on the kitchen');
+      assert.equal(played('localhost').length, 0);
+      assert.deepEqual(r.actions[0].result, { success: true, alias: 'Kitchen Sonos', title: 'Morning Song' });
+      assert.deepEqual(searches, [], 'no Spotify search needed');
+    });
+
+    it('finds a song on Spotify, by its artist, and plays it through Sonos', async () => {
+      const r = (await nlp.runMusicCommand('play Good Riddance by Green Day in the living room', who))!;
+      assert.equal(r.response, 'Playing Good Riddance (Time of Your Life) by Green Day on Living room Sonos.');
+      assert.deepEqual(searches, ['Good Riddance artist:Green Day']);
+      assert.match(played('localhost').map((x) => x.body).join(''), /spotify%3atrack%3agggg/);
+    });
+
+    it('in Cantonese: an artist’s songs, in a room said in Chinese, answered in Cantonese', async () => {
+      const r = (await nlp.runMusicCommand('喺廚房播陳奕迅嘅歌', who))!;
+      assert.equal(r.response, '喺 Kitchen Sonos 播緊歌單「陳奕迅 精選」。');
+      assert.match(played('127.0.0.1').map((x) => x.body).join(''), /spotify%3aplaylist%3apppp/);
+    });
+
+    it('plays the asker’s own playlist before searching', async () => {
+      const r = (await nlp.runMusicCommand('play my Sunday Chill playlist in the kitchen', who))!;
+      assert.equal(r.response, 'Playing the playlist Sunday Chill on Kitchen Sonos.');
+      assert.deepEqual(searches, []);
+    });
+
+    it('"in Berlin" that isn’t a room is part of the title', async () => {
+      const r = (await nlp.runMusicCommand('play Live in Berlin', who));
+      // Two speakers and nothing playing: which one?
+      assert.match(r!.response, /^Which speaker\?/);
+      sonos.state['127.0.0.1'] = 'PLAYING';
+      const r2 = (await nlp.runMusicCommand('play Live in Berlin', who))!;
+      assert.equal(r2.response, 'Playing the album Live in Berlin by Depeche Mode on Kitchen Sonos.');
+      assert.deepEqual(searches, ['Live in Berlin']);
+    });
+
+    it('someone without Spotify searches with the household’s; with no Spotify at all, says how', async () => {
+      const r = (await nlp.runMusicCommand('play Good Riddance in the kitchen', 'voice'))!;
+      assert.match(r.response, /^Playing Good Riddance/);
+      const rows = db.prepare('SELECT * FROM spotify_accounts').all();
+      db.prepare('DELETE FROM spotify_accounts').run();
+      try {
+        const none = (await nlp.runMusicCommand('播陳奕迅嘅十年 喺廚房', 'voice'))!;
+        assert.match(none.response, /^「十年」唔喺 Sonos 最愛入面/);
+      } finally {
+        for (const a of rows as { user_id: number; refresh_token: string; access_token: string; expires_at: number }[]) {
+          db.prepare('INSERT INTO spotify_accounts (user_id, refresh_token, access_token, expires_at) VALUES (?, ?, ?, ?)').run(a.user_id, a.refresh_token, a.access_token, a.expires_at);
+        }
+      }
+    });
+
+    it('next, louder, volume and pause go to the room said, or to what’s playing', async () => {
+      assert.equal((await nlp.runMusicCommand('next song in the kitchen', who))!.response, 'Next song on Kitchen Sonos.');
+      assert.ok(sonos.sent.some((x) => x.host === '127.0.0.1' && x.action === 'Next'));
+      sonos.state.localhost = 'PLAYING';
+      assert.equal((await nlp.runMusicCommand('大聲啲', who))!.response, 'Living room Sonos 大聲咗。');
+      assert.match(sonos.sent.find((x) => x.action === 'SetRelativeGroupVolume')!.body, new RegExp(`<Adjustment>${nlp.SAID_STEP}</Adjustment>`));
+      assert.equal((await nlp.runMusicCommand('âm lượng 20 ở phòng khách', who))!.response, 'Âm lượng Living room Sonos: 20.');
+      assert.equal(sonos.volume.localhost, 20);
+      assert.equal((await nlp.runMusicCommand('pause the music', who))!.response, 'Paused Living room Sonos.');
+      assert.equal(sonos.state.localhost, 'PAUSED_PLAYBACK');
+      assert.equal((await nlp.runMusicCommand('play music in the bathroom', who))!.response, 'There’s no Sonos speaker for “bathroom”.');
+    });
+
+    it('through Chat, with a tag for what’s playing', async () => {
+      const { processMessage } = await import('../nlp/nlp.service');
+      const r = await processMessage('play Morning Song in the kitchen', [], who, 'admin');
+      assert.equal(r.response, 'Playing Morning Song on Kitchen Sonos.');
+      assert.equal(r.actions[0].tool, 'play_music');
+    });
+  });
 });

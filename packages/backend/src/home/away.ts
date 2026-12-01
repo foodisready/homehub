@@ -115,6 +115,20 @@ export function mayLight(d: DeviceRow): boolean {
   return kindOf(d) !== 'thermostat' && d.driver_type !== 'roomba' && !isProtectedDevice(d);
 }
 
+/** Speakers and TVs: "on" doesn't make a room look lived in from outside. */
+const NOT_LAMPS = new Set(['sonos', 'lgtv']);
+
+/**
+ * Offered on the Away mode page as a lived-in light: not a speaker or TV, and named (one still called
+ * by its address, such as 192.168.86.208, is hard to tell apart). One already chosen is always offered, so
+ * it can be unchosen.
+ */
+export function offeredAsLamp(d: DeviceRow, chosen: number[]): boolean {
+  if (!mayLight(d)) return false;
+  if (chosen.includes(d.id)) return true;
+  return !NOT_LAMPS.has(d.driver_type ?? '') && d.alias.trim() !== d.ip && !/^\d{1,3}(\.\d{1,3}){3}$/.test(d.alias.trim());
+}
+
 /** The away targets for a thermostat: saved, else the edges of its allowed range. */
 export function awayTargets(id: number, settings = getAwaySettings()): Targets {
   const saved = settings.thermostats[String(id)];
@@ -517,6 +531,6 @@ export function awayView(): AwayView {
       cameras: count("SELECT COUNT(*) n FROM devices WHERE driver_type = 'wyze'") > 0,
       family: count('SELECT (SELECT COUNT(*) FROM checkins) + (SELECT COUNT(*) FROM reminders) n') > 0,
     },
-    lamps: devices().filter(mayLight).map((d) => ({ id: d.id, alias: d.alias, room: d.room })),
+    lamps: devices().filter((d) => offeredAsLamp(d, settings.lights)).map((d) => ({ id: d.id, alias: d.alias, room: d.room })),
   };
 }

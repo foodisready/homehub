@@ -59,6 +59,13 @@ describe('Which messages are questions about using HomeHub', () => {
       ['语音提醒怎么设置', 'reminders'],
       ['SOS hoạt động thế nào?', 'sos'],
       ['Làm sao thêm tầng vào bản đồ?', 'map'],
+      ['How do I add HomeHub to Google Home?', 'linked'],
+      ['how do I set up Alexa?', 'linked'],
+      ['how do I make the Apple TV a home hub?', 'linked'],
+      ['點樣加 HomeHub 落 Google Home？', 'linked'],
+      ['怎么连接 Alexa？', 'linked'],
+      ['Làm sao để kết nối Google Home?', 'linked'],
+      ['how do I add a Matter device from Google Home?', 'devices'],
     ];
     for (const [text, id] of cases) assert.equal(topic(text), id, text);
   });
@@ -126,6 +133,23 @@ describe('HomeHub’s own answers', () => {
     assert.match(a.response, /仲未有地圖/);
     assert.equal(a.help.links[0].label, '打開地圖');
     assert.deepEqual(a.help.links[0].query, { view: 'map' });
+  });
+
+  it('answers about Alexa, Google & Apple Home with whether this home shares, and the settings button', () => {
+    const db = getDb();
+    const off = answerHelp(helpQuestion('How do I set up Alexa?')!, ctxAdmin(), false);
+    assert.match(off.response, /console\.home\.google\.com/);
+    assert.match(off.response, /Sharing is off in this home\./);
+    assert.deepEqual(off.help.links[0].query, { section: 'assistants' });
+    db.prepare("INSERT INTO settings (key, value) VALUES ('matter_bridge', ?)").run(JSON.stringify({ enabled: true }));
+    db.prepare("UPDATE devices SET matter_share = 1 WHERE alias IN ('Porch light', 'Kitchen light')").run();
+    try {
+      assert.match(answerHelp(helpQuestion('How do I set up Alexa?')!, ctxAdmin(), false).response, /Sharing is on, with 2 devices shared\./);
+      assert.match(answerHelp(helpQuestion('點樣加 HomeHub 落 Google Home？')!, ctxAdmin(), false).response, /分享緊2個裝置/);
+    } finally {
+      db.prepare("DELETE FROM settings WHERE key = 'matter_bridge'").run();
+      db.prepare('UPDATE devices SET matter_share = 0').run();
+    }
   });
 
   it('tells a family member to ask an admin, and leaves out admin-only buttons', () => {

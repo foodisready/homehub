@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import { getDb } from '../db';
 import { applyPower, isProtectedDevice, onPowerOff, type PowerDevice } from '../devices/power';
-import { getCachedState } from '../kasa/device.cache';
+import { getCachedState, powerBackAt } from '../kasa/device.cache';
 import { logger } from '../logger';
 import { withActivity } from '../activity/activity';
 import { emitMotion } from '../socket';
@@ -149,6 +149,13 @@ export async function handleMotion(token: string, occupied: boolean, now = new D
     !isProtectedDevice({ ...light, id: light.device_id })
     && !(light.override_state === 0 && toMs(light.override_until) > now.getTime())
     && !(light.timer_off_at && getCachedState(light.device_id)?.state !== false));
+  // A light on but drawing no power has been cut past its switch, usually by the wall switch: turning
+  // it "on" again changes nothing, and saying so would claim a light that's still dark.
+  const powered = lights.filter((light) => !hasNoPower(light.device_id));
+  if (powered.length < lights.length) {
+    logger.info({ rule: rule.name, devices: lights.filter((l) => hasNoPower(l.device_id)).map((l) => l.alias) }, 'Motion, light has no power: the wall switch may be off');
+  }
+  lights.splice(0, lights.length, ...powered);
   if (lights.length === 0) return true;
 
   // Daylight, by the sensor's light reading, the sun or the clock, as the rule chose.
@@ -182,8 +189,11 @@ export async function handleMotion(token: string, occupied: boolean, now = new D
   return true;
 }
 
+/** On, but drawing no power: cut past its switch, such as by the wall switch. */
+const hasNoPower = (deviceId: number) => { const c = getCachedState(deviceId); return !!(c?.online && c.state && c.noPower); };
+
 export type MotionStatus =
-  | { kind: 'waiting' | 'off' | 'off_cooldown' | 'offline' | 'held' | 'occupied' }
+  | { kind: 'waiting' | 'off' | 'off_cooldown' | 'offline' | 'held' | 'occupied' | 'no_power' }
   | { kind: 'counting'; offAt: string };
 
 /** What a rule is doing now, for both the turn-off sweep and the Sensors page. */
@@ -193,6 +203,8 @@ export function motionStatus(rule: RuleWithDevice, now: number): MotionStatus {
 
   const cached = getCachedState(rule.device_id);
   if (cached && !cached.online) return { kind: 'offline' };
+  // Dark though it's on: nothing to count down. It starts again when the light gets its power back.
+  if (hasNoPower(rule.device_id)) return { kind: 'no_power' };
 
   const lastMotion = toMs(rule.last_motion_at);
   const stillOccupied = rule.occupied === 1 && now - lastMotion < OCCUPIED_LIMIT_MS;
@@ -209,13 +221,14 @@ export function motionStatus(rule: RuleWithDevice, now: number): MotionStatus {
   if (rule.timer_off_at || toMs(rule.override_until) > now) return { kind: 'held' };
   if (stillOccupied) return { kind: 'occupied' };
 
-  // Lights switched on in an empty room still get the full time.
-  const start = Math.max(lastMotion, toMs(rule.turned_on_at));
+  // Lights switched on in an empty room still get the full time, and so does one whose wall switch
+  // was just put back.
+  const start = Math.max(lastMotion, toMs(rule.turned_on_at), powerBackAt(rule.device_id));
   return { kind: 'counting', offAt: new Date(start + rule.off_after_minutes * 60_000).toISOString() };
 }
 
 /** Which status the rule shows when its lights differ: the one that says most about what happens next. */
-const STATUS_ORDER: MotionStatus['kind'][] = ['waiting', 'occupied', 'counting', 'held', 'off_cooldown', 'off', 'offline'];
+const STATUS_ORDER: MotionStatus['kind'][] = ['waiting', 'occupied', 'counting', 'held', 'no_power', 'off_cooldown', 'off', 'offline'];
 
 /** One status for a rule from each light's: a countdown shows the soonest turn-off. All offline only when every light is. */
 export function ruleStatus(statuses: MotionStatus[]): MotionStatus {

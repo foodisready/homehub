@@ -143,6 +143,12 @@ describe('motion rules', () => {
       assert.deepEqual(calls.map((c: any) => c.state), [true]);
     });
 
+    it('doesn’t "turn on" a light that’s on but has no power, and still turns on the others', async () => {
+      cache.set(lightId, { state: true, wattage: null, online: true, lastPolled: new Date(), noPower: true } as never);
+      await motion.handleMotion(token, true);
+      assert.deepEqual(calls, [], 'the wall switch is off: switching it on again changes nothing');
+    });
+
     it('leaves a light someone chose to keep off alone', async () => {
       setLight({ override_state: 0, override_until: sqlite(60), timer_off_at: null });
       lightOff();
@@ -333,6 +339,22 @@ describe('motion rules', () => {
       motion.recordMotion(token, false, new Date(at(1)));
       cache.set(lightId, { state: false, wattage: null, online: true, lastPolled: new Date() });
       assert.equal(status(at(5)).kind, 'off');
+    });
+
+    it('has no countdown for a light cut at the wall switch, and starts the full time again when it gets power back', async () => {
+      // The kitchen ceiling, 1 December: on, drawing 0 W from 10:59 PM to 7:28 AM, and motion kept "turning it on".
+      const { notePowerBack, resetNoPower } = await import('../kasa/device.cache');
+      motion.recordMotion(token, false, new Date(at(1)));
+      cache.set(lightId, { state: true, wattage: null, online: true, lastPolled: new Date(), noPower: true } as never);
+      assert.equal(status(at(5)).kind, 'no_power');
+      assert.equal(status(at(30)).kind, 'no_power', 'never runs out, so it isn’t switched off while dark');
+      await motion.sweepMotionRules(at(30));
+      assert.deepEqual(calls, []);
+      // Someone puts the wall switch back at minute 30: the light gets its full 10 minutes from then.
+      cache.set(lightId, { state: true, wattage: null, online: true, lastPolled: new Date() });
+      notePowerBack(lightId, at(30));
+      assert.deepEqual(status(at(31)), { kind: 'counting', offAt: iso(40) });
+      resetNoPower();
     });
 
     it('shows when the sensor is still in its cooldown', () => {

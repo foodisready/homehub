@@ -9,14 +9,15 @@ interface Made { key: string; saved: SiriKey }
 /**
  * Each language: what Siri says it in (Speak Text), and the shortcut's name. The name is said to Siri in
  * Siri's own language, so it's an English word: Siri set to English can't match 屋企.
- * English dictates; the others record, and HomeHub's voice bridge hears the recording, since Siri on
- * iPadOS 27 hears Dictate Text in Siri's language when "Hey Siri" starts the shortcut.
+ * Every language dictates. Since iOS and iPadOS 27.2, Siri hears Dictate Text in Siri's own language when
+ * "Hey Siri" starts the shortcut, so the others are started by tapping (tap). Recording instead
+ * (POST /api/siri/audio) didn't work on iPadOS 27.2.1, so the page doesn't offer it.
  */
 const LANGUAGES = [
-  { key: 'en', label: 'English', dictate: 'English (United States)', say: 'HomeHub', example: 'Turn on the kitchen lights for 30 minutes', record: false },
-  { key: 'yue', label: '廣東話', dictate: 'Cantonese (Hong Kong)', say: 'Cantonese', example: '開廚房燈三十分鐘', record: true },
-  { key: 'zh', label: '普通话', dictate: 'Chinese (Mandarin, China mainland)', say: 'Mandarin', example: '打开厨房灯', record: true },
-  { key: 'vi', label: 'Tiếng Việt', dictate: 'Vietnamese', say: 'Vietnamese', example: 'Bật đèn bếp', record: true },
+  { key: 'en', label: 'English', dictate: 'English (United States)', say: 'HomeHub', example: 'Turn on the kitchen lights for 30 minutes', tap: false },
+  { key: 'yue', label: '廣東話', dictate: 'Cantonese (Hong Kong)', say: 'Cantonese', example: '開廚房燈三十分鐘', tap: true },
+  { key: 'zh', label: '普通话', dictate: 'Chinese (Mandarin, China mainland)', say: 'Mandarin', example: '打开厨房灯', tap: true },
+  { key: 'vi', label: 'Tiếng Việt', dictate: 'Vietnamese', say: 'Vietnamese', example: 'Bật đèn bếp', tap: true },
 ] as const;
 
 /**
@@ -103,43 +104,37 @@ const LANGUAGES = [
     <ol>
       <li>Open the <b>Shortcuts</b> app, tap <b>+</b>, and name the shortcut <b>{{ lang().say }}</b>. That name is what you say
         after “Hey Siri”, so keep it a word Siri knows in its own language.</li>
-      @if (lang().record) {
-        <li>Add <b>Record Audio</b>. Tap its arrow: <b>Start Recording</b> Immediately, <b>Finish Recording</b> After Time, 5 seconds
-          (or On Tap, to tap when you’ve finished).</li>
-      } @else {
-        <li>Add <b>Dictate Text</b>. Tap its arrow: <b>Language</b> {{ lang().dictate }}, <b>Stop Listening</b> After Pause.</li>
-      }
+      <li>Add <b>Dictate Text</b>. Tap its arrow: <b>Language</b> {{ lang().dictate }}, <b>Stop Listening</b> After Pause.</li>
       <li>Add <b>Get Contents of URL</b>, and set its URL to:
         @if (address) { <div class="copy"><code>{{ url() }}</code><button type="button" (click)="copy(url()!, 'Address copied.')">Copy</button></div> }
         Tap its arrow:
         <ol type="a">
           <li><b>Method</b>: POST.</li>
           <li><b>Headers</b>: add one. Key <code>Authorization</code>, text <code>Bearer </code> followed by the Siri key (a space after Bearer).</li>
-          @if (lang().record) {
-            <li><b>Request Body</b>: File, and choose the <b>Recorded Audio</b> variable.</li>
-          } @else {
-            <li><b>Request Body</b>: JSON. Add a <b>Text</b> field: key <code>text</code>, value the <b>Dictated Text</b> variable.</li>
-          }
+          <li><b>Request Body</b>: JSON. Add a <b>Text</b> field: key <code>text</code>, value the <b>Dictated Text</b> variable.</li>
         </ol>
       </li>
       <li>Add <b>Get Dictionary Value</b>: Get <b>Value</b> for <code>say</code> in <b>Contents of URL</b>.</li>
       <li>Add <b>Speak Text</b> with the <b>Dictionary Value</b>. Tap its arrow and set <b>Language</b> to {{ lang().label }}.</li>
     </ol>
-    <p>That’s it: say “Hey Siri, {{ lang().say }}”, then the command. Make one shortcut for each language you speak, each with its own name.</p>
-    @if (lang().record) {
-      <p class="muted">HomeHub listens to the recording itself, with the {{ lang().label }} it uses for voice speakers, so
-        {{ lang().label }} must be ticked in <b>Settings → Voice control</b> (an administrator turns it on). Siri on newer iPhones and iPads
-        hears dictation only in Siri’s own language when “Hey Siri” starts the shortcut, which is why this shortcut records instead.</p>
+    @if (lang().tap) {
+      <p>That’s it: <b>tap</b> the shortcut, then say the command. Make one shortcut for each language you speak, each with its own name.</p>
+      <p class="muted">Start this one by tapping it, not with “Hey Siri”: since iOS and iPadOS 27.2, a shortcut that “Hey Siri” starts
+        hears only Siri’s own language, so {{ lang().label }} comes out as English words HomeHub can’t understand. To tap it quickly,
+        put it on the Home Screen (in Shortcuts, touch and hold it → <b>Share</b> → <b>Add to Home Screen</b>) or in a Shortcuts widget.</p>
+    } @else {
+      <p>That’s it: say “Hey Siri, {{ lang().say }}”, then the command. Make one shortcut for each language you speak, each with its own name.</p>
     }
     <details>
-      <summary>Answering HomeHub’s questions without saying “Hey Siri” again</summary>
-      <p class="muted">Sometimes HomeHub asks before it switches something (“係咪要開廚房燈？”). You can say “Hey Siri, {{ lang().say }}”
+      <summary>Answering HomeHub’s questions without starting the shortcut again</summary>
+      <p class="muted">Sometimes HomeHub asks before it switches something (“係咪要開廚房燈？”). You can
+        {{ lang().tap ? 'tap the shortcut again' : 'say “Hey Siri, ' + lang().say + '”' }}
         and then the answer, within two minutes. Or add these steps, after step 5, and the shortcut listens for it:</p>
       <ol start="6">
         <li><b>Get Dictionary Value</b>: Get <b>Value</b> for <code>listen</code> in <b>Contents of URL</b>.</li>
         <li><b>If</b> that <b>Dictionary Value</b> <b>is</b> <code>yes</code>, then add, inside it:
-          <b>{{ lang().record ? 'Record Audio' : 'Dictate Text' }}</b>, <b>Get Contents of URL</b> (set up as in step 3, with this new
-          {{ lang().record ? 'Recorded Audio' : 'Dictated Text' }}), <b>Get Dictionary Value</b> for <code>say</code>, and
+          <b>Dictate Text</b>, <b>Get Contents of URL</b> (set up as in step 3, with this new
+          Dictated Text), <b>Get Dictionary Value</b> for <code>say</code>, and
           <b>Speak Text</b>, as in steps 2 to 5.</li>
       </ol>
     </details>
@@ -159,8 +154,8 @@ export class SiriSetupComponent implements OnInit {
   readonly msg = signal('');
   /** Only an https address works from a phone away from home (Tailscale), and Shortcuts wants https. */
   readonly address = location.protocol === 'https:' ? `${location.origin}/api/siri` : null;
-  /** The address for this language's shortcut: a recording goes to /audio, with its language. */
-  readonly url = computed(() => this.address && (this.lang().record ? `${this.address}/audio?lang=${this.lang().key}` : this.address));
+  /** The address the shortcut posts its dictated text to. */
+  readonly url = computed(() => this.address);
   name = '';
   tryText = '';
 

@@ -34,5 +34,8 @@ describe('Action tags', () => {
     assert.equal(actionLabel({ tool: 'create_schedule', result: { label: '夜燈' } }, 'yue'), '已建立：「夜燈」');
     assert.equal(actionLabel({ tool: 'delete_schedule', result: { deleted_id: 4 } }), 'Deleted schedule #4');
     assert.equal(actionLabel({ tool: 'mystery', result: {} }, 'vi'), 'mystery');
+    assert.equal(actionLabel({ tool: 'play_music', result: { success: true, alias: 'Kitchen Sonos', title: '十年' } }, 'yue'), '播緊：十年');
+    assert.equal(actionLabel({ tool: 'play_music', result: { success: true, alias: 'Kitchen Sonos' } }), 'Music: Kitchen Sonos');
+    assert.equal(actionLabel({ tool: 'play_music', result: { error: 'x' } }, 'vi'), 'Không được: Nhạc');
   });
 });

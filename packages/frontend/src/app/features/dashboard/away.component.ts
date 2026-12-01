@@ -210,7 +210,7 @@ export function fromWallClock(value: string, tz: string): Date | null {
                   <button type="button" [disabled]="!isAdmin()" [attr.aria-pressed]="d.settings.lights.includes(l.id)" (click)="toggleLamp(l.id)">{{ l.alias }}</button>
                 }
               </div>
-              <p class="help">Each one goes on 0–45 minutes after sunset and off between 10 and 11:30 PM, at different times each day.</p>
+              <p class="help">@if (isAdmin()) { Tap a lamp to choose it: it turns blue. }Each one goes on 0–45 minutes after sunset and off between 10 and 11:30 PM, at different times each day. Speakers, TVs and devices still named by their address aren’t offered.</p>
             </div>
           }
 

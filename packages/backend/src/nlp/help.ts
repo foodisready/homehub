@@ -19,6 +19,7 @@ import { getVoiceSettings } from '../system/voice-bridge';
 import type { Lang } from './confirm';
 import { questionLang } from './native-questions';
 import { GUIDE_SECTIONS } from './guide-sections';
+import { sharedDevices, sharingOn } from '../matter/bridge/shared';
 
 type Words = Record<Lang, string>;
 
@@ -328,10 +329,10 @@ export const TOPICS: Topic[] = [
       vi: /chế độ vắng nhà|đi vắng|đi du lịch|vắng nhà|đi xa/,
     },
     say: L(
-      'For when everyone’s out for a day or more: on Home, select ✈ Away mode…, choose when you’re back, and Start Away mode. Thermostats go to away temperatures, water use is watched as a possible leak, paused cameras resume, check-ins wait, and chosen lamps go on and off in the evening so the house looks lived in. It ends by itself an hour before you’re back, or with I’m back.',
-      '全家出門一日或以上嘅時候用：喺主頁揀「✈ 離家模式…」，揀幾時返，再「開始離家模式」。恆溫器會轉去離家溫度，用水會當係可能漏水嚟監察，暫停咗嘅鏡頭會恢復，報平安會暫停，揀咗嘅燈夜晚會開開熄熄，似有人喺屋企。返屋企前一個鐘會自動結束，或者㩒「我返咗嚟」。',
-      '全家外出一天或以上时用：在主页选“✈ 离家模式…”，选什么时候回来，再“开始离家模式”。恒温器会调到离家温度，用水会当作可能漏水来监测，暂停的摄像头会恢复，报平安会暂停，选好的灯晚上会开开关关，像有人在家。回家前一小时会自动结束，或者点“我回来了”。',
-      'Khi cả nhà đi vắng từ một ngày trở lên: trên Trang chủ, chọn ✈ Chế độ vắng nhà…, chọn ngày về rồi Bắt đầu. Máy điều nhiệt chuyển sang nhiệt độ vắng nhà, nước dùng được theo dõi như rò rỉ, camera tạm dừng sẽ chạy lại, báo bình an tạm chờ, và đèn đã chọn bật tắt buổi tối như có người ở nhà. Nó tự kết thúc một giờ trước khi bạn về, hoặc bấm Tôi đã về.',
+      'For when everyone’s out for a day or more: on Home, select ✈ Away mode…, choose when you’re back, and Start Away mode. Thermostats go to away temperatures, water use is watched as a possible leak, paused cameras resume, check-ins wait, and chosen lamps go on and off in the evening so the house looks lived in: an admin taps each lamp to choose it, and it turns blue. It ends by itself an hour before you’re back, or with I’m back.',
+      '全家出門一日或以上嘅時候用：喺主頁揀「✈ 離家模式…」，揀幾時返，再「開始離家模式」。恆溫器會轉去離家溫度，用水會當係可能漏水嚟監察，暫停咗嘅鏡頭會恢復，報平安會暫停，揀咗嘅燈夜晚會開開熄熄，似有人喺屋企（管理員㩒每盞燈揀，揀咗會變藍色）。返屋企前一個鐘會自動結束，或者㩒「我返咗嚟」。',
+      '全家外出一天或以上时用：在主页选“✈ 离家模式…”，选什么时候回来，再“开始离家模式”。恒温器会调到离家温度，用水会当作可能漏水来监测，暂停的摄像头会恢复，报平安会暂停，选好的灯晚上会开开关关，像有人在家（管理员点每盏灯来选，选中的会变蓝）。回家前一小时会自动结束，或者点“我回来了”。',
+      'Khi cả nhà đi vắng từ một ngày trở lên: trên Trang chủ, chọn ✈ Chế độ vắng nhà…, chọn ngày về rồi Bắt đầu. Máy điều nhiệt chuyển sang nhiệt độ vắng nhà, nước dùng được theo dõi như rò rỉ, camera tạm dừng sẽ chạy lại, báo bình an tạm chờ, và đèn đã chọn bật tắt buổi tối như có người ở nhà (quản trị viên chạm vào từng đèn để chọn, đèn được chọn chuyển màu xanh). Nó tự kết thúc một giờ trước khi bạn về, hoặc bấm Tôi đã về.',
     ),
     q: L('What does Away mode do?', '離家模式做啲咩？', '离家模式做什么？', 'Chế độ vắng nhà làm gì?'),
     links: [OPEN_HOME],
@@ -365,10 +366,10 @@ export const TOPICS: Topic[] = [
       vi: /siri|iphone|ipad/,
     },
     say: L(
-      'An iPhone or iPad uses HomeHub through Siri: open Settings → Siri on that device (at HomeHub’s https:// address), make a Siri key, and follow the steps to add a Shortcut. Then say “Hey Siri, HomeHub” and your command, and Siri says HomeHub’s answer. Each device gets its own key.',
-      'iPhone或者iPad用Siri控制HomeHub：喺嗰部機打開「設定 → Siri」（用HomeHub嘅https://地址），整一條Siri鎖匙，跟住步驟加捷徑。之後講「Hey Siri，屋企」再講指令，Siri會講HomeHub嘅回覆。每部機有自己嘅鎖匙。',
-      'iPhone或iPad通过Siri控制HomeHub：在那部设备上打开“设置 → Siri”（用HomeHub的https://地址），生成一个Siri密钥，按步骤添加快捷指令。然后说“嘿Siri，我家”再说指令，Siri会说出HomeHub的回复。每部设备有自己的密钥。',
-      'iPhone hoặc iPad dùng HomeHub qua Siri: mở Cài đặt → Siri trên thiết bị đó (ở địa chỉ https:// của HomeHub), tạo khóa Siri và làm theo các bước để thêm Phím tắt. Rồi nói “Hey Siri, Nhà tôi” và lệnh của bạn, Siri sẽ đọc câu trả lời. Mỗi thiết bị có khóa riêng.',
+      'An iPhone or iPad uses HomeHub through Siri: open Settings → Siri on that device (at HomeHub’s https:// address), make a Siri key, and follow the steps to add a Shortcut. Then say “Hey Siri, HomeHub” and your command, and Siri says HomeHub’s answer. Each device gets its own key. Since iOS and iPadOS 27.2, start a Cantonese, Mandarin or Vietnamese shortcut by tapping it, such as from the Home Screen: started by “Hey Siri”, it hears English.',
+      'iPhone或者iPad用Siri控制HomeHub：喺嗰部機打開「設定 → Siri」（用HomeHub嘅https://地址），整一條Siri鎖匙，跟住步驟加捷徑。之後講「Hey Siri，屋企」再講指令，Siri會講HomeHub嘅回覆。每部機有自己嘅鎖匙。由iOS同iPadOS 27.2開始，廣東話、普通話同越南話嘅捷徑要㩒嚟開（例如喺主畫面）：用「Hey Siri」開嘅話，佢會當英文聽。',
+      'iPhone或iPad通过Siri控制HomeHub：在那部设备上打开“设置 → Siri”（用HomeHub的https://地址），生成一个Siri密钥，按步骤添加快捷指令。然后说“嘿Siri，我家”再说指令，Siri会说出HomeHub的回复。每部设备有自己的密钥。从iOS和iPadOS 27.2开始，粤语、普通话和越南语的快捷指令要点按启动（比如从主屏幕）：用“嘿Siri”启动的话，它会按英语来听。',
+      'iPhone hoặc iPad dùng HomeHub qua Siri: mở Cài đặt → Siri trên thiết bị đó (ở địa chỉ https:// của HomeHub), tạo khóa Siri và làm theo các bước để thêm Phím tắt. Rồi nói “Hey Siri, Nhà tôi” và lệnh của bạn, Siri sẽ đọc câu trả lời. Mỗi thiết bị có khóa riêng. Từ iOS và iPadOS 27.2, hãy chạm để mở phím tắt tiếng Quảng Đông, tiếng Phổ thông hoặc tiếng Việt, chẳng hạn từ Màn hình chính: mở bằng “Hey Siri” thì nó nghe thành tiếng Anh.',
     ),
     q: L('How do I use HomeHub with Siri?', '點樣用Siri控制HomeHub？', '怎么用Siri控制HomeHub？', 'Dùng HomeHub với Siri thế nào?'),
     links: [SETTINGS('siri', L('Set up Siri', '設定Siri', '设置Siri', 'Cài Siri'))],
@@ -377,6 +378,30 @@ export const TOPICS: Topic[] = [
       if (id === null) return null;
       const n = count('SELECT COUNT(*) n FROM voice_keys WHERE user_id = ?', id);
       return n ? { en: `You have ${n} Siri ${n === 1 ? 'key' : 'keys'}.`, yue: `你有${n}條Siri鎖匙。`, zh: `你有${n}个Siri密钥。`, vi: `Bạn có ${n} khóa Siri.` }[lang] : null;
+    },
+  },
+  {
+    id: 'linked',
+    guide: ['Alexa, Google & Apple Home'],
+    words: {
+      en: /\bgoogle( home| assistant| nest)?\b|\balexa\b|\becho\b|\bapple home\b|\bhome ?kit\b|\bhome app\b|\bapple tv\b|\bhome ?pod\b|\bmatter bridge\b/,
+      yue: /谷歌|亞馬遜|蘋果家居|家居app/,
+      zh: /谷歌|亚马逊|苹果家庭|家庭app/,
+      vi: /google home|alexa|apple home|nhà của apple/,
+    },
+    say: L(
+      'HomeHub can share lights and plugs with Apple Home, Google Home and Alexa, so “Hey Google, turn on the porch light for 10 minutes” works too. An admin turns it on in Settings → Alexa, Google & Apple Home, ticks the devices, and scans the code shown there in each app. Apple Home needs an Apple TV or HomePod as the home hub; Google Home needs a free test project at console.home.google.com first; Alexa needs an Echo that supports Matter. Each device has one name there: type a shorter one under Name in other apps.',
+      'HomeHub可以將燈同插座分享俾Apple Home、Google Home同Alexa，咁「Hey Google, turn on the porch light for 10 minutes」都得。管理員喺「設定 → Alexa, Google & Apple Home」開啟，剔選裝置，再喺每個app掃嗰度嘅二維碼。Apple Home要有Apple TV或者HomePod做家居中樞；Google Home要先喺console.home.google.com開一個免費測試項目；Alexa要支援Matter嘅Echo。每個裝置喺嗰邊得一個名：可以喺「Name in other apps」打個短啲嘅。',
+      'HomeHub可以把灯和插座共享给Apple Home、Google Home和Alexa，这样“Hey Google, turn on the porch light for 10 minutes”也能用。管理员在“设置 → Alexa, Google & Apple Home”开启，勾选设备，再在每个app里扫那里的二维码。Apple Home需要Apple TV或HomePod作为家居中枢；Google Home要先在console.home.google.com建一个免费测试项目；Alexa需要支持Matter的Echo。每个设备在那边只有一个名字：可以在“Name in other apps”里填个短一点的。',
+      'HomeHub có thể chia sẻ đèn và ổ cắm với Apple Home, Google Home và Alexa, nên “Hey Google, turn on the porch light for 10 minutes” cũng dùng được. Quản trị viên bật trong Cài đặt → Alexa, Google & Apple Home, chọn thiết bị và quét mã ở đó bằng từng ứng dụng. Apple Home cần Apple TV hoặc HomePod làm trung tâm nhà; Google Home cần tạo trước một dự án thử nghiệm miễn phí tại console.home.google.com; Alexa cần Echo hỗ trợ Matter. Mỗi thiết bị chỉ có một tên ở đó: gõ tên ngắn hơn dưới Name in other apps.',
+    ),
+    q: L('How do I use HomeHub with Alexa or Google Home?', '點樣喺Alexa或者Google Home用HomeHub？', '怎么在Alexa或Google Home里用HomeHub？', 'Dùng HomeHub với Alexa hoặc Google Home thế nào?'),
+    links: [SETTINGS('assistants', L('Settings → Alexa, Google & Apple Home', '設定 → Alexa, Google & Apple Home', '设置 → Alexa, Google & Apple Home', 'Cài đặt → Alexa, Google & Apple Home'), true)],
+    admin: true,
+    personal: (_ctx, lang) => {
+      if (!sharingOn()) return { en: 'Sharing is off in this home.', yue: '呢個屋企而家未開分享。', zh: '这个家现在还没开共享。', vi: 'Nhà này chưa bật chia sẻ.' }[lang];
+      const n = sharedDevices().length;
+      return { en: `Sharing is on, with ${n} ${n === 1 ? 'device' : 'devices'} shared.`, yue: `分享已經開咗，分享緊${n}個裝置。`, zh: `共享已开启，共享了${n}个设备。`, vi: `Đã bật chia sẻ, với ${n} thiết bị được chia sẻ.` }[lang];
     },
   },
   {
@@ -500,7 +525,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: 'music',
-    guide: ['Connect Spotify', 'Sonos speakers'],
+    guide: ['Play music by voice and in Chat', 'Connect Spotify', 'Sonos speakers'],
     words: {
       en: /\bspotify\b|\bsonos\b|\bmusic\b|\bplaylists?\b|\bsongs?\b/,
       yue: /音樂|歌|播歌|spotify|sonos/,
@@ -508,10 +533,10 @@ export const TOPICS: Topic[] = [
       vi: /nhạc|bài hát|spotify|sonos/,
     },
     say: L(
-      'With Sonos speakers, the Music page plays and pauses, sets the volume, and with Spotify connected, searches Spotify and plays your playlists, albums and liked songs on the speakers. An admin connects Spotify once in Settings → Spotify, which shows the steps.',
-      '有Sonos喇叭，「音樂」頁可以播放、暫停、調音量；連接咗Spotify，仲可以搜尋Spotify，喺喇叭播你嘅播放清單、專輯同喜愛嘅歌。管理員喺「設定 → Spotify」連接一次就得，嗰度有步驟。',
-      '有Sonos音箱，“音乐”页可以播放、暂停、调音量；连接Spotify后，还能搜索Spotify，在音箱上播放你的歌单、专辑和喜欢的歌。管理员在“设置 → Spotify”连接一次就行，那里有步骤。',
-      'Với loa Sonos, trang Nhạc phát, tạm dừng, chỉnh âm lượng, và khi đã kết nối Spotify thì tìm trên Spotify, phát danh sách, album và bài đã thích trên loa. Quản trị viên kết nối Spotify một lần trong Cài đặt → Spotify, có hướng dẫn ở đó.',
+      'With Sonos speakers, the Music page plays and pauses, sets the volume, and with Spotify connected, searches Spotify and plays your playlists, albums and liked songs on the speakers. You can also just say it, in Chat, to Siri or to a voice speaker: “play Good Riddance by Green Day in the kitchen”, “play the album Dookie”, “next song”, “louder”, “volume 30”, “pause the music”. HomeHub looks in your Sonos Favorites first, then Spotify. An admin connects Spotify once in Settings → Spotify, which shows the steps.',
+      '有Sonos喇叭，「音樂」頁可以播放、暫停、調音量；連接咗Spotify，仲可以搜尋Spotify，喺喇叭播你嘅播放清單、專輯同喜愛嘅歌。你亦可以直接講，喺Chat、對Siri或者對語音喇叭：「喺廚房播陳奕迅嘅歌」、「播首十年」、「下一首」、「大聲啲」、「音量調到三十」、「暫停音樂」。HomeHub會先搵Sonos最愛，再搵Spotify。管理員喺「設定 → Spotify」連接一次就得，嗰度有步驟。',
+      '有Sonos音箱，“音乐”页可以播放、暂停、调音量；连接Spotify后，还能搜索Spotify，在音箱上播放你的歌单、专辑和喜欢的歌。你也可以直接说，在Chat里、对Siri或对语音音箱：“在厨房播放周杰伦的歌”、“播放专辑范特西”、“下一首”、“大声点”、“音量调到三十”、“暂停音乐”。HomeHub先找Sonos收藏，再找Spotify。管理员在“设置 → Spotify”连接一次就行，那里有步骤。',
+      'Với loa Sonos, trang Nhạc phát, tạm dừng, chỉnh âm lượng, và khi đã kết nối Spotify thì tìm trên Spotify, phát danh sách, album và bài đã thích trên loa. Bạn cũng có thể nói thẳng, trong Chat, với Siri hoặc với loa giọng nói: “phát bài Diễm Xưa ở phòng khách”, “phát nhạc Trịnh Công Sơn”, “bài tiếp theo”, “to lên”, “âm lượng 30”, “tạm dừng nhạc”. HomeHub tìm trong Sonos Favorites trước, rồi Spotify. Quản trị viên kết nối Spotify một lần trong Cài đặt → Spotify, có hướng dẫn ở đó.',
     ),
     q: L('How do I play Spotify on the speakers?', '點樣喺喇叭播Spotify？', '怎么在音箱上放Spotify？', 'Phát Spotify trên loa thế nào?'),
     links: [{ label: L('Open Music', '打開音樂', '打开音乐', 'Mở Nhạc'), path: '/music' }, SETTINGS('spotify', L('Settings → Spotify', '設定 → Spotify', '设置 → Spotify', 'Cài đặt → Spotify'))],

@@ -322,6 +322,17 @@ describe('/internal/voice', () => {
     assert.equal((await say('Switch on, my office lamp')).body.response, 'Turned on My office lamp.');
   });
 
+  it('a music command is HomeHub’s, said back in the language heard; "play" alone is never a device command', async () => {
+    // No Sonos speakers here: the controls say so, and "play …" goes on as before.
+    const res = await fetch(`${baseUrl}/internal/voice/command`, { method: 'POST', headers: key, body: JSON.stringify({ text: '下一首', lang: 'yue', questions: true }) });
+    const body = await res.json() as { handled: boolean; say: string; lang: string };
+    assert.equal(body.handled, true);
+    assert.equal(body.say, 'HomeHub 仲未有 Sonos 喇叭。');
+    assert.equal(body.lang, 'yue');
+    assert.equal((await say('play my office lamp')).body.handled, false);
+    assert.deepEqual(calls, []);
+  });
+
   it('accepts a spoken possessive', async () => {
     getDb().prepare('INSERT INTO devices (alias, ip) VALUES (?, ?)').run('Brenden bed lamp', '10.9.0.3');
     const { body } = await say("Turn on Brenden's bed lamp.");

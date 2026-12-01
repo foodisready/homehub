@@ -122,8 +122,17 @@ export function noPowerNow(
   return now - since >= NO_POWER_AFTER_MS;
 }
 
+/** When a light that was on with no power started drawing it again: someone put the wall switch back. */
+const powerBack = new Map<number, number>();
+
+/** When the light last got its power back (ms), for a motion light's countdown to start again from. */
+export function powerBackAt(deviceId: number): number { return powerBack.get(deviceId) ?? 0; }
+
+/** A light that had no power has it again (the poll; tests). */
+export function notePowerBack(deviceId: number, at = Date.now()): void { powerBack.set(deviceId, at); }
+
 /** For tests. */
-export function resetNoPower(): void { lowSince.clear(); usualDraw.clear(); }
+export function resetNoPower(): void { lowSince.clear(); usualDraw.clear(); powerBack.clear(); }
 
 /** Poll a single device, update the cache, and emit socket events. */
 // Tuya devices use a stateful TCP connection that gets confused by frequent polling.
@@ -177,6 +186,7 @@ async function readDevice(
     cache.set(id, { state, wattage: energy?.wattage ?? null, online: true, lastPolled: new Date(), ...(noPower ? { noPower } : {}) });
     if (noPower !== !!prev?.noPower) {
       emitDeviceNoPower(id, noPower);
+      if (!noPower && state) notePowerBack(id);
       if (noPower) logger.warn({ id, alias }, 'Light is on but drawing no power; a wall switch may be off');
     }
 

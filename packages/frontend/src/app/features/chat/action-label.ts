@@ -35,12 +35,14 @@ const TOOLS: Record<string, Words> = {
   list_schedules:     { en: 'Listed schedules',    yue: '列出咗時間表', zh: '列出了定时',   vi: 'Đã liệt kê lịch' },
   delete_schedule:    { en: 'Deleted schedule',    yue: '刪除咗時間表', zh: '删除了定时',   vi: 'Đã xóa lịch' },
   get_sunrise_sunset: { en: 'Checked solar times', yue: '睇咗日出日落', zh: '查看了日出日落', vi: 'Đã xem giờ mặt trời' },
+  play_music:         { en: 'Music',               yue: '音樂',         zh: '音乐',         vi: 'Nhạc' },
 };
 
 const ON: Words = { en: 'Turned on', yue: '已開', zh: '已打开', vi: 'Đã bật' };
 const OFF: Words = { en: 'Turned off', yue: '已熄', zh: '已关闭', vi: 'Đã tắt' };
 const CREATED: Words = { en: 'Created', yue: '已建立', zh: '已创建', vi: 'Đã tạo' };
 const NOT_SWITCHED: Words = { en: 'Couldn’t switch a device', yue: '開關唔到裝置', zh: '没能开关设备', vi: 'Không bật tắt được thiết bị' };
+const PLAYING: Words = { en: 'Playing', yue: '播緊', zh: '正在播放', vi: 'Đang phát' };
 const DIDNT_WORK: Words = { en: 'Didn’t work', yue: '做唔到', zh: '没成功', vi: 'Không được' };
 
 const sep = (lang: ReplyLang) => (lang === 'yue' || lang === 'zh' ? '：' : ': ');
@@ -48,13 +50,15 @@ const quoted = (lang: ReplyLang, s: string) => (lang === 'yue' ? `「${s}」` : 
 
 export function actionLabel(action: TaggedAction, lang: ReplyLang = 'en'): string {
   const base = TOOLS[action.tool]?.[lang] ?? action.tool;
-  const r = action.result as { error?: unknown; alias?: string; state?: string; label?: string; deleted_id?: number } | undefined;
+  const r = action.result as { error?: unknown; alias?: string; state?: string; label?: string; deleted_id?: number; title?: string } | undefined;
   // The tool refused or failed: say so, rather than claim it was done.
   if (r?.error) {
     if (action.tool === 'set_power_state') return NOT_SWITCHED[lang];
     return lang === 'en' ? `Didn’t work: ${base.toLowerCase()}` : `${DIDNT_WORK[lang]}${sep(lang)}${base}`;
   }
   if (action.tool === 'set_power_state' && r?.alias) return `${(r.state === 'on' ? ON : OFF)[lang]}${sep(lang)}${r.alias}`;
+  if (action.tool === 'play_music' && r?.title) return `${PLAYING[lang]}${sep(lang)}${r.title}`;
+  if (action.tool === 'play_music' && r?.alias) return `${base}${sep(lang)}${r.alias}`;
   if (action.tool === 'create_schedule' && r?.label) return `${CREATED[lang]}${sep(lang)}${quoted(lang, r.label)}`;
   if (action.tool === 'delete_schedule' && r?.deleted_id) return `${base} #${r.deleted_id}`;
   return base;

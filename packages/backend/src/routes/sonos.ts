@@ -5,13 +5,14 @@ import {
   type NowPlaying,
 } from '../sonos/protocol';
 import { groupLeadOf, leaderFor, playChoice, speakerUuidOf } from '../drivers/SonosDriver';
-import { libraryOf, parseSpotifyLink, playOn, playQueueSong, queuePage, setPlayMode, spotifyAccountOf, spotifyPlayable, type Choice, type SpotifyLink } from '../sonos/music';
+import { libraryOf, parseSpotifyLink, playOn, playQueueSong, queuePage, setPlayMode, type Choice, type SpotifyLink } from '../sonos/music';
 import { noteState } from '../kasa/device.cache';
 import { emitDeviceState } from '../socket';
 import { logger } from '../logger';
 import { PlayOnError, setPlayOn, soundSystem, speakers, type SoundSystem } from '../sonos/system';
 import { coverOf, sonosPort, stepGroupVolume } from '../sonos/protocol';
 import { noteRecent, recentFor, recentList } from '../sonos/recent';
+import { playSpotifyOn } from '../sonos/play';
 import { getCachedState } from '../kasa/device.cache';
 
 export const sonosRouter = Router();
@@ -267,21 +268,7 @@ sonosRouter.get('/:id/library', async (req: Request, res: Response) => {
 });
 
 /** Plays a Spotify link on the speaker's group, with the Spotify account Sonos already has. */
-async function playSpotify(s: SpeakerRow, config: Record<string, unknown> | undefined, link: SpotifyLink): Promise<void> {
-  const { leaderIp, coordinator } = await groupLeadOf(s.ip, config);
-  const account = await spotifyAccountOf(leaderIp) ?? (leaderIp !== s.ip ? await spotifyAccountOf(s.ip) : null);
-  if (!account) {
-    throw new SonosError('HomeHub can’t find the Spotify account on your Sonos yet. Play any Spotify song on a Sonos once, from the Sonos or Spotify app, then try again.', 'NO_SPOTIFY');
-  }
-  try {
-    await playOn(leaderIp, coordinator, spotifyPlayable(link, account));
-  } catch (err) {
-    if (err instanceof SonosError && err.code === 'FAILED') {
-      throw new SonosError(`Sonos couldn’t play that Spotify ${link.kind}${err.upnpCode ? ` (code ${err.upnpCode})` : ''}. Check it plays in the Spotify app, and that Spotify is still set up in the Sonos app.`, 'FAILED', err.upnpCode);
-    }
-    throw err;
-  }
-}
+const playSpotify = (s: SpeakerRow, config: Record<string, unknown> | undefined, link: SpotifyLink) => playSpotifyOn(s.ip, config, link);
 
 /** POST /api/sonos/:id/remote { action | volume | step | mute | choose | spotify } — one button. Answers with the remote afterwards. */
 sonosRouter.post('/:id/remote', async (req: Request, res: Response) => {

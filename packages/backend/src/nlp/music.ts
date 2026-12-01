@@ -1,0 +1,477 @@
+/**
+ * Music in Chat, through Siri and to a voice speaker, in English, Cantonese, Mandarin and Vietnamese:
+ * "play Good Riddance by Green Day in the kitchen", 喺廚房播陳奕迅嘅歌, 播放周杰伦的专辑, "phát bài Diễm Xưa",
+ * and "next song", "louder", "volume 30", "pause the music", 下一首, 大聲啲, "bài tiếp theo".
+ *
+ * What to play is looked for in this order: the household's Sonos Favorites and Sonos playlists, then the
+ * asker's own Spotify playlists and saved albums, then a Spotify search (with the asker's Spotify, or
+ * else anyone's in the household who connected it: a search only reads). It plays through Sonos with the
+ * Spotify account Sonos already has, as the Music page does, and says what it chose.
+ *
+ * Only these words are taken: "turn on the kitchen Sonos" stays a device command (power.ts), which
+ * carries on with what the speaker last played.
+ */
+import { getDb } from '../db';
+import { logger } from '../logger';
+import { fold, hasChinese, MANDARIN } from './native-commands';
+import { userIdOf } from './help';
+import type { Lang } from './confirm';
+import type { ActionTaken } from './nlp.service';
+import { leaderFor, playChoice } from '../drivers/SonosDriver';
+import { SonosError, pause, play, setVolume, skip, stepGroupVolume, stepVolume } from '../sonos/protocol';
+import { libraryOf, parseSpotifyLink, type Playable } from '../sonos/music';
+import { soundSystem } from '../sonos/system';
+import { playSpotifyOn } from '../sonos/play';
+import { noteRecent } from '../sonos/recent';
+import { clientId, connection, library, search, SpotifyError, type SpotifyItem } from '../spotify/spotify';
+import { noteState } from '../kasa/device.cache';
+import { emitDeviceState } from '../socket';
+
+export type MusicKind = 'track' | 'album' | 'playlist' | 'artist';
+type Control = 'resume' | 'pause' | 'next' | 'previous' | 'louder' | 'quieter';
+export type MusicAsk =
+  | { op: 'play'; what: string; kind?: MusicKind; by?: string; room?: string; lang: Lang }
+  | { op: Control; room?: string; lang: Lang }
+  | { op: 'volume'; level: number; room?: string; lang: Lang };
+
+export interface MusicAnswer { response: string; actions: ActionTaken[]; lang: Lang }
+
+/** One press of "louder" or "quieter": a bigger step than the remote's, as it's said once. */
+export const SAID_STEP = 8;
+
+// ── Reading what was said ───────────────────────────────────────
+
+const END = /[\s.!?。！？,，]+$/;
+
+const CN_DIGIT: Record<string, number> = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+
+/** 30, 三十, 三十五, 一百: a volume as said in Chinese. Null for anything else. */
+export function chineseNumber(s: string): number | null {
+  if (/^\d{1,3}$/.test(s)) return Number(s);
+  if (s === '一百' || s === '百') return 100;
+  const m = /^([一二兩两三四五六七八九])?十([一二三四五六七八九])?$/.exec(s);
+  if (m) return (m[1] ? CN_DIGIT[m[1]] : 1) * 10 + (m[2] ? CN_DIGIT[m[2]] : 0);
+  return s.length === 1 && s in CN_DIGIT ? CN_DIGIT[s] : null;
+}
+
+const EN_CONTROLS: [RegExp, Control][] = [
+  [/^(?:skip|next|next (?:song|track)|skip (?:this |the )?(?:song|track)|(?:play|skip to) the next (?:song|track))$/, 'next'],
+  [/^(?:previous|previous (?:song|track)|last song|go back a (?:song|track)|play the (?:previous|last) (?:song|track)|back one (?:song|track))$/, 'previous'],
+  [/^(?:louder|a (?:bit|little) louder|make it louder|volume up|turn (?:it|the music|the volume|the sound) up|turn up (?:the )?(?:music|volume|sound))$/, 'louder'],
+  [/^(?:quieter|softer|a (?:bit|little) (?:quieter|softer)|make it (?:quieter|softer)|volume down|turn (?:it|the music|the volume|the sound) down|turn down (?:the )?(?:music|volume|sound))$/, 'quieter'],
+  [/^(?:pause|pause (?:the |this )?(?:music|song)|stop (?:the |this )?(?:music|song)|turn off the music)$/, 'pause'],
+  [/^(?:resume|unpause|resume (?:the )?music|continue (?:the )?music|play (?:the |some )?music|play|turn on the music|keep playing)$/, 'resume'],
+];
+
+const ZH_CONTROLS: [RegExp, Control][] = [
+  [/^(?:下一首|播下一首|跳(?:過|过)(?:呢首|這首|这首)?(?:歌)?|(?:換|换|轉|转)(?:下)?一首)(?:歌)?$/, 'next'],
+  [/^(?:上一首|播上一首|(?:返|回到)上一首)(?:歌)?$/, 'previous'],
+  [/^(?:大聲|大声|較大聲|校大聲|調大聲|调大声|(?:聲|声)音?大|音量大|调大(?:音量|声音)?|調大(?:音量|聲音)?)(?:一)?(?:啲|點|点|些)?$/, 'louder'],
+  [/^(?:細聲|细声|小聲|小声|較細聲|校細聲|調細聲|调小声|(?:聲|声)音?(?:細|细|小)|音量(?:細|细|小)|调小(?:音量|声音)?|調小(?:音量|聲音)?)(?:一)?(?:啲|點|点|些)?$/, 'quieter'],
+  [/^(?:暫停|暂停)(?:播放)?(?:音樂|音乐|啲歌|首歌|歌)?$|^(?:停|停止|熄|關|关)(?:咗|掉)?(?:啲|嘅)?(?:音樂|音乐|歌)$/, 'pause'],
+  [/^(?:繼續|继续)(?:播|播放)?(?:音樂|音乐|歌)?$|^播(?:返)?(?:啲)?(?:音樂|音乐|歌)$/, 'resume'],
+];
+
+const VI_CONTROLS: [RegExp, Control][] = [
+  [/^(?:bai tiep(?: theo)?|bai sau|chuyen bai|qua bai|bo qua bai(?: nay)?)$/, 'next'],
+  [/^(?:bai truoc|quay lai bai truoc|phat lai bai truoc)$/, 'previous'],
+  [/^(?:to len|to hon|tang am luong|van to(?: len)?|mo to(?: len)?)$/, 'louder'],
+  [/^(?:nho lai|nho hon|giam am luong|van nho(?: lai)?)$/, 'quieter'],
+  [/^(?:tam dung(?: nhac)?|dung nhac|tat nhac)$/, 'pause'],
+  [/^(?:tiep tuc(?: phat)?(?: nhac)?|phat tiep|mo nhac|bat nhac|phat nhac)$/, 'resume'],
+];
+
+/** "play the album Dookie", "Dookie album", "songs by Green Day", "Good Riddance by Green Day". */
+function englishWhat(raw: string): { what: string; kind?: MusicKind; by?: string } | null {
+  let w = raw.trim().replace(/^(?:me\s+)?/, '');
+  let m: RegExpExecArray | null;
+  if ((m = /^(?:some\s+)?(?:songs|music|tracks)\s+(?:by|from)\s+(.+)$/.exec(w)) || (m = /^some\s+(.+)$/.exec(w))) return { what: m[1], kind: 'artist' };
+  if ((m = /^(?:the\s+)?album\s+(.+)$/.exec(w)) || (m = /^(?:the\s+)?(.+?)\s+album$/.exec(w))) { w = m[1]; return withBy(w, 'album'); }
+  if ((m = /^(?:the\s+|my\s+)?playlist\s+(.+)$/.exec(w)) || (m = /^(?:the\s+|my\s+)?(.+?)\s+playlist$/.exec(w))) return { what: m[1], kind: 'playlist' };
+  if ((m = /^(?:the\s+)?(?:song|track)\s+(.+)$/.exec(w))) return withBy(m[1], 'track');
+  return withBy(w);
+}
+
+function withBy(w: string, kind?: MusicKind): { what: string; kind?: MusicKind; by?: string } {
+  const m = /^(.+?)\s+by\s+(.+)$/.exec(w);
+  return m ? { what: m[1], by: m[2], ...(kind ? { kind } : {}) } : { what: w, ...(kind ? { kind } : {}) };
+}
+
+/** 陳奕迅嘅歌, 首十年, 陳奕迅嘅十年, 周杰伦的专辑范特西, 歌單 Chill. */
+function chineseWhat(raw: string): { what: string; kind?: MusicKind; by?: string } | null {
+  let w = raw.replace(/^(?:吓|下|一下|首|一首|隻|只|張|张|一張|一张|啲|些|點|点)/, '').trim();
+  let kind: MusicKind | undefined;
+  if (/專輯|专辑|大碟|唱片|album/i.test(w)) { kind = 'album'; w = w.replace(/(?:嘅|的)?(?:專輯|专辑|大碟|唱片|album)/i, ' '); }
+  else if (/歌單|歌单|播放清單|播放清单|播放列表|playlist/i.test(w)) { kind = 'playlist'; w = w.replace(/(?:嘅|的)?(?:歌單|歌单|播放清單|播放清单|播放列表|playlist)/i, ' '); }
+  w = w.replace(/\s+/g, ' ').trim();
+  let m: RegExpExecArray | null;
+  if (!kind && (m = /^(.+?)(?:嘅|的)(?:歌|音樂|音乐|嘢)$/.exec(w))) return { what: m[1].trim(), kind: 'artist' };
+  if ((m = /^(.+?)(?:唱)?(?:嘅|的)(.+)$/.exec(w))) return { what: m[2].trim(), by: m[1].trim(), ...(kind ? { kind } : {}) };
+  if (!w || /^(?:歌|音樂|音乐)$/.test(w)) return null;
+  return { what: w, ...(kind ? { kind } : { kind: /^(?:首|一首)/.test(raw) ? 'track' : undefined }) };
+}
+
+/** "bài Diễm Xưa", "nhạc Trịnh Công Sơn", "album Dookie", "playlist Chill", "Diễm Xưa của Khánh Ly". */
+function vietnameseWhat(raw: string): { what: string; kind?: MusicKind; by?: string } {
+  let m: RegExpExecArray | null;
+  let w = raw.trim();
+  let kind: MusicKind | undefined;
+  if ((m = /^(?:bài hát|bài)\s+(.+)$/i.exec(w))) { kind = 'track'; w = m[1]; }
+  else if ((m = /^album\s+(.+)$/i.exec(w))) { kind = 'album'; w = m[1]; }
+  else if ((m = /^(?:playlist|danh sách phát)\s+(.+)$/i.exec(w))) { kind = 'playlist'; w = m[1]; }
+  else if ((m = /^nhạc\s+(?:của\s+)?(.+)$/i.exec(w))) return { what: m[1], kind: 'artist' };
+  if ((m = /^(.+?)\s+(?:của|do)\s+(.+?)(?:\s+hát|\s+trình bày)?$/i.exec(w))) return { what: m[1], by: m[2], ...(kind ? { kind } : {}) };
+  return { what: w, ...(kind ? { kind } : {}) };
+}
+
+/**
+ * What the message asks of the music, if anything. `room` is as said; it's checked against the speakers
+ * later. rooms: false reads "play Live in Berlin" as all one title, for when Berlin isn't a speaker.
+ */
+export function readMusic(text: string, rooms = true): MusicAsk | null {
+  const t = text.trim().replace(END, '');
+  if (!t || t.length > 200) return null;
+
+  if (hasChinese(t)) {
+    // Simplified characters (ones fold() changes) or Mandarin words: Mandarin. Else Cantonese.
+    const simplified = [...t].some((c) => /[㐀-鿿]/.test(c) && fold(c) !== c);
+    const cantonese = /[嘅啲喺咗吓唔冇返咩乜]|大聲|細聲/.test(t);
+    const lang: Lang = !cantonese && (simplified || MANDARIN.test(t) || /[的在了吧些点]|什么|一下/.test(t)) ? 'zh' : 'yue';
+    let s = t.replace(/^(?:唔該|唔该|請|请|幫我|帮我|麻煩你?|麻烦你?)/, '').replace(/(?:吖|啦|呀|吧|唔該|唔该|謝謝|谢谢)$/, '').trim();
+    let room: string | undefined;
+    let m = !rooms ? null : /^(?:喺|在|去)(.+?)(?:度|那里|那裡|這裡|这里|呢度)?(?=播|放|下一首|上一首|大|細|细|小|暫停|暂停|停|繼續|继续|音量)/.exec(s);
+    if (m) { room = m[1]; s = s.slice(m[0].length); }
+    m = !rooms ? null : /(.+?)(?:喺|在)([^喺在]+?)(?:度|播|播放|那里|這裡|这里)?$/.exec(s);
+    if (!room && m && /^(?:播|放|下一首|上一首|大|細|细|小|暫停|暂停|停|繼續|继续|音量)/.test(m[1])) { room = m[2]; s = m[1]; }
+    s = s.trim();
+    for (const [re, op] of ZH_CONTROLS) if (re.test(s)) return { op, lang, ...(room ? { room } : {}) };
+    const vol = /^(?:音量|聲量|声量|(?:聲|声)音)(?:調|调|較|校|設|设|開|开)?(?:到|成|做|去)?(\d{1,3}|[一二兩两三四五六七八九十百〇零]+)(?:度|%)?$/.exec(s);
+    if (vol) {
+      const level = chineseNumber(vol[1]);
+      if (level !== null && level <= 100) return { op: 'volume', level, lang, ...(room ? { room } : {}) };
+    }
+    // 播 or 播放 anything; 放 only with what's played after it (放水 isn't music).
+    m = /^(?:播放|播)(.+)$/.exec(s) ?? /^放((?:首|一首|張|张|啲|些|吓|下)?.+?(?:嘅|的)?(?:歌|專輯|专辑|歌單|歌单).*|(?:首|一首|張|张).+)$/.exec(s);
+    if (!m) return null;
+    const what = chineseWhat(m[1]);
+    if (!what) return { op: 'resume', lang, ...(room ? { room } : {}) };
+    return { op: 'play', ...what, lang, ...(room ? { room } : {}) };
+  }
+
+  const vi = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]/i.test(t) || /^(?:phat|bai|nhac)\b/i.test(t);
+  if (vi) {
+    let s = t.replace(/^(?:làm ơn|hãy|cho tôi|cho mình)\s+/i, '').replace(/\s+(?:đi|nhé|nha|giùm|giúp tôi)$/i, '');
+    let room: string | undefined;
+    const r = !rooms ? null : /\s+(?:ở|trong|tại|trên)\s+(.+)$/i.exec(s);
+    if (r) { room = r[1]; s = s.slice(0, r.index); }
+    const f = fold(s).replace(/\s+/g, ' ').trim();
+    for (const [re, op] of VI_CONTROLS) if (re.test(f)) return { op, lang: 'vi', ...(room ? { room } : {}) };
+    const vol = /^am luong(?: len| xuong)?\s+(\d{1,3})$/.exec(f);
+    if (vol && Number(vol[1]) <= 100) return { op: 'volume', level: Number(vol[1]), lang: 'vi', ...(room ? { room } : {}) };
+    // Phát anything; mở or bật only with bài, nhạc, album or playlist after it (bật đèn is a light).
+    const m = /^(?:phát|cho nghe|nghe)\s+(.+)$/i.exec(s) ?? /^(?:mở|bật)\s+((?:bài hát|bài|nhạc|album|playlist|danh sách phát)\s+.+)$/i.exec(s);
+    if (!m) return null;
+    return { op: 'play', ...vietnameseWhat(m[1]), lang: 'vi', ...(room ? { room } : {}) };
+  }
+
+  const s = t.toLowerCase()
+    .replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?/, '')
+    .replace(/^(?:please\s+|can you\s+|could you\s+|would you\s+)/, '')
+    .replace(/\s+please$/, '').trim();
+  let room: string | undefined;
+  const r = !rooms ? null : /\s+(?:in|on|at|through)\s+(?:the\s+)?(.+?)(?:\s+(?:sonos|speakers?))?$/.exec(s);
+  const roomless = r ? s.slice(0, r.index) : s;
+  for (const [re, op] of EN_CONTROLS) if (re.test(roomless)) return { op, lang: 'en', ...(r ? { room: r[1] } : {}) };
+  const vol = /^(?:set\s+|turn\s+)?(?:the\s+)?volume\s+(?:to\s+|at\s+)?(\d{1,3})(?:\s*%|\s+percent)?$/.exec(roomless);
+  if (vol && Number(vol[1]) <= 100) return { op: 'volume', level: Number(vol[1]), lang: 'en', ...(r ? { room: r[1] } : {}) };
+  const m = /^(?:play|put on|start playing|listen to)\s+(.+)$/.exec(s);
+  if (!m) return null;
+  // Keep the original spelling of what's asked for, for the search and the answer.
+  const original = text.trim().replace(END, '');
+  const at = original.toLowerCase().indexOf(m[1]);
+  const asked = at >= 0 ? original.slice(at, at + m[1].length) : m[1];
+  if (r) {
+    const inRoom = new RegExp(`\\s+(?:in|on|at|through)\\s+(?:the\\s+)?${escapeRe(r[1])}(?:\\s+(?:sonos|speakers?))?$`, 'i');
+    const what = englishWhat(asked.replace(inRoom, ''));
+    return what ? { op: 'play', ...what, lang: 'en', room: r[1] } : null;
+  }
+  const what = englishWhat(asked);
+  return what ? { op: 'play', ...what, lang: 'en' } : null;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// ── Which speaker ───────────────────────────────────────────────
+
+interface Speaker { id: number; alias: string; ip: string; room: string | null; nicknames: string | null; driver_config: string | null }
+
+function speakerRows(): Speaker[] {
+  return getDb().prepare("SELECT id, alias, ip, room, nicknames, driver_config FROM devices WHERE driver_type = 'sonos' ORDER BY alias").all() as Speaker[];
+}
+
+const configOf = (s: Speaker): Record<string, unknown> | undefined => { try { return s.driver_config ? JSON.parse(s.driver_config) : undefined; } catch { return undefined; } };
+
+// Rooms said in Chinese or Vietnamese, for speakers named in English ("Kitchen & Patio Sonos").
+const ROOM_WORDS: [RegExp, string[]][] = [
+  [/廚房|厨房|bep/, ['kitchen']],
+  [/客廳|客厅|大廳|大厅|phong khach/, ['living', 'family', 'lounge']],
+  [/主人房|主卧|主臥|master/, ['master']],
+  [/睡房|卧室|臥室|房間|房间|phong ngu/, ['bedroom', 'master']],
+  [/浴室|洗手間|洗手间|厠所|厕所|phong tam|nha tam/, ['bath']],
+  [/書房|书房|辦公室|办公室|phong lam viec/, ['office', 'study']],
+  [/飯廳|饭厅|餐廳|餐厅|phong an/, ['dining']],
+  [/後院|后院|花園|花园|露台|patio|san sau|san vuon/, ['patio', 'garden', 'yard', 'deck']],
+  [/車房|车库|garage/, ['garage']],
+  [/地庫|地下室|basement|tang ham/, ['basement']],
+];
+
+/** The speaker a room was said for: by its name, room or nickname. Null when none, or more than one. */
+export function speakerForRoom(said: string): Speaker | null {
+  const w = fold(said).replace(/\b(?:the|sonos|speakers?|loa)\b|喇叭|音箱|部|個|个|度/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!w) return null;
+  const rows = speakerRows();
+  const words = ROOM_WORDS.filter(([re]) => re.test(w)).flatMap(([, en]) => en);
+  const hits = rows.filter((r) => {
+    let nick: unknown = [];
+    try { nick = JSON.parse(r.nicknames ?? '[]'); } catch { /* none */ }
+    const names = [r.alias, r.room ?? '', ...(Array.isArray(nick) ? nick.filter((n): n is string => typeof n === 'string') : [])]
+      .map((n) => fold(n).replace(/\s+/g, ' ').trim()).filter(Boolean);
+    return names.some((n) => n.includes(w) || (w.length >= 4 && w.includes(n)) || words.some((x) => n.includes(x)));
+  });
+  return hits.length === 1 ? hits[0] : null;
+}
+
+/** Where music goes with no room said: what's playing, else the only speaker. Null to ask which. */
+async function speakerByDefault(): Promise<Speaker | null> {
+  const rows = speakerRows();
+  if (rows.length === 1) return rows[0];
+  try {
+    const playing = (await soundSystem()).groups.find((g) => g.playing);
+    if (playing) return rows.find((r) => r.id === playing.deviceId) ?? null;
+  } catch { /* unreachable: ask */ }
+  return null;
+}
+
+// ── What to play ────────────────────────────────────────────────
+
+type Found = { from: 'sonos'; item: Playable } | { from: 'spotify'; item: SpotifyItem };
+
+const clean = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** How well a title fits what was asked: 3 the same, 2 it's in the title, 1 the title is in what was said. */
+export function fit(title: string, asked: string): number {
+  const a = clean(asked), t = clean(title);
+  if (!a || !t) return 0;
+  if (t === a) return 3;
+  if (t.includes(a) && (a.length >= 3 || hasChinese(a))) return 2;
+  if (a.includes(t) && (t.length >= 4 || hasChinese(t))) return 1;
+  return 0;
+}
+
+const byFits = (note: string | null, by?: string) => !by || fit(note ?? '', by) >= 1 || clean(note ?? '').includes(clean(by));
+
+/** The person whose Spotify searches: the asker, else anyone in the household who connected it. */
+function spotifyUser(who: string): { id: number; own: boolean } | null {
+  const me = userIdOf(who);
+  if (me !== null && connection(me).connected) return { id: me, own: true };
+  if (!clientId()) return null;
+  const any = getDb().prepare('SELECT user_id FROM spotify_accounts ORDER BY user_id LIMIT 1').get() as { user_id: number } | undefined;
+  return any ? { id: any.user_id, own: false } : null;
+}
+
+function bestOf(items: SpotifyItem[], ask: { what: string; by?: string }): SpotifyItem | null {
+  let best: { item: SpotifyItem; score: number } | null = null;
+  for (const item of items) {
+    const score = fit(item.title, ask.what) + (ask.by && byFits(item.note, ask.by) ? 1 : 0);
+    if (score > (best?.score ?? 0)) best = { item, score };
+  }
+  return best?.item ?? null;
+}
+
+async function find(ask: Extract<MusicAsk, { op: 'play' }>, speaker: Speaker, who: string): Promise<Found | null | 'no-spotify'> {
+  // 1. Sonos Favorites and playlists, by name.
+  if (ask.kind !== 'track') {
+    try {
+      const lib = await libraryOf(speaker.ip);
+      const own = [...lib.favorites, ...lib.playlists]
+        .map((item) => ({ item, score: fit(item.title, ask.what) }))
+        .filter((x) => x.score >= 2)
+        .sort((a, b) => b.score - a.score);
+      if (own.length) return { from: 'sonos', item: own[0].item };
+    } catch (err) {
+      if (err instanceof SonosError && err.code === 'UNREACHABLE') throw err;
+    }
+  }
+  const user = spotifyUser(who);
+  if (!user) return 'no-spotify';
+  // 2. The asker's own playlists and saved albums.
+  if (user.own && (ask.kind === undefined || ask.kind === 'playlist' || ask.kind === 'album')) {
+    const lists = ask.kind === 'album' ? ['albums'] as const : ask.kind === 'playlist' ? ['playlists'] as const : ['playlists', 'albums'] as const;
+    for (const what of lists) {
+      const page = await library(user.id, what, 0).catch(() => null);
+      const hit = page?.items.map((item) => ({ item, score: fit(item.title, ask.what) })).filter((x) => x.score >= 2 && byFits(x.item.note, ask.by))
+        .sort((a, b) => b.score - a.score)[0];
+      if (hit) return { from: 'spotify', item: hit.item };
+    }
+  }
+  // 3. A Spotify search.
+  const q = ask.by ? `${ask.what} artist:${ask.by}` : ask.what;
+  let r = await search(user.id, q);
+  if (ask.by && !r.tracks.length && !r.albums.length && !r.playlists.length) r = await search(user.id, `${ask.what} ${ask.by}`);
+  const pick = (): SpotifyItem | null => {
+    switch (ask.kind) {
+      case 'track': return bestOf(r.tracks, ask) ?? r.tracks[0] ?? null;
+      case 'album': return bestOf(r.albums, ask) ?? r.albums[0] ?? null;
+      case 'playlist': return bestOf(r.playlists, ask) ?? r.playlists[0] ?? null;
+      case 'artist':
+        // A playlist named after the artist plays many of their songs; else their best-known album.
+        return r.playlists.find((p) => fit(p.title, ask.what) >= 1)
+          ?? r.albums.find((a) => byFits(a.note, ask.what)) ?? r.tracks.find((t) => byFits(t.note, ask.what)) ?? r.playlists[0] ?? r.tracks[0] ?? null;
+      default: {
+        // The closest title of any kind; songs first when it's as close.
+        const all = [...r.tracks, ...r.albums, ...r.playlists];
+        return bestOf(all, ask) ?? r.tracks[0] ?? r.albums[0] ?? r.playlists[0] ?? null;
+      }
+    }
+  };
+  const item = pick();
+  return item ? { from: 'spotify', item } : null;
+}
+
+// ── Saying it ───────────────────────────────────────────────────
+
+const KIND_WORD: Record<Lang, Record<SpotifyItem['kind'] | 'sonos', string>> = {
+  en: { track: '', album: 'the album ', playlist: 'the playlist ', sonos: '' },
+  yue: { track: '', album: '專輯', playlist: '歌單', sonos: '' },
+  zh: { track: '', album: '专辑', playlist: '歌单', sonos: '' },
+  vi: { track: 'bài ', album: 'album ', playlist: 'playlist ', sonos: '' },
+};
+
+function nameOf(f: Found, lang: Lang): string {
+  if (f.from === 'sonos') return lang === 'yue' ? `「${f.item.title}」` : lang === 'zh' ? `“${f.item.title}”` : f.item.title;
+  const artist = f.item.note?.replace(/^(?:Song|Album|Playlist)(?: · )?/, '') || null;
+  const k = KIND_WORD[lang][f.item.kind];
+  const title = lang === 'yue' ? `${k}「${f.item.title}」` : lang === 'zh' ? `${k}“${f.item.title}”` : `${k}${f.item.title}`;
+  if (!artist || f.item.kind === 'playlist') return title;
+  return { en: `${title} by ${artist}`, yue: `${artist}嘅${title}`, zh: `${artist}的${title}`, vi: `${title} của ${artist}` }[lang];
+}
+
+const SAY = {
+  playing: (lang: Lang, what: string, room: string) => ({ en: `Playing ${what} on ${room}.`, yue: `喺 ${room} 播緊${what}。`, zh: `正在 ${room} 播放${what}。`, vi: `Đang phát ${what} trên ${room}.` }[lang]),
+  which: (lang: Lang, rooms: string[]) => ({
+    en: `Which speaker? Say it with the room, such as “play it in the kitchen”: ${rooms.join(', ')}.`,
+    yue: `邊個喇叭？講埋房間，例如「喺廚房播」：${rooms.join('、')}。`,
+    zh: `哪个音箱？说上房间，比如“在厨房播放”：${rooms.join('、')}。`,
+    vi: `Loa nào? Nói kèm phòng, ví dụ “phát ở phòng bếp”: ${rooms.join(', ')}.`,
+  }[lang]),
+  noRoom: (lang: Lang, room: string) => ({ en: `There’s no Sonos speaker for “${room}”.`, yue: `「${room}」冇 Sonos 喇叭。`, zh: `“${room}”没有 Sonos 音箱。`, vi: `Không có loa Sonos nào cho “${room}”.` }[lang]),
+  none: (lang: Lang) => ({ en: 'There are no Sonos speakers in HomeHub yet.', yue: 'HomeHub 仲未有 Sonos 喇叭。', zh: 'HomeHub 还没有 Sonos 音箱。', vi: 'HomeHub chưa có loa Sonos nào.' }[lang]),
+  notFound: (lang: Lang, what: string) => ({ en: `I couldn’t find “${what}” in your Sonos Favorites or on Spotify.`, yue: `喺 Sonos 最愛同 Spotify 都搵唔到「${what}」。`, zh: `在 Sonos 收藏和 Spotify 里都没找到“${what}”。`, vi: `Không tìm thấy “${what}” trong Sonos Favorites hay trên Spotify.` }[lang]),
+  noSpotify: (lang: Lang, what: string) => ({
+    en: `“${what}” isn’t in your Sonos Favorites. To find songs, albums and playlists by name, connect Spotify in Settings → Spotify.`,
+    yue: `「${what}」唔喺 Sonos 最愛入面。想用名搵歌、專輯同歌單，喺「設定 → Spotify」連接 Spotify。`,
+    zh: `“${what}”不在 Sonos 收藏里。要按名字找歌曲、专辑和歌单，请在“设置 → Spotify”连接 Spotify。`,
+    vi: `“${what}” không có trong Sonos Favorites. Để tìm bài hát, album và playlist theo tên, hãy kết nối Spotify trong Cài đặt → Spotify.`,
+  }[lang]),
+  failed: (lang: Lang, why: string) => ({ en: why, yue: `播唔到：${why}`, zh: `没能播放：${why}`, vi: `Không phát được: ${why}` }[lang]),
+  done: (lang: Lang, op: Control | 'volume', room: string, level?: number) => ({
+    resume: { en: `Playing on ${room}.`, yue: `${room} 繼續播。`, zh: `${room} 继续播放。`, vi: `Tiếp tục phát trên ${room}.` },
+    pause: { en: `Paused ${room}.`, yue: `${room} 暫停咗。`, zh: `${room} 已暂停。`, vi: `Đã tạm dừng ${room}.` },
+    next: { en: `Next song on ${room}.`, yue: `${room} 播下一首。`, zh: `${room} 播放下一首。`, vi: `Bài tiếp theo trên ${room}.` },
+    previous: { en: `Previous song on ${room}.`, yue: `${room} 播返上一首。`, zh: `${room} 播放上一首。`, vi: `Bài trước trên ${room}.` },
+    louder: { en: `Louder on ${room}.`, yue: `${room} 大聲咗。`, zh: `${room} 调大了。`, vi: `Đã vặn to ${room}.` },
+    quieter: { en: `Quieter on ${room}.`, yue: `${room} 細聲咗。`, zh: `${room} 调小了。`, vi: `Đã vặn nhỏ ${room}.` },
+    volume: { en: `${room} volume ${level}.`, yue: `${room} 音量 ${level}。`, zh: `${room} 音量 ${level}。`, vi: `Âm lượng ${room}: ${level}.` },
+  }[op][lang]),
+  cantSkip: (lang: Lang) => ({ en: 'What’s playing can’t skip.', yue: '而家播緊嘅嘢唔可以跳。', zh: '现在播放的内容不能跳过。', vi: 'Nội dung đang phát không thể chuyển bài.' }[lang]),
+  nothing: (lang: Lang) => ({ en: 'There’s nothing to play on it yet: ask for a song, album or playlist.', yue: '佢仲未有嘢播：講首歌、專輯或者歌單。', zh: '它还没有可播放的内容：说一首歌、专辑或歌单。', vi: 'Chưa có gì để phát: hãy nói tên bài hát, album hoặc playlist.' }[lang]),
+};
+
+// ── Doing it ────────────────────────────────────────────────────
+
+const action = (args: Record<string, unknown>, result: Record<string, unknown>): ActionTaken => ({ tool: 'play_music', args, result });
+
+function nowPlayingOn(s: Speaker): void {
+  noteState(s.id, true);
+  emitDeviceState(s.id, s.alias, true, null);
+}
+
+/** A music command, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice"). */
+export async function runMusicCommand(text: string, who: string): Promise<MusicAnswer | null> {
+  let ask = readMusic(text);
+  if (!ask) return null;
+  const { lang } = ask;
+  const rows = speakerRows();
+  if (!rows.length) {
+    // "play X" with no speakers isn't ours to refuse when it may mean something else; the controls are.
+    return ask.op === 'play' ? null : { response: SAY.none(lang), actions: [], lang };
+  }
+  let speaker: Speaker | null = null;
+  let room = ask.room;
+  if (room) {
+    speaker = speakerForRoom(room);
+    // "play Live in Berlin", 播放在希望的田野上: not a room, so part of what to play.
+    const whole = !speaker && ask.op === 'play' ? readMusic(text, false) : null;
+    if (whole) { ask = whole; room = undefined; }
+    else if (!speaker) {
+      return { response: SAY.noRoom(lang, room), actions: [], lang };
+    }
+  }
+  speaker ??= await speakerByDefault();
+  if (!speaker) return { response: SAY.which(lang, rows.map((r) => r.alias)), actions: [], lang };
+  const config = configOf(speaker);
+
+  try {
+    if (ask.op === 'play') {
+      const found = await find(ask, speaker, who);
+      if (found === 'no-spotify') return { response: SAY.noSpotify(lang, ask.what), actions: [], lang };
+      if (!found) return { response: SAY.notFound(lang, ask.what), actions: [action({ what: ask.what }, { error: 'not found' })], lang };
+      if (found.from === 'sonos') {
+        await playChoice(speaker.ip, config, { id: found.item.id, title: found.item.title });
+      } else {
+        const link = parseSpotifyLink(found.item.uri);
+        if (!link) return { response: SAY.notFound(lang, ask.what), actions: [], lang };
+        await playSpotifyOn(speaker.ip, config, link);
+        noteRecent({
+          key: `spotify:${link.kind}:${link.id}`, kind: 'spotify', title: found.item.title,
+          note: found.item.note ? `Spotify · ${found.item.note.replace(/^(?:Song|Album|Playlist)(?: · )?/, '') || found.item.kind}` : 'Spotify',
+          art: found.item.art, payload: { link: found.item.uri },
+        });
+      }
+      nowPlayingOn(speaker);
+      const name = nameOf(found, lang);
+      logger.info({ id: speaker.id, what: ask.what, chose: found.item.title, from: found.from, by: who }, 'Music started by Chat or voice');
+      return { response: SAY.playing(lang, name, speaker.alias), actions: [action({ what: ask.what, speaker: speaker.alias }, { success: true, alias: speaker.alias, title: found.item.title })], lang };
+    }
+
+    const leaderIp = await leaderFor(speaker.ip, config);
+    switch (ask.op) {
+      case 'resume': await play(leaderIp); nowPlayingOn(speaker); break;
+      case 'pause':
+        await pause(leaderIp);
+        noteState(speaker.id, false);
+        emitDeviceState(speaker.id, speaker.alias, false, null);
+        break;
+      case 'next': case 'previous': await skip(leaderIp, ask.op === 'next'); break;
+      case 'louder': case 'quieter': {
+        const by = ask.op === 'louder' ? SAID_STEP : -SAID_STEP;
+        // Rooms playing together go up together, as the Music page's All rooms does.
+        if (room) await stepVolume(speaker.ip, by); else await stepGroupVolume(leaderIp, by);
+        break;
+      }
+      case 'volume': await setVolume(speaker.ip, ask.level); break;
+    }
+    logger.info({ id: speaker.id, op: ask.op, by: who }, 'Music control by Chat or voice');
+    return {
+      response: SAY.done(lang, ask.op, speaker.alias, ask.op === 'volume' ? ask.level : undefined),
+      actions: [action({ op: ask.op, speaker: speaker.alias }, { success: true, alias: speaker.alias })], lang,
+    };
+  } catch (err) {
+    if (err instanceof SonosError && err.upnpCode === 711) return { response: SAY.cantSkip(lang), actions: [], lang };
+    if (err instanceof SonosError && err.code === 'NOTHING_TO_PLAY') return { response: SAY.nothing(lang), actions: [], lang };
+    const why = err instanceof SonosError && err.code === 'UNREACHABLE' ? `Couldn’t reach ${speaker.alias}.`
+      : err instanceof SonosError || err instanceof SpotifyError ? err.message : `${speaker.alias} didn’t do that.`;
+    logger.warn({ id: speaker.id, op: ask.op, reason: (err as Error).message }, 'Music command failed');
+    return { response: SAY.failed(lang, why), actions: [action({ op: ask.op }, { error: why })], lang };
+  }
+}
