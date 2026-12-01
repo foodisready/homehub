@@ -63,22 +63,23 @@ const STEP = 5;
         </div>
         @if (list(); as l) {
           @if (!l.speakers.length) {
-            <p class="note">None of your Google or Echo speakers is available to Spotify right now. Play something on one from the Spotify app once, and it shows here.</p>
+            <p class="note">None of your Google or Echo speakers is available to Spotify right now. {{ GOOGLE_HINT }}</p>
           } @else {
             <div>
               <p class="label" id="sp-on">Play on</p>
               <div class="chips" role="group" aria-labelledby="sp-on">
                 @for (d of l.speakers; track d.id) {
-                  <button class="chip" type="button" [attr.aria-pressed]="chosen()?.id === d.id" (click)="pick(d.id)">{{ d.name }}</button>
+                  <button class="chip" type="button" [attr.aria-pressed]="chosen()?.id === d.id" (click)="pick(d.id)">{{ label(d) }}</button>
                 }
               </div>
             </div>
+            <p class="note">{{ GOOGLE_HINT }}</p>
             @if (chosen(); as c) {
               <div class="now">
                 <app-sonos-art [deviceId]="0" [art]="nowHere()?.item?.art" />
                 <div class="track">
                   @if (nowHere()?.item; as i) { <b>{{ i.title }}</b> @if (i.artist) { <span>{{ i.artist }}</span> } }
-                  @else { <span>Nothing playing on {{ c.name }}</span> }
+                  @else { <span>Nothing playing on {{ label(c) }}</span> }
                 </div>
               </div>
               @if (nowHere()) {
@@ -120,6 +121,12 @@ export class SpotifySpeakersComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   readonly STEP = STEP;
+  readonly GOOGLE_HINT = 'Don’t see a Google speaker or display? Open Spotify on your phone at home, on the home Wi-Fi, and tap the speaker icon (Connect to a device): Spotify then knows of it for a while, and it shows here. Echo speakers are always here.';
+
+  /** Spotify's name; "Everywhere" is the group of Echos the Alexa app makes. */
+  label(d: Speaker): string {
+    return d.type === 'Speaker' && d.name === 'Everywhere' ? 'Everywhere (Alexa group)' : d.name;
+  }
 
   /** Whether this person's Spotify is connected; 'none' when Spotify isn't set up here at all. */
   readonly connected = signal<'connected' | 'not-connected' | 'none' | null>(null);
