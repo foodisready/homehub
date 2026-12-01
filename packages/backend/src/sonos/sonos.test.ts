@@ -863,6 +863,14 @@ describe('Sonos speakers', () => {
         assert.doesNotMatch((await nlp.runMusicCommand('play Good Riddance on the office display', who))!.response, /Office Display/);
         assert.equal(spSent.length, before);
       } finally { db.prepare("DELETE FROM devices WHERE alias = 'Office Display'").run(); }
+      // Named a little differently from Spotify's name, or by a nickname: still not reached.
+      db.prepare("INSERT INTO devices (alias, ip, room, driver_type, is_protected, nicknames) VALUES ('Office Display TV', '10.9.9.8', 'Office', 'lgtv', 1, '[\"study screen\"]')").run();
+      try {
+        const before = spSent.length;
+        await nlp.runMusicCommand('play Good Riddance on the office display', who);
+        await nlp.runMusicCommand('louder on the office display', who);
+        assert.equal(spSent.length, before, 'nothing sent to Spotify');
+      } finally { db.prepare("DELETE FROM devices WHERE alias = 'Office Display TV'").run(); }
       // A protected Sonos named: refused, not looked for on Spotify.
       db.prepare("UPDATE devices SET is_protected = 1 WHERE alias = 'Living room Sonos'").run();
       try {

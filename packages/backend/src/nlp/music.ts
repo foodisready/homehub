@@ -316,10 +316,27 @@ const HOME_SPEAKER = /^(?:Speaker|CastAudio|CastVideo|TV|AVR|STB|AudioDongle)$/;
  * like a protected HomeHub device, such as a protected Sonos that Spotify also lists.
  */
 function usable(devices: ConnectDevice[], own: boolean): ConnectDevice[] {
-  const locked = allSpeakers().filter((s) => isProtectedDevice(s)).map((s) => fold(s.alias).trim());
-  const lockedOthers = (getDb().prepare('SELECT alias FROM devices WHERE is_protected = 1').all() as { alias: string }[]).map((d) => fold(d.alias).trim());
-  const protectedNames = new Set([...locked, ...lockedOthers]);
-  return devices.filter((d) => (own || HOME_SPEAKER.test(d.type)) && !protectedNames.has(fold(d.name).trim()));
+  return devices.filter((d) => (own || HOME_SPEAKER.test(d.type)) && !protectedNamed(d.name));
+}
+
+/** Every protected device's names (any kind, not only speakers), folded: its name and nicknames. */
+function protectedNames(): string[] {
+  const rows = getDb().prepare('SELECT alias, nicknames, driver_type, is_protected FROM devices').all() as { alias: string; nicknames: string | null; driver_type: string | null; is_protected: number }[];
+  return rows.filter((r) => isProtectedDevice({ ...r, driver_type: r.driver_type ?? undefined } as never)).flatMap((r) => {
+    let nick: unknown = [];
+    try { nick = JSON.parse(r.nicknames ?? '[]'); } catch { /* none */ }
+    return [r.alias, ...(Array.isArray(nick) ? nick.filter((n): n is string => typeof n === 'string') : [])];
+  }).map((n) => fold(n).replace(/\s+/g, ' ').trim()).filter((n) => n.length >= 3);
+}
+
+/**
+ * Whether a name, said or Spotify's, could be a protected device: either name in the other, loosely, as
+ * names are matched elsewhere ("office display" and "Office Display TV"). Erring towards refusing.
+ */
+function protectedNamed(name: string): boolean {
+  const w = fold(name).replace(/\b(?:the|my|speakers?|loa)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (w.length < 3) return false;
+  return protectedNames().some((n) => n.includes(w) || w.includes(n));
 }
 
 /** The Spotify account and speaker, for a room no Sonos speaker is in. Null when there's none, or no Spotify. */
@@ -535,6 +552,8 @@ export async function runMusicCommand(text: string, who: string): Promise<MusicA
   if (room && !speakerForRoom(room)) {
     const locked = speakerForRoom(room, allSpeakers());
     if (locked && isProtectedDevice(locked)) return { response: SAY.protectedOne(lang, locked.alias), actions: [], lang };
+    // Any protected device the name could be, by name or nickname: not looked for on Spotify.
+    if (protectedNamed(room)) return { response: SAY.noRoom(lang, room), actions: [], lang };
     const on = await connectFor(room, who);
     if (on) return runOnConnect(ask, on, who);
   }
