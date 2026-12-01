@@ -684,7 +684,7 @@ describe('Sonos speakers', () => {
         if (u.pathname === '/api/me/albums') return res.end(JSON.stringify(page([])));
         if (u.pathname === '/api/me/player/devices') return res.end(JSON.stringify({ devices: spDevices }));
         if (u.pathname === '/api/me/player' && req.method === 'GET') { if (!spPlaying) { res.statusCode = 204; return res.end(); } return res.end(JSON.stringify(spPlaying)); }
-        if (u.pathname.startsWith('/api/me/player/') && (req.method === 'PUT' || req.method === 'POST')) {
+        if ((u.pathname.startsWith('/api/me/player/') || u.pathname === '/api/me/player') && (req.method === 'PUT' || req.method === 'POST')) {
           let body = '';
           req.on('data', (c) => { body += c; });
           req.on('end', () => { spSent.push(`${req.method} ${u.pathname.slice(4)}${u.search}${body ? ` ${body}` : ''}`); res.setHeader('content-type', 'text/plain'); res.end('etagLikeAnswer'); });
@@ -903,6 +903,15 @@ describe('Sonos speakers', () => {
         assert.equal(spSent.at(-1), 'PUT /me/player/pause?device_id=dev-echo');
         assert.equal((await post('dev-echo/control', { op: 'volume', level: 35 })).status, 200);
         assert.equal(spSent.at(-1), 'PUT /me/player/volume?device_id=dev-echo&volume_percent=35');
+        // ↻: while something plays, nothing is moved; with nothing playing, moved there without playing.
+        let w = await (await post('dev-office/wake', {})).json() as { woke: boolean };
+        assert.equal(w.woke, false);
+        assert.ok(!spSent.some((x) => x.startsWith('PUT /me/player ')), 'music playing: not moved');
+        spPlaying = null;
+        w = await (await post('dev-office/wake', {})).json() as { woke: boolean };
+        assert.equal(w.woke, true);
+        assert.equal(spSent.at(-1), 'PUT /me/player {"device_ids":["dev-office"],"play":false}');
+        assert.equal((await post('dev-phone/wake', {})).status, 404, 'only the home’s speakers');
         const sent = spSent.length;
         for (const [p, body, status] of [
           ['dev-phone/control', { op: 'pause' }, 404], ['dev-sonos/play', { uri: `spotify:track:${id22('g')}` }, 404],

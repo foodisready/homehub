@@ -45,7 +45,7 @@ describe('Read-only backup', () => {
       ['POST', '/push/subscribe'], ['PUT', '/setup'],
       ['POST', '/sensors/4/events/9/ack'], ['POST', '/cameras/12/ptz'],
       ['POST', '/spotify/sign-in'], ['POST', '/spotify/callback'], ['DELETE', '/spotify'], ['POST', '/spotify/save'],
-      ['POST', '/spotify/speakers/abc123/play'], ['POST', '/spotify/speakers/abc123/control'],
+      ['POST', '/spotify/speakers/abc123/play'], ['POST', '/spotify/speakers/abc123/control'], ['POST', '/spotify/speakers/abc123/wake'],
     ];
     const refused: [string, string][] = [
       ['POST', '/devices'], ['PATCH', '/devices/7'], ['DELETE', '/devices/7'], ['POST', '/devices/discover'],

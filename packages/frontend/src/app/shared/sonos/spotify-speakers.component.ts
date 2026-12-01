@@ -29,6 +29,12 @@ const STEP = 5;
     .head h2 { font-size: 1rem; font-weight: 650; margin: 0; }
     .state { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
     .state.on { color: #b9f6cf; }
+    .head-right { display: flex; align-items: center; gap: 0.5rem; }
+    .redo { width: 2rem; height: 2rem; padding: 0; border-radius: 50%; display: grid; place-items: center; background: var(--bg); border: 1px solid var(--border); color: var(--text-muted); }
+    .redo svg { width: 1rem; height: 1rem; }
+    .redo.spin svg { animation: redo-spin 0.9s linear infinite; }
+    @keyframes redo-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .redo.spin svg { animation: none; } }
     .now { display: flex; align-items: center; gap: 0.85rem; min-width: 0; }
     .now app-sonos-art { width: 4.5rem; height: 4.5rem; border-radius: 8px; }
     .track { min-width: 0; }
@@ -59,7 +65,13 @@ const STEP = 5;
       <section class="card group" aria-labelledby="sp-speakers">
         <div class="head">
           <h2 id="sp-speakers">Google &amp; Echo speakers</h2>
-          @if (chosen(); as c) { <span class="state" [class.on]="playingHere()">{{ playingHere() ? 'Playing' : nowHere() ? 'Paused' : 'Through Spotify' }}</span> }
+          <span class="head-right">
+            @if (chosen(); as c) { <span class="state" [class.on]="playingHere()">{{ playingHere() ? 'Playing' : nowHere() ? 'Paused' : 'Through Spotify' }}</span> }
+            <button class="redo" type="button" [disabled]="busy()" (click)="wake()" [class.spin]="waking()"
+                    aria-label="Ask Spotify again" title="Ask Spotify again. With nothing playing, it also wakes the chosen speaker, without playing anything: try it when the Spotify app shows speakers as Unavailable.">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
+            </button>
+          </span>
         </div>
         @if (list(); as l) {
           @if (!l.speakers.length) {
@@ -111,6 +123,7 @@ const STEP = 5;
         } @else if (!error()) {
           <p class="note">Asking Spotify for your speakers…</p>
         }
+        @if (wakeNote()) { <p class="note" role="status">{{ wakeNote() }}</p> }
         @if (error()) { <p class="note err" role="alert">{{ error() }}</p> }
         <p class="note">Your own Spotify plays these, so what you play shows in your Spotify app, and it needs Premium. Shuffle, the queue and grouping rooms are for Sonos speakers only.</p>
       </section>
@@ -134,6 +147,8 @@ export class SpotifySpeakersComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly choosing = signal(false);
+  readonly waking = signal(false);
+  readonly wakeNote = signal('');
   /** The speaker chosen on this page; until then, the one playing, else the first. */
   private readonly picked = signal<string | null>(null);
 
@@ -166,6 +181,25 @@ export class SpotifySpeakersComponent implements OnInit {
     this.http.get<Speakers>('/api/spotify/speakers').subscribe({
       next: (l) => { this.list.set(l); if (this.error().startsWith('Couldn’t ask')) this.error.set(''); },
       error: (e: HttpErrorResponse) => this.error.set(e.error?.error ?? 'Couldn’t ask Spotify for your speakers. Trying again shortly.'),
+    });
+  }
+
+  /** ↻: the list again now and, with nothing playing, Spotify moved to the chosen speaker without playing. */
+  wake(): void {
+    const d = this.chosen();
+    this.error.set(''); this.wakeNote.set('');
+    if (!d) { this.refresh(); return; }
+    this.waking.set(true);
+    this.http.post<Speakers & { woke: boolean }>(`/api/spotify/speakers/${encodeURIComponent(d.id)}/wake`, {}).subscribe({
+      next: (l) => {
+        this.waking.set(false);
+        this.list.set(l);
+        this.wakeNote.set(l.woke
+          ? `Spotify is now on ${this.label(d)}, paused. If the Spotify app showed speakers as Unavailable, they should be back.`
+          : 'Asked Spotify again. Something is playing, so nothing was moved.');
+        setTimeout(() => this.refresh(), 2000);
+      },
+      error: (e: HttpErrorResponse) => { this.waking.set(false); this.error.set(e.error?.error ?? 'Spotify didn’t answer. Try again.'); this.refresh(); },
     });
   }
 

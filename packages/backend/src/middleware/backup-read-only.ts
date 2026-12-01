@@ -37,7 +37,7 @@ const ALLOWED: [string, RegExp][] = [
   // Google and Echo speakers. Not PUT /spotify/client: the household's Spotify app is a copied setting.
   ['POST', /^\/spotify\/(sign-in|callback|save|playlist-add)$/],
   ['DELETE', /^\/spotify$/],
-  ['POST', /^\/spotify\/speakers\/[^/]+\/(play|control)$/],
+  ['POST', /^\/spotify\/speakers\/[^/]+\/(play|control|wake)$/],
 ];
 
 export function allowedOnBackup(method: string, path: string): boolean {

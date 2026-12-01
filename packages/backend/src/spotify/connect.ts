@@ -76,3 +76,12 @@ export async function connectControl(userId: number, deviceId: string, op: Conne
     case 'volume': return call<void>(userId, '/me/player/volume', { ...q, volume_percent: Math.max(0, Math.min(100, Math.round(level ?? 0))) }, RECONNECT, send('PUT', 'Spotify can’t change that speaker’s volume.'));
   }
 }
+
+/**
+ * Moves this account's Spotify to the device without playing anything: what's playing stays paused. It
+ * refreshes Spotify's record of where the account is, which can stick on a phone and leave the Spotify
+ * apps showing every speaker "Unavailable".
+ */
+export async function connectWake(userId: number, deviceId: string): Promise<void> {
+  await call(userId, '/me/player', {}, RECONNECT, { method: 'PUT', body: { device_ids: [deviceId], play: false }, no: GONE, plain: true });
+}

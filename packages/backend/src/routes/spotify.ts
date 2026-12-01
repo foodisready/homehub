@@ -4,7 +4,7 @@ import { logger } from '../logger';
 import {
   SpotifyError, clientId, connection, disconnect, finishSignIn, addToPlaylist, isSaved, library, ownPlaylists, recent, redirectUriFor, saveToLibrary, search, setClientId, signInUrl,
 } from '../spotify/spotify';
-import { connectControl, connectPlay, type ConnectOp } from '../spotify/connect';
+import { connectControl, connectNowPlaying, connectPlay, connectWake, type ConnectOp } from '../spotify/connect';
 import { homeSpeakers } from '../nlp/music';
 
 /** Spotify search and library for the Sonos picker, at /api/spotify (spotify/spotify.ts). */
@@ -150,5 +150,21 @@ spotifyRouter.post('/speakers/:id/control', async (req: Request, res: Response) 
     if (op === 'volume' && d.volume === null) return res.status(409).json({ error: 'Spotify can’t change that speaker’s volume.', code: 'FAILED' });
     await connectControl(userOf(req), d.id, op as ConnectOp, op === 'volume' ? level as number : undefined);
     res.json(await homeSpeakers(userOf(req)));
+  } catch (err) { failed(res, err); }
+});
+
+/**
+ * POST /api/spotify/speakers/:id/wake — the Music card's ↻: when nothing is playing, moves this person's
+ * Spotify to the speaker without playing, which unsticks Spotify's record of where they're playing. While
+ * something plays, does nothing, so music is never moved or started. Answers as GET /speakers, with `woke`.
+ */
+spotifyRouter.post('/speakers/:id/wake', async (req: Request, res: Response) => {
+  try {
+    const d = await speakerFor(req, res);
+    if (!d) return;
+    const now = await connectNowPlaying(userOf(req));
+    const woke = !now?.playing;
+    if (woke) await connectWake(userOf(req), d.id);
+    res.json({ ...(await homeSpeakers(userOf(req))), woke });
   } catch (err) { failed(res, err); }
 });
