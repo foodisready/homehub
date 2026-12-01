@@ -27,7 +27,19 @@ interface VoiceSettings {
   enabled: boolean; languages: string[]; bridge: BridgeStatus | null;
   /** The most wake words a speaker may have on at once. From v0.3.30. */
   maxWakeWords?: number; wakeWordLimits?: { min: number; max: number };
+  /** The sound before announcements. From v0.3.76. */
+  chime?: string;
 }
+
+/** The chimes the voice bridge makes (homehub_voice/chimes.py), as offered here. */
+const CHIMES: { id: string; label: string; note: string }[] = [
+  { id: 'dingdong', label: 'Ding-dong', note: 'Two soft notes going down, like a doorbell.' },
+  { id: 'rising', label: 'Rising', note: 'Three notes going up, bright and friendly.' },
+  { id: 'bell', label: 'Bell', note: 'One warm bell that fades away.' },
+  { id: 'marimba', label: 'Marimba', note: 'Two quick wooden notes, gentle at night.' },
+  { id: 'beep', label: 'Beep', note: 'One short, clear beep that cuts through noise.' },
+  { id: 'none', label: 'None', note: 'Just the words.' },
+];
 
 const POLL_MS = 5_000;
 
@@ -76,6 +88,12 @@ const POLL_MS = 5_000;
     .speakers .limit select { width:auto; font-size:0.8rem; padding:0.2rem 0.4rem; }
     .speakers .limit .hint { flex-basis:100%; font-size:0.78rem; color:var(--text-muted); }
     .speakers .none { font-size:0.82rem; color:var(--text-muted); margin:0; }
+    .chime { margin:0.9rem 0 0; padding:0.75rem 0 0; border-top:1px solid var(--border); }
+    .chime h3 { font-size:0.84rem; font-weight:600; margin:0 0 0.3rem; color:var(--text); }
+    .chime .hint { font-size:0.78rem; color:var(--text-muted); margin:0 0 0.5rem; line-height:1.4; }
+    .chime .row { display:flex; align-items:center; gap:0.5rem; margin:0 0 0.35rem; }
+    .chime .row .check { flex:1; margin:0; }
+    .chime .play { flex:none; min-width:2.4rem; }
     .restart { display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin-top:0.7rem; }
     .restart .hint { font-size:0.78rem; color:var(--text-muted); flex:1 1 14rem; line-height:1.4; }
   `],
@@ -129,6 +147,28 @@ const POLL_MS = 5_000;
         <span class="dot" [class.ok]="status().tone === 'ok'" [class.busy]="status().tone === 'busy'"></span>
         <span>{{ status().text }} @if (status().command) { <code>{{ status().command }}</code> }</span>
       </div>
+
+      @if (chime(); as current) {
+        <section class="chime" aria-labelledby="chime-title">
+          <h3 id="chime-title">Chime before announcements</h3>
+          <p class="hint">Played before a page, a spoken reminder or a daily check-in, on the voice speakers and the Sonos speakers.
+            Not before answers to commands. ▶ plays it here, on this {{ deviceWord }}, not on the speakers.</p>
+          <div role="radiogroup" aria-labelledby="chime-title">
+            @for (c of chimes; track c.id) {
+              <div class="row">
+                <label class="check">
+                  <input type="radio" name="chime" [value]="c.id" [checked]="current === c.id" [disabled]="chimeBusy()" (change)="pickChime(c.id)" />
+                  <span>{{ c.label }} <small>{{ c.note }}</small></span>
+                </label>
+                @if (c.id !== 'none') {
+                  <button class="btn-sm play" type="button" [disabled]="previewing() === c.id" (click)="preview(c.id)" [attr.aria-label]="'Hear ' + c.label">▶</button>
+                }
+              </div>
+            }
+          </div>
+          @if (chimeMessage()) { <p class="msg" [class.ok]="!chimeFailed()" [class.err]="chimeFailed()" role="status">{{ chimeMessage() }}</p> }
+        </section>
+      }
 
       @if (canRestart()) {
         <section class="speakers" aria-labelledby="speakers-title">
@@ -271,6 +311,7 @@ export class VoiceControlComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.timer) clearInterval(this.timer);
+    this.stopPreview();
   }
 
   private load(first: boolean): void {
@@ -336,6 +377,71 @@ export class VoiceControlComponent implements OnInit, OnDestroy {
         this.load(false);
       },
     });
+  }
+
+  // ── The chime ──────────────────────────────────────────────────
+
+  readonly chimes = CHIMES;
+  /** The chime saved; undefined from a HomeHub that doesn't offer one. */
+  readonly chime = computed(() => this.saved()?.chime);
+  readonly chimeBusy = signal(false);
+  readonly chimeMessage = signal('');
+  readonly chimeFailed = signal(false);
+  readonly previewing = signal<string | null>(null);
+  readonly deviceWord = /iPhone|Android.+Mobile/i.test(globalThis.navigator?.userAgent ?? '') ? 'phone' : 'device';
+  private audio?: HTMLAudioElement;
+  private audioUrl?: string;
+
+  pickChime(id: string): void {
+    this.chimeBusy.set(true);
+    this.chimeMessage.set('');
+    this.http.put<{ chime: string }>('/api/nlp/voice/chime', { chime: id }).subscribe({
+      next: (r) => {
+        this.chimeBusy.set(false);
+        this.chimeFailed.set(false);
+        this.saved.update((v) => (v ? { ...v, chime: r.chime } : v));
+        this.chimeMessage.set(r.chime === 'none' ? 'Saved. Announcements start with the words.' : 'Saved. The next announcement starts with it.');
+      },
+      error: (err) => {
+        this.chimeBusy.set(false);
+        this.chimeFailed.set(true);
+        this.chimeMessage.set(err?.error?.error ?? "Couldn't save. Try again.");
+      },
+    });
+  }
+
+  /** Plays the chime here, through the browser: made by the voice bridge, so it's what the speakers play. */
+  preview(id: string): void {
+    this.previewing.set(id);
+    this.chimeMessage.set('');
+    this.http.get(`/api/nlp/voice/chime/${id}`, { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        this.stopPreview();
+        this.audioUrl = URL.createObjectURL(blob);
+        this.audio = new Audio(this.audioUrl);
+        this.audio.onended = () => this.previewing.set(null);
+        this.audio.play().catch(() => {
+          this.previewing.set(null);
+          this.chimeFailed.set(true);
+          this.chimeMessage.set('This browser didn’t play it. Check it isn’t muted, then try again.');
+        });
+      },
+      error: async (err) => {
+        this.previewing.set(null);
+        this.chimeFailed.set(true);
+        // An error answer comes back as a blob too: its words are inside.
+        let text = "Couldn't play it. Try again.";
+        try { const b = err?.error; if (b instanceof Blob) text = JSON.parse(await b.text()).error ?? text; } catch { /* keep the plain words */ }
+        this.chimeMessage.set(text);
+      },
+    });
+  }
+
+  private stopPreview(): void {
+    this.audio?.pause();
+    if (this.audioUrl) URL.revokeObjectURL(this.audioUrl);
+    this.audio = undefined;
+    this.audioUrl = undefined;
   }
 
   restart(): void {

@@ -32,7 +32,7 @@ import { recordVoiceCommand } from '../nlp/command-log';
 import { withActivity } from '../activity/activity';
 import { issueTokens, serviceUser } from '../auth/auth.service';
 import { automationsPaused } from '../automation/pause';
-import { VOICE_LANGUAGES, bridgeInstructions, recordBridgeReport, speakerChoices, voiceConfig, voiceNames, type VoiceLanguage } from '../system/voice-bridge';
+import { VOICE_LANGUAGES, announcementChime, bridgeInstructions, recordBridgeReport, speakerChoices, voiceConfig, voiceNames, type VoiceLanguage } from '../system/voice-bridge';
 import { noteBridgeReport } from '../system/voice-ready';
 import { cancelPowerTimer, setScheduleTimer } from '../devices/power';
 import { MAX_STAY_ON_MINUTES } from './schedules';
@@ -42,6 +42,12 @@ import { configWithPlay, playChoiceOf } from '../drivers/SonosDriver';
 import { sendPushToUsers } from '../push/push.service';
 
 export const internalRouter = Router();
+
+/** Each announcement with the chime chosen in Settings, played before the words; none when it's off. */
+function withChime<T extends object>(items: T[]): (T & { chime?: string })[] {
+  const chime = announcementChime();
+  return chime ? items.map((a) => ({ ...a, chime })) : items;
+}
 
 internalRouter.use(requireInternalKey);
 
@@ -81,7 +87,7 @@ internalRouter.get('/voice/device-names', (_req: Request, res: Response) => {
 // for a yes or no; speakers: each speaker's wake words and sensitivity as chosen in Settings, by name,
 // which the bridge sets on the speaker. None is part of `version`, which the bridge restarts for.
 internalRouter.get('/voice/config', (_req: Request, res: Response) => {
-  res.json({ ...voiceConfig(), namesVersion: voiceNames().version, announcements: pendingAnnouncements(), asking: [...openCheckinAsks(), ...openAsks()],
+  res.json({ ...voiceConfig(), namesVersion: voiceNames().version, announcements: withChime(pendingAnnouncements()), asking: [...openCheckinAsks(), ...openAsks()],
     speakers: speakerChoices() });
 });
 

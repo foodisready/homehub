@@ -411,7 +411,14 @@ describe('/internal/voice', () => {
     r.clearQueueForTests();
     const id = r.announce('食藥喇', 'yue');
     const config = await (await fetch(`${baseUrl}/internal/voice/config`, { headers: key })).json() as { announcements: { id: string; text: string; lang: string }[]; version: string };
-    assert.deepEqual(config.announcements, [{ id, text: '食藥喇', lang: 'yue' }]);
+    assert.deepEqual(config.announcements, [{ id, text: '食藥喇', lang: 'yue', chime: 'dingdong' }], 'with the chime: ding-dong until one is chosen');
+    const vb = await import('../system/voice-bridge');
+    vb.setChime('marimba');
+    assert.equal(((await (await fetch(`${baseUrl}/internal/voice/config`, { headers: key })).json()) as { announcements: { chime?: string }[] }).announcements[0].chime, 'marimba');
+    vb.setChime('none');
+    assert.equal(((await (await fetch(`${baseUrl}/internal/voice/config`, { headers: key })).json()) as { announcements: { chime?: string }[] }).announcements[0].chime, undefined);
+    assert.throws(() => vb.setChime('airhorn'), /chime must be one of/);
+    vb.setChime('dingdong');
     const done = (body: unknown) => fetch(`${baseUrl}/internal/voice/announcements/${id}`, { method: 'POST', headers: key, body: JSON.stringify(body) });
     assert.equal((await done({ said: ['Tablet'] })).status, 200);
     assert.equal(r.announcementStatus(id)?.state, 'said');

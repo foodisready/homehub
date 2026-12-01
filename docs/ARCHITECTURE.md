@@ -196,7 +196,7 @@ Tables:
 | tailscale | 41641 | host network |
 | backend: Matter bridge | 5541 (UDP), when sharing is on | host network |
 | voice-bridge: spoken replies for the speakers | 39500 | host network |
-| voice-bridge: Siri recordings, and speech for pages on Sonos (`/speech`), from the backend | 39501 | 127.0.0.1 only |
+| voice-bridge: Siri recordings, speech for pages on Sonos (`/speech`, with the chosen chime) and chimes to hear in Settings (`/chime`), from the backend | 39501 | 127.0.0.1 only |
 
 Ollama is **not** exposed outside the Pi — only the backend calls it internally.
 MCP server is accessible on the tailnet for external AI agent use.

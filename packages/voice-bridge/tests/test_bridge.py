@@ -1032,6 +1032,19 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         # Heard back, it isn't a command.
         self.assertEqual(link.said[0], '食藥喇')
 
+    async def test_an_announcement_is_made_with_its_chime_and_a_reply_without(self):
+        FakeClient.voice_flags = 1 | 16
+        made: list[dict] = []
+
+        def speak(text, host, lang='en', **kw):
+            made.append(kw)
+            return f'http://me/{len(text)}.wav'
+        link, _c = await self.connected_link(lambda *a: None, speak)
+        self.assertTrue(await link.announce('Dinner', 'en', chime='bell'))
+        self.assertEqual(made[-1].get('chime'), 'bell')
+        self.assertTrue(await link.announce('Dinner', 'en'))
+        self.assertNotIn('chime', made[-1], 'no chime asked for, none passed: an older speak() still works')
+
     async def test_a_reminder_that_asks_listens_for_the_answer(self):
         FakeClient.voice_flags = 1 | 16 | 32   # voice assistant, announce, start conversation
         link, c = await self.connected_link(lambda *a: None)
@@ -1265,6 +1278,37 @@ class CountingVoice:
             w.writeframes(text.encode() * 100)
 
 
+class ChimeTest(unittest.TestCase):
+    def test_each_chime_is_a_short_sound_not_too_loud_and_ends_quietly(self):
+        from homehub_voice.chimes import CHIMES, LEVEL, samples
+        for name in CHIMES:
+            s = samples(name, 22050)
+            secs = len(s) / 22050
+            self.assertTrue(0.15 < secs < 2.0, f'{name}: {secs:.2f}s')
+            self.assertLessEqual(int(abs(s.astype(int)).max()), int(LEVEL * 32767) + 1, name)
+            self.assertLess(abs(int(s[-1])), 200, f'{name} ends in a click')
+        with self.assertRaises(KeyError):
+            samples('airhorn', 22050)
+
+    def test_put_before_the_words_at_their_rate_and_left_alone_when_unreadable(self):
+        import wave
+        from homehub_voice.chimes import GAP_S, put_before, samples
+        tmp = Path(tempfile.mkdtemp())
+        words = tmp / 'w.wav'
+        with wave.open(str(words), 'wb') as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(b'\x01\x00' * 16000)
+        put_before(words, 'dingdong')
+        with wave.open(str(words), 'rb') as r:
+            self.assertEqual(r.getframerate(), 16000)
+            self.assertEqual(r.getnframes(), len(samples('dingdong', 16000)) + int(16000 * GAP_S) + 16000)
+            frames = r.readframes(r.getnframes())
+        self.assertTrue(frames.endswith(b'\x01\x00' * 16000), 'the words are kept, after the chime')
+        junk = tmp / 'j.wav'
+        junk.write_bytes(b'not a wav')
+        put_before(junk, 'bell')
+        self.assertEqual(junk.read_bytes(), b'not a wav')
+
+
 class ReplyCacheTest(unittest.TestCase):
     def setUp(self):
         from homehub_voice.replies import ReplyServer
@@ -1278,6 +1322,15 @@ class ReplyCacheTest(unittest.TestCase):
 
     def served(self, url):
         return (self.server.dir / url.rsplit('/', 1)[1]).read_bytes()
+
+    def test_an_announcement_plays_its_chime_first_and_the_kept_reply_stays_just_the_words(self):
+        en = CountingVoice()
+        speak = self.speak_fn({'en': en})
+        plain = speak('Dinner is ready.', '127.0.0.1')
+        chimed = speak('Dinner is ready.', '127.0.0.1', chime='marimba')
+        self.assertEqual(en.said, ['Dinner is ready.'], 'made once, kept without the chime')
+        self.assertGreater(speak.seconds(chimed), speak.seconds(plain) + 0.5)
+        self.assertGreater(len(self.served(chimed)), len(self.served(plain)))
 
     def test_a_reply_said_before_is_reused(self):
         en, yue = CountingVoice(), CountingVoice()

@@ -8,6 +8,7 @@
  */
 import { groupLeadOf } from '../drivers/SonosDriver';
 import { logger } from '../logger';
+import { announcementChime } from '../system/voice-bridge';
 import { SonosError, escapeXml, isPlaying, pause, play, setVolume, soap, tagOf, transportState, volumeOf } from './protocol';
 
 /** Quiet speakers are turned up to this for the words, then put back. */
@@ -24,13 +25,14 @@ const bridgeUrl = () => (process.env.VOICE_RECORDING_URL ?? 'http://127.0.0.1:39
 export class SpeechError extends Error {}
 
 /** The words as speech the speaker at `host` can play: its URL and length. */
-export async function speechFor(text: string, lang: string, host: string): Promise<{ url: string; seconds: number }> {
+export async function speechFor(text: string, lang: string, host: string, chime = announcementChime()): Promise<{ url: string; seconds: number }> {
   let r: Response;
   try {
     r = await fetch(`${bridgeUrl()}/speech`, {
       method: 'POST',
       headers: { 'X-Internal-Key': process.env.INTERNAL_API_KEY ?? '', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, lang, host }),
+      // The chime chosen in Settings, before the words, as on the voice speakers.
+      body: JSON.stringify({ text, lang, host, ...(chime ? { chime } : {}) }),
       signal: AbortSignal.timeout(30_000),
     });
   } catch {

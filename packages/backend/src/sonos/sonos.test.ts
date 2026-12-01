@@ -894,6 +894,30 @@ describe('Sonos speakers', () => {
     it('a page plays on the speaker, then the queue goes back to its song, volume and playing', async () => {
       const clip = await import('./clip');
       clip.setClipTimingForTests(5, 5, 50);
+      // The speech is asked for with the chosen chime, and without one when it's off.
+      {
+        const bodies: Record<string, unknown>[] = [];
+        const bridge = http.createServer((req, res) => {
+          let b = '';
+          req.on('data', (c) => { b += c; });
+          req.on('end', () => { bodies.push(JSON.parse(b)); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ url: 'http://10.0.0.2:39500/x.wav', seconds: 1 })); });
+        });
+        await new Promise<void>((ok) => bridge.listen(0, '127.0.0.1', () => ok()));
+        const was = process.env.VOICE_RECORDING_URL;
+        process.env.VOICE_RECORDING_URL = `http://127.0.0.1:${(bridge.address() as AddressInfo).port}`;
+        const vb = await import('../system/voice-bridge');
+        try {
+          await clip.speechFor('Dinner', 'en', '10.0.0.9');
+          assert.equal(bodies.at(-1)?.chime, 'dingdong');
+          vb.setChime('none');
+          await clip.speechFor('Dinner', 'en', '10.0.0.9');
+          assert.equal('chime' in (bodies.at(-1) ?? {}), false);
+        } finally {
+          vb.setChime('dingdong');
+          if (was === undefined) delete process.env.VOICE_RECORDING_URL; else process.env.VOICE_RECORDING_URL = was;
+          bridge.close();
+        }
+      }
       sonos.state.localhost = 'PLAYING';
       sonos.volume.localhost = 12;
       sonos.sent = [];

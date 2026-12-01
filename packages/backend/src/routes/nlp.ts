@@ -7,7 +7,7 @@ import { requireAdmin } from '../middleware/auth';
 import { BUILT_IN, MAX_CUSTOM, MAX_LENGTH, MOMENTS, ReplyError, getReplyChoices, saveReplyChoices } from '../nlp/replies';
 import { logger } from '../logger';
 import { activityMiddleware } from '../activity/activity';
-import { SpeakerChoiceError, VOICE_LANGUAGES, WAKE_WORD_LIMITS, bridgeForSettings, chooseForSpeaker, getVoiceSettings, setVoiceSettings, setWakeWordLimit, wakeWordLimit } from '../system/voice-bridge';
+import { CHIMES, SpeakerChoiceError, VOICE_LANGUAGES, WAKE_WORD_LIMITS, bridgeForSettings, chooseForSpeaker, getChime, getVoiceSettings, setChime, setVoiceSettings, setWakeWordLimit, wakeWordLimit } from '../system/voice-bridge';
 import { BRIDGE_LATE_MS } from '../system/health';
 
 export const nlpRouter = Router();
@@ -25,6 +25,9 @@ nlpRouter.get('/voice', requireAdmin, (_req: Request, res: Response) => {
   res.json({
     ...getVoiceSettings(),
     languagesOffered: VOICE_LANGUAGES,
+    // The sound before a page, a spoken reminder or a check-in.
+    chime: getChime(),
+    chimesOffered: [...CHIMES, 'none'],
     // The most wake words a speaker may have on at once, and the range it can be set in.
     maxWakeWords: wakeWordLimit(),
     wakeWordLimits: WAKE_WORD_LIMITS,
@@ -41,6 +44,38 @@ nlpRouter.put('/voice', requireAdmin, (req: Request, res: Response) => {
     res.json(saved);
   } catch (err) {
     res.status(400).json({ error: (err as Error).message, code: 'VALIDATION_ERROR' });
+  }
+});
+
+// PUT /api/nlp/voice/chime { chime } — the sound before announcements; the next one has it. No restart.
+nlpRouter.put('/voice/chime', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const chime = setChime((req.body ?? {}).chime);
+    logger.info({ chime, by: req.user?.name }, 'Announcement chime changed');
+    res.json({ chime });
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message, code: 'VALIDATION_ERROR' });
+  }
+});
+
+// GET /api/nlp/voice/chime/:name — the chime alone as a WAV, made by the voice bridge, to hear it in Settings.
+nlpRouter.get('/voice/chime/:name', requireAdmin, async (req: Request, res: Response) => {
+  const name = String(req.params.name);
+  if (!(CHIMES as readonly string[]).includes(name)) return res.status(404).json({ error: 'No such chime', code: 'NOT_FOUND' });
+  const base = (process.env.VOICE_RECORDING_URL ?? 'http://127.0.0.1:39501').replace(/\/+$/, '');
+  try {
+    const r = await fetch(`${base}/chime?name=${encodeURIComponent(name)}`, {
+      headers: { 'X-Internal-Key': process.env.INTERNAL_API_KEY ?? '' }, signal: AbortSignal.timeout(10_000),
+    });
+    if (!r.ok) {
+      const why = r.status === 404 ? 'The voice bridge is too old to play chimes: update HomeHub.' : 'The voice bridge couldn’t make it.';
+      return res.status(502).json({ error: why, code: 'BRIDGE_FAILED' });
+    }
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    return res.send(Buffer.from(await r.arrayBuffer()));
+  } catch {
+    return res.status(503).json({ error: 'Voice control isn’t running, so the chime can’t be played. Turn it on above.', code: 'BRIDGE_DOWN' });
   }
 });
 

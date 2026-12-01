@@ -131,6 +131,30 @@ export function setVoiceSettings(input: unknown): VoiceSettings {
   return saved;
 }
 
+// ── The chime before announcements ──────────────────────────────
+
+/** The sounds the voice bridge makes (homehub_voice/chimes.py), and none. */
+export const CHIMES = ['dingdong', 'rising', 'bell', 'marimba', 'beep'] as const;
+export type Chime = typeof CHIMES[number] | 'none';
+const CHIME_KEY = 'voice_chime';
+
+/** The chime played before a page, a spoken reminder or a check-in, on every speaker. Ding-dong until chosen. */
+export function getChime(): Chime {
+  const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(CHIME_KEY) as { value: string } | undefined;
+  const v = row?.value;
+  return v === 'none' || (CHIMES as readonly string[]).includes(v ?? '') ? v as Chime : 'dingdong';
+}
+
+/** Saved apart from the voice settings, so changing it doesn't restart the bridge: the next announcement has it. */
+export function setChime(input: unknown): Chime {
+  if (input !== 'none' && !(CHIMES as readonly unknown[]).includes(input)) throw new Error(`chime must be one of: ${[...CHIMES, 'none'].join(', ')}`);
+  getDb().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(CHIME_KEY, input);
+  return input as Chime;
+}
+
+/** The chime to send with an announcement, or undefined for none. */
+export const announcementChime = (): typeof CHIMES[number] | undefined => { const c = getChime(); return c === 'none' ? undefined : c; };
+
 /** What the bridge runs with, and a version that changes when it does, so the bridge restarts to apply it. */
 export function voiceConfig(): VoiceSettings & { version: string } {
   // Only the active server listens: a speaker such as Ava talks to one bridge at a time.

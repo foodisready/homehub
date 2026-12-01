@@ -150,7 +150,10 @@ async def main() -> int:
             ask = a.get('ask') if isinstance(a.get('ask'), int) else None
             # A page to some rooms names their speakers (HomeHub v0.3.69 and later); else every speaker says it.
             only = [str(n) for n in a['speakers']] if isinstance(a.get('speakers'), list) else None
-            said, error = await speakers.announce(str(a.get('text') or ''), str(a.get('lang') or 'en'), ask, only)
+            # The chime chosen in Settings (HomeHub v0.3.76 and later); none from an older HomeHub.
+            from .chimes import CHIMES
+            chime = a.get('chime') if a.get('chime') in CHIMES else None
+            said, error = await speakers.announce(str(a.get('text') or ''), str(a.get('lang') or 'en'), ask, only, chime)
             await asyncio.get_running_loop().run_in_executor(None, homehub.announced, aid, said, error)
         except Exception as e:  # noqa: BLE001 — HomeHub gives up on it after two minutes
             log.warning('reminder %r failed: %s', a.get('text'), e)

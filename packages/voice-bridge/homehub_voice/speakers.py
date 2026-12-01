@@ -399,13 +399,15 @@ class SpeakerLink:
             self.on_change()
         return changed
 
-    def _speak(self, text: str, lang: str) -> Callable[[], str]:
-        """Makes the reply, in a format this speaker plays."""
-        return functools.partial(self.speak, text, self.speaker.host, lang, **({'flac': True} if self.flac else {}))
+    def _speak(self, text: str, lang: str, chime: str | None = None) -> Callable[[], str]:
+        """Makes the reply, in a format this speaker plays; an announcement's with its chime first."""
+        return functools.partial(self.speak, text, self.speaker.host, lang, **({'flac': True} if self.flac else {}),
+                                 **({'chime': chime} if chime else {}))
 
-    async def announce(self, text: str, lang: str, ask: int | None = None) -> bool:
+    async def announce(self, text: str, lang: str, ask: int | None = None, chime: str | None = None) -> bool:
         """Says something nobody asked for, such as a reminder. A command being answered finishes first.
-        ask: the reminder asks back, so the speaker listens for the answer straight after, if it can."""
+        ask: the reminder asks back, so the speaker listens for the answer straight after, if it can.
+        chime: the sound played first (chimes.CHIMES), or None."""
         c = self.client
         if not c or not self.connected or not self.can_announce:
             return False
@@ -414,7 +416,7 @@ class SpeakerLink:
             await asyncio.sleep(0.5)
             waited += 0.5
         loop = asyncio.get_running_loop()
-        url = await loop.run_in_executor(None, self._speak(text, lang))
+        url = await loop.run_in_executor(None, self._speak(text, lang, chime))
         self.said = (text, time.monotonic())   # heard back, it isn't a command
         try:
             listen = ask is not None and self.can_start
@@ -702,16 +704,18 @@ class Speakers:
                 except Exception as e:  # noqa: BLE001 — one speaker failing mustn't stop the others
                     log.warning('%s: could not change its wake words: %s', l.who, e)
 
-    async def announce(self, text: str, lang: str, ask: int | None = None, only: list[str] | None = None) -> tuple[list[str], str]:
-        """Says it on every speaker that can, or only those named (a page to one room). The names of those
-        that did, or why none did."""
+    async def announce(self, text: str, lang: str, ask: int | None = None, only: list[str] | None = None,
+                       chime: str | None = None) -> tuple[list[str], str]:
+        """Says it on every speaker that can, or only those named (a page to one room), after the chime if
+        there is one. The names of those that did, or why none did."""
         links = [l for l in self.links.values() if l.usable and l.connected and (only is None or l.name in only)]
         able = [l for l in links if l.can_announce]
         if not links:
             return [], 'no speaker is connected'
         if not able:
             return [], f"{', '.join(l.name for l in links)} can't say reminders: update the speaker's app"
-        done = await asyncio.gather(*(l.announce(text, lang, ask) if ask is not None else l.announce(text, lang) for l in able))
+        extra = {'chime': chime} if chime else {}
+        done = await asyncio.gather(*(l.announce(text, lang, ask, **extra) if ask is not None else l.announce(text, lang, **extra) for l in able))
         said = [l.name for l, ok in zip(able, done) if ok]
         return said, '' if said else 'the speaker didn’t say it'
 

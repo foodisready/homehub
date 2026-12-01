@@ -153,8 +153,9 @@ MAX_SPEECH_CHARS = 500   # a page is a sentence or two
 
 
 class RecordingServer:
-    """POST /recording: a Siri recording, heard. POST /speech {text, lang, host}: the words made into speech,
-    as the URL `host` (a Sonos speaker) can play it from, and how many seconds it plays."""
+    """POST /recording: a Siri recording, heard. POST /speech {text, lang, host, chime?}: the words made into
+    speech, after the chime if one is named, as the URL `host` (a Sonos speaker) can play it from, and how many
+    seconds it plays. GET /chime?name=: the chime alone as a WAV, to hear it in Settings."""
 
     def __init__(self, port: int, key: str, hear: Callable[[bytes, str], str], host: str = '127.0.0.1',
                  speak: Callable[..., str] | None = None) -> None:
@@ -168,6 +169,23 @@ class RecordingServer:
                 data = json.dumps(body, ensure_ascii=False).encode()
                 self.send_response(status)
                 self.send_header('Content-Type', 'application/json; charset=utf-8')
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self) -> None:  # noqa: N802
+                from .chimes import CHIMES, wav
+                url = urllib.parse.urlparse(self.path)
+                if url.path != '/chime':
+                    return self._send(404, {'error': 'Not found', 'code': 'NOT_FOUND'})
+                if not hmac.compare_digest(self.headers.get('X-Internal-Key', '').encode('utf-8', 'replace'), key_bytes):
+                    return self._send(401, {'error': 'Wrong key', 'code': 'UNAUTHORIZED'})
+                name = (urllib.parse.parse_qs(url.query).get('name') or [''])[0]
+                if name not in CHIMES:
+                    return self._send(400, {'error': f'name: one of {", ".join(CHIMES)}', 'code': 'VALIDATION_ERROR'})
+                data = wav(name)
+                self.send_response(200)
+                self.send_header('Content-Type', 'audio/wav')
                 self.send_header('Content-Length', str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -218,7 +236,8 @@ class RecordingServer:
                     body = None
                 if not isinstance(body, dict):
                     return self._send(400, {'error': 'Send {text, lang, host}', 'code': 'VALIDATION_ERROR'})
-                text, lang, target = body.get('text'), body.get('lang'), body.get('host')
+                from .chimes import CHIMES
+                text, lang, target, chime = body.get('text'), body.get('lang'), body.get('host'), body.get('chime')
                 if not isinstance(text, str) or not text.strip() or len(text) > MAX_SPEECH_CHARS:
                     return self._send(400, {'error': f'text: 1 to {MAX_SPEECH_CHARS} characters', 'code': 'VALIDATION_ERROR'})
                 if lang not in LANGUAGES:
@@ -226,9 +245,11 @@ class RecordingServer:
                 # Only an address: it picks which of this computer's addresses the speaker can reach.
                 if not isinstance(target, str) or not re.fullmatch(r'[A-Za-z0-9.\-]{1,253}', target):
                     return self._send(400, {'error': 'host: the speaker\'s address', 'code': 'VALIDATION_ERROR'})
+                if chime is not None and chime not in CHIMES:
+                    return self._send(400, {'error': f'chime: one of {", ".join(CHIMES)}', 'code': 'VALIDATION_ERROR'})
                 t0 = time.monotonic()
                 try:
-                    made = speak(text.strip(), target, lang)
+                    made = speak(text.strip(), target, lang, **({'chime': chime} if chime else {}))
                 except Exception:
                     log.exception('speech for %s couldn\'t be made', target)
                     return self._send(500, {'error': 'The speech couldn\'t be made', 'code': 'FAILED'})

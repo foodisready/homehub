@@ -124,8 +124,8 @@ class ServerTest(unittest.TestCase):
         spoken: list[tuple[str, str, str]] = []
         cls.spoken = spoken
 
-        def speak(text: str, host: str, lang: str = 'en') -> str:
-            spoken.append((text, host, lang))
+        def speak(text: str, host: str, lang: str = 'en', chime: str | None = None) -> str:
+            spoken.append((text, host, lang) if chime is None else (text, host, lang, chime))
             return f'http://10.0.0.2:39500/{len(spoken)}.wav'
         speak.seconds = lambda url: 2.5   # type: ignore[attr-defined]
         cls.server = RecordingServer(0, KEY, hear, speak=speak)
@@ -189,6 +189,24 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.speech({'text': 'Hi', 'lang': 'fr', 'host': '10.0.0.3'})[0], 400)
         self.assertEqual(self.speech({'text': 'Hi', 'lang': 'en', 'host': 'http://evil/x'})[0], 400)
         self.assertEqual(self.speech(['not', 'an', 'object'])[0], 400)
+
+    def test_speech_with_a_chime_and_the_chime_alone(self):
+        status, _ = self.speech({'text': 'Dinner', 'lang': 'en', 'host': '10.0.0.3', 'chime': 'bell'})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.spoken[-1], ('Dinner', '10.0.0.3', 'en', 'bell'))
+        self.assertEqual(self.speech({'text': 'Dinner', 'lang': 'en', 'host': '10.0.0.3', 'chime': 'airhorn'})[0], 400)
+
+        def get(name: str, key: str = KEY):
+            req = urllib.request.Request(f'http://127.0.0.1:{self.server.port}/chime?name={name}', headers={'X-Internal-Key': key})
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    return r.status, r.headers.get('Content-Type'), r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, None, b''
+        status, kind, body = get('dingdong')
+        self.assertEqual((status, kind, body[:4]), (200, 'audio/wav', b'RIFF'))
+        self.assertEqual(get('dingdong', key='wrong')[0], 401)
+        self.assertEqual(get('airhorn')[0], 400)
 
 
 if __name__ == '__main__':

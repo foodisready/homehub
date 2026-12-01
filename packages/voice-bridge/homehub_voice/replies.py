@@ -233,7 +233,10 @@ class Speech:
         """How long the reply at `url` plays, lead-in included; 0 if unknown."""
         return self.lengths.get(url, 0.0)
 
-    def _served(self, path: Path, name: str, host: str, flac: bool) -> str:
+    def _served(self, path: Path, name: str, host: str, flac: bool, chime: str | None = None) -> str:
+        if chime:
+            from .chimes import put_before
+            put_before(path, chime)
         lead_in(path)
         length = seconds_of(path)
         if flac and (made := to_flac(path)):
@@ -244,16 +247,17 @@ class Speech:
         self.lengths[url] = length
         return url
 
-    def __call__(self, text: str, host: str, lang: str = 'en', flac: bool = False) -> str:
+    def __call__(self, text: str, host: str, lang: str = 'en', flac: bool = False, chime: str | None = None) -> str:
+        """chime: an announcement's (chimes.CHIMES), played before the words. Kept replies are the words alone."""
         voice = self.voice(lang)
         kept = self.cache.find(text, lang, voice)
         copied = self.server.copy_in(kept) if kept else None
         if copied:
-            return self._served(*copied, host, flac)
+            return self._served(*copied, host, flac, chime)
         path, name = self.server.new_file()
         voice.say(text, path)
         self.cache.keep_copy(path, text, lang, voice)
-        return self._served(path, name, host, flac)
+        return self._served(path, name, host, flac, chime)
 
 
 def speak_with(server: ReplyServer, cache: ReplyCache, voices: dict) -> Speech:
