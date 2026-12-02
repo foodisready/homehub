@@ -33,6 +33,7 @@ jobs:
       - name: Collect
         env:
           TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
-          TRAFFIC_GIST_ID: ${{ vars.TRAFFIC_GIST_ID }}
+          # A secret, not a variable: a secret gist's id is enough to open it, and the logs are public.
+          TRAFFIC_GIST_ID: ${{ secrets.TRAFFIC_GIST_ID }}
           REPO: ${{ github.repository }}
         run: node scripts/traffic/collect.mjs

@@ -11,7 +11,8 @@
  * Env:
  *   TRAFFIC_TOKEN    a token that can read the repository's traffic and Actions, and write gists
  *   REPO             owner/name (GITHUB_REPOSITORY in Actions)
- *   TRAFFIC_GIST_ID  the gist to keep it in; without one, a secret gist is made and its id printed
+ *   TRAFFIC_GIST_ID  the gist to keep it in (a secret in Actions: its id opens it); without one, the gist
+ *                    with this repository's description is used, or a secret gist is made
  *   DRY_RUN=1        read GitHub and write the gist's files to ./traffic-out instead
  *
  * No packages: Node 20 or later.
@@ -172,7 +173,8 @@ async function gh(token, path, init = {}) {
     const hint = r.status === 403 || r.status === 404
       ? ' The token needs read access to the repository\'s Administration (traffic) and Actions, and read and write access to Gists. See docs/TRAFFIC.md.'
       : '';
-    throw new Error(`GitHub ${init.method ?? 'GET'} ${path}: ${r.status} ${why.slice(0, 200)}${hint}`);
+    // Never the gist's id, even in an error: it opens the gist, and the Actions log is public.
+    throw new Error(`GitHub ${init.method ?? 'GET'} ${path.replace(/gists\/[^/?]+/, 'gists/…')}: ${r.status} ${why.slice(0, 200).replace(/[0-9a-f]{20,}/g, '…')}${hint}`);
   }
   return r.status === 204 ? null : r.json();
 }
@@ -254,16 +256,18 @@ async function main() {
     console.log(`Wrote traffic-out/${DASHBOARD_FILE} and traffic-out/${HISTORY_FILE} (${Object.keys(next.days).length} days).`);
     return;
   }
+  // A secret gist's link is all it takes to open it, and this repository's Actions logs are public: in
+  // Actions the link is never printed. It's under "Your gists" on GitHub, by its description.
+  const inActions = process.env.GITHUB_ACTIONS === 'true';
   if (!gistId) {
     const made = await gh(token, '/gists', { method: 'POST', body: JSON.stringify({ description, public: false, files }) });
     gistId = made.id;
-    console.log(`Made a secret gist for the history: ${made.html_url}`);
-    console.log(`Save its id as the repository variable TRAFFIC_GIST_ID: ${gistId}`);
+    console.log(inActions ? `Made a secret gist, "${description}": find it under Your gists on GitHub.` : `Made a secret gist: ${made.html_url}`);
   } else {
     await gh(token, `/gists/${gistId}`, { method: 'PATCH', body: JSON.stringify({ files }) });
   }
-  const summary = `Traffic kept: ${Object.keys(next.days).length} days. Dashboard: https://gist.github.com/${gistId}`;
-  console.log(summary);
+  const summary = `Traffic kept: ${Object.keys(next.days).length} days, in the secret gist "${description}" (under Your gists on GitHub).`;
+  console.log(inActions ? summary : `${summary} https://gist.github.com/${gistId}`);
   if (process.env.GITHUB_STEP_SUMMARY) await writeFile(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`, { flag: 'a' });
 }
 

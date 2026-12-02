@@ -27,8 +27,8 @@ The workflow needs a token that can read the repository's traffic and Actions, a
    - **Repository permissions:** Administration: Read-only (traffic), and Actions: Read-only. Metadata: Read-only is added by itself.
    - **Account permissions:** Gists: Read and write.
 2. **Save it as a repository secret.** Run `gh secret set TRAFFIC_TOKEN` and paste the token when asked, or use **Settings → Secrets and variables → Actions → New repository secret**.
-3. **Run it once.** Run `gh workflow run traffic.yml`, or select **Run workflow** under **Actions → Traffic history**. The first run makes a secret gist named "foodisready/homehub GitHub traffic (HomeHub)". The run's summary links to it.
-4. **Optional: save the gist's ID** as a repository variable, so the workflow doesn't have to look the gist up by its name: `gh variable set TRAFFIC_GIST_ID --body <id>`. The ID is the last part of the gist's address.
+3. **Run it once.** Run `gh workflow run traffic.yml`, or select **Run workflow** under **Actions → Traffic history**. The first run makes a secret gist named "foodisready/homehub GitHub traffic (HomeHub)". Find it under **Your gists** on GitHub (your profile picture → **Your gists**). The run never prints its link: this repository is public, so its Actions logs are too, and the link is all it takes to open a secret gist.
+4. **Optional: save the gist's ID** as a repository *secret*, so the workflow doesn't have to look the gist up by its name: `gh secret set TRAFFIC_GIST_ID` and paste the ID, the last part of the gist's address. Not a variable: variables show in the logs.
 
 After that, it runs every day at 06:17 UTC. Open the gist to see the dashboard (`dashboard.md`); `history.json` holds every day kept.
 
