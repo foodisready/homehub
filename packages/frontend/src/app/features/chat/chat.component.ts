@@ -356,7 +356,7 @@ const PANEL_IDLE_MS = 2 * 60_000;
             (keydown.enter)="send()"
             [disabled]="loading()" />
           @if (panel() && micOk) {
-            <button type="button" class="mic-lang" (click)="nextMicLang()" [attr.aria-label]="'Listening language: ' + micLabel[micLang()] + '. Tap to change.'">{{ micLabel[micLang()] }}</button>
+            <button type="button" class="mic-lang" (pointerdown)="keepTyping($event)" (mousedown)="keepTyping($event)" (click)="nextMicLang()" [attr.aria-label]="'Listening language: ' + micLabel[micLang()] + '. Tap to change.'">{{ micLabel[micLang()] }}</button>
             <button type="button" class="mic" [class.on]="listening()" (click)="toggleMic()" [disabled]="loading()" [attr.aria-label]="listening() ? 'Stop listening' : 'Speak'">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
             </button>
@@ -434,10 +434,22 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     this.closed.emit();
   }
 
+  /** Whether the box had the cursor when the language button was pressed: the keyboard stays up. */
+  private wasTyping = false;
+
+  /** Pressing the language button leaves the cursor in the box, so the on-screen keyboard doesn't close. */
+  keepTyping(e: Event): void {
+    this.wasTyping = !!this.chatInput && document.activeElement === this.chatInput.nativeElement;
+    if (this.wasTyping) e.preventDefault();
+  }
+
   nextMicLang(): void {
     const next = MIC_ORDER[(MIC_ORDER.indexOf(this.micLang()) + 1) % MIC_ORDER.length];
     this.micLang.set(next);
     try { localStorage.setItem(MIC_KEY, next); } catch { /* this visit */ }
+    // A browser that moved the cursor anyway gets it back, inside the tap, so the keyboard stays.
+    if (this.wasTyping && document.activeElement !== this.chatInput?.nativeElement) this.chatInput?.nativeElement.focus({ preventScroll: true });
+    this.wasTyping = false;
   }
 
   /** One tap: listen, show the words as they come, and send them when the speaker stops. */
