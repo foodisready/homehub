@@ -13,6 +13,10 @@ interface AwaySettings {
   lights: number[];
   warmUpMinutes: number;
 }
+type AwayArm = 'none' | 'away' | 'stay';
+type ArmedAs = 'away' | 'stay' | 'night';
+const ARMED_WORDS: Record<ArmedAs, string> = { away: 'Away', stay: 'Stay', night: 'Night' };
+
 /** GET /api/away. Temperatures in °C. */
 interface AwayView {
   active: boolean;
@@ -26,6 +30,9 @@ interface AwayView {
   thermostats: { id: number; alias: string; away: Targets; allowed: { low: number; high: number }; set: boolean; heats: boolean; cools: boolean }[];
   has: { water: boolean; cameras: boolean; family: boolean };
   lamps: { id: number; alias: string; room: string | null }[];
+  /** Null when HomeHub isn't connected to Alarm.com. */
+  alarm: { armed: ArmedAs | null; choice: AwayArm } | null;
+  armNote?: string;
 }
 
 const WARM_UP = [0, 30, 60, 90, 120, 180, 240];
@@ -111,6 +118,11 @@ export function fromWallClock(value: string, tz: string): Date | null {
     .buttons { display: flex; gap: 0.75rem; margin-top: 1rem; }
     .cancel { flex: 1; background: transparent; border: 1px solid var(--border); color: var(--text-muted); }
     .go { flex: 2; }
+    .arm-opt { display: flex; align-items: flex-start; gap: 0.55rem; font-size: 0.9rem; cursor: pointer; margin-top: 0.45rem; }
+    .arm-opt input { margin-top: 0.2rem; width: 1.05rem; height: 1.05rem; flex-shrink: 0; }
+    .arm-opt small { display: block; font-size: 0.78rem; color: var(--text-muted); line-height: 1.4; margin-top: 0.1rem; }
+    .warn { border: 1px solid var(--red); border-radius: var(--radius); padding: 0.6rem 0.75rem; font-size: 0.85rem; line-height: 1.45; margin-top: 0.75rem; }
+    .note { font-size: 0.85rem; color: var(--text-muted); margin: 0.4rem 0 0; text-align: right; }
   `],
   template: `
     @if (view(); as v) {
@@ -138,11 +150,14 @@ export function fromWallClock(value: string, tz: string): Date | null {
             @if (v.has.water && v.settings.water) { Any water use is treated as a leak. }
             @if (v.has.family && v.settings.family) { Check-ins and spoken reminders wait. }
             @if (v.settings.lights.length) { {{ v.settings.lights.length === 1 ? 'A lamp goes' : v.settings.lights.length + ' lamps go' }} on in the evenings. }
+            @if (v.alarm?.armed; as armed) { The alarm is armed ({{ armedWords(armed) }}). }
           </p>
+          @if (armNote()) { <p class="err" role="alert">{{ armNote() }}</p> }
           @if (error() && !dialog()) { <p class="err" role="alert">{{ error() }}</p> }
         </section>
       } @else if (canUse()) {
         <div class="off"><button class="start-btn" type="button" (click)="open()">✈ Away mode…</button></div>
+        @if (endNote()) { <p class="note" role="status">{{ endNote() }}</p> }
       }
     }
 
@@ -166,6 +181,24 @@ export function fromWallClock(value: string, tz: string): Date | null {
               <p class="help">It stays on until someone ends it here.</p>
             }
           </div>
+
+          @if (!view()!.active && view()!.alarm; as alarm) {
+            <div class="section" role="radiogroup" aria-labelledby="away-alarm">
+              <div class="section-title" id="away-alarm">Alarm</div>
+              <label class="arm-opt"><input type="radio" name="away-arm" value="none" [ngModel]="d.arm" (ngModelChange)="patch({ arm: $event, open: null })" /> <span>Don't arm</span></label>
+              <label class="arm-opt"><input type="radio" name="away-arm" value="away" [ngModel]="d.arm" (ngModelChange)="patch({ arm: $event, open: null })" />
+                <span>Arm Away<small>Doors, windows and motion. For when the house is empty.</small></span></label>
+              <label class="arm-opt"><input type="radio" name="away-arm" value="stay" [ngModel]="d.arm" (ngModelChange)="patch({ arm: $event, open: null })" />
+                <span>Arm Stay<small>For pets at home: motion sensors stay off, so only doors and windows are watched.</small></span></label>
+              <p class="help">
+                @if (alarm.armed) { It's armed ({{ armedWords(alarm.armed) }}) now. }
+                It arms as Away mode starts, so start it as you leave. Ending Away mode never disarms it: use the keypad, the Alarm.com app, or the Alarm card with the alarm PIN.
+              </p>
+              @if (d.open) {
+                <p class="warn" role="alert">{{ d.open.join(', ') }} {{ d.open.length === 1 ? 'is' : 'are' }} open. Close {{ d.open.length === 1 ? 'it' : 'them' }} first, or arm anyway: the alarm bypasses {{ d.open.length === 1 ? 'it' : 'them' }}, so {{ d.open.length === 1 ? 'it isn’t' : 'they aren’t' }} protected until disarmed.</p>
+              }
+            </div>
+          }
 
           @if (view()!.thermostats.length) {
             <div class="section">
@@ -217,7 +250,7 @@ export function fromWallClock(value: string, tz: string): Date | null {
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <div class="buttons">
             <button class="cancel" type="button" (click)="close()">Cancel</button>
-            <button class="btn-primary go" type="button" [disabled]="busy()" (click)="save()">{{ busy() ? 'Saving…' : (view()?.active ? 'Save' : 'Start Away mode') }}</button>
+            <button class="btn-primary go" type="button" [disabled]="busy()" (click)="save()">{{ busy() ? 'Saving…' : view()?.active ? 'Save' : d.open ? 'Arm anyway and start' : 'Start Away mode' }}</button>
           </div>
         </div>
       </div>
@@ -232,7 +265,11 @@ export class AwayComponent implements OnInit, OnDestroy {
   readonly view = signal<AwayView | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
-  readonly dialog = signal<{ knowsUntil: boolean; until: string; settings: AwaySettings } | null>(null);
+  readonly dialog = signal<{ knowsUntil: boolean; until: string; settings: AwaySettings; arm: AwayArm; open: string[] | null } | null>(null);
+  /** Why the alarm wasn't armed as asked, shown on the banner. */
+  readonly armNote = signal('');
+  /** After "I'm back": the alarm is still armed. */
+  readonly endNote = signal('');
   readonly warmUp = WARM_UP;
   readonly keys = ['heat', 'cool'] as const;
   minUntil = '';
@@ -259,6 +296,7 @@ export class AwayComponent implements OnInit, OnDestroy {
     return ` (${tz.split('/').pop()!.replace(/_/g, ' ')})`;
   }
 
+  armedWords(a: ArmedAs): string { return ARMED_WORDS[a]; }
   at(iso: string): string { return when(iso, this.view()?.timezone ?? ''); }
   deg(c: number | null): string { return c === null ? '–' : `${shown(c, this.view()?.unit ?? 'F')}°`; }
   targetsText(t: AwayView['thermostats'][number]): string {
@@ -285,11 +323,13 @@ export class AwayComponent implements OnInit, OnDestroy {
       knowsUntil: v.active ? !!v.until : true,
       until: v.until ? wallClock(new Date(v.until), tz) : defaultBack,
       settings: structuredClone(v.settings),
+      arm: v.alarm?.choice ?? 'none',
+      open: null,
     });
   }
   close(): void { this.dialog.set(null); this.error.set(''); }
 
-  patch(change: Partial<{ knowsUntil: boolean; until: string }>): void {
+  patch(change: Partial<{ knowsUntil: boolean; until: string; arm: AwayArm; open: string[] | null }>): void {
     const d = this.dialog();
     if (d) this.dialog.set({ ...d, ...change });
   }
@@ -343,9 +383,19 @@ export class AwayComponent implements OnInit, OnDestroy {
     this.error.set('');
     const settingsChanged = this.isAdmin() && JSON.stringify(d.settings) !== JSON.stringify(v.settings);
     const saveSettings: Observable<unknown> = settingsChanged ? this.http.put('/api/away/settings', d.settings) : of(null);
-    saveSettings.pipe(switchMap(() => this.http.post<AwayView>('/api/away/start', { until }))).subscribe({
-      next: (r) => { this.view.set(r); this.busy.set(false); this.dialog.set(null); },
-      error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? 'Away mode couldn’t be saved.'); },
+    // The alarm choice only when starting: changing the day back leaves the alarm as it is.
+    const body = v.active || !v.alarm ? { until } : { until, arm: d.arm, ...(d.open ? { bypass: true } : {}) };
+    saveSettings.pipe(switchMap(() => this.http.post<AwayView>('/api/away/start', body))).subscribe({
+      next: (r) => { this.view.set(r); this.armNote.set(r.armNote ?? ''); this.endNote.set(''); this.busy.set(false); this.dialog.set(null); },
+      error: (e) => {
+        this.busy.set(false);
+        if (e?.status === 409 && e?.error?.code === 'ALARM_OPEN_SENSORS' && Array.isArray(e.error.open)) {
+          // Nothing started: ask, as the Alarm card does, then "Arm anyway and start" sends it again.
+          this.patch({ open: e.error.open as string[] });
+          return;
+        }
+        this.error.set(e?.error?.error ?? 'Away mode couldn’t be saved.');
+      },
     });
   }
 
@@ -353,7 +403,13 @@ export class AwayComponent implements OnInit, OnDestroy {
     this.busy.set(true);
     this.error.set('');
     this.http.post<AwayView>('/api/away/end', {}).subscribe({
-      next: (r) => { this.view.set(r); this.busy.set(false); },
+      next: (r) => {
+        this.view.set(r);
+        this.busy.set(false);
+        this.armNote.set('');
+        const armed = r.alarm?.armed;
+        this.endNote.set(armed ? `Away mode is off. The alarm is still armed (${ARMED_WORDS[armed]}): disarm it with the keypad, the Alarm.com app or the Alarm card.` : '');
+      },
       error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? 'Away mode couldn’t be ended.'); },
     });
   }

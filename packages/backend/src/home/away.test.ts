@@ -388,4 +388,91 @@ describe('Away mode', () => {
       assert.match(JSON.stringify(reminders.listReminders()), /Away mode was on/);
     });
   });
+  describe('the alarm', () => {
+    type Part = { id: string; name: string; state: string; pending: string | null };
+    let parts: Part[] | null;
+    let armed: { mode: string; id: string; bypass: boolean; by: string | null }[];
+    let open: string[];
+    let fail: Error | null;
+    const withAlarm = () => a.setAwayDeps({
+      read: async () => view,
+      change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; },
+      alarm: {
+        partitions: () => parts,
+        arm: async (mode, id, bypass, by) => {
+          if (fail) throw fail;
+          if (open.length && !bypass) {
+            const { AlarmCommandError } = await import('../alarmcom/alarmcom');
+            throw new AlarmCommandError(`${open.join(', ')} is open.`, 409, { open, code: 'ALARM_OPEN_SENSORS' });
+          }
+          armed.push({ mode, id, bypass, by });
+          parts = parts!.map((p) => (p.id === id ? { ...p, state: `armed-${mode}` } : p));
+        },
+      },
+    });
+    beforeEach(() => {
+      parts = [{ id: 'p1', name: 'House', state: 'disarmed', pending: null }];
+      armed = []; open = []; fail = null;
+      withAlarm();
+    });
+    after(() => a.setAwayDeps({ read: async () => view, change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; } }));
+
+    it('arms Away or Stay as Away mode starts, and offers the last choice next time', async () => {
+      assert.deepEqual(a.awayView().alarm, { armed: null, choice: 'none' });
+      const v = await a.startAway({ arm: 'stay' }, 'alice', at(16, 9));
+      assert.deepEqual(armed, [{ mode: 'stay', id: 'p1', bypass: false, by: 'alice' }]);
+      assert.equal(v.active, true);
+      assert.deepEqual(v.alarm, { armed: 'stay', choice: 'stay' });
+      assert.equal(v.armNote, undefined);
+    });
+
+    it('never disarms when Away mode ends, by hand or by itself', async () => {
+      await a.startAway({ arm: 'away', until: at(20, 18).toISOString() }, null, at(16, 9));
+      await a.tick(at(20, 17, 1));
+      const v = a.awayView();
+      assert.equal(v.active, false);
+      assert.equal(v.alarm?.armed, 'away');
+      assert.equal(armed.length, 1);
+    });
+
+    it('doesn’t arm when only the day back changes, or when told not to', async () => {
+      await a.startAway({ arm: 'none' }, null, at(16, 9));
+      await a.startAway({ arm: 'away', until: at(20, 18).toISOString() }, null, at(16, 10));
+      assert.equal(armed.length, 0);
+      assert.equal(a.awayView().alarm?.choice, 'none');
+    });
+
+    it('stops with the open doors named, starting nothing, and arms anyway with bypass', async () => {
+      open = ['Back door'];
+      await assert.rejects(a.startAway({ arm: 'away' }, null, at(16, 9)), (e: Error & { status?: number; extra?: Record<string, unknown> }) =>
+        e.status === 409 && (e.extra?.open as string[])?.[0] === 'Back door' && e.extra?.code === 'ALARM_OPEN_SENSORS');
+      assert.equal(a.awayView().active, false);
+      assert.equal(sent.length, 0, 'thermostats untouched');
+      const v = await a.startAway({ arm: 'away', bypass: true }, null, at(16, 9));
+      assert.equal(v.active, true);
+      assert.equal(armed[0].bypass, true);
+    });
+
+    it('starts anyway, saying why, when the alarm can’t be armed; skips a part already armed that way', async () => {
+      fail = new Error('HomeHub couldn’t reach Alarm.com');
+      const v = await a.startAway({ arm: 'away' }, null, at(16, 9));
+      assert.equal(v.active, true);
+      assert.match(v.armNote ?? '', /wasn’t armed: HomeHub couldn’t reach/);
+      await a.endAway('person', at(16, 10));
+
+      fail = null;
+      parts = [{ id: 'p1', name: 'House', state: 'armed-away', pending: null }, { id: 'p2', name: 'Garage', state: 'disarmed', pending: null }];
+      await a.startAway({ arm: 'away' }, null, at(16, 11));
+      assert.deepEqual(armed.map((x) => x.id), ['p2']);
+    });
+
+    it('isn’t offered, and says so if asked, without Alarm.com', async () => {
+      parts = null;
+      assert.equal(a.awayView().alarm, null);
+      const v = await a.startAway({ arm: 'away' }, null, at(16, 9));
+      assert.equal(v.active, true);
+      assert.match(v.armNote ?? '', /isn’t connected to Alarm.com/);
+      await assert.rejects(a.startAway({ arm: 'night' }, null, at(16, 10)), /none, away or stay/);
+    });
+  });
 });

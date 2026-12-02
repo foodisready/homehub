@@ -13,6 +13,7 @@ import {
 } from '../thermostat/thermostat';
 import { latestDue, schedulePoints } from '../thermostat/schedule';
 import { AWAY_SETTINGS_KEY, AWAY_STATE_KEY, awayActive } from './away-state';
+import { AlarmCommandError, alarmView, arm as armAlarm } from '../alarmcom/alarmcom';
 
 /**
  * Away mode: one switch for when everyone's out for a while.
@@ -24,7 +25,9 @@ import { AWAY_SETTINGS_KEY, AWAY_STATE_KEY, awayActive } from './away-state';
  * - check-ins and spoken reminders wait (family/ reads away-state);
  * - chosen lamps go on around sunset and off in the late evening, at slightly different
  *   times each day, so the house looks lived in.
- * Starting it also resumes any paused cameras.
+ * Starting it also resumes any paused cameras and, if the person starting it chooses, arms the
+ * alarm (Away, or Stay for a pet at home). Ending it never disarms the alarm: that always takes a
+ * person and the alarm PIN, so the notice that it ended says the alarm is still armed.
  *
  * It ends by hand, or by itself a set time before the day and time you're back, so the
  * house is warm (or cool) when you arrive: thermostats go back to what their schedule
@@ -32,8 +35,14 @@ import { AWAY_SETTINGS_KEY, AWAY_STATE_KEY, awayActive } from './away-state';
  */
 
 export class AwayError extends Error {
-  constructor(message: string, readonly status = 400) { super(message); }
+  constructor(message: string, readonly status = 400, readonly extra: Record<string, unknown> = {}) { super(message); }
 }
+
+/** Arming the alarm when Away mode starts: not at all, Away (motion too), or Stay (doors and windows: a pet at home). */
+export type AwayArm = 'none' | 'away' | 'stay';
+const ARMS: AwayArm[] = ['none', 'away', 'stay'];
+/** The last choice, offered again next time. */
+const ARM_CHOICE_KEY = 'away_arm_choice';
 
 export interface AwaySettings {
   /** Per thermostat (device id), its away targets in °C. Missing: the edges of its allowed range. */
@@ -247,8 +256,25 @@ export interface AwayDeps {
   change: (id: number, change: { heat?: number; cool?: number }) => Promise<unknown>;
   /** Lets a thermostat follow its own schedule again; false if it has none. */
   resume?: (id: number) => Promise<boolean>;
+  /** The alarm through Alarm.com. */
+  alarm?: AlarmLink;
 }
-const realDeps: AwayDeps = { read: getThermostat, change: (id, c) => changeThermostat(id, c, 'away'), resume: resumeOwnSchedule };
+
+export interface AlarmLink {
+  /** Each part of the alarm with its state, or null when HomeHub isn't connected to Alarm.com. */
+  partitions: () => { id: string; name: string; state: string; pending: string | null }[] | null;
+  /** Arms one part; throws AlarmCommandError as the Alarm card's arming does. */
+  arm: (mode: 'away' | 'stay', partitionId: string, bypass: boolean, userName: string | null) => Promise<void>;
+}
+
+const realAlarm: AlarmLink = {
+  partitions: () => {
+    const v = alarmView();
+    return v.connection === 'ready' && v.partitions.length ? v.partitions : null;
+  },
+  arm: async (mode, partitionId, bypass, userName) => { await armAlarm(mode, { partitionId, bypass, userName }); },
+};
+const realDeps: AwayDeps = { read: getThermostat, change: (id, c) => changeThermostat(id, c, 'away'), resume: resumeOwnSchedule, alarm: realAlarm };
 let deps: AwayDeps = realDeps;
 /** For tests. */
 export function setAwayDeps(d: AwayDeps | null): void { deps = d ?? realDeps; }
@@ -377,10 +403,49 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 /** Until when check-ins and reminders stay paused after Away mode: the day back. */
 export const AWAY_FAMILY_UNTIL_KEY = 'away_family_until';
 
-export function startAway(input: { until?: unknown }, by: string | null, now = new Date()): Promise<AwayView> {
+const ARMED: Record<'away' | 'stay', string> = { away: 'armed-away', stay: 'armed-stay' };
+
+/** The alarm's mode when any part of it is armed, else null. Null too when HomeHub isn't connected. */
+function alarmArmed(): 'away' | 'stay' | 'night' | null {
+  let parts: ReturnType<AlarmLink['partitions']> = null;
+  try { parts = deps.alarm?.partitions() ?? null; } catch { return null; }
+  const p = parts?.find((x) => x.state.startsWith('armed-'));
+  return p ? (p.state.slice('armed-'.length) as 'away' | 'stay' | 'night') : null;
+}
+
+/**
+ * Arms every part of the alarm that isn't already armed (or arming) that way. Doors or windows open
+ * stop it, unless `bypass`, with a 409 naming them, so the page can ask, as the Alarm card does, before
+ * Away mode starts. Anything else (Alarm.com unreachable, say) doesn't stop Away mode: it starts, and
+ * the answer says why the alarm wasn't armed.
+ */
+async function armForAway(mode: 'away' | 'stay', bypass: boolean, by: string | null): Promise<string | null> {
+  const link = deps.alarm;
+  const parts = link?.partitions() ?? null;
+  if (!link || !parts) return 'HomeHub isn’t connected to Alarm.com, so the alarm wasn’t armed. Use the keypad or the Alarm.com app.';
+  for (const p of parts) {
+    if (p.state === ARMED[mode] || p.pending === ARMED[mode]) continue;
+    try {
+      await link.arm(mode, p.id, bypass, by);
+    } catch (err) {
+      if (err instanceof AlarmCommandError && err.extra.code === 'ALARM_OPEN_SENSORS') {
+        throw new AwayError(err.message, 409, { open: err.extra.open, code: 'ALARM_OPEN_SENSORS' });
+      }
+      logger.warn({ partition: p.name, err: String((err as Error)?.message ?? err) }, 'Away mode: the alarm wasn’t armed');
+      return `The alarm wasn’t armed: ${(err as Error)?.message ?? 'Alarm.com didn’t take it.'}`;
+    }
+  }
+  logger.info({ mode, by }, 'Away mode: alarm armed');
+  return null;
+}
+
+/** POST /api/away/start: `arm` arms the alarm as it starts (not when only the day back changes); `bypass` arms with doors or windows open. */
+export function startAway(input: { until?: unknown; arm?: unknown; bypass?: unknown }, by: string | null, now = new Date()): Promise<AwayView> {
   return serial(async () => {
     const settings = getAwaySettings();
     const until = parseUntil(input.until, now, settings.warmUpMinutes);
+    if (input.arm !== undefined && !ARMS.includes(input.arm as AwayArm)) throw new AwayError('arm must be none, away or stay.');
+    const armMode = (input.arm ?? 'none') as AwayArm;
     const existing = state();
     if (existing) {
       // Already away: only the day back changes.
@@ -388,6 +453,10 @@ export function startAway(input: { until?: unknown }, by: string | null, now = n
       logger.info({ until }, 'Away mode: day back changed');
       return awayView();
     }
+    // The alarm first: doors or windows open stop it here, before anything else changes.
+    let armNote: string | null = null;
+    if (input.arm !== undefined) write(ARM_CHOICE_KEY, armMode);
+    if (armMode !== 'none') armNote = await armForAway(armMode, input.bypass === true, by);
     // A return still waiting (a thermostat that was offline, lamps left while paused) carries
     // over, so this time's end puts them back to what they were before the last time.
     const pending = read<Restore>(RESTORE_KEY);
@@ -411,7 +480,7 @@ export function startAway(input: { until?: unknown }, by: string | null, now = n
       }
     }
     await check(now);
-    return awayView();
+    return { ...awayView(), ...(armNote ? { armNote } : {}) };
   });
 }
 
@@ -439,7 +508,10 @@ async function end(why: 'person' | 'time', now: Date): Promise<AwayView> {
       const name = getDb().prepare('SELECT alias FROM devices WHERE id = ?').get(id) as { alias: string } | undefined;
       return t && name ? `${name.alias} to ${[t.heat !== null ? deg(t.heat) : null, t.cool !== null ? `cooling ${deg(t.cool)}` : null].filter(Boolean).join(', ')}` : null;
     }).filter(Boolean);
-    sendPushToAll('Away mode ended', back.length ? `Welcome back. ${back.join('; ')}.` : 'Welcome back. Everything is back to normal.', { url: '/dashboard' });
+    // Never disarmed by itself: that takes a person and the alarm PIN.
+    const armed = alarmArmed();
+    const alarmLine = armed ? ` The alarm is still armed (${armed === 'away' ? 'Away' : armed === 'stay' ? 'Stay' : 'Night'}): disarm it when you get in.` : '';
+    sendPushToAll('Away mode ended', (back.length ? `Welcome back. ${back.join('; ')}.` : 'Welcome back. Everything is back to normal.') + alarmLine, { url: '/dashboard' });
   }
   return awayView();
 }
@@ -496,6 +568,22 @@ export interface AwayView {
   has: { water: boolean; cameras: boolean; family: boolean };
   /** Devices that may be lived-in lights. */
   lamps: { id: number; alias: string; room: string | null }[];
+  /**
+   * The alarm, when HomeHub is connected to Alarm.com (else null): how it's armed now, and the choice
+   * last made when starting Away mode, offered again.
+   */
+  alarm: { armed: 'away' | 'stay' | 'night' | null; choice: AwayArm } | null;
+  /** Only in the answer to starting: why the alarm wasn't armed as asked. */
+  armNote?: string;
+}
+
+function alarmLinked(): boolean {
+  try { return !!deps.alarm?.partitions(); } catch { return false; }
+}
+
+function armChoice(): AwayArm {
+  const c = read<AwayArm>(ARM_CHOICE_KEY);
+  return c && ARMS.includes(c) ? c : 'none';
 }
 
 function capabilities(id: number): { heats: boolean; cools: boolean } {
@@ -532,5 +620,6 @@ export function awayView(): AwayView {
       family: count('SELECT (SELECT COUNT(*) FROM checkins) + (SELECT COUNT(*) FROM reminders) n') > 0,
     },
     lamps: devices().filter((d) => offeredAsLamp(d, settings.lights)).map((d) => ({ id: d.id, alias: d.alias, room: d.room })),
+    alarm: alarmLinked() ? { armed: alarmArmed(), choice: armChoice() } : null,
   };
 }

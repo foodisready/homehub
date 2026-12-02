@@ -695,6 +695,30 @@ Any signed-in user.
 
 ---
 
+## Away mode
+
+Anyone signed in starts and ends it; admins choose what it does. Temperatures are °C.
+
+### `GET /api/away`
+
+`{ active, since, until, endsAt, by, settings, unit, timezone, thermostats, has, lamps, alarm }`. `alarm` is `null` unless HomeHub is connected to Alarm.com; otherwise `{ armed: 'away' | 'stay' | 'night' | null, choice: 'none' | 'away' | 'stay' }`, where `choice` is the last one made when starting, offered again.
+
+### `POST /api/away/start`
+
+```json
+{ "until": "2026-12-04T23:00:00.000Z", "arm": "stay", "bypass": false }
+```
+
+Starts Away mode, or while it's on changes only the day back (`until`, optional). `arm` (optional): `none`, `away` (doors, windows and motion) or `stay` (doors and windows: for a pet at home) arms every part of the alarm not already armed that way, first, and only when starting. **409** `{ code: "ALARM_OPEN_SENSORS", open: ["Back door"] }` when doors or windows are open: nothing is started; send again with `bypass: true` to arm anyway (the panel bypasses them). If the alarm can't be armed for another reason, Away mode starts anyway and the answer's `armNote` says why. **403** for `arm` from the AI assistant server: arming is for people in the app. Ending Away mode never disarms the alarm; when it ends by itself, the notice says the alarm is still armed.
+
+### `POST /api/away/end`
+
+Ends it now.
+
+### `PUT /api/away/settings` — `admin` only
+
+`{ water?, cameras?, family?, lights?, warmUpMinutes?, thermostats? }`.
+
 ## First-run setup — `admin` only
 
 The guided setup after the first admin account is made. Mounted at `/api/setup`.
