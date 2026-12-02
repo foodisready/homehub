@@ -49,11 +49,41 @@ export interface ListedUser extends Omit<UserRow, 'password_hash'> {
   home_only: boolean;
   last_seen_at: string | null;
   last_seen_where: 'home' | 'tailscale' | 'internet' | 'local' | null;
+  /** What the family calls them (卓羲, Grandma): the intercom pages them by these too. */
+  nicknames: string[];
+}
+
+/** A person's nicknames, from the users table's JSON. */
+export function nicknamesOf(raw: unknown): string[] {
+  try { const v = JSON.parse(String(raw ?? '[]')); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; }
 }
 
 export function listUsers(): ListedUser[] {
-  return (getDb().prepare('SELECT id, name, role, created_at, home_only, last_seen_at, last_seen_where FROM users ORDER BY name').all() as
-    (Omit<ListedUser, 'home_only'> & { home_only: number })[]).map((u) => ({ ...u, home_only: !!u.home_only }));
+  return (getDb().prepare('SELECT id, name, role, created_at, home_only, last_seen_at, last_seen_where, nicknames FROM users ORDER BY name').all() as
+    (Omit<ListedUser, 'home_only' | 'nicknames'> & { home_only: number; nicknames: string | null })[])
+    .map((u) => ({ ...u, home_only: !!u.home_only, nicknames: nicknamesOf(u.nicknames) }));
+}
+
+export class NicknameError extends Error {}
+
+/**
+ * Saves what the family calls a person. Each up to 30 characters, at most 10, and none that's another
+ * person's name or nickname (the intercom wouldn't know whom to page).
+ */
+export function setUserNicknames(userId: number, given: unknown): string[] {
+  if (!Array.isArray(given) || given.some((n) => typeof n !== 'string')) throw new NicknameError('nicknames must be a list of names');
+  const key = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const names = [...new Map((given as string[]).map((n) => n.normalize('NFC').replace(/\s+/g, ' ').trim()).filter(Boolean).map((n) => [key(n), n])).values()];
+  if (names.length > 10) throw new NicknameError('At most 10 nicknames.');
+  const long = names.find((n) => n.length > 30);
+  if (long) throw new NicknameError(`“${long.slice(0, 30)}…” is too long: 30 characters at most.`);
+  const others = getDb().prepare('SELECT id, name, nicknames FROM users WHERE id != ?').all(userId) as { id: number; name: string; nicknames: string | null }[];
+  for (const n of names) {
+    const taken = others.find((o) => key(o.name) === key(n) || nicknamesOf(o.nicknames).some((x) => key(x) === key(n)));
+    if (taken) throw new NicknameError(`“${n}” is already ${taken.name}’s.`);
+  }
+  getDb().prepare('UPDATE users SET nicknames = ? WHERE id = ?').run(names.length ? JSON.stringify(names) : null, userId);
+  return names;
 }
 
 export async function validateCredentials(name: string, password: string): Promise<UserRow | null> {

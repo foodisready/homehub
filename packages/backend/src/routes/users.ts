@@ -5,6 +5,8 @@ import {
   findUserById,
   updatePassword,
   deleteUser,
+  NicknameError,
+  setUserNicknames,
   type Role,
 } from '../auth/auth.service';
 import { requireAdmin } from '../middleware/auth';
@@ -83,6 +85,26 @@ usersRouter.patch('/:id/home-only', requireAdmin, (req: Request, res: Response) 
   const closed = on ? disconnectAway(target.id) : 0;
   logger.info({ changedBy: req.user?.name, targetUser: target.name, homeOnly: on, closed }, 'Home Wi-Fi only changed');
   res.json({ id: target.id, homeOnly: on });
+});
+
+// PUT /api/users/:id/nicknames { nicknames: string[] } — own account or admin: what the family calls them
+// (卓羲, Grandma), so 叫卓羲落嚟食飯 pages them, on the speakers and their phone.
+usersRouter.put('/:id/nicknames', (req: Request, res: Response) => {
+  const targetId = Number(req.params.id);
+  const requestor = req.user!;
+  if (requestor.role !== 'admin' && requestor.sub !== targetId) {
+    return res.status(403).json({ error: 'Only an admin can change someone else’s nicknames.', code: 'FORBIDDEN' });
+  }
+  const target = findUserById(targetId);
+  if (!target) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
+  try {
+    const nicknames = setUserNicknames(target.id, (req.body as { nicknames?: unknown })?.nicknames);
+    logger.info({ changedBy: requestor.name, targetUser: target.name, count: nicknames.length }, 'Nicknames changed');
+    res.json({ id: target.id, nicknames });
+  } catch (err) {
+    if (err instanceof NicknameError) return res.status(400).json({ error: err.message, code: 'VALIDATION_ERROR' });
+    throw err;
+  }
 });
 
 // DELETE /api/users/:id — admin only, cannot delete own account

@@ -11,6 +11,7 @@
  * goes to their phone, since HomeHub doesn't know which room they're in, and is said everywhere.
  */
 import { getDb } from '../db';
+import { nicknamesOf } from '../auth/auth.service';
 import { logger } from '../logger';
 import { announce } from './reminders';
 import { connectedVoiceSpeakers, getVoiceSettings, type VoiceLanguage } from '../system/voice-bridge';
@@ -50,14 +51,16 @@ export function spokenName(name: string): string {
  * The people who can be paged, with the names that call them. An account named after a room (a kitchen
  * tablet's "kitchen") is a room, not a person.
  */
-function people(): { id: number; name: string; calls: string[] }[] {
-  const rows = getDb().prepare('SELECT id, name FROM users').all() as { id: number; name: string }[];
+function people(): { id: number; name: string; calls: string[]; nicknames: string[] }[] {
+  const rows = getDb().prepare('SELECT id, name, nicknames FROM users').all() as { id: number; name: string; nicknames: string | null }[];
   return rows
     .filter((r) => !(speakerForRoom(r.name, undefined, true) || voiceSpeakersIn(r.name).length))
     .map((r) => {
       const local = r.name.includes('@') ? r.name.split('@')[0] : r.name;
-      const calls = [...new Set([r.name, local, local.replace(/[\d._-]+$/, '')].map(clean).filter((c) => c.length >= 2))];
-      return { id: r.id, name: spokenName(r.name), calls };
+      // What the family calls them too (Settings → Household members): 卓羲, Grandma.
+      const nicknames = nicknamesOf(r.nicknames).map(clean).filter((c) => c.length >= 1);
+      const calls = [...new Set([r.name, local, local.replace(/[\d._-]+$/, '')].map(clean).filter((c) => c.length >= 2).concat(nicknames))];
+      return { id: r.id, name: spokenName(r.name), calls, nicknames };
     });
 }
 
@@ -76,7 +79,11 @@ export function targetAtStart(rest: string): { to: PageTarget; after: string } |
   const ends = (n: string) => f.startsWith(n) && (f.length === n.length || /[\s,:，：、]|[^\x00-\x7f]/.test(f[n.length]));
   let best: { id: number; name: string; n: string } | null = null;
   for (const p of ps) for (const n of p.calls) if (ends(n) && (!best || n.length > best.n.length)) best = { id: p.id, name: p.name, n };
-  if (best) return { to: { kind: 'person', id: best.id, name: best.name }, after: cut(best.n.length) };
+  // Called by a nickname (卓羲): said back that way, not by the account's name.
+  if (best) {
+    const nick = ps.find((p) => p.id === best!.id)?.nicknames.includes(best.n);
+    return { to: { kind: 'person', id: best.id, name: nick ? raw.slice(0, best.n.length) : best.name }, after: cut(best.n.length) };
+  }
   // A room: the longest start of it that names a Sonos speaker or a voice speaker ("kitchen", 廚房, "phòng khách").
   const words = raw.split(/\s+/);
   const latin = !hasChinese(raw);

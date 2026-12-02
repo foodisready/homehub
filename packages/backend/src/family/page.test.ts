@@ -14,6 +14,7 @@ process.env.DB_PATH = TMP_DB;
 process.env.OLLAMA_URL = 'http://127.0.0.1:9';
 
 import { getDb } from '../db';
+import { setUserNicknames } from '../auth/auth.service';
 import { forgetPagesForTests, readPage, runPageCommand, runPageTool } from './page';
 import { clearQueueForTests, pendingAnnouncements } from './reminders';
 import { recordBridgeReport, setVoiceSettings } from '../system/voice-bridge';
@@ -97,6 +98,28 @@ describe('The intercom', () => {
     assert.equal(r.response, '通知緊Kitchen speaker、Den speaker、Ethan部手機：「落嚟食飯」');
     assert.equal(pendingAnnouncements()[0].text, 'Ethan，Jeff話：落嚟食飯');
     assert.equal(pendingAnnouncements()[0].lang, 'yue');
+  });
+
+  it('what the family calls someone pages them, on the speakers and their phone, said back by that name', async () => {
+    setUserNicknames(ethan, ['卓羲', 'Little E']);
+    try {
+      const r = (await runPageCommand('叫卓羲落嚟食飯', `user:${jeff}`))!;
+      assert.equal(r.response, '通知緊Kitchen speaker、Den speaker、卓羲部手機：「落嚟食飯」', 'their phone too');
+      assert.equal(pendingAnnouncements()[0].text, '卓羲，Jeff話：落嚟食飯');
+      clearQueueForTests();
+      await runPageCommand('tell little e to come down', `user:${jeff}`);
+      assert.match(pendingAnnouncements()[0].text, /^little e, Jeff says: come down$/i);
+    } finally { setUserNicknames(ethan, []); }
+  });
+
+  it('a nickname is one person’s, at most 30 characters, 10 of them', () => {
+    assert.deepEqual(setUserNicknames(ethan, [' 卓羲 ', '卓羲', 'E']), ['卓羲', 'E'], 'trimmed, once each');
+    assert.throws(() => setUserNicknames(jeff, ['卓羲']), /already Ethan’s/);
+    assert.throws(() => setUserNicknames(jeff, ['ethan']), /already Ethan’s/, 'another person’s own name');
+    assert.throws(() => setUserNicknames(jeff, ['x'.repeat(31)]), /too long/);
+    assert.throws(() => setUserNicknames(jeff, Array.from({ length: 11 }, (_, i) => `n${i}`)), /At most 10/);
+    assert.throws(() => setUserNicknames(jeff, '卓羲'), /must be a list/);
+    setUserNicknames(ethan, []);
   });
 
   it('a reply goes back to whoever paged; with nothing paged lately, says so', async () => {

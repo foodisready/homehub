@@ -438,7 +438,12 @@ export function applyBackup(data: BackupFile, opts: { dryRun?: boolean } = {}): 
           const here = new Set((db.prepare('SELECT name FROM users').all() as { name: string }[]).map((u) => u.name));
           rows.forEach((row, i) => {
             if (typeof row.name !== 'string' || !row.name.trim()) throw new BackupError(`users row ${i + 1} has no name`);
-            if (here.has(row.name)) { result.accounts.kept.push(row.name); return; }
+            if (here.has(row.name)) {
+              // Kept as it is here, but what the family calls them comes across (to the backup HomeHub too).
+              if (typeof row.nicknames === 'string' || row.nicknames === null) db.prepare('UPDATE users SET nicknames = ? WHERE name = ?').run(row.nicknames ?? null, row.name);
+              result.accounts.kept.push(row.name);
+              return;
+            }
             const { lastInsertRowid } = insertRow(db, t, row, i, { omit: ['id'] });
             addedIds.set(row.id, Number(lastInsertRowid));
             here.add(row.name);

@@ -77,6 +77,8 @@ interface UserRow {
   home_only?: boolean;
   last_seen_at?: string | null;
   last_seen_where?: 'home' | 'tailscale' | 'internet' | 'local' | null;
+  /** What the family calls them (卓羲, Grandma), for the intercom. */
+  nicknames?: string[];
 }
 
 const SEEN_WHERE: Record<string, string> = {
@@ -926,6 +928,10 @@ const DRIVER_LABEL: Record<string, string> = {
                         </label>
                       }
                     </div>
+                    <div style="flex-basis:100%;margin-top:0.35rem">
+                      <app-nickname-chips [nicknames]="u.nicknames ?? []" (nicknamesChange)="saveUserNicknames(u, $event)" />
+                      @if (nickMsg()?.id === u.id) { <p class="msg err" role="alert">{{ nickMsg()!.text }}</p> }
+                    </div>
                   }
                 </div>
               }
@@ -936,7 +942,8 @@ const DRIVER_LABEL: Record<string, string> = {
                 <button class="btn-sm btn-primary" style="grid-column:span 2" (click)="addUser()" [disabled]="!newUsername.trim() || !newPassword.trim()">Add user</button>
               </div>
               @if (addUserMsg()) { <p class="msg" [class.ok]="!addUserErr()" [class.err]="addUserErr()">{{ addUserMsg() }}</p> }
-              <p class="row-meta" style="margin-top:0.75rem">“Through Tailscale” is away from home, or a phone with Tailscale on at home using the Tailscale address. <b>Home Wi-Fi only</b> stops a family member using HomeHub anywhere else: signing in, the app and Siri. At home they use HomeHub’s home address{{ homeUrl() ? ', ' + homeUrl() : '' }}. Admins can always use it from anywhere.</p>
+              <p class="row-meta" style="margin-top:0.75rem"><b>Nicknames</b> are what the family calls each person, such as 卓羲 or Grandma: “叫卓羲落嚟食飯” or “tell Grandma dinner is ready” then pages them on the speakers and their phone.</p>
+              <p class="row-meta" style="margin-top:0.5rem">“Through Tailscale” is away from home, or a phone with Tailscale on at home using the Tailscale address. <b>Home Wi-Fi only</b> stops a family member using HomeHub anywhere else: signing in, the app and Siri. At home they use HomeHub’s home address{{ homeUrl() ? ', ' + homeUrl() : '' }}. Admins can always use it from anywhere.</p>
             </div>
           }
         </div>
@@ -2362,6 +2369,21 @@ export class SettingsComponent implements OnInit, OnDestroy {
   }
 
   readonly homeOnlySaving = signal<number | null>(null);
+  /** Why a person's nicknames weren't saved, under them. */
+  readonly nickMsg = signal<{ id: number; text: string } | null>(null);
+
+  saveUserNicknames(u: UserRow, nicknames: string[]): void {
+    const was = u.nicknames ?? [];
+    this.nickMsg.set(null);
+    this._users.update((list) => list.map((x) => (x.id === u.id ? { ...x, nicknames } : x)));
+    this.http.put<{ nicknames: string[] }>(`/api/users/${u.id}/nicknames`, { nicknames }).subscribe({
+      next: (r) => this._users.update((list) => list.map((x) => (x.id === u.id ? { ...x, nicknames: r.nicknames } : x))),
+      error: (e) => {
+        this._users.update((list) => list.map((x) => (x.id === u.id ? { ...x, nicknames: was } : x)));
+        this.nickMsg.set({ id: u.id, text: e?.error?.error ?? 'Couldn’t save the nicknames. Try again.' });
+      },
+    });
+  }
 
   /** HomeHub's home address as this page knows it, when it's open on one (http://192.168…:4200). */
   homeUrl(): string {

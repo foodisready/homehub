@@ -616,8 +616,8 @@ Total live wattage across all online devices.
 **Response 200**
 ```json
 [
-  { "id": 1, "name": "admin", "role": "admin", "created_at": "2026-03-01 00:00:00", "home_only": false, "last_seen_at": "2026-11-29T22:10:00.000Z", "last_seen_where": "tailscale" },
-  { "id": 2, "name": "jeff", "role": "member", "created_at": "2026-03-10 00:00:00", "home_only": true, "last_seen_at": null, "last_seen_where": null }
+  { "id": 1, "name": "admin", "role": "admin", "created_at": "2026-03-01 00:00:00", "home_only": false, "last_seen_at": "2026-11-29T22:10:00.000Z", "last_seen_where": "tailscale", "nicknames": [] },
+  { "id": 2, "name": "jeff", "role": "member", "created_at": "2026-03-10 00:00:00", "home_only": true, "last_seen_at": null, "last_seen_where": null, "nicknames": ["卓羲"] }
 ]
 ```
 `last_seen_where`: `home` (the home network), `tailscale` (through Tailscale), `internet`, or `local` (HomeHub itself). Written at most once a minute per person, and at once when the place changes. Worked out from the connection and the headers HomeHub's nginx and `tailscale serve` add (backend `auth/where.ts`), never from what the browser sends.
@@ -626,6 +626,9 @@ Total live wattage across all online devices.
 **Body** `{ "homeOnly": true }` — **Response 200** `{ "id": 2, "homeOnly": true }`. `400` for an admin (they can't be limited) or a value that isn't true or false; `404` for no such person.
 
 With it on, that person's requests from anywhere but home (`/api/*`, sign-in, refresh, live updates, Siri) answer **403** `{ "error": "This account works only on the home Wi-Fi, at http://…", "code": "HOME_ONLY" }`. The app signs them out and the sign-in page says why.
+
+### `PUT /api/users/:id/nicknames` — own account or `admin`
+**Body** `{ "nicknames": ["卓羲", "Little E"] }` — **Response 200** `{ "id": 2, "nicknames": ["卓羲", "Little E"] }`, trimmed and each once. What the family calls them: the intercom pages them by these too (`叫卓羲落嚟食飯`, on the speakers and their phone), said back by the nickname used. `400` for more than 10, one over 30 characters, or one that's another person's name or nickname (`"“卓羲” is already Ethan’s."`); `403` for someone else's, not as an admin; `404` for no such person. An empty list removes them all.
 
 ---
 
