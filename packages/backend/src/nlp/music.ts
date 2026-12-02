@@ -532,11 +532,12 @@ function nameOf(f: Found, lang: Lang): string {
 
 const SAY = {
   playing: (lang: Lang, what: string, room: string) => ({ en: `Playing ${what} on ${room}.`, yue: `喺 ${room} 播緊${what}。`, zh: `正在 ${room} 播放${what}。`, vi: `Đang phát ${what} trên ${room}.` }[lang]),
+  // Not "say the room" (講個房間): the answer came back 講廚房 (2026-12-02).
   whichAloud: (lang: Lang) => ({
-    en: 'Which speaker? Say the room.',
-    yue: '邊個喇叭？講個房間，例如廚房。',
-    zh: '哪个音箱？说个房间，比如厨房。',
-    vi: 'Loa nào? Nói tên phòng, ví dụ phòng bếp.',
+    en: 'Which room’s speaker? For example, the kitchen.',
+    yue: '邊間房嘅喇叭？例如廚房。',
+    zh: '哪个房间的音箱？比如厨房。',
+    vi: 'Loa ở phòng nào? Ví dụ phòng bếp.',
   }[lang]),
   which: (lang: Lang, rooms: string[]) => ({
     en: `Which speaker? Say it with the room, such as “play it in the kitchen”: ${rooms.join(', ')}.`,
@@ -607,10 +608,14 @@ const awaitingRoom = new Map<string, { text: string; at: number }>();
 export function roomAlone(text: string): string | null {
   const t = text.trim().replace(/[\s.!?。！？,，、]+$/u, '')
     .replace(/(?:喇|啦|呀|吖|囉|啊|吧|唔該|唔该|please)$/iu, '').trim()
-    .replace(/^(?:喺|在|去|ở|trong|tại|trên|(?:in|on|at)\s+(?:the\s+)?|the\s+)/iu, '')
+    // "Say" from the question (講廚房, 2026-12-02), and the wake word heard again (老友, as 大佬).
+    .replace(/^(?:老友|大佬|講|讲|話|话|say\s+)*(?:喺|在|去|ở|trong|tại|trên|(?:in|on|at)\s+(?:the\s+)?|the\s+)?/iu, '')
     .replace(/(?:度|播|播放|嗰度|那里|那裡)$/u, '').trim();
   return t && t.length <= 30 ? t : null;
 }
+
+// Words that make an answer to "Which speaker?" a command of its own instead.
+const COMMAND_WORD = /開|开|熄|關|关|閂|闩|調|调|較|校|set|turn|switch|light|lamp|燈|灯|tell|play|播|唱|đèn|bật|tắt/i;
 
 /** Whether the words are only a room's (書房, "office") or a Spotify speaker's kind ("echo", "google home"). */
 function onlyARoom(room: string): boolean {
@@ -629,8 +634,11 @@ export async function runMusicRoomAnswer(text: string, who: string): Promise<Mus
   if (Date.now() - waiting.at > WHICH_MS) { awaitingRoom.delete(who); return null; }
   const room = roomAlone(text);
   if (!room || readMusic(text)) return null;
-  // Only a room alone: "turn on the kitchen light" in that minute is a light, not the Kitchen speaker.
-  if (!speakerForRoom(room, allSpeakers(), true) && !(onlyARoom(room) && await connectFor(room, who))) return null;
+  // A room, alone or with a word or two around it (大佬廚房喇叭, "the kitchen one"); never a command, so
+  // "turn on the kitchen light" in that minute is a light, not the Kitchen speaker.
+  const loose = !COMMAND_WORD.test(room) && (hasChinese(room) ? room.length <= 8 : room.split(/\s+/).length <= 4);
+  const sonos = speakerForRoom(room, allSpeakers(), true) ?? (loose ? speakerForRoom(room, allSpeakers()) : null);
+  if (!sonos && !(onlyARoom(room) && await connectFor(room, who))) return null;
   awaitingRoom.delete(who);
   return runMusicCommand(waiting.text, who, room);
 }

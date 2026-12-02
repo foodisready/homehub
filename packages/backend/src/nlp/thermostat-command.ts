@@ -291,6 +291,11 @@ const SAY = {
   heat: (l: Lang, p: string, t: string) => ({ en: `${cap(p)} is set to heat to ${t}.`, yue: `${p}暖氣調咗去${t}。`, zh: `${p}暖气已调到${t}。`, vi: `Đã chỉnh sưởi ${p} đến ${t}.` }[l]),
   cool: (l: Lang, p: string, t: string) => ({ en: `${cap(p)} is set to cool to ${t}.`, yue: `${p}冷氣調咗去${t}。`, zh: `${p}冷气已调到${t}。`, vi: `Đã chỉnh làm mát ${p} đến ${t}.` }[l]),
   auto: (l: Lang, p: string, h: string, c: string) => ({ en: `${cap(p)} is set to keep it between ${h} and ${c}.`, yue: `${p}調咗保持喺${h}至${c}之間。`, zh: `${p}已调到保持在${h}到${c}之间。`, vi: `Đã chỉnh ${p} giữ trong khoảng ${h} đến ${c}.` }[l]),
+  // Sent, but the thermostat hasn't said yet: Honeywell's cloud can take half a minute.
+  heatSoon: (l: Lang, p: string, t: string) => ({ en: `${cap(p)} is being set to heat to ${t}.`, yue: `${p}暖氣調緊去${t}。`, zh: `${p}暖气正在调到${t}。`, vi: `Đang chỉnh sưởi ${p} đến ${t}.` }[l]),
+  coolSoon: (l: Lang, p: string, t: string) => ({ en: `${cap(p)} is being set to cool to ${t}.`, yue: `${p}冷氣調緊去${t}。`, zh: `${p}冷气正在调到${t}。`, vi: `Đang chỉnh làm mát ${p} đến ${t}.` }[l]),
+  autoSoon: (l: Lang, p: string, h: string, c: string) => ({ en: `${cap(p)} is being set to keep it between ${h} and ${c}.`, yue: `${p}調緊保持喺${h}至${c}之間。`, zh: `${p}正在调到保持在${h}到${c}之间。`, vi: `Đang chỉnh ${p} giữ trong khoảng ${h} đến ${c}.` }[l]),
+  slow: (l: Lang) => ({ en: ' The thermostat is slow to answer, so it can take a minute.', yue: '恆溫器回應慢，可能要等一陣。', zh: '温控器反应慢，可能要等一会儿。', vi: ' Máy điều nhiệt phản hồi chậm, có thể mất một phút.' }[l]),
   turnedOn: (l: Lang) => ({ en: ' It was off, so I turned it on.', yue: '佢頭先熄咗，所以開返佢。', zh: '它之前关着，所以已经打开。', vi: ' Nó đang tắt nên tôi đã bật lên.' }[l]),
   atEdge: (l: Lang, p: string, t: string) => ({ en: `${cap(p)} is already at ${t}, as far as Chat and voice can set it. Change that in Settings → Devices, or use its card.`, yue: `${p}已經係${t}，Chat 同語音最多只可以調到咁。可以喺「設定 → 裝置」改，或者用佢張卡。`, zh: `${p}已经是${t}，聊天和语音最多只能调到这里。可以在“设置 → 设备”里改，或用它的卡片。`, vi: `${cap(p)} đã ở ${t}, mức xa nhất Chat và giọng nói được chỉnh. Đổi trong Cài đặt → Thiết bị, hoặc dùng thẻ của nó.` }[l]),
   outside: (l: Lang, p: string, lo: string, hi: string) => ({ en: `Chat and voice can set ${p} between ${lo} and ${hi}. Change that range in Settings → Devices, or use its card.`, yue: `Chat 同語音只可以將${p}調到${lo}至${hi}之間。可以喺「設定 → 裝置」改範圍，或者用佢張卡。`, zh: `聊天和语音只能把${p}调到${lo}到${hi}之间。可以在“设置 → 设备”里改范围，或用它的卡片。`, vi: `Chat và giọng nói chỉ chỉnh được ${p} trong khoảng ${lo} đến ${hi}. Đổi khoảng này trong Cài đặt → Thiết bị, hoặc dùng thẻ của nó.` }[l]),
@@ -330,6 +335,9 @@ const realDeps: Deps = {
   },
 };
 let deps = realDeps;
+/** How long a change may take before it's answered as on its way. */
+let slowMs = 6_000;
+export function setThermostatSlowMsForTests(ms: number): void { slowMs = ms; }
 export function setThermostatCommandDepsForTests(d: Partial<Deps> | null): void { deps = d ? { ...realDeps, ...d } : realDeps; }
 
 export interface TempAnswer { response: string; actions: ActionTaken[]; lang: Lang }
@@ -401,7 +409,25 @@ async function setOne(id: number, ask: TempAsk, lang: Lang, source: 'chat' | 'vo
   }
 
   try {
-    const after = await deps.change(id, change, source);
+    // Honeywell's cloud took 36 s to take "set the kitchen to 69", and the speaker, which waits 15 s, said it
+    // couldn't reach HomeHub (2026-12-02). So a change still going after a few seconds is answered as on its
+    // way, and finishes by itself; the card shows it when it lands.
+    const sending = deps.change(id, change, source);
+    const SLOW = Symbol('slow');
+    let timer: NodeJS.Timeout | undefined;
+    const first = await Promise.race([sending, new Promise<typeof SLOW>((ok) => { timer = setTimeout(() => ok(SLOW), slowMs); })]);
+    clearTimeout(timer);
+    if (first === SLOW) {
+      sending.then(
+        () => logger.info({ id, alias: v.alias, by: source, ...change }, 'Thermostat set by Chat or voice, slowly'),
+        (err) => logger.warn({ id, alias: v.alias, reason: (err as Error).message }, 'Thermostat not set, after answering that it was being set'),
+      );
+      const h = change.heat ?? v.heat, c = change.cool ?? v.cool;
+      const say = mode === 'auto' && h !== null && c !== null ? SAY.autoSoon(lang, p, show(h), show(c))
+        : mode === 'cool' && c !== null ? SAY.coolSoon(lang, p, show(c)) : SAY.heatSoon(lang, p, show(h ?? 0));
+      return { say: say + (turnOn ? SAY.turnedOn(lang) : '') + SAY.slow(lang), action: act({ success: true, pending: true, mode, heat: h, cool: c, unit }, { ...change }) };
+    }
+    const after = first;
     const h = after.heat ?? change.heat ?? v.heat, c = after.cool ?? change.cool ?? v.cool;
     const say = mode === 'auto' && h !== null && c !== null ? SAY.auto(lang, p, show(h), show(c))
       : mode === 'cool' && c !== null ? SAY.cool(lang, p, show(c)) : SAY.heat(lang, p, show(h ?? 0));

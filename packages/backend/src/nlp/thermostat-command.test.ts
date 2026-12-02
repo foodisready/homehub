@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readTemperatureCommand, runThermostatCommand, setThermostatCommandDepsForTests, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
+import { readTemperatureCommand, runThermostatCommand, setThermostatCommandDepsForTests, setThermostatByTool, setThermostatSlowMsForTests, thermostatToolQuestion } from './thermostat-command';
 import { askText } from './confirm';
 import type { Place } from './indoor';
 import type { ThermostatView } from '../thermostat/thermostat';
@@ -200,6 +200,26 @@ describe('setting a thermostat by Chat or voice', () => {
     views.set(39, view(HOME[2], 'heat', 66, null, { online: false }));
     assert.equal((await run('set the master bedroom to 69'))!.response, 'Master bedroom isn’t connected right now.');
     assert.equal(changes.length, 0);
+  });
+
+  it('a slow thermostat is answered as on its way, and still changes (Honeywell took 36 s, 2026-12-02)', async () => {
+    setThermostatCommandDepsForTests({
+      places: () => HOME, read: async (id) => views.get(id)!, resumeMode: () => 'heat', isProtected: () => false,
+      change: async (id, change, source) => {
+        await new Promise((ok) => setTimeout(ok, 80));
+        changes.push({ id, change, source });
+        return { ...views.get(id)!, ...change } as ThermostatView;
+      },
+    });
+    setThermostatSlowMsForTests(20);
+    try {
+      const r = (await run('set the kitchen to 69', 'voice'))!;
+      assert.equal(r.response, 'Kitchen is being set to heat to 69°F. The thermostat is slow to answer, so it can take a minute.');
+      assert.equal(changes.length, 0, 'answered before it landed');
+      await new Promise((ok) => setTimeout(ok, 120));
+      assert.equal(heatF(38), 69, 'and it lands');
+      assert.equal((await run('廚房調到70度', 'voice'))!.response, '廚房暖氣調緊去70°F。恆溫器回應慢，可能要等一陣。');
+    } finally { setThermostatSlowMsForTests(6_000); }
   });
 
   it('every thermostat at once for the house', async () => {
