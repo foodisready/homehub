@@ -23,6 +23,15 @@ export function awayActive(): boolean {
   return read<{ since?: string }>(AWAY_STATE_KEY)?.since !== undefined;
 }
 
+/**
+ * Away mode holds the thermostats at their away temperatures, so their schedules wait. Not once it's
+ * warming up for your return: they're back to normal then, though Away mode is still on.
+ */
+export function awayHoldsThermostats(): boolean {
+  const s = read<{ since?: string; phase?: string }>(AWAY_STATE_KEY);
+  return s?.since !== undefined && s.phase !== 'warm';
+}
+
 /** While away: any water flow starting after Away mode began counts as a leak. Its start, or null. */
 export function awayWatchesWaterSince(): string | null {
   const since = read<{ since?: string }>(AWAY_STATE_KEY)?.since;

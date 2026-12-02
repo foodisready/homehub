@@ -1,4 +1,5 @@
 import { runMusicCommand } from '../nlp/music';
+import { runHomeAgainCommand } from '../nlp/home-again';
 import { runPageCommand } from '../family/page';
 import { announcementDone, answerAsk, openAsks, pendingAnnouncements } from '../family/reminders';
 import { runVacuumCommand } from '../nlp/vacuum-rooms';
@@ -188,6 +189,13 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     recordVoiceCommand(said ?? text.trim(), true);
     if (canSay || paged.lang === 'en') return res.json(sayIt(paged, paged.lang as VoiceLanguage));
     return res.json({ handled: true, response: paged.response, actions: paged.actions });
+  }
+  // "I'm home", 我返嚟喇, "Tôi về rồi": ends Away mode (never disarms).
+  const home = await runHomeAgainCommand(said ?? spoken, 'voice');
+  if (home) {
+    recordVoiceCommand(said ?? text.trim(), true);
+    if (canSay || home.lang === 'en') return res.json(sayIt(home, home.lang as VoiceLanguage));
+    return res.json({ handled: true, response: home.response, actions: home.actions });
   }
   const music = await runMusicCommand(said ?? spoken, 'voice');
   if (music) {

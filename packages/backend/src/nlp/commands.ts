@@ -317,8 +317,8 @@ async function runScene(scene: NamedScene): Promise<{ response: string; actions:
   return { response, actions };
 }
 
-/** Reads "run goodnight", "activate the movie scene" or just "goodnight". */
-function sceneFromText(text: string): NamedScene | null {
+/** Reads "run goodnight", "activate the movie scene" or just "goodnight". Exported so "I'm home" leaves a scene of that name to run. */
+export function sceneFromText(text: string): NamedScene | null {
   const match = cleanUp(text).match(
     /^(?:(?:run|start|activate|trigger|set)\s+)?(?:the\s+)?(?:scene\s+)?(.+?)(?:\s+scene)?$/
   );

@@ -259,9 +259,21 @@ function log(kind: 'arm' | 'sensor', name: string, state: string, source: 'app' 
   }
 }
 
+/** An arm state change, to whoever listens (Away mode ends when the alarm is disarmed). */
+export interface ArmChange { name: string; from: ArmState | null; to: ArmState }
+const armListeners = new Set<(c: ArmChange) => void>();
+/** Hears each arm state change, whoever made it. Returns a function that stops listening. */
+export function onArmChange(fn: (c: ArmChange) => void): () => void {
+  armListeners.add(fn);
+  return () => { armListeners.delete(fn); };
+}
+
 /** Notes an arm state now seen, as HomeHub's command or as from outside (the keypad, the Alarm.com app). */
 function sawArmState(p: AdcPartition, from: ArmState | null): void {
   if (p.state === 'unknown' || p.state === from) return;
+  for (const fn of armListeners) {
+    try { fn({ name: p.name, from, to: p.state }); } catch (err) { logger.warn({ err }, 'An arm change listener failed'); }
+  }
   const cmd = commands.get(p.id);
   const ours = !!cmd && cmd.target === p.state;
   if (ours) { commands.delete(p.id); done.push({ partitionId: p.id, target: cmd!.target, userName: cmd!.userName, at: cmd!.at }); }

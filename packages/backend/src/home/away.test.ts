@@ -178,15 +178,42 @@ describe('Away mode', () => {
   });
 
   describe('the day back', () => {
-    it('ends by itself the warm-up time before, and says so', async () => {
+    it('warms up the set time before: thermostats back, and Away mode stays on until someone is home', async () => {
+      const st = await import('./away-state');
       a.saveAwaySettings({ warmUpMinutes: 90 });
       const v = await a.startAway({ until: at(20, 18).toISOString() }, null, at(16, 9));
       assert.equal(v.endsAt, at(20, 16, 30).toISOString());
+      assert.equal(v.phase, 'away');
+      assert.equal(st.awayHoldsThermostats(), true);
       await a.tick(at(20, 16, 29));
-      assert.equal(a.awayView().active, true);
+      assert.equal(a.awayView().phase, 'away');
       await a.tick(at(20, 16, 30));
+      const w = a.awayView();
+      assert.equal(w.active, true, 'still on: nobody is home yet');
+      assert.equal(w.phase, 'warm');
+      assert.ok(near(sent[sent.length - 1].heat, f(68)), 'thermostat back');
+      assert.equal(st.awayHoldsThermostats(), false, 'its schedule runs again');
+      assert.ok(st.awayWatchesWaterSince(), 'water still watched');
+      assert.equal(st.awayPausesFamily(at(20, 17).getTime()), true, 'check-ins still wait');
+      const n = sent.length;
+      await a.tick(at(20, 16, 31));
+      assert.equal(sent.length, n, 'not set to away again');
+      await a.endAway('person', at(20, 18, 5));
       assert.equal(a.awayView().active, false);
-      assert.ok(near(sent[sent.length - 1].heat, f(68)));
+      assert.equal(sent.length, n, 'nothing more to put back');
+    });
+
+    it('a later day back while warming up goes back to away temperatures', async () => {
+      a.saveAwaySettings({ warmUpMinutes: 60 });
+      await a.startAway({ until: at(20, 18).toISOString() }, null, at(16, 9));
+      await a.tick(at(20, 17));
+      assert.equal(a.awayView().phase, 'warm');
+      const v = await a.startAway({ until: at(21, 18).toISOString() }, null, at(20, 17, 30));
+      assert.equal(v.phase, 'away');
+      assert.ok(near(sent[sent.length - 1].heat, f(60)), 'away temperature again');
+      await a.tick(at(21, 17));
+      assert.equal(a.awayView().phase, 'warm');
+      assert.ok(near(sent[sent.length - 1].heat, f(68)), 'and back for the new time');
     });
 
     it('can be changed while away, and must be later than now and within 90 days', async () => {
@@ -254,13 +281,14 @@ describe('Away mode', () => {
       assert.equal(a.awayView().active, false);
     });
 
-    it('keeps check-ins waiting until the day back when it ends early to warm up', async () => {
+    it('keeps check-ins waiting while it warms up, until someone is home', async () => {
       a.saveAwaySettings({ warmUpMinutes: 60 });
       const state = await import('./away-state');
       await a.startAway({ until: at(22, 10).toISOString() }, null, at(16, 9));
-      await a.tick(at(22, 9));                                    // ends at 9:00 to warm up
-      assert.equal(a.awayView().active, false);
+      await a.tick(at(22, 9));                                    // warms up at 9:00, still away
+      assert.equal(a.awayView().active, true);
       assert.equal(state.awayPausesFamily(at(22, 7).getTime()), true, 'a 7–10 window is skipped');
+      await a.endAway('person', at(22, 10, 5));                   // home
       assert.equal(state.awayPausesFamily(at(22, 10, 30).getTime()), false, 'later ones aren\'t');
       assert.equal(state.awayPausesFamily(at(23, 7).getTime()), false, 'nor the next day');
     });
@@ -281,7 +309,7 @@ describe('Away mode', () => {
   });
 
   describe('with automations paused', () => {
-    it('ends on time without touching devices or telling anyone, and puts things back once they resume', async () => {
+    it('warms up on time without touching devices, and puts things back once they resume', async () => {
       a.saveAwaySettings({ lights: [lampId] });
       await a.startAway({ until: at(20, 18).toISOString() }, null, at(16, 9));
       const p = a.lightPlan(lampId, at(19))!;
@@ -290,14 +318,13 @@ describe('Away mode', () => {
       db.prepare("INSERT INTO settings (key, value) VALUES ('automations_paused', '1')").run();
       a.saveAwaySettings({ warmUpMinutes: 60 });
       await a.tick(at(20, 17));
-      assert.equal(a.awayView().active, false, 'still ends');
+      assert.equal(a.awayView().phase, 'warm', 'still warms up');
       assert.deepEqual([sent.length, switched.length], [before.sent, before.switched], 'nothing switched while paused');
       db.prepare("DELETE FROM settings WHERE key = 'automations_paused'").run();
       await a.tick(at(20, 17, 1));
-      assert.deepEqual(switched[switched.length - 1], { ip: '10.0.0.1', state: false }, 'lamp off');
       assert.ok(near(sent[sent.length - 1].heat, f(68)), 'thermostat back');
-      await a.tick(at(20, 17, 2));
-      assert.equal(switched.filter((x) => !x.state).length, 1, 'lamp turned off once');
+      await a.endAway('person', at(20, 23, 45));
+      assert.deepEqual(switched[switched.length - 1], { ip: '10.0.0.1', state: false }, 'lamp off once home');
     });
   });
 
@@ -388,6 +415,156 @@ describe('Away mode', () => {
       assert.match(JSON.stringify(reminders.listReminders()), /Away mode was on/);
     });
   });
+  describe('someone home', () => {
+    const awayState = () => JSON.parse((db.prepare("SELECT value FROM settings WHERE key = 'away_state'").get() as { value: string }).value);
+
+    it('ends when the alarm is disarmed from armed, by anyone, and not otherwise', async () => {
+      await a.startAway({}, null, at(16, 9));
+      await a.alarmChanged({ name: 'House', from: 'disarmed', to: 'armed-away' }, at(16, 10));
+      await a.alarmChanged({ name: 'House', from: 'armed-away', to: 'armed-stay' }, at(16, 10));
+      assert.equal(a.awayView().active, true);
+      await a.alarmChanged({ name: 'House', from: 'armed-stay', to: 'disarmed' }, at(16, 11));
+      assert.equal(a.awayView().active, false);
+      assert.ok(near(sent[sent.length - 1].heat, f(68)), 'thermostat back');
+    });
+
+    it('pauses again the cameras it resumed, and only those', async () => {
+      const { noteState } = await import('../kasa/device.cache');
+      const add = db.prepare("INSERT INTO devices (alias, ip, room, driver_type) VALUES (?, ?, 'Yard', 'wyze')");
+      const resumed = Number(add.run('Yard cam', '10.0.0.9').lastInsertRowid);
+      const already = Number(add.run('Porch cam', '10.0.0.10').lastInsertRowid);
+      try {
+        noteState(resumed, false);
+        noteState(already, true);
+        await a.startAway({}, null, at(16, 9));
+        assert.deepEqual(switched.filter((x) => x.ip.startsWith('10.0.0.9') || x.ip === '10.0.0.10'), [{ ip: '10.0.0.9', state: true }]);
+        noteState(resumed, true);
+        switched.length = 0;
+        await a.endAway('person', at(17, 9));
+        assert.deepEqual(switched.filter((x) => x.ip === '10.0.0.9' || x.ip === '10.0.0.10'), [{ ip: '10.0.0.9', state: false }]);
+      } finally {
+        db.prepare('DELETE FROM devices WHERE id IN (?, ?)').run(resumed, already);
+      }
+    });
+
+    it('asks “Is that you?” when a garage door opens, at most every 15 minutes, and ends nothing', async () => {
+      let doors = [{ key: 'garage:1', name: 'Garage door', open: false as boolean | null }];
+      a.setAwayDeps({ read: async () => view, change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; }, doors: () => doors });
+      try {
+        await a.startAway({}, null, at(16, 9));
+        await a.tick(at(16, 9, 1));
+        assert.equal(awayState().askedAt, undefined, 'seen closed: nothing to ask');
+        doors = [{ key: 'garage:1', name: 'Garage door', open: true }];
+        await a.tick(at(16, 10));
+        assert.equal(awayState().askedAt, at(16, 10).toISOString());
+        assert.equal(a.awayView().active, true, 'still away');
+        doors = [{ key: 'garage:1', name: 'Garage door', open: false }];
+        await a.tick(at(16, 10, 1));
+        doors = [{ key: 'garage:1', name: 'Garage door', open: true }];
+        await a.tick(at(16, 10, 5));
+        assert.equal(awayState().askedAt, at(16, 10).toISOString(), 'not again within 15 minutes');
+        doors = [{ key: 'garage:1', name: 'Garage door', open: null }];
+        await a.tick(at(16, 11));
+        doors = [{ key: 'garage:1', name: 'Garage door', open: true }];
+        await a.tick(at(16, 12));
+        assert.equal(awayState().askedAt, at(16, 10).toISOString(), 'unknown in between isn’t a change');
+      } finally {
+        a.setAwayDeps({ read: async () => view, change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; } });
+      }
+    });
+
+    it('asks once if you’re still away, hours after the day back', async () => {
+      a.saveAwaySettings({ warmUpMinutes: 60 });
+      await a.startAway({ until: at(20, 18).toISOString() }, null, at(16, 9));
+      await a.tick(at(20, 17));
+      await a.tick(at(20, 20, 59));
+      assert.equal(awayState().nudged, undefined);
+      await a.tick(at(20, 21));
+      assert.equal(awayState().nudged, true);
+      assert.equal(a.awayView().active, true, 'still on');
+    });
+
+    it('a scene named “I’m home” still runs, after Away mode ends', async () => {
+      const home = await import('../nlp/home-again');
+      const scene = Number(db.prepare("INSERT INTO scenes (name) VALUES ('I''m home')").run().lastInsertRowid);
+      try {
+        await a.startAway({}, null, at(16, 9));
+        assert.equal(await home.runHomeAgainCommand("I'm home", 'user:1'), null, 'the scene has it');
+        assert.equal(a.awayView().active, false, 'and Away mode ended');
+      } finally {
+        db.prepare('DELETE FROM scenes WHERE id = ?').run(scene);
+      }
+    });
+
+    it('doesn’t ask about doors opening as people leave, nor end on a disarm just after it starts', async () => {
+      let doors = [{ key: 'garage:1', name: 'Garage door', open: false as boolean | null }];
+      a.setAwayDeps({ read: async () => view, change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; }, doors: () => doors });
+      try {
+        await a.startAway({}, null, at(16, 9));
+        doors = [{ key: 'garage:1', name: 'Garage door', open: true }];
+        await a.tick(at(16, 9, 2));
+        assert.equal(awayState().askedAt, undefined, 'leaving');
+        await a.alarmChanged({ name: 'House', from: 'armed-stay', to: 'disarmed' }, at(16, 9, 1));
+        assert.equal(a.awayView().active, true, 'Stay to Away on the panel');
+      } finally {
+        a.setAwayDeps({ read: async () => view, change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; } });
+      }
+    });
+
+    it('a late flight: while warming up, a day back only minutes later is taken', async () => {
+      a.saveAwaySettings({ warmUpMinutes: 60 });
+      await a.startAway({ until: at(20, 18).toISOString() }, null, at(16, 9));
+      await a.tick(at(20, 17));
+      const v = await a.startAway({ until: at(20, 18, 15).toISOString() }, null, at(20, 17, 30));
+      assert.equal(v.until, at(20, 18, 15).toISOString());
+      assert.equal(v.phase, 'warm', 'its warm-up time (17:15) has passed: stays warming up');
+      const w = await a.startAway({ until: at(20, 18, 45).toISOString() }, null, at(20, 17, 31));
+      assert.equal(w.phase, 'away', 'warm-up at 17:45: away temperatures until then');
+    });
+
+    it('pauses resumed cameras once automations resume, when someone came home while they were paused', async () => {
+      const { noteState } = await import('../kasa/device.cache');
+      const cam = Number(db.prepare("INSERT INTO devices (alias, ip, room, driver_type) VALUES ('Yard cam', '10.0.0.9', 'Yard', 'wyze')").run().lastInsertRowid);
+      try {
+        noteState(cam, false);
+        await a.startAway({}, null, at(16, 9));
+        noteState(cam, true);
+        db.prepare("INSERT INTO settings (key, value) VALUES ('automations_paused', '1')").run();
+        switched.length = 0;
+        await a.endAway('person', at(17, 9));
+        assert.equal(switched.length, 0, 'nothing while paused');
+        db.prepare("DELETE FROM settings WHERE key = 'automations_paused'").run();
+        await a.tick(at(17, 9, 1));
+        assert.deepEqual(switched.filter((x) => x.ip === '10.0.0.9'), [{ ip: '10.0.0.9', state: false }]);
+      } finally {
+        db.prepare("DELETE FROM settings WHERE key = 'automations_paused'").run();
+        db.prepare('DELETE FROM devices WHERE id = ?').run(cam);
+      }
+    });
+
+    it('“I’m home” in each language ends it, never disarming; other sentences aren’t it', async () => {
+      const home = await import('../nlp/home-again');
+      const cases: [string, string | null][] = [
+        ["I'm home", 'en'], ['We are back home.', 'en'], ["I'm back", 'en'], ['got home', 'en'],
+        ['我返嚟喇', 'yue'], ['我哋返到屋企喇。', 'yue'], ['我返咗屋企', 'yue'],
+        ['我回来了', 'zh'], ['我到家了', 'zh'], ['Tôi về rồi', 'vi'], ['chúng tôi về nhà rồi', 'vi'],
+        ['I’m home', 'en'], ['We’re back.', 'en'],
+        ["I'm home alone", null], ['is anyone home?', null], ['turn on the home lights', null], ['我返工', null],
+        // Said on the way home, not there yet.
+        ['我返屋企', null], ['我返屋企喇', null], ['我回家', null], ['我回家了', null], ['tôi về nhà', null], ["I'm going home", null],
+      ];
+      for (const [text, lang] of cases) assert.equal(home.readImHome(text), lang, text);
+      assert.equal(await home.runHomeAgainCommand("I'm home", 'user:1'), null, 'not away: left to scenes and the rest');
+      await a.startAway({}, null, at(16, 9));
+      assert.equal(await home.runHomeAgainCommand("I'm home", 'rewrite'), null, 'never from the model’s rewrite');
+      assert.equal(a.awayView().active, true);
+      const r = await home.runHomeAgainCommand('我返嚟喇', 'voice');
+      assert.equal(r?.lang, 'yue');
+      assert.match(r!.response, /離家模式已經關咗/);
+      assert.equal(a.awayView().active, false);
+    });
+  });
+
   describe('the alarm', () => {
     type Part = { id: string; name: string; state: string; pending: string | null };
     let parts: Part[] | null;
@@ -418,17 +595,20 @@ describe('Away mode', () => {
     after(() => a.setAwayDeps({ read: async () => view, change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; } }));
 
     it('arms Away or Stay as Away mode starts, and offers the last choice next time', async () => {
-      assert.deepEqual(a.awayView().alarm, { armed: null, choice: 'none' });
+      assert.deepEqual(a.awayView().alarm, { armed: null, choice: 'none', canDisarm: false });
       const v = await a.startAway({ arm: 'stay' }, 'alice', at(16, 9));
       assert.deepEqual(armed, [{ mode: 'stay', id: 'p1', bypass: false, by: 'alice' }]);
       assert.equal(v.active, true);
-      assert.deepEqual(v.alarm, { armed: 'stay', choice: 'stay' });
+      assert.deepEqual(v.alarm, { armed: 'stay', choice: 'stay', canDisarm: false });
       assert.equal(v.armNote, undefined);
     });
 
     it('never disarms when Away mode ends, by hand or by itself', async () => {
       await a.startAway({ arm: 'away', until: at(20, 18).toISOString() }, null, at(16, 9));
       await a.tick(at(20, 17, 1));
+      assert.equal(a.awayView().phase, 'warm');
+      assert.equal(a.awayView().alarm?.armed, 'away');
+      await a.endAway('person', at(20, 18, 5));
       const v = a.awayView();
       assert.equal(v.active, false);
       assert.equal(v.alarm?.armed, 'away');

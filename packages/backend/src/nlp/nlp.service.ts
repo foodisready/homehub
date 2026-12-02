@@ -1,5 +1,6 @@
 import { answerAppNamesQuestion } from './app-names';
 import { runMusicCommand } from './music';
+import { runHomeAgainCommand } from './home-again';
 import { runPageCommand } from '../family/page';
 import SunCalc from 'suncalc';
 import { solarLocation } from '../home/home-settings';
@@ -702,6 +703,9 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // "Tell the kitchen dinner is ready", 叫Ethan落嚟食飯, "reply I'm coming": the intercom.
   const paged = await runPageCommand(text, who);
   if (paged) return { response: paged.response, actions: paged.actions };
+  // "I'm home", 我返嚟喇: ends Away mode.
+  const home = await runHomeAgainCommand(text, who);
+  if (home) return { response: home.response, actions: home.actions };
   // "Play Good Riddance in the kitchen", 下一首, "volume 30": the Sonos speakers, before the device commands.
   const music = await runMusicCommand(text, who);
   if (music) return { response: music.response, actions: music.actions };

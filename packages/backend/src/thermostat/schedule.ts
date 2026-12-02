@@ -4,7 +4,7 @@ import { logger } from '../logger';
 import { solarLocation } from '../home/home-settings';
 import { temperatureUnit } from '../home/weather';
 import { automationsPaused } from '../automation/pause';
-import { awayActive } from '../home/away-state';
+import { awayHoldsThermostats } from '../home/away-state';
 import { withActivity } from '../activity/activity';
 import {
   ThermostatError, changeThermostat, ensureThermostatRow, getThermostat, rangesOf, requireThermostat, thermostatIds,
@@ -261,12 +261,12 @@ export async function runThermostatSchedule(id: number, now = new Date(), deps: 
   const due = points.length ? latestDue(points, since, now) : null;
   if (!due) { setChecked(id, now); return 'none'; }
   // Paused, or Away mode holds the away temperature: the change is skipped, not saved for later.
-  if (automationsPaused() || awayActive()) { setChecked(id, now); return 'paused'; }
+  if (automationsPaused() || awayHoldsThermostats()) { setChecked(id, now); return 'paused'; }
 
   const view = await deps.read(id);
   if (!view.online) return 'offline';
   // Again after the wait: Away mode may have just started and set its own temperature.
-  if (automationsPaused() || awayActive()) { setChecked(id, now); return 'paused'; }   // tried again on the next tick; a later change takes its place
+  if (automationsPaused() || awayHoldsThermostats()) { setChecked(id, now); return 'paused'; }   // tried again on the next tick; a later change takes its place
   const change: { heat?: number; cool?: number } = {};
   if (due.point.heat !== null && view.heatLimits) change.heat = due.point.heat;
   if (due.point.cool !== null && view.coolLimits) change.cool = due.point.cool;

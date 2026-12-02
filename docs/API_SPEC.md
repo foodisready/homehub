@@ -701,7 +701,7 @@ Anyone signed in starts and ends it; admins choose what it does. Temperatures ar
 
 ### `GET /api/away`
 
-`{ active, since, until, endsAt, by, settings, unit, timezone, thermostats, has, lamps, alarm }`. `alarm` is `null` unless HomeHub is connected to Alarm.com; otherwise `{ armed: 'away' | 'stay' | 'night' | null, choice: 'none' | 'away' | 'stay' }`, where `choice` is the last one made when starting, offered again.
+`{ active, phase, since, until, endsAt, by, settings, unit, timezone, thermostats, has, lamps, alarm }`. `phase` is `away`, `warm` (past `endsAt`: thermostats back to normal for your return, everything else still on until someone is home) or `null` when off. `alarm` is `null` unless HomeHub is connected to Alarm.com; otherwise `{ armed: 'away' | 'stay' | 'night' | null, choice: 'none' | 'away' | 'stay', canDisarm }`, where `choice` is the last one made when starting, offered again, and `canDisarm` says an alarm PIN is set.
 
 ### `POST /api/away/start`
 
@@ -709,11 +709,17 @@ Anyone signed in starts and ends it; admins choose what it does. Temperatures ar
 { "until": "2026-12-04T23:00:00.000Z", "arm": "stay", "bypass": false }
 ```
 
-Starts Away mode, or while it's on changes only the day back (`until`, optional). `arm` (optional): `none`, `away` (doors, windows and motion) or `stay` (doors and windows: for a pet at home) arms every part of the alarm not already armed that way, first, and only when starting. **409** `{ code: "ALARM_OPEN_SENSORS", open: ["Back door"] }` when doors or windows are open: nothing is started; send again with `bypass: true` to arm anyway (the panel bypasses them). If the alarm can't be armed for another reason, Away mode starts anyway and the answer's `armNote` says why. **403** for `arm` from the AI assistant server: arming is for people in the app. Ending Away mode never disarms the alarm; when it ends by itself, the notice says the alarm is still armed.
+Starts Away mode, or while it's on changes only the day back (`until`, optional). While warming up, a later day back goes back to `away` (away temperatures until the new `endsAt`). `arm` (optional): `none`, `away` (doors, windows and motion) or `stay` (doors and windows: for a pet at home) arms every part of the alarm not already armed that way, first, and only when starting. **409** `{ code: "ALARM_OPEN_SENSORS", open: ["Back door"] }` when doors or windows are open: nothing is started; send again with `bypass: true` to arm anyway (the panel bypasses them). If the alarm can't be armed for another reason, Away mode starts anyway and the answer's `armNote` says why. **403** for `arm` from the AI assistant server: arming is for people in the app. Away mode never disarms the alarm by itself.
 
 ### `POST /api/away/end`
 
-Ends it now.
+```json
+{ "pin": "1234" }
+```
+
+Someone is home: ends it now. Lamps it turned on go off, cameras it resumed are paused again, thermostats still at away temperatures go back. With `pin` (optional), every part of the alarm armed or arming is disarmed first, as on the Alarm card. If the first can't be (a wrong PIN answers **403** `ALARM_PIN`, with `retryAfterSeconds` after too many; Alarm.com unreachable **503**), nothing ends. If a later part can't be, Away mode ends anyway and the answer's `disarmNote` names it. `pin` from the AI assistant server: **403**.
+
+Away mode also ends when the alarm goes from armed to disarmed any other way (keypad, Alarm.com app, the Alarm card), and when "I'm home" (我返嚟喇, 我回来了, "Tôi về rồi") is said to Chat or a voice speaker while it's on, which never disarms. A disarm in its first 2 minutes doesn't count (a panel changing Stay to Away). Doors opening in its first 10 minutes aren't asked about. A garage door (Meross) or an alarm door sensor opening while it's on sends a "Is that you?" notification, at most every 15 minutes, and ends nothing. Three hours after the day back, still warming up, it asks once if you're still away.
 
 ### `PUT /api/away/settings` — `admin` only
 

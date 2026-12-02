@@ -20,6 +20,8 @@ const ARMED_WORDS: Record<ArmedAs, string> = { away: 'Away', stay: 'Stay', night
 /** GET /api/away. Temperatures in °C. */
 interface AwayView {
   active: boolean;
+  /** 'warm': thermostats back to normal for your return; the rest waits until someone is home. */
+  phase: 'away' | 'warm' | null;
   since: string | null;
   until: string | null;
   endsAt: string | null;
@@ -31,7 +33,7 @@ interface AwayView {
   has: { water: boolean; cameras: boolean; family: boolean };
   lamps: { id: number; alias: string; room: string | null }[];
   /** Null when HomeHub isn't connected to Alarm.com. */
-  alarm: { armed: ArmedAs | null; choice: AwayArm } | null;
+  alarm: { armed: ArmedAs | null; choice: AwayArm; canDisarm: boolean } | null;
   armNote?: string;
 }
 
@@ -123,29 +125,37 @@ export function fromWallClock(value: string, tz: string): Date | null {
     .arm-opt small { display: block; font-size: 0.78rem; color: var(--text-muted); line-height: 1.4; margin-top: 0.1rem; }
     .warn { border: 1px solid var(--red); border-radius: var(--radius); padding: 0.6rem 0.75rem; font-size: 0.85rem; line-height: 1.45; margin-top: 0.75rem; }
     .note { font-size: 0.85rem; color: var(--text-muted); margin: 0.4rem 0 0; text-align: right; }
+    .pin { font-family: inherit; font-size: 1.3rem; letter-spacing: 0.3em; text-align: center; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.55rem 0.8rem; width: 100%; margin-top: 0.5rem; }
+    .stack { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
+    .stack button { width: 100%; }
   `],
   template: `
     @if (view(); as v) {
       @if (v.active) {
         <section class="card banner" aria-live="polite">
           <div class="banner-head">
-            <h2>Away mode is on</h2>
+            <h2>{{ v.phase === 'warm' ? 'Away mode is on: warming up for your return' : 'Away mode is on' }}</h2>
             @if (canUse()) {
               <div class="banner-actions">
                 <button class="small" type="button" (click)="open()">Change</button>
-                <button class="btn-primary" type="button" [disabled]="busy()" (click)="end()">I'm back</button>
+                <button class="btn-primary" type="button" [disabled]="busy()" (click)="back()">I'm back</button>
               </div>
             }
           </div>
           <p class="what">
-            @if (v.until) {
-              Back <strong>{{ at(v.until) }}</strong>.
-              @if (v.endsAt && v.endsAt !== v.until) { Normal temperatures from {{ at(v.endsAt) }}, so it's comfortable when you arrive. }
+            @if (v.phase === 'warm') {
+              @if (v.until) { Back <strong>{{ at(v.until) }}</strong>. }
+              Thermostats are back to normal. Everything else keeps watching until you're home: disarm the alarm, tap <strong>I'm back</strong>, or say "I'm home".
             } @else {
-              Until someone ends it.
-            }
-            @for (t of v.thermostats; track t.id) {
-              {{ t.alias }}: {{ targetsText(t) }}{{ t.set ? '' : ' (when it connects)' }}.
+              @if (v.until) {
+                Back <strong>{{ at(v.until) }}</strong>.
+                @if (v.endsAt && v.endsAt !== v.until) { Normal temperatures from {{ at(v.endsAt) }}, so it's comfortable when you arrive. }
+              } @else {
+                Until someone ends it.
+              }
+              @for (t of v.thermostats; track t.id) {
+                {{ t.alias }}: {{ targetsText(t) }}{{ t.set ? '' : ' (when it connects)' }}.
+              }
             }
             @if (v.has.water && v.settings.water) { Any water use is treated as a leak. }
             @if (v.has.family && v.settings.family) { Check-ins and spoken reminders wait. }
@@ -153,7 +163,7 @@ export function fromWallClock(value: string, tz: string): Date | null {
             @if (v.alarm?.armed; as armed) { The alarm is armed ({{ armedWords(armed) }}). }
           </p>
           @if (armNote()) { <p class="err" role="alert">{{ armNote() }}</p> }
-          @if (error() && !dialog()) { <p class="err" role="alert">{{ error() }}</p> }
+          @if (error() && !dialog() && !pinAsk()) { <p class="err" role="alert">{{ error() }}</p> }
         </section>
       } @else if (canUse()) {
         <div class="off"><button class="start-btn" type="button" (click)="open()">✈ Away mode…</button></div>
@@ -255,6 +265,22 @@ export function fromWallClock(value: string, tz: string): Date | null {
         </div>
       </div>
     }
+
+    @if (pinAsk(); as armed) {
+      <div class="overlay" (click)="pinAsk.set(null)">
+        <div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="away-pin-title" (click)="$event.stopPropagation()">
+          <h3 id="away-pin-title">Welcome back</h3>
+          <p class="lead">The alarm is armed ({{ armedWords(armed) }}). Enter the alarm PIN to disarm it as Away mode ends.</p>
+          <input class="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="Alarm PIN" maxlength="8" [ngModel]="pin()" (ngModelChange)="pin.set($event)" (keydown.enter)="end(true)" />
+          @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+          <div class="stack">
+            <button class="btn-primary" type="button" [disabled]="busy() || pin().length < 4" (click)="end(true)">{{ busy() ? 'Disarming…' : 'Disarm and end Away mode' }}</button>
+            <button class="small" type="button" [disabled]="busy()" (click)="end(false)">End Away mode, leave the alarm armed</button>
+            <button class="cancel" type="button" (click)="pinAsk.set(null)">Cancel</button>
+          </div>
+        </div>
+      </div>
+    }
   `,
 })
 export class AwayComponent implements OnInit, OnDestroy {
@@ -270,6 +296,9 @@ export class AwayComponent implements OnInit, OnDestroy {
   readonly armNote = signal('');
   /** After "I'm back": the alarm is still armed. */
   readonly endNote = signal('');
+  /** "I'm back" with the alarm armed and a PIN set: asks for it, to disarm as it ends. */
+  readonly pinAsk = signal<ArmedAs | null>(null);
+  readonly pin = signal('');
   readonly warmUp = WARM_UP;
   readonly keys = ['heat', 'cool'] as const;
   minUntil = '';
@@ -399,18 +428,39 @@ export class AwayComponent implements OnInit, OnDestroy {
     });
   }
 
-  end(): void {
+  /** "I'm back": with the alarm armed and a PIN set, asks for the PIN first. */
+  back(): void {
+    const a = this.view()?.alarm;
+    this.error.set('');
+    if (a?.armed && a.canDisarm) { this.pin.set(''); this.pinAsk.set(a.armed); return; }
+    this.end(false);
+  }
+
+  /** Ends Away mode: someone is home. With `disarm`, the PIN goes too and the alarm is disarmed first. */
+  end(disarm: boolean): void {
+    if (this.busy()) return;
+    if (disarm && this.pin().length < 4) return;
     this.busy.set(true);
     this.error.set('');
-    this.http.post<AwayView>('/api/away/end', {}).subscribe({
+    this.http.post<AwayView>('/api/away/end', disarm ? { pin: this.pin() } : {}).subscribe({
       next: (r) => {
         this.view.set(r);
         this.busy.set(false);
         this.armNote.set('');
+        this.pinAsk.set(null);
+        this.pin.set('');
         const armed = r.alarm?.armed;
-        this.endNote.set(armed ? `Away mode is off. The alarm is still armed (${ARMED_WORDS[armed]}): disarm it with the keypad, the Alarm.com app or the Alarm card.` : '');
+        const note = (r as AwayView & { disarmNote?: string }).disarmNote;
+        this.endNote.set(note ? `Away mode is off. ${note} Use the keypad or the Alarm card.`
+          : disarm ? 'Welcome back. Away mode is off, and the alarm is disarming: the Alarm card shows when it’s done.'
+          : armed ? `Away mode is off. The alarm is still armed (${ARMED_WORDS[armed]}): disarm it with the keypad, the Alarm.com app or the Alarm card.` : '');
       },
-      error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? 'Away mode couldn’t be ended.'); },
+      error: (e) => {
+        this.busy.set(false);
+        this.pin.set('');
+        const wait = e?.error?.retryAfterSeconds;
+        this.error.set(wait ? `Too many wrong PINs. Try again in ${Math.ceil(wait / 60)} min.` : e?.error?.error ?? 'Away mode couldn’t be ended.');
+      },
     });
   }
 }

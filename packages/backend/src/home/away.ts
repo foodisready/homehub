@@ -13,7 +13,7 @@ import {
 } from '../thermostat/thermostat';
 import { latestDue, schedulePoints } from '../thermostat/schedule';
 import { AWAY_SETTINGS_KEY, AWAY_STATE_KEY, awayActive } from './away-state';
-import { AlarmCommandError, alarmView, arm as armAlarm } from '../alarmcom/alarmcom';
+import { AlarmCommandError, alarmView, arm as armAlarm, onArmChange } from '../alarmcom/alarmcom';
 
 /**
  * Away mode: one switch for when everyone's out for a while.
@@ -29,9 +29,15 @@ import { AlarmCommandError, alarmView, arm as armAlarm } from '../alarmcom/alarm
  * alarm (Away, or Stay for a pet at home). Ending it never disarms the alarm: that always takes a
  * person and the alarm PIN, so the notice that it ended says the alarm is still armed.
  *
- * It ends by hand, or by itself a set time before the day and time you're back, so the
- * house is warm (or cool) when you arrive: thermostats go back to what their schedule
- * says now, or else to what they were set to before. Everyone with notifications on is told.
+ * A set time before the day and time you're back ("Back to normal"), thermostats go back to what
+ * their schedule says now, or else to what they were set to before, so the house is warm (or cool)
+ * when you arrive. Everyone with notifications on is told. Everything else keeps going (water, lamps,
+ * cameras, check-ins waiting) until someone is home, so a late flight leaves the house watched.
+ *
+ * It ends when someone is home: the alarm disarmed (any code, keypad, app or HomeHub), "I'm back" on
+ * Home, or "I'm home" said to Chat or the voice speaker. Then lamps go off and cameras it resumed are
+ * paused again. A garage door or a door opening while it's on only asks "Is that you?": it could be
+ * someone else. A few hours after the day back with nobody home, it asks once if you're still away.
  */
 
 export class AwayError extends Error {
@@ -80,10 +86,29 @@ interface AwayState {
   applied: number[];
   /** What lived-in lights last asked of each lamp. */
   lights: Record<string, boolean>;
+  /** 'warm': thermostats are back to normal for your return, and everything else waits for you. */
+  phase?: 'warm';
+  /** Cameras it resumed, paused again when you're home. */
+  cameras?: number[];
+  /** Garage doors and doors, last seen open (true) or closed, to notice one opening. */
+  doors?: Record<string, boolean>;
+  /** When it last asked "Is that you?". */
+  askedAt?: string;
+  /** It has asked if you're still away. */
+  nudged?: boolean;
 }
 
+/** How long after the day back, with nobody home, it asks once if you're still away. */
+export const STILL_AWAY_AFTER_MS = 3 * 3600_000;
+/** At most one "Is that you?" in this long. */
+const ASK_EVERY_MS = 15 * 60_000;
+/** Doors opening this soon after it starts are people leaving: not asked about. */
+export const LEAVING_MS = 10 * 60_000;
+/** A disarm this soon after it starts is the panel changing how it's armed (Stay to Away), not someone home. */
+const ARMING_MS = 2 * 60_000;
+
 /** Thermostats to put back after Away mode, retried while they're offline, and lamps to turn off. */
-interface Restore { at: string; ids: number[]; before: Record<string, Targets>; lamps?: number[] }
+interface Restore { at: string; ids: number[]; before: Record<string, Targets>; lamps?: number[]; cameras?: number[] }
 const RESTORE_KEY = 'away_restore';
 
 // ── Storage ────────────────────────────────────────────────────────
@@ -258,6 +283,8 @@ export interface AwayDeps {
   resume?: (id: number) => Promise<boolean>;
   /** The alarm through Alarm.com. */
   alarm?: AlarmLink;
+  /** Garage doors (openers HomeHub controls) and the alarm's doors, each open or not; null when not known. */
+  doors?: () => { key: string; name: string; open: boolean | null }[];
 }
 
 export interface AlarmLink {
@@ -274,7 +301,23 @@ const realAlarm: AlarmLink = {
   },
   arm: async (mode, partitionId, bypass, userName) => { await armAlarm(mode, { partitionId, bypass, userName }); },
 };
-const realDeps: AwayDeps = { read: getThermostat, change: (id, c) => changeThermostat(id, c, 'away'), resume: resumeOwnSchedule, alarm: realAlarm };
+/** The garage doors HomeHub opens (Meross, as the Alarm card lists them) and the alarm's door sensors. */
+function realDoors(): { key: string; name: string; open: boolean | null }[] {
+  const garages = getDb().prepare("SELECT id, alias FROM devices WHERE driver_type = 'meross'").all() as { id: number; alias: string }[];
+  const out = garages.map((g) => {
+    const c = getCachedState(g.id);
+    return { key: `garage:${g.id}`, name: g.alias, open: c && c.online !== false ? !!c.state : null };
+  });
+  try {
+    const v = alarmView();
+    if (v.connection === 'ready') {
+      for (const x of v.sensors) if (x.kind === 'door') out.push({ key: `alarm:${x.id}`, name: x.name, open: x.state === 'open' ? true : x.state === 'closed' ? false : null });
+    }
+  } catch { /* no alarm */ }
+  return out;
+}
+
+const realDeps: AwayDeps = { read: getThermostat, change: (id, c) => changeThermostat(id, c, 'away'), resume: resumeOwnSchedule, alarm: realAlarm, doors: realDoors };
 let deps: AwayDeps = realDeps;
 /** For tests. */
 export function setAwayDeps(d: AwayDeps | null): void { deps = d ?? realDeps; }
@@ -347,6 +390,15 @@ async function runRestore(now: Date): Promise<void> {
   for (const d of devices(r.lamps ?? [])) {
     try { await withActivity({ source: 'away', detail: 'Away mode ended' }, () => applyPower(d, false)); } catch { /* left as is */ }
   }
+  // Cameras it resumed, and still on, are paused again, once: someone is home. Ones already on before stay on.
+  for (const d of devices(r.cameras ?? []).filter((x) => x.driver_type === 'wyze' && getCachedState(x.id)?.state !== false)) {
+    try {
+      await withActivity({ source: 'away', detail: 'paused again: home' }, () => applyPower(d, false));
+      logger.info({ id: d.id, alias: d.alias }, 'Away mode: camera paused again');
+    } catch (err) {
+      logger.warn({ id: d.id, err: String((err as Error)?.message ?? err) }, 'Away mode: a camera didn’t pause');
+    }
+  }
   const left: number[] = [];
   for (const id of r.ids) {
     if (!thermostatIds().includes(id)) continue;
@@ -365,7 +417,7 @@ async function runRestore(now: Date): Promise<void> {
     getDb().prepare('UPDATE thermostats SET schedule_checked_at = ? WHERE device_id = ?').run(now.toISOString(), id);
     logger.info({ id, alias: view.alias, ...target }, 'Away mode: thermostat back');
   }
-  if (left.length && now.getTime() - Date.parse(r.at) < RESTORE_GIVE_UP_MS) write(RESTORE_KEY, { ...r, ids: left, lamps: [] });
+  if (left.length && now.getTime() - Date.parse(r.at) < RESTORE_GIVE_UP_MS) write(RESTORE_KEY, { ...r, ids: left, lamps: [], cameras: [] });
   else write(RESTORE_KEY, null);
 }
 
@@ -443,14 +495,27 @@ async function armForAway(mode: 'away' | 'stay', bypass: boolean, by: string | n
 export function startAway(input: { until?: unknown; arm?: unknown; bypass?: unknown }, by: string | null, now = new Date()): Promise<AwayView> {
   return serial(async () => {
     const settings = getAwaySettings();
-    const until = parseUntil(input.until, now, settings.warmUpMinutes);
+    const existing = state();
+    // Warming up already: a later day back (a late flight) only has to be later than now.
+    const until = parseUntil(input.until, now, existing?.phase === 'warm' ? 0 : settings.warmUpMinutes);
     if (input.arm !== undefined && !ARMS.includes(input.arm as AwayArm)) throw new AwayError('arm must be none, away or stay.');
     const armMode = (input.arm ?? 'none') as AwayArm;
-    const existing = state();
     if (existing) {
-      // Already away: only the day back changes.
-      write(AWAY_STATE_KEY, { ...existing, until });
+      // Already away: only the day back changes. Warming up for a return that's now later (a late
+      // flight): away temperatures again until the new time.
+      const next: AwayState = { ...existing, until, nudged: false };
+      if (existing.phase === 'warm') {
+        const at = endsAt(next, settings);
+        if (!at || at > now) {
+          delete next.phase;
+          next.applied = [];
+          write(RESTORE_KEY, null);
+          logger.info({ until }, 'Away mode: back to away temperatures for a later return');
+        }
+      }
+      write(AWAY_STATE_KEY, next);
       logger.info({ until }, 'Away mode: day back changed');
+      if (existing.phase === 'warm' && !next.phase) await check(now);
       return awayView();
     }
     // The alarm first: doors or windows open stop it here, before anything else changes.
@@ -460,9 +525,11 @@ export function startAway(input: { until?: unknown; arm?: unknown; bypass?: unkn
     // A return still waiting (a thermostat that was offline, lamps left while paused) carries
     // over, so this time's end puts them back to what they were before the last time.
     const pending = read<Restore>(RESTORE_KEY);
-    const s: AwayState = { since: now.toISOString(), until, by, before: {}, applied: [], lights: {} };
+    const s: AwayState = { since: now.toISOString(), until, by, before: {}, applied: [], lights: {}, cameras: [] };
     for (const id of pending?.ids ?? []) if (pending!.before[String(id)]) s.before[String(id)] = pending!.before[String(id)];
     for (const id of pending?.lamps ?? []) s.lights[String(id)] = true;
+    // Cameras still waiting to be paused again (automations were paused) count as resumed by this time.
+    for (const id of pending?.cameras ?? []) s.cameras!.push(id);
     write(RESTORE_KEY, null);
     write(AWAY_FAMILY_UNTIL_KEY, null);
     write(AWAY_STATE_KEY, s);
@@ -473,47 +540,118 @@ export function startAway(input: { until?: unknown; arm?: unknown; bypass?: unkn
       for (const d of devices().filter((x) => x.driver_type === 'wyze' && getCachedState(x.id)?.state === false)) {
         try {
           await withActivity({ source: 'away', detail: 'resumed for Away mode' }, () => applyPower(d, true));
+          if (!s.cameras!.includes(d.id)) s.cameras!.push(d.id);
           logger.info({ id: d.id, alias: d.alias }, 'Away mode: camera resumed');
         } catch (err) {
           logger.warn({ id: d.id, err: String((err as Error)?.message ?? err) }, 'Away mode: a camera didn’t resume');
         }
       }
+      write(AWAY_STATE_KEY, s);
     }
     await check(now);
     return { ...awayView(), ...(armNote ? { armNote } : {}) };
   });
 }
 
-export function endAway(why: 'person' | 'time', now = new Date()): Promise<AwayView> {
+/** Why it ended: someone is home. */
+export type AwayEnd = 'person' | 'disarm' | 'voice';
+
+export function endAway(why: AwayEnd, now = new Date()): Promise<AwayView> {
   return serial(() => end(why, now));
 }
 
-async function end(why: 'person' | 'time', now: Date): Promise<AwayView> {
+/** What each thermostat goes back to, as words: "Hall to 68°F, cooling 76°F". */
+function backWords(ids: number[], before: Record<string, Targets>, now: Date): string[] {
+  return ids.map((id) => {
+    const t = backTo(id, before[String(id)], now);
+    const name = getDb().prepare('SELECT alias FROM devices WHERE id = ?').get(id) as { alias: string } | undefined;
+    return t && name ? `${name.alias} to ${[t.heat !== null ? deg(t.heat) : null, t.cool !== null ? `cooling ${deg(t.cool)}` : null].filter(Boolean).join(', ')}` : null;
+  }).filter((x): x is string => !!x);
+}
+
+/** Thermostats in `ids` to put back, added to any return still waiting (one that was offline). */
+function queueRestore(ids: number[], before: Record<string, Targets>, lamps: number[], now: Date, cameras: number[] = []): void {
+  const pending = read<Restore>(RESTORE_KEY);
+  write(RESTORE_KEY, {
+    at: now.toISOString(),
+    ids: [...new Set([...(pending?.ids ?? []), ...ids])],
+    before: { ...(pending?.before ?? {}), ...before },
+    lamps: [...new Set([...(pending?.lamps ?? []), ...lamps])],
+    cameras: [...new Set([...(pending?.cameras ?? []), ...cameras])],
+  });
+}
+
+/**
+ * "Back to normal": the time before the day back. Thermostats go back for your return; Away mode
+ * stays on, watching, until someone is home.
+ */
+async function warmUp(s: AwayState, now: Date): Promise<void> {
+  const ids = s.applied;
+  queueRestore(ids, s.before, [], now);
+  s.phase = 'warm';
+  s.applied = [];
+  write(AWAY_STATE_KEY, s);
+  logger.info('Away mode: back to normal temperatures for your return');
+  const paused = automationsPaused();
+  if (!paused) await runRestore(now);
+  // Paused (a development copy, say): nothing changed, so nobody is told.
+  if (paused) return;
+  const back = backWords(ids, s.before, now);
+  sendPushToAll('Warming up for your return',
+    `${back.length ? `${back.join('; ')}. ` : ''}Away mode stays on, watching, until you’re home: disarm the alarm or tap I’m back in HomeHub.`,
+    { url: '/dashboard' });
+}
+
+async function end(why: AwayEnd, now: Date): Promise<AwayView> {
   const s = state();
   if (!s) return awayView();
   write(AWAY_STATE_KEY, null);
   const lamps = Object.keys(s.lights).filter((k) => s.lights[k]).map(Number);
-  write(RESTORE_KEY, { at: now.toISOString(), ids: s.applied, before: s.before, lamps });
-  // Ending early to warm the house up: nobody's home yet, so check-ins wait for the day back.
-  if (s.until && Date.parse(s.until) > now.getTime()) write(AWAY_FAMILY_UNTIL_KEY, s.until);
-  logger.info({ why }, 'Away mode off');
+  queueRestore(s.applied, s.before, lamps, now, s.cameras ?? []);
+  logger.info({ why }, 'Away mode off: someone is home');
 
   // Paused automations leave devices alone; it's all put back once they resume.
   const paused = automationsPaused();
   if (!paused) await runRestore(now);
-
-  if (why === 'time' && !paused) {
-    const back = s.applied.map((id) => {
-      const t = backTo(id, s.before[String(id)], now);
-      const name = getDb().prepare('SELECT alias FROM devices WHERE id = ?').get(id) as { alias: string } | undefined;
-      return t && name ? `${name.alias} to ${[t.heat !== null ? deg(t.heat) : null, t.cool !== null ? `cooling ${deg(t.cool)}` : null].filter(Boolean).join(', ')}` : null;
-    }).filter(Boolean);
-    // Never disarmed by itself: that takes a person and the alarm PIN.
-    const armed = alarmArmed();
-    const alarmLine = armed ? ` The alarm is still armed (${armed === 'away' ? 'Away' : armed === 'stay' ? 'Stay' : 'Night'}): disarm it when you get in.` : '';
-    sendPushToAll('Away mode ended', (back.length ? `Welcome back. ${back.join('; ')}.` : 'Welcome back. Everything is back to normal.') + alarmLine, { url: '/dashboard' });
+  if (why === 'disarm' && !paused) {
+    const back = s.phase === 'warm' ? [] : backWords(s.applied, s.before, now);
+    sendPushToAll('Away mode ended', `The alarm was disarmed, so HomeHub takes it someone is home. Welcome back.${back.length ? ` ${back.join('; ')}.` : ''}`, { url: '/dashboard' });
   }
   return awayView();
+}
+
+/** A garage door or door opening while away: "Is that you?", at most every 15 minutes. True if what it saw changed. */
+function watchDoors(s: AwayState, now: Date): boolean {
+  let seen: ReturnType<NonNullable<AwayDeps['doors']>>;
+  try { seen = deps.doors?.() ?? []; } catch { return false; }
+  const was = s.doors ?? {};
+  const next: Record<string, boolean> = { ...was };
+  const opened: string[] = [];
+  for (const d of seen) {
+    if (d.open === null) continue;
+    if (d.open && was[d.key] === false) opened.push(d.name);
+    next[d.key] = d.open;
+  }
+  const changed = JSON.stringify(next) !== JSON.stringify(was);
+  s.doors = next;
+  const leaving = now.getTime() - Date.parse(s.since) < LEAVING_MS;
+  if (opened.length && !leaving && (!s.askedAt || now.getTime() - Date.parse(s.askedAt) >= ASK_EVERY_MS)) {
+    s.askedAt = now.toISOString();
+    logger.info({ opened }, 'Away mode: a door opened; asking if it’s someone home');
+    sendPushToAll(`${opened.join(', ')} opened`,
+      'Away mode is on. Is that you? If so, tap I’m back in HomeHub or disarm the alarm. If not, check the cameras.',
+      { url: '/dashboard' });
+    return true;
+  }
+  return changed;
+}
+
+/** Hours after the day back and nobody home yet: asks once. */
+function nudge(s: AwayState, now: Date): boolean {
+  if (s.phase !== 'warm' || s.nudged || !s.until || now.getTime() < Date.parse(s.until) + STILL_AWAY_AFTER_MS) return false;
+  s.nudged = true;
+  sendPushToAll('Still away?', 'Away mode is still on, so HomeHub keeps watching. When you’re home, disarm the alarm or tap I’m back. If you’re back later, change the day back.', { url: '/dashboard' });
+  return true;
 }
 
 // ── Running ────────────────────────────────────────────────────────
@@ -529,11 +667,14 @@ async function check(now: Date): Promise<void> {
     const settings = getAwaySettings();
     if (s) {
       const endAt = endsAt(s, settings);
-      if (endAt && now >= endAt) { await end('time', now); return; }
+      if (s.phase !== 'warm' && endAt && now >= endAt) { await warmUp(s, now); return; }
       if (automationsPaused()) return;
-      const a = await applyThermostats(s, settings);
+      // Warming up: thermostats that were offline at the time are put back as they connect.
+      const a = s.phase === 'warm' ? (await runRestore(now), false) : await applyThermostats(s, settings);
       const b = await runLights(s, settings, now);
-      if (a || b) write(AWAY_STATE_KEY, s);
+      const c = watchDoors(s, now);
+      const d = nudge(s, now);
+      if (a || b || c || d) write(AWAY_STATE_KEY, s);
     } else if (!automationsPaused()) {
       await runRestore(now);
     }
@@ -543,16 +684,33 @@ async function check(now: Date): Promise<void> {
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
+let unwatchAlarm: (() => void) | null = null;
 export function startAwayMode(): void {
   timer = setInterval(() => { void tick(); }, TICK_MS);
   timer.unref?.();
+  // The alarm disarmed, any way, by anyone with a code: someone is home.
+  unwatchAlarm = onArmChange((c) => { void alarmChanged(c); });
 }
-export function stopAwayMode(): void { if (timer) clearInterval(timer); timer = undefined; }
+
+/** An arm state change: disarmed from armed while away means someone is home. Exported for tests. */
+export async function alarmChanged(c: { name: string; from: string | null; to: string }, now = new Date()): Promise<void> {
+  if (c.to !== 'disarmed' || !c.from?.startsWith('armed-') || !awayActive()) return;
+  const since = read<AwayState>(AWAY_STATE_KEY)?.since;
+  if (since && now.getTime() - Date.parse(since) < ARMING_MS) {
+    logger.info({ partition: c.name }, 'Away mode: disarmed just after it started, taken as the panel changing how it’s armed');
+    return;
+  }
+  logger.info({ partition: c.name }, 'Away mode: the alarm was disarmed');
+  await endAway('disarm', now);
+}
+export function stopAwayMode(): void { if (timer) clearInterval(timer); timer = undefined; unwatchAlarm?.(); unwatchAlarm = null; }
 
 // ── The view ───────────────────────────────────────────────────────
 
 export interface AwayView {
   active: boolean;
+  /** 'warm': thermostats back to normal for your return; the rest waits for someone to be home. */
+  phase: 'away' | 'warm' | null;
   since: string | null;
   until: string | null;
   /** When it ends by itself, the warm-up time before `until`. */
@@ -572,13 +730,17 @@ export interface AwayView {
    * The alarm, when HomeHub is connected to Alarm.com (else null): how it's armed now, and the choice
    * last made when starting Away mode, offered again.
    */
-  alarm: { armed: 'away' | 'stay' | 'night' | null; choice: AwayArm } | null;
+  alarm: { armed: 'away' | 'stay' | 'night' | null; choice: AwayArm; canDisarm: boolean } | null;
   /** Only in the answer to starting: why the alarm wasn't armed as asked. */
   armNote?: string;
 }
 
 function alarmLinked(): boolean {
   try { return !!deps.alarm?.partitions(); } catch { return false; }
+}
+
+function alarmPinSet(): boolean {
+  try { return alarmView().pinLength !== null; } catch { return false; }
 }
 
 function armChoice(): AwayArm {
@@ -602,6 +764,7 @@ export function awayView(): AwayView {
   const names = new Map(devices().map((d) => [d.id, d]));
   return {
     active: !!s,
+    phase: s ? s.phase ?? 'away' : null,
     since: s?.since ?? null,
     until: s?.until ?? null,
     endsAt: s ? endsAt(s, settings)?.toISOString() ?? null : null,
@@ -620,6 +783,6 @@ export function awayView(): AwayView {
       family: count('SELECT (SELECT COUNT(*) FROM checkins) + (SELECT COUNT(*) FROM reminders) n') > 0,
     },
     lamps: devices().filter((d) => offeredAsLamp(d, settings.lights)).map((d) => ({ id: d.id, alias: d.alias, room: d.room })),
-    alarm: alarmLinked() ? { armed: alarmArmed(), choice: armChoice() } : null,
+    alarm: alarmLinked() ? { armed: alarmArmed(), choice: armChoice(), canDisarm: alarmPinSet() } : null,
   };
 }
