@@ -1,10 +1,10 @@
 import { answerAppNamesQuestion } from './app-names';
-import { runMusicCommand, runMusicRoomAnswer } from './music';
+import { runMusicCommand, runMusicRoomAnswer, runMusicTool } from './music';
 import { runHomeAgainCommand } from './home-again';
 import { runBatteryQuestion } from './battery-question';
 import { runThermostatCommand, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
 import { writtenDegrees } from './spoken';
-import { runPageCommand } from '../family/page';
+import { langOf, runPageCommand, runPageTool } from '../family/page';
 import SunCalc from 'suncalc';
 import { solarLocation } from '../home/home-settings';
 import { getDb } from '../db';
@@ -121,6 +121,41 @@ export const TOOLS: OllamaTool[] = [
           target: { type: 'string', enum: ['heat', 'cool'], description: 'Only in auto mode, when the user said heating or cooling (AC)' },
         },
         required: ['temperature'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'play_music',
+      description: 'Play a song, album, artist or playlist on the home\'s speakers, or pause, resume, skip or change the volume. For any way of asking, '
+        + 'e.g. "廚房喇叭唱沉默是金許冠傑", "put some Jacky Cheung on in the kitchen", "phát nhạc Trịnh". Keep names as said: never translate a song or artist.',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['play', 'pause', 'resume', 'next', 'previous', 'louder', 'quieter', 'volume'], description: 'Default "play"' },
+          what: { type: 'string', description: 'With play: the song, album, artist or playlist, as said, e.g. "沉默是金 許冠傑". Leave out to resume.' },
+          kind: { type: 'string', enum: ['song', 'album', 'artist', 'playlist'], description: 'What "what" is, when it\'s clear' },
+          by: { type: 'string', description: 'The artist, when "what" is a song or album and the artist was said' },
+          room: { type: 'string', description: 'The room or speaker, as said, e.g. "廚房", "kitchen", "Google Home". Leave out if none was said.' },
+          level: { type: 'number', description: 'With volume: 0 to 100' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'page',
+      description: 'Say a message out loud on the home\'s speakers (the intercom), only when the user asks to tell, call or announce something to '
+        + 'someone or a room: "叫卓羲落嚟食飯", "tell Grandma dinner is ready", "announce we leave in 5 minutes". A family member with HomeHub also gets it on their phone.',
+      parameters: {
+        type: 'object',
+        properties: {
+          to: { type: 'string', description: 'A person\'s name as said (e.g. "卓羲", "Ethan", "Grandma"), a room (e.g. "kitchen"), or "everyone"' },
+          message: { type: 'string', description: 'What to say to them, in the user\'s language, e.g. "落嚟食飯", "come down for dinner"' },
+        },
+        required: ['message'],
       },
     },
   },
@@ -253,6 +288,15 @@ async function executeTool(name: string, args: Record<string, unknown>, userMess
         off:     states.filter((d) => d.cached?.online && !d.cached.state).map((d) => d.alias),
         offline: states.filter((d) => !d.cached?.online).map((d) => d.alias),
       };
+    }
+
+    case 'play_music':
+    case 'page': {
+      if (asksForLater(userMessage)) {
+        return { error: 'The user asked for this at a later time or on a schedule, not now. Nothing was done.' };
+      }
+      const r = name === 'page' ? await runPageTool(args, ctx.who, langOf(userMessage)) : await runMusicTool(args, ctx.who, langOf(userMessage));
+      return 'error' in r ? r : { success: true, note: r.response };
     }
 
     case 'clean_rooms': {
@@ -633,7 +677,7 @@ For the temperature inside or in a room, use get_thermostats; get_weather is onl
 
 IMPORTANT: When reporting device states, always use the exact data returned by the list_devices tool. Never guess or assume device states. To say which devices are on, report exactly the names in the "on" list of the tool result, and no others.
 
-HomeHub itself pages rooms and people ("tell the kitchen dinner is ready", "announce …", "tell Ethan to come down") and plays music before a message reaches you, so you have no tool for those. If one reaches you, HomeHub couldn't tell who or where: say so, and suggest "announce …" to say it on every speaker. Earlier replies in this conversation such as "Paging …" or "Playing …" were really done by HomeHub: never say they weren't.
+HomeHub usually pages rooms and people ("tell the kitchen dinner is ready", "announce …", "tell Ethan to come down") and plays music before a message reaches you. When one reaches you anyway, said some other way, do it with play_music or page; never say HomeHub can't play music or page. Earlier replies in this conversation such as "Paging …" or "Playing …" were really done by HomeHub: never say they weren't.
 
 Do NOT output raw JSON or tool call syntax in your responses. Reply in plain words, in the language the user wrote in: Vietnamese to Vietnamese, Cantonese to Cantonese, Mandarin to Mandarin, English to English. Never translate a device name: use it exactly as listed.
 
@@ -976,6 +1020,16 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
         asked = { response: r.ask.question, actions: [] };
       }
       return r.result;
+    }
+    if ((name === 'play_music' || name === 'page') && !asksForLater(text)) {
+      // Music and the intercom are done at once, as when the rules read them, and HomeHub's own answer is
+      // the reply ("Playing 沉默是金 on Kitchen Sonos"), with its action tags.
+      if (asked) return { error: 'HomeHub is already answering about one thing. Wait for the user.' };
+      const said = lang ?? langOf(text);
+      const r = name === 'page' ? await runPageTool(args, who, said) : await runMusicTool(args, who, said);
+      if ('error' in r) return r;
+      asked = { response: r.response, actions: r.actions };
+      return { success: true, note: r.response };
     }
     if (name === 'set_thermostat' && !asksForLater(text)) {
       // A temperature too: "Should I set Kitchen Thermostat to 69 degrees?", done on the yes.

@@ -770,6 +770,16 @@ describe('Sonos speakers', () => {
       assert.deepEqual(searches, [], 'no Spotify search needed');
     });
 
+    it('the AI’s play_music tool plays the same way, however it was asked (2026-12-02)', async () => {
+      sonos.sent = [];
+      const r = await nlp.runMusicTool({ what: 'Morning Song', room: '廚房' }, who, 'en');
+      assert.ok(!('error' in r));
+      assert.equal(r.response, 'Playing Morning Song on Kitchen Sonos.');
+      assert.ok(played('127.0.0.1').length, 'started on the kitchen');
+      assert.deepEqual(await nlp.runMusicTool({ action: 'volume', level: 300 }, who, 'en'), { error: 'level must be 0 to 100' });
+      assert.deepEqual(await nlp.runMusicTool({ action: 'shuffle' }, who, 'en'), { error: 'action must be one of play, pause, resume, next, previous, louder, quieter, volume' });
+    });
+
     it('a room said plays there only: the rooms grouped with it leave and stop', async () => {
       // Grouped by All rooms: the Living room leads, the Kitchen follows.
       sonos.grouped = true; sonos.sent = [];

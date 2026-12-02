@@ -655,6 +655,42 @@ export async function runMusicCommand(text: string, who: string, inRoom?: string
   let ask = readMusic(text);
   if (!ask) return null;
   if (inRoom) ask = { ...ask, room: inRoom };
+  return runMusicAsk(ask, who, text);
+}
+
+const TOOL_OPS = ['play', 'pause', 'resume', 'next', 'previous', 'louder', 'quieter', 'volume'] as const;
+const TOOL_KINDS: Record<string, MusicKind> = { song: 'track', track: 'track', album: 'album', playlist: 'playlist', artist: 'artist' };
+
+/**
+ * The AI's play_music tool: what it understood, however it was said ("廚房喇叭唱沉默是金" before the rules
+ * read the room first). Done the same way as a command the rules read.
+ */
+export async function runMusicTool(args: Record<string, unknown>, who: string, lang: Lang): Promise<MusicAnswer | { error: string }> {
+  const op = String(args.action ?? 'play') as (typeof TOOL_OPS)[number];
+  if (!TOOL_OPS.includes(op)) return { error: `action must be one of ${TOOL_OPS.join(', ')}` };
+  const room = typeof args.room === 'string' && args.room.trim() ? args.room.trim().slice(0, 60) : undefined;
+  const at = room ? { room } : {};
+  let ask: MusicAsk;
+  if (op === 'play') {
+    const what = typeof args.what === 'string' ? args.what.trim().slice(0, 120) : '';
+    if (!what) ask = { op: 'resume', lang, ...at };
+    else {
+      const kind = TOOL_KINDS[String(args.kind ?? '')];
+      const by = typeof args.by === 'string' && args.by.trim() ? args.by.trim().slice(0, 60) : undefined;
+      ask = { op: 'play', what, ...(kind ? { kind } : {}), ...(by ? { by } : {}), lang, ...at };
+    }
+  } else if (op === 'volume') {
+    const level = Number(args.level);
+    if (!Number.isFinite(level) || level < 0 || level > 100) return { error: 'level must be 0 to 100' };
+    ask = { op: 'volume', level: Math.round(level), lang, ...at };
+  } else ask = { op, lang, ...at };
+  // Said again in words the rules read, for "Which speaker?" answered later.
+  const words = ask.op === 'play' ? ({ en: `play ${ask.what}`, yue: `播${ask.what}`, zh: `播放${ask.what}`, vi: `phát ${ask.what}` }[lang])
+    : ask.op === 'volume' ? `volume ${ask.level}` : { next: 'next song', previous: 'previous song', louder: 'louder', quieter: 'quieter' }[ask.op as string] ?? ask.op;
+  return await runMusicAsk(ask, who, words) ?? { error: 'HomeHub has no speakers to play music on.' };
+}
+
+async function runMusicAsk(ask: MusicAsk, who: string, text: string): Promise<MusicAnswer | null> {
   awaitingRoom.delete(who);
   const { lang } = ask;
   const rows = speakerRows();

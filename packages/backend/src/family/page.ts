@@ -119,7 +119,7 @@ function messageOf(after: string, ask = false): string {
 
 // ── Reading what was said ───────────────────────────────────────
 
-function langOf(t: string): Lang {
+export function langOf(t: string): Lang {
   if (hasChinese(t)) {
     const simplified = [...t].some((c) => /[㐀-鿿]/.test(c) && fold(c) !== c);
     return !/[嘅啲喺咗吓唔冇返咩乜]|講|話/.test(t) && (simplified || MANDARIN.test(t) || /[说跟对复马来这们么]/.test(t)) ? 'zh' : 'yue';
@@ -296,7 +296,28 @@ function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | n
 /** A page or a reply, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice"). */
 export async function runPageCommand(text: string, who: string): Promise<PageAnswer | null> {
   const ask = readPage(text);
-  if (!ask) return null;
+  return ask ? runPageAsk(ask, who) : null;
+}
+
+/**
+ * The AI's page tool: who or where, and what to say, however it was said (叫卓羲… before the rules knew
+ * names without an account). `to`: a person, a room, or "everyone"; a name HomeHub doesn't know is
+ * called on every speaker, as "tell Grandma to…" is.
+ */
+export async function runPageTool(args: Record<string, unknown>, who: string, lang: Lang): Promise<PageAnswer | { error: string }> {
+  const message = typeof args.message === 'string' ? args.message.trim().slice(0, 200) : '';
+  if (!message) return { error: 'message is required: what to say' };
+  const said = typeof args.to === 'string' ? args.to.trim().slice(0, 60) : '';
+  let to: PageTarget;
+  if (!said || EVERYONE.test(clean(said))) to = { kind: 'everyone' };
+  else {
+    const found = targetAtStart(said);
+    to = found && !found.after.trim() ? found.to : { kind: 'everyone', name: /^[a-z]/.test(said) ? said[0].toUpperCase() + said.slice(1) : said };
+  }
+  return runPageAsk({ op: 'page', to, message, lang }, who);
+}
+
+async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
   const { lang } = ask;
   const me = nameOf(who);
   const action = (args: Record<string, unknown>, result: Record<string, unknown>): ActionTaken => ({ tool: 'page', args, result });

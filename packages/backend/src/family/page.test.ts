@@ -14,7 +14,7 @@ process.env.DB_PATH = TMP_DB;
 process.env.OLLAMA_URL = 'http://127.0.0.1:9';
 
 import { getDb } from '../db';
-import { forgetPagesForTests, readPage, runPageCommand } from './page';
+import { forgetPagesForTests, readPage, runPageCommand, runPageTool } from './page';
 import { clearQueueForTests, pendingAnnouncements } from './reminders';
 import { recordBridgeReport, setVoiceSettings } from '../system/voice-bridge';
 import { processMessage } from '../nlp/nlp.service';
@@ -150,6 +150,15 @@ describe('The intercom', () => {
     const y = (await runPageCommand('叫卓羲落嚟食飯快啲落嚟', `user:${jeff}`))!;
     assert.match(y.response, /落嚟食飯快啲落嚟/);
     assert.equal(pendingAnnouncements()[0].text, '卓羲，Jeff話：落嚟食飯快啲落嚟');
+    // The AI's page tool: the same, for a way of asking the rules don't read.
+    clearQueueForTests();
+    const t = await runPageTool({ to: '卓羲', message: '快啲落嚟食飯' }, `user:${jeff}`, 'yue');
+    assert.ok(!('error' in t));
+    assert.equal(pendingAnnouncements()[0].text, '卓羲，Jeff話：快啲落嚟食飯');
+    clearQueueForTests();
+    await runPageTool({ to: 'everyone', message: 'dinner is ready' }, `user:${jeff}`, 'en');
+    assert.equal(pendingAnnouncements()[0].text, 'Jeff says: dinner is ready');
+    assert.deepEqual(await runPageTool({ to: 'Ethan' }, `user:${jeff}`, 'en'), { error: 'message is required: what to say' });
   });
 
   it('with voice control off and no Sonos, there’s nowhere to say it', async () => {
