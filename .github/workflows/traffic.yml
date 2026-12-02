@@ -1,0 +1,38 @@
+# Keeps HomeHub's GitHub traffic, which GitHub itself shows for 14 days only, in a secret gist with a
+# dashboard (scripts/traffic/collect.mjs, docs/TRAFFIC.md). Daily, and by hand from the Actions tab.
+name: Traffic history
+
+on:
+  schedule:
+    - cron: '17 6 * * *'   # 06:17 UTC, after GitHub has finished the day before
+  workflow_dispatch:
+
+# The collecting is done with TRAFFIC_TOKEN; this job's own token only reads the code.
+permissions:
+  contents: read
+
+concurrency:
+  group: traffic
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.repository == 'foodisready/homehub'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Only the script. This checkout is a clone too: it's counted with our own jobs' checkouts.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: scripts/traffic
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Test
+        run: node --test scripts/traffic/*.test.mjs
+      - name: Collect
+        env:
+          TRAFFIC_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+          TRAFFIC_GIST_ID: ${{ vars.TRAFFIC_GIST_ID }}
+          REPO: ${{ github.repository }}
+        run: node scripts/traffic/collect.mjs
