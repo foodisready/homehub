@@ -56,6 +56,15 @@ describe('The intercom', () => {
       ['同大家講食飯喇', { op: 'page', message: '食飯喇', lang: 'yue' }], ['話俾大家知食飯喇', { op: 'page', message: '食飯喇' }],
       ['叫大家落嚟食飯', { op: 'page', message: '落嚟食飯' }], ['通知Ethan落嚟食飯', { op: 'page', message: '落嚟食飯' }],
       ['大家食飯喇', null], ['佢叫咩名', null],
+      // No account by that name (from Chat: 叫卓羲落嚟食飯快啲落嚟): called by name on every speaker.
+      ['叫卓羲落嚟食飯快啲落嚟', { op: 'page', to: { kind: 'everyone', name: '卓羲' }, message: '落嚟食飯快啲落嚟', lang: 'yue' }],
+      ['叫卓熙落嚟食飯', { op: 'page', to: { kind: 'everyone', name: '卓熙' }, message: '落嚟食飯' }],
+      ['叫婆婆過嚟食飯', { op: 'page', to: { kind: 'everyone', name: '婆婆' }, message: '過嚟食飯' }],
+      ['叫卓羲下来吃饭', { op: 'page', to: { kind: 'everyone', name: '卓羲' }, message: '下来吃饭', lang: 'zh' }],
+      ['同卓羲講落嚟食飯', { op: 'page', to: { kind: 'everyone', name: '卓羲' }, message: '落嚟食飯' }],
+      ['叫Grandma落嚟食飯', { op: 'page', to: { kind: 'everyone', name: 'Grandma' }, message: '落嚟食飯' }],
+      ['叫車去機場', null], ['叫外賣', null], ['叫醒我', null], ['叫人落嚟幫手', null], ['佢叫卓羲', null], ['叫卓羲', null],
+      ['叫做卓羲', null], ['叫咩名呀', null],
       ['thông báo ăn cơm', { op: 'page', message: 'ăn cơm', lang: 'vi' }],
       ['nói với Ethan xuống ăn cơm', { op: 'page', message: 'xuống ăn cơm', lang: 'vi' }],
       ['tell me a joke', null], ['turn on the kitchen lights', null], ['call the kitchen', null],
@@ -137,6 +146,10 @@ describe('The intercom', () => {
     assert.equal(r.response, 'Paging Kitchen speaker and Den speaker: “come for dinner”');
     assert.equal(pendingAnnouncements()[0].text, 'Grandma, Jeff says: come for dinner');
     for (const t of ['tell alexa to turn off the lights', 'ask google to play music', 'tell them to stop', 'tell Bob hello']) assert.equal(readPage(t), null, t);
+    clearQueueForTests();
+    const y = (await runPageCommand('叫卓羲落嚟食飯快啲落嚟', `user:${jeff}`))!;
+    assert.match(y.response, /落嚟食飯快啲落嚟/);
+    assert.equal(pendingAnnouncements()[0].text, '卓羲，Jeff話：落嚟食飯快啲落嚟');
   });
 
   it('with voice control off and no Sonos, there’s nowhere to say it', async () => {

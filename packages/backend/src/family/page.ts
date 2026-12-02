@@ -127,6 +127,26 @@ function langOf(t: string): Lang {
   return /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]/i.test(t) ? 'vi' : 'en';
 }
 
+/** What someone is asked to do, right after their name: 叫卓羲「落嚟」食飯. */
+const ASKED_TO = /^(?:落嚟|落来|落樓|落楼|下嚟|下来|下樓|下楼|上嚟|上来|上樓|上楼|過嚟|过来|返嚟|回来|返屋企|回家|出嚟|出来|入嚟|进来|快啲|快D|快d|快点|快點|食飯|食饭|吃饭|吃飯|起身|起床|沖涼|冲凉|洗澡|瞓覺|瞓觉|睡觉|睡覺|做功課|做功课|收拾|執|执|熄燈|关灯|關燈|準備|准备|聽電話|听电话|接電話|接电话)/;
+/** Saying, after the name: 同卓羲「講」…. */
+const SAY_WORD = /^(?:講|讲|說|说|話|话)/;
+/** Not a name before those words: 叫「車」去, 叫「人」落嚟, 叫「佢」…. */
+const NOT_A_CHINESE_NAME = /^(?:車|车|的士|外賣|外卖|人|佢|他|她|我|你|醒|做|咩|乜|啲|D|架車|架车|部車|部车)/;
+
+/** A name without an account (2 to 4 characters, or a word in letters) and what comes after it, when `next` follows it. */
+function nameBefore(rest: string, next: RegExp): { name: string; after: string } | null {
+  const r = rest.trim();
+  const latin = /^([A-Za-z][A-Za-z'’]{1,15})\s*/.exec(r);
+  if (latin) return !NOT_A_NAME.test(latin[1]) && next.test(r.slice(latin[0].length)) ? { name: latin[1][0].toUpperCase() + latin[1].slice(1), after: r.slice(latin[0].length) } : null;
+  for (let n = 2; n <= 4 && n < r.length; n++) {
+    const name = r.slice(0, n);
+    if (!/^[㐀-鿿]+$/.test(name) || NOT_A_CHINESE_NAME.test(name)) return null;
+    if (next.test(r.slice(n))) return { name, after: r.slice(n) };
+  }
+  return null;
+}
+
 /** A page or a reply, if that's what this is. */
 export function readPage(text: string): PageAsk | null {
   const t = text.trim();
@@ -169,10 +189,23 @@ export function readPage(text: string): PageAsk | null {
     m = /^(?:廣播|广播)[:：，,\s]*(.+)$/.exec(s);
     if (m) return page({ kind: 'everyone' }, messageOf(m[1]));
     m = /^(?:同|跟|對|对|和|話俾|话给|告訴|告诉|通知)(.+)$/.exec(s);
-    if (m) { const to = targetAtStart(m[1]); return to ? page(to.to, messageOf(to.after)) : null; }
+    if (m) {
+      const to = targetAtStart(m[1]);
+      if (to) return page(to.to, messageOf(to.after));
+      // 同卓羲講落嚟食飯: someone without an account, called by name on every speaker.
+      const named = nameBefore(m[1], SAY_WORD);
+      return named ? page({ kind: 'everyone', name: named.name }, messageOf(named.after)) : null;
+    }
     // 叫Ethan落嚟食飯, 叫大家落嚟食飯: a person or everyone, since 叫 is also "is called" (叫咩名).
     m = /^叫(.+)$/.exec(s);
-    if (m) { const to = targetAtStart(m[1]); return to?.to.kind === 'person' || to?.to.kind === 'everyone' ? page(to.to, messageOf(to.after)) : null; }
+    if (m) {
+      const to = targetAtStart(m[1]);
+      if (to?.to.kind === 'person' || to?.to.kind === 'everyone') return page(to.to, messageOf(to.after));
+      // 叫卓羲落嚟食飯: no account by that name, so called by name on every speaker, as "tell Grandma to…".
+      // Only with a word for coming, going or doing after the name, so 叫車去機場 and 叫外賣 aren't pages.
+      const named = to ? null : nameBefore(m[1], ASKED_TO);
+      return named ? page({ kind: 'everyone', name: named.name }, messageOf(named.after)) : null;
+    }
     return null;
   }
 
