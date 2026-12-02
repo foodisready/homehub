@@ -11,8 +11,8 @@
  */
 import { getDb } from '../db';
 import { logger } from '../logger';
-import { getCachedState } from '../kasa/device.cache';
-import { alarmView } from '../alarmcom/alarmcom';
+import { checkNow, getCachedState } from '../kasa/device.cache';
+import { alarmView, readNow } from '../alarmcom/alarmcom';
 
 export type OpeningKind = 'garage' | 'door' | 'window';
 /** `unwatched`: Alarm.com's "Not Monitored": it doesn't report open or closed (the panel still uses it), so whether it's open isn't known. */
@@ -34,8 +34,13 @@ export interface Opening {
 
 export interface OpeningsView {
   items: Opening[];
-  /** The alarm, when it's connected to HomeHub: whether what it says is up to date. */
-  alarm: { connection: string; updatedAt: string | null; armed: string | null } | null;
+  /**
+   * The alarm, when it's connected to HomeHub: whether what it says is up to date. `live`: Alarm.com is
+   * telling HomeHub about changes as they happen, so it's current even between reads.
+   */
+  alarm: { connection: string; updatedAt: string | null; live: boolean; armed: string | null } | null;
+  /** When the garage openers were last read: the longest ago of them. Null with no openers. */
+  garagesCheckedAt: string | null;
   garageAlert: GarageAlert;
 }
 
@@ -43,8 +48,12 @@ export interface OpeningsView {
 
 const NOT_WATCHED = /not\s*monitored/i;
 
+function garageRows(): { id: number; alias: string }[] {
+  return getDb().prepare("SELECT id, alias FROM devices WHERE driver_type = 'meross' ORDER BY alias").all() as { id: number; alias: string }[];
+}
+
 function garageOpenings(): Opening[] {
-  const rows = getDb().prepare("SELECT id, alias FROM devices WHERE driver_type = 'meross' ORDER BY alias").all() as { id: number; alias: string }[];
+  const rows = garageRows();
   const lastOpen = getDb().prepare("SELECT MAX(at) AS at FROM device_events WHERE device_id = ? AND kind = 'power' AND state = 1");
   return rows.map((d) => {
     const c = getCachedState(d.id);
@@ -69,7 +78,7 @@ function alarmOpenings(): { items: Opening[]; alarm: OpeningsView['alarm'] } {
         openSince: s.state === 'open' ? s.lastOpened ?? s.changedAt : null,
         ...(s.bypassed ? { bypassed: true } : {}),
       }));
-    return { items, alarm: { connection: v.connection, updatedAt: v.updatedAt, armed } };
+    return { items, alarm: { connection: v.connection, updatedAt: v.updatedAt, live: v.live, armed } };
   } catch {
     return { items: [], alarm: null };
   }
@@ -81,8 +90,41 @@ export function openingsView(): OpeningsView {
   const order: Record<OpeningKind, number> = { garage: 0, door: 1, window: 2 };
   const items = [...garageOpenings(), ...a.items]
     .sort((x, y) => order[x.kind] - order[y.kind] || x.name.localeCompare(y.name, undefined, { numeric: true }));
-  return { items, alarm: a.alarm, garageAlert: garageAlert() };
+  return { items, alarm: a.alarm, garagesCheckedAt: garagesCheckedAt(), garageAlert: garageAlert() };
 }
+
+function garagesCheckedAt(): string | null {
+  const times = garageRows().map((d) => getCachedState(d.id)?.lastPolled.getTime() ?? 0);
+  if (!times.length) return null;
+  const oldest = Math.min(...times);
+  return oldest ? new Date(oldest).toISOString() : null;
+}
+
+/** "Check now" asks again at most this often, so a tapping finger doesn't keep Alarm.com busy. */
+export const CHECK_EVERY_MS = 30_000;
+/** It answers by then even if Alarm.com is slow; a later answer still arrives over the socket. */
+export const CHECK_WAIT_MS = 6_000;
+let checkedAt = 0;
+
+/**
+ * Asks the garage openers and Alarm.com again now, instead of waiting for their next reading, then
+ * answers with what's open. Once every CHECK_EVERY_MS; a tap sooner gets what HomeHub already has.
+ */
+export async function checkOpenings(now = Date.now(), wait = CHECK_WAIT_MS): Promise<OpeningsView> {
+  if (now - checkedAt >= CHECK_EVERY_MS) {
+    checkedAt = now;
+    const garages = garageRows().map((d) => d.id);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.allSettled([garages.length ? checkNow(garages, now) : Promise.resolve(), readNow(now)]),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, wait); timer.unref?.(); }),
+    ]);
+    clearTimeout(timer);
+  }
+  return openingsView();
+}
+
+export function forgetChecksForTests(): void { checkedAt = 0; }
 
 // ── A garage door left open ─────────────────────────────────────
 

@@ -9,7 +9,9 @@ export interface Opening { key: string; name: string; kind: OpeningKind; state: 
 export interface GarageAlert { on: boolean; minutes: number; when: 'dark' | 'always' }
 export interface OpeningsView {
   items: Opening[];
-  alarm: { connection: string; updatedAt: string | null; armed: string | null } | null;
+  alarm: { connection: string; updatedAt: string | null; live?: boolean; armed: string | null } | null;
+  /** When the garage openers were last read, the longest ago of them. */
+  garagesCheckedAt?: string | null;
   garageAlert: GarageAlert;
 }
 
@@ -64,4 +66,49 @@ export function alarmWords(v: OpeningsView): string | null {
   const a = v.alarm;
   if (!a?.armed) return null;
   return { disarmed: 'Alarm off', 'armed-stay': 'Armed · Stay', 'armed-away': 'Armed · Away', 'armed-night': 'Armed · Night' }[a.armed] ?? null;
+}
+
+/** Older than this, what the strip says may be out of date: said in amber. */
+export const STALE_MS = 5 * 60_000;
+
+export interface Freshness {
+  /** "Checked just now", "Checked 3 min ago". */
+  label: string;
+  tone: 'muted' | 'warn';
+  /** Why it's amber: "Alarm.com last answered 12 min ago". */
+  detail: string | null;
+}
+
+function ago(ms: number): string {
+  const m = Math.floor(ms / 60_000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  return `${h} hr ago`;
+}
+
+/**
+ * How fresh the strip is: from when the garage openers were last read and when Alarm.com last answered
+ * (current while it's telling HomeHub about changes as they happen). The oldest of them is what's said.
+ */
+export function freshness(v: OpeningsView, now: number): Freshness | null {
+  const hasGarage = v.items.some((i) => i.kind === 'garage');
+  const sources: { name: string; at: number | null; down: boolean }[] = [];
+  if (hasGarage) {
+    const at = v.garagesCheckedAt ? Date.parse(v.garagesCheckedAt) : null;
+    sources.push({ name: 'The garage openers', at, down: at === null });
+  }
+  if (v.alarm) {
+    const at = v.alarm.live && v.alarm.connection === 'ready' ? now : v.alarm.updatedAt ? Date.parse(v.alarm.updatedAt) : null;
+    sources.push({ name: 'Alarm.com', at, down: v.alarm.connection !== 'ready' && v.alarm.connection !== 'connecting' });
+  }
+  if (!sources.length) return null;
+  const times = sources.map((x) => x.at).filter((t): t is number => t !== null);
+  const oldest = times.length ? Math.min(...times) : null;
+  const label = oldest === null ? 'Not checked yet' : `Checked ${ago(Math.max(0, now - oldest))}`;
+  const bad = sources.find((x) => x.down || (x.at !== null && now - x.at > STALE_MS));
+  if (!bad) return { label, tone: 'muted', detail: null };
+  const detail = bad.at === null ? `${bad.name} ${bad.name === 'Alarm.com' ? 'isn’t' : 'aren’t'} answering, so this may be out of date.`
+    : `${bad.name} last answered ${ago(now - bad.at)}, so this may be out of date.`;
+  return { label, tone: 'warn', detail };
 }

@@ -699,7 +699,8 @@ Any signed-in user.
 
 | Method | Path | Who | What |
 |---|---|---|---|
-| `GET` | `/api/openings` | any | `{ items, alarm, garageAlert }`. `items`: each garage door (Meross openers) and alarm door and window sensor, `{ key, name, kind: 'garage' \| 'door' \| 'window', state: 'open' \| 'closed' \| 'unknown' \| 'unwatched', openSince, deviceId?, bypassed? }`, garage doors first. `unknown`: not answering; `unwatched`: Alarm.com's "Not Monitored": it doesn't report open or closed (the panel still uses it when armed), so whether it's open isn't known. `alarm`: `{ connection, updatedAt, armed }`, or null with no alarm. `garageAlert`: `{ on, minutes, when: 'dark' \| 'always' }`. |
+| `GET` | `/api/openings` | any | `{ items, alarm, garagesCheckedAt, garageAlert }`. `garagesCheckedAt`: when the garage openers were last read, the longest ago of them (ISO), or null with none. `alarm` also has `live`: Alarm.com is sending changes as they happen. `items`: each garage door (Meross openers) and alarm door and window sensor, `{ key, name, kind: 'garage' \| 'door' \| 'window', state: 'open' \| 'closed' \| 'unknown' \| 'unwatched', openSince, deviceId?, bypassed? }`, garage doors first. `unknown`: not answering; `unwatched`: Alarm.com's "Not Monitored": it doesn't report open or closed (the panel still uses it when armed), so whether it's open isn't known. `alarm`: `{ connection, updatedAt, armed }`, or null with no alarm. `garageAlert`: `{ on, minutes, when: 'dark' \| 'always' }`. |
+| `POST` | `/api/openings/check` | any | Reads the garage openers and Alarm.com again now, waiting up to 6 s, then answers as `GET /api/openings`. At most every 30 s for the whole HomeHub: a call sooner answers what HomeHub already has. |
 | `PUT` | `/api/openings/garage-alert` | admin | `{ on?, minutes?, when? }`: the notification when a garage door is left open (minutes 5–240). Answers the saved settings; **400** for a bad value. |
 
 ## Away mode

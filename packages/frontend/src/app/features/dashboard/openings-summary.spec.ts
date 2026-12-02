@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { alarmWords, since, summarize, type Opening, type OpeningsView } from './openings-summary.ts';
+import { alarmWords, freshness, since, summarize, type Opening, type OpeningsView } from './openings-summary.ts';
 
 const NOW = Date.parse('2026-12-02T23:00:00Z');
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -44,5 +44,36 @@ describe('what’s open, at a glance', () => {
     assert.equal(alarmWords(view([], 'armed-away')), 'Armed · Away');
     assert.equal(alarmWords(view([], 'disarmed')), 'Alarm off');
     assert.equal(alarmWords(view([], null)), null);
+  });
+});
+
+describe('how fresh it is', () => {
+  const NOW = Date.parse('2026-12-02T21:00:00Z');
+  const t = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
+  const g: Opening = { key: 'garage:1', name: 'Garage Left', kind: 'garage', state: 'closed', openSince: null, deviceId: 1 };
+  const d: Opening = { key: 'alarm:1', name: 'BACK DOOR', kind: 'door', state: 'closed', openSince: null };
+  const base = { garageAlert: { on: true, minutes: 15, when: 'dark' as const } };
+
+  it('says when it was last checked, from the oldest of the garage openers and Alarm.com', () => {
+    const v: OpeningsView = { ...base, items: [g, d], garagesCheckedAt: t(0.2), alarm: { connection: 'ready', updatedAt: t(2.5), live: false, armed: 'disarmed' } };
+    assert.deepEqual(freshness(v, NOW), { label: 'Checked 2 min ago', tone: 'muted', detail: null });
+  });
+
+  it('Alarm.com telling HomeHub about changes as they happen is current', () => {
+    const v: OpeningsView = { ...base, items: [g, d], garagesCheckedAt: t(0.3), alarm: { connection: 'ready', updatedAt: t(4), live: true, armed: 'disarmed' } };
+    assert.equal(freshness(v, NOW)!.label, 'Checked just now');
+  });
+
+  it('amber, with why, when a source is old or not answering', () => {
+    const old: OpeningsView = { ...base, items: [g, d], garagesCheckedAt: t(0.3), alarm: { connection: 'ready', updatedAt: t(12), live: false, armed: 'disarmed' } };
+    assert.deepEqual(freshness(old, NOW), { label: 'Checked 12 min ago', tone: 'warn', detail: 'Alarm.com last answered 12 min ago, so this may be out of date.' });
+    const down: OpeningsView = { ...base, items: [g, d], garagesCheckedAt: t(0.3), alarm: { connection: 'error', updatedAt: t(1), live: false, armed: 'disarmed' } };
+    assert.equal(freshness(down, NOW)!.tone, 'warn');
+    const garageOnly: OpeningsView = { ...base, items: [g], garagesCheckedAt: t(7), alarm: null };
+    assert.equal(freshness(garageOnly, NOW)!.detail, 'The garage openers last answered 7 min ago, so this may be out of date.');
+  });
+
+  it('nothing to say with nothing to check', () => {
+    assert.equal(freshness({ ...base, items: [], alarm: null }, NOW), null);
   });
 });

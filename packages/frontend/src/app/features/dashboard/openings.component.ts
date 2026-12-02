@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { HttpClient } from '@angular/common/http';
 import { SocketService } from '../../core/socket/socket.service';
 import { AuthService } from '../../core/auth/auth.service';
-import { alarmWords, since, summarize, type GarageAlert, type Opening, type OpeningsView } from './openings-summary';
+import { alarmWords, freshness, since, summarize, type GarageAlert, type Opening, type OpeningsView } from './openings-summary';
 
 /**
  * What's open, at a glance, at the top of Home and the wall display: the garage doors and the alarm's
@@ -46,9 +46,17 @@ import { alarmWords, since, summarize, type GarageAlert, type Opening, type Open
     .ask .yes { border-color: #f59e0b99; color: #fbbf24; font-weight: 600; }
     .note { font-size: .78rem; color: var(--text-muted); margin: .3rem 0 0; }
     .err { font-size: .8rem; color: #fca5a5; margin: .3rem 0 0; }
-    .alert { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; font-size: .82rem; margin-top: .3rem; }
     .alert select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: .2rem .35rem; font-size: .82rem; }
-    .alert label { display: inline-flex; align-items: center; gap: .35rem; }
+    .alert { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem .5rem; align-items: center; font-size: .82rem; margin-top: .3rem; max-width: 26rem; }
+    .alert label { grid-column: 1 / -1; display: flex; align-items: center; gap: .45rem; white-space: nowrap; }
+    .alert label input { margin: 0; width: 1.1rem; height: 1.1rem; flex: none; }
+    .alert select { width: 100%; min-width: 0; }
+    .fresh { display: flex; align-items: center; gap: .35rem; width: 100%; padding: 0 .75rem .5rem 3.0rem; margin-top: -.25rem; background: none; border: none; border-radius: 0; color: var(--text-muted); font-size: .74rem; text-align: left; cursor: pointer; }
+    .fresh.warn { color: #fbbf24; }
+    .fresh .spin { display: inline-block; }
+    .fresh.busy .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .fresh.busy .spin { animation: none; } }
   `],
   template: `
     @if (view(); as v) {
@@ -63,6 +71,12 @@ import { alarmWords, since, summarize, type GarageAlert, type Opening, type Open
             @if (alarm(); as a) { <span class="alarm" [class.armed]="a !== 'Alarm off'">{{ a }}</span> }
             <span class="chev" aria-hidden="true">{{ open() ? '▲' : '▼' }}</span>
           </button>
+          @if (fresh(); as f) {
+            <button class="fresh" type="button" [class.warn]="f.tone === 'warn'" [class.busy]="checking()" (click)="checkNow()" [disabled]="checking()"
+              [attr.aria-label]="(checking() ? 'Checking the garage and alarm now' : f.label) + '. Tap to check again now.'">
+              <span class="spin" aria-hidden="true">↻</span><span role="status">{{ checking() ? 'Checking…' : f.label }}</span>
+            </button>
+          }
 
           @if (open()) {
             <div class="body">
@@ -105,7 +119,7 @@ import { alarmWords, since, summarize, type GarageAlert, type Opening, type Open
                 <h4>No open/closed status</h4>
                 <p class="note">{{ unwatchedNames() }}. {{ n === 1 ? 'This sensor doesn’t' : 'These sensors don’t' }} report open or closed to Alarm.com (it says “Not Monitored”), so HomeHub can’t tell whether {{ n === 1 ? 'it’s' : 'they’re' }} open. That’s only what’s reported: the alarm panel itself still uses {{ n === 1 ? 'it' : 'them' }} when armed. Your alarm company may be able to turn on reporting.</p>
               }
-              @if (stale()) { <p class="note">Alarm.com isn’t answering, so doors and windows may be out of date.</p> }
+              @if (fresh()?.detail; as why) { <p class="err" role="status">{{ why }}</p> }
               @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
 
               @if (admin() && garages().length) {
@@ -149,7 +163,9 @@ export class OpeningsComponent implements OnInit, OnDestroy {
   readonly garages = computed(() => (this.view()?.items ?? []).filter((i) => i.kind === 'garage'));
   readonly unwatched = computed(() => (this.view()?.items ?? []).filter((i) => i.state === 'unwatched'));
   readonly unwatchedNames = computed(() => this.unwatched().map((o) => o.name).join(', '));
-  readonly stale = computed(() => { const c = this.view()?.alarm?.connection; return c === 'error' || c === 'expired'; });
+  /** "Checked just now": how fresh the strip is; tapped, it checks again now. */
+  readonly fresh = computed(() => { const v = this.view(); return v ? freshness(v, this.now()) : null; });
+  readonly checking = signal(false);
   readonly groups = computed(() => (['door', 'window'] as const)
     .map((k) => {
       const all = (this.view()?.items ?? []).filter((i) => i.kind === k);
@@ -188,7 +204,17 @@ export class OpeningsComponent implements OnInit, OnDestroy {
   }
 
   load(): void {
-    this.http.get<OpeningsView>('/api/openings').subscribe({ next: (v) => this.view.set(v), error: () => undefined });
+    this.http.get<OpeningsView>('/api/openings').subscribe({ next: (v) => { this.view.set(v); this.now.set(Date.now()); }, error: () => undefined });
+  }
+
+  /** Asks the garage openers and Alarm.com again now (HomeHub does it at most every 30 s), then shows what they say. */
+  checkNow(): void {
+    if (this.checking()) return;
+    this.checking.set(true);
+    this.http.post<OpeningsView>('/api/openings/check', {}).subscribe({
+      next: (v) => { this.view.set(v); this.now.set(Date.now()); this.checking.set(false); },
+      error: () => { this.checking.set(false); this.load(); },
+    });
   }
 
   words(o: Opening): string {

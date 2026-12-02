@@ -8,7 +8,7 @@ const NOW = Date.parse('2026-12-02T23:00:00Z');
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
 const g = (name: string, state: Opening['state'], since: string | null = null): Opening => ({ key: `garage:${name}`, name, kind: 'garage', state, openSince: since, deviceId: 7 });
 const s = (name: string, kind: 'door' | 'window', state: Opening['state'], since: string | null = null): Opening => ({ key: `alarm:${name}`, name, kind, state, openSince: since });
-const view = (items: Opening[], connection = 'ready'): OpeningsView => ({ items, alarm: { connection, updatedAt: null, armed: 'disarmed' }, garageAlert: { on: true, minutes: 15, when: 'dark' } });
+const view = (items: Opening[], connection = 'ready'): OpeningsView => ({ items, alarm: { connection, updatedAt: null, live: false, armed: 'disarmed' }, garagesCheckedAt: null, garageAlert: { on: true, minutes: 15, when: 'dark' } });
 const HOUSE = [g('Garage Left', 'closed'), g('Garage Right', 'closed'), s('BACK DOOR', 'door', 'closed'), s('FRONT DOOR', 'door', 'closed'), s('KITCHEN', 'window', 'closed'), s('CENTER BASEMENT', 'window', 'unwatched'), s('L BASEMENT', 'window', 'unwatched')];
 
 describe('is everything closed?', () => {
