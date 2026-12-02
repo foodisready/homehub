@@ -80,21 +80,13 @@ export function targetAtStart(rest: string): { to: PageTarget; after: string } |
   const ends = (n: string) => f.startsWith(n) && (f.length === n.length || /[\s,:，：、]|[^\x00-\x7f]/.test(f[n.length]));
   let best: { id: number; name: string; n: string } | null = null;
   for (const p of ps) for (const n of p.calls) if (ends(n) && (!best || n.length > best.n.length)) best = { id: p.id, name: p.name, n };
+  const nick = best ? !!ps.find((p) => p.id === best!.id)?.nicknames.includes(best.n) : false;
+  // An account's own name wins over a room, as before; a nickname never does (a room's page stays the room's).
+  if (best && !nick) return { to: { kind: 'person', id: best.id, name: best.name }, after: cut(best.n.length) };
+  const room = roomAtStart(raw);
+  if (room) return { to: { kind: 'room', said: room.said }, after: room.after };
   // Called by a nickname (卓羲): said back that way, not by the account's name.
-  if (best) {
-    const nick = ps.find((p) => p.id === best!.id)?.nicknames.includes(best.n);
-    return { to: { kind: 'person', id: best.id, name: nick ? raw.slice(0, best.n.length) : best.name }, after: cut(best.n.length) };
-  }
-  // A room: the longest start of it that names a Sonos speaker or a voice speaker ("kitchen", 廚房, "phòng khách").
-  const words = raw.split(/\s+/);
-  const latin = !hasChinese(raw);
-  const tries: string[] = latin
-    ? Array.from({ length: Math.min(4, words.length) }, (_, i) => words.slice(0, Math.min(4, words.length) - i).join(' '))
-    : Array.from({ length: Math.min(6, raw.length) }, (_, i) => raw.slice(0, Math.min(6, raw.length) - i)).filter((s) => s.length >= 2);
-  for (const t of tries) {
-    const said = t.replace(/[:：,，、]+$/, '').replace(/(?:度|嗰度|那里|那裡)$/, '');
-    if (speakerForRoom(said, undefined, true) || voiceSpeakersIn(said).length) return { to: { kind: 'room', said }, after: raw.slice(t.length) };
-  }
+  if (best) return { to: { kind: 'person', id: best.id, name: raw.slice(0, best.n.length) }, after: cut(best.n.length) };
   // Not a room: the first word of a longer account name, said as people say it: "Brenden" for "brendenlu9@…". Only
   // when it's just one person's.
   const first = /^[a-z]{4,}(?=$|[\s,:])/.exec(f)?.[0];
@@ -108,7 +100,22 @@ export function targetAtStart(rest: string): { to: PageTarget; after: string } |
   return null;
 }
 
-const isRoomName = (n: string) => !!(speakerForRoom(n, undefined, true) || voiceSpeakersIn(n).length);
+/** A room at the start: the longest start that names a Sonos speaker or a voice speaker ("kitchen", 廚房, "phòng khách"). */
+function roomAtStart(raw: string): { said: string; after: string } | null {
+  const words = raw.split(/\s+/);
+  const latin = !hasChinese(raw);
+  const tries: string[] = latin
+    ? Array.from({ length: Math.min(4, words.length) }, (_, i) => words.slice(0, Math.min(4, words.length) - i).join(' '))
+    : Array.from({ length: Math.min(6, raw.length) }, (_, i) => raw.slice(0, Math.min(6, raw.length) - i)).filter((s) => s.length >= 2);
+  for (const t of tries) {
+    const said = t.replace(/[:：,，、]+$/, '').replace(/(?:度|嗰度|那里|那裡)$/, '');
+    if (speakerForRoom(said, undefined, true) || voiceSpeakersIn(said).length) return { said, after: raw.slice(t.length) };
+  }
+  return null;
+}
+
+/** A room or speaker's name, or one that starts with one ("kitchen dinner"): never a person's nickname. */
+const isRoomName = (n: string) => !!(speakerForRoom(n, undefined, true) || voiceSpeakersIn(n).length || roomAtStart(n));
 
 /**
  * Why a person can't be called this (Settings → People), or null. Compared as the intercom compares

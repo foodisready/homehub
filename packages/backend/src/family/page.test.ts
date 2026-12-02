@@ -126,6 +126,7 @@ describe('The intercom', () => {
     const check = (n: string, id = ethan) => nicknameProblem(n, id);
     assert.match(check('Kitchen speaker')!, /room or speaker/, 'its pages would go to their phone');
     assert.match(check('kitchen')!, /room or speaker/);
+    assert.match(check('kitchen dinner')!, /room or speaker/, 'a room at its start (security review)');
     assert.match(check('everyone')!, /something else/);
     assert.match(check('大家')!, /something else/);
     assert.match(check('me')!, /something else/);
@@ -134,6 +135,11 @@ describe('The intercom', () => {
     assert.match(check('JÉFF')!, /already Jeff’s/, 'compared as the intercom compares names');
     assert.equal(check('卓羲'), null);
     assert.equal(check('Daisy'), null, 'D is only 啲 in Chinese');
+    // Saved before a room had that name: the room's page stays the room's.
+    getDb().prepare("UPDATE users SET nicknames = ? WHERE id = ?").run(JSON.stringify(['kitchen dinner']), ethan);
+    try {
+      assert.deepEqual(readPage('tell kitchen dinner is ready')!, { op: 'page', to: { kind: 'room', said: 'kitchen' }, message: 'dinner is ready', lang: 'en' });
+    } finally { getDb().prepare('UPDATE users SET nicknames = NULL WHERE id = ?').run(ethan); }
     // Through the route's check: refused, nothing saved.
     assert.throws(() => setUserNicknames(ethan, ['卓羲', 'kitchen'], (n) => nicknameProblem(n, ethan)), /room or speaker/);
   });
