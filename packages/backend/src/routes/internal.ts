@@ -208,7 +208,7 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   }
 
   // "Set the kitchen to 69", 廚房調到69度, 主人房暖啲: a thermostat's temperature, before the power commands.
-  const temp = await runThermostatCommand(said ?? spoken, 'voice');
+  const temp = await runThermostatCommand(said ?? spoken, 'voice', language);
   if (temp) {
     recordVoiceCommand(said ?? text.trim(), true);
     if (canSay || temp.lang === 'en') return res.json(sayIt(temp, temp.lang as VoiceLanguage));

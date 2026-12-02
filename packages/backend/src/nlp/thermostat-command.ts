@@ -19,7 +19,7 @@ import { getDb } from '../db';
 import { logger } from '../logger';
 import { isProtectedDevice } from '../devices/power';
 import { cleanUp } from './commands';
-import { fold, hasChinese } from './native-commands';
+import { fold, hasChinese, MANDARIN } from './native-commands';
 import { questionLang } from './native-questions';
 import { CANTONESE, deg, nameIn, placesSaid, thermostatPlaces, type Place } from './indoor';
 import type { ActionTaken } from './nlp.service';
@@ -105,8 +105,9 @@ function enWhere(what: string, places: Place[]): { ids: number[]; nowhere?: stri
   const { ids, rest } = placesSaid(w, places, 'en');
   const left = rest.replace(new RegExp(EN_TEMP.source, 'g'), ' ').replace(EN_FILLER, ' ').replace(/\s+/g, ' ').trim();
   if (ids.length) return left ? null : { ids, temp };
-  // "The garage temperature": a place with no thermostat, said with a temperature word.
-  if (temp && left && left.split(' ').length <= 3 && !/\d/.test(left)) return { ids: [], nowhere: left, temp };
+  // "The garage temperature": a place with no thermostat, said with "temperature" or "thermostat". Not
+  // "heat" or "heater": "the heat lamp" and "the water heater" are something else, the chat model's.
+  if (/\b(?:temperature|temp|thermostats?)\b/.test(w) && left && left.split(' ').length <= 3 && !/\d/.test(left)) return { ids: [], nowhere: left, temp };
   return left ? null : { ids: [], temp };
 }
 
@@ -126,6 +127,8 @@ function readEnglish(text: string, places: Place[]): TempCommand | null {
     const said = /\b(?:degrees?|deg)\b|°|º/.test(s) || !!unit;
     // "Set the kitchen to 69" with no temperature word: only a place, and a number a home is set to.
     if (!where.temp && !said && (!where.ids.length || verb === 'turn' || verb === 'put' || !plausible(Number(n), 'F') && !plausible(Number(n), 'C'))) return null;
+    // "Set the oven temperature to 350": not a room's.
+    if (where.nowhere && !plausible(Number(n), 'F') && !plausible(Number(n), 'C')) return null;
     const side = verb === 'heat' || verb === 'warm' ? 'heat' : verb === 'cool' ? 'cool' : sideOf(what);
     return { lang: 'en', ask: { kind: 'set', value: Number(n), unit, side }, ids: where.ids, ...(where.all ? { all: true } : {}), ...(where.nowhere ? { nowhere: where.nowhere } : {}) };
   }
@@ -185,9 +188,11 @@ function zhWhere(what: string, places: Place[]): { ids: number[]; all?: boolean;
   return left ? null : { ids: [], temp };
 }
 
-function readChinese(text: string, places: Place[]): TempCommand | null {
+function readChinese(text: string, places: Place[], heardAs?: string | null): TempCommand | null {
   const t = text.replace(/[\s.,!?。，！？、：:；;「」"'°º]/g, '').replace(/(?:啦|呀|吖|喇|囉|啊|吧|唔該|唔该|謝謝|谢谢|一下)+$/, '');
-  const lang: Lang = CANTONESE.test(t) || questionLang(t) !== 'zh' ? 'yue' : 'zh';
+  // As the speaker heard it; else Cantonese words, else simplified characters (空调调到26度) or Mandarin words.
+  const simplified = MANDARIN.test(t) || /[调设温凉冻点让给将为气热]/.test(t);
+  const lang: Lang = heardAs === 'yue' || heardAs === 'zh' ? heardAs : CANTONESE.test(t) ? 'yue' : simplified || questionLang(t) === 'zh' ? 'zh' : 'yue';
   let m: RegExpExecArray | null;
 
   // 廚房調到69度, 主人房溫度較到七十度, 把厨房温度设到21度, 樓上暖氣set去華氏70度, 廚房69度F.
@@ -223,7 +228,8 @@ function readChinese(text: string, places: Place[]): TempCommand | null {
 // ── Vietnamese ──────────────────────────────────────────────────
 
 const VI_NUM = '(\\d{1,3}(?:\\.\\d)?|(?:(?:mot|hai|ba|bon|nam|sau|bay|tam|chin)\\s+)?muoi(?:\\s+(?:mot|mo|hai|ba|bon|tu|nam|lam|sau|bay|tam|chin))?|mot|hai|ba|bon|nam|sau|bay|tam|chin)';
-const VI_FILLER = /\b(?:nhiet do|may dieu nhiet|may suoi|may lanh|dieu hoa|o|trong|cua|tai|cho|phong cua|len|xuong|thanh|la|o muc|toi|den|ve|them|mot chut|chut|di|nhe|nha|giup toi|lam on)\b/g;
+// Not "den": without accents it's đèn (a light) as well as đến (to), and "tăng đèn bếp" changed the thermostat.
+const VI_FILLER = /\b(?:nhiet do|may dieu nhiet|may suoi|may lanh|dieu hoa|o|trong|cua|tai|cho|phong cua|len|xuong|thanh|la|o muc|them|mot chut|chut|di|nhe|giup toi|lam on)\b/g;
 const VI_HOUSE = /\b(?:ca nha|trong nha|tat ca cac phong|moi phong|toan bo nha)\b/;
 
 function viWhere(what: string, places: Place[]): { ids: number[]; all?: boolean; temp: boolean; nowhere?: string } | null {
@@ -238,7 +244,7 @@ function viWhere(what: string, places: Place[]): { ids: number[]; all?: boolean;
 
 function readVietnamese(text: string, places: Place[]): TempCommand | null {
   const v = fold(text).toLowerCase().replace(/[.!?,°º]+/g, ' ').replace(/\s+/g, ' ').trim()
-    .replace(/^(?:lam on|hay|cho toi|giup toi)\s+/, '').replace(/\s+(?:di|nhe|nha|giup toi)$/, '');
+    .replace(/^(?:lam on|hay|cho toi|giup toi)\s+/, '').replace(/\s+(?:di|nhe|giup toi)$|(?<!\b(?:trong|ca))\s+nha$/, '');
   let m: RegExpExecArray | null;
   // "Chỉnh nhiệt độ bếp 69 độ", "đặt nhiệt độ phòng ngủ lên 70 độ F", "để máy sưởi ở 68 độ".
   m = new RegExp(`^(?:chinh|dat|cai|de|dieu chinh|dua|set)\\s+(.+?)\\s+(?:(?:len|xuong|thanh|la|o muc|o|toi|den|ve)\\s+)?${VI_NUM}\\s+do(?:\\s+(f|c))?$`).exec(v);
@@ -256,17 +262,18 @@ function readVietnamese(text: string, places: Place[]): TempCommand | null {
     const [, verb, what, n] = m;
     const where = viWhere(what, places);
     if (!where || (!where.temp && !where.ids.length && !where.all)) return null;
-    // "Tăng"/"giảm" alone may be the volume or a light: only with the temperature or a thermostat's place.
-    if (/^(?:tang|giam|chinh)/.test(verb) && !where.temp && !where.ids.length) return null;
-    return { lang: 'vi', ask: { kind: 'step', up: /tang|len|am/.test(verb), by: n ? viNumber(n) : null, unit: null }, ids: where.ids, ...(where.all ? { all: true } : {}), ...(where.nowhere ? { nowhere: where.nowhere } : {}) };
+    // "Tăng"/"giảm" may be the volume or a light: only with nhiệt độ, máy sưởi or máy lạnh said.
+    if (/^(?:tang|giam|chinh)/.test(verb) && !where.temp) return null;
+    // Whole words: giảm, làm mát and làm lạnh have "am" in them, and read as up (2026-12-02).
+    return { lang: 'vi', ask: { kind: 'step', up: /^(?:tang|chinh len|lam am)$/.test(verb), by: n ? viNumber(n) : null, unit: null }, ids: where.ids, ...(where.all ? { all: true } : {}), ...(where.nowhere ? { nowhere: where.nowhere } : {}) };
   }
   return null;
 }
 
 /** What a message asks of the thermostats' temperature, if it's that. `places`: the thermostats. */
-export function readTemperatureCommand(text: string, places: Place[]): TempCommand | null {
+export function readTemperatureCommand(text: string, places: Place[], heardAs?: string | null): TempCommand | null {
   if (!places.length || !text.trim() || text.length > 160) return null;
-  if (hasChinese(text)) return readChinese(text, places);
+  if (hasChinese(text)) return readChinese(text, places, heardAs);
   if (questionLang(text) === 'vi' || /^(?:chinh|dat|tang|giam|lam am|lam mat)\b/.test(fold(text).toLowerCase())) {
     const vi = readVietnamese(text, places);
     if (vi || questionLang(text) === 'vi') return vi;
@@ -354,19 +361,38 @@ async function setOne(id: number, ask: TempAsk, lang: Lang, source: 'chat' | 'vo
     // In auto, the target nearer the number moves: "heat" or "AC" said picks one.
     const side = mode === 'auto' ? (ask.side ?? (v.cool !== null && c >= v.cool ? 'cool' : 'heat')) : mode;
     change[side] = c;
+    if (mode === 'auto' && v.heat !== null && v.cool !== null) {
+      // The other target keeps its distance, and stays inside the range too: changeThermostat would push
+      // it past the edge (set heat to 82 °F, and cooling went to 84.7).
+      const db = v.deadband;
+      let h = side === 'heat' ? c : v.heat, k = side === 'cool' ? c : v.cool;
+      if (k - h < db) { if (side === 'heat') k = round1(h + db); else h = round1(k - db); }
+      if (h < low - 0.01 || k > high + 0.01) {
+        const [lo, hi] = side === 'heat' ? [low, high - db] : [low + db, high];
+        return { say: SAY.outside(lang, p, show(lo), show(hi)), action: act({ error: 'outside the allowed range' }, { value: ask.value, unit: said }) };
+      }
+      change.heat = h; change.cool = k;
+    }
   } else {
     const said = ask.unit ?? unit;
     const by = ask.by ?? STEP[said];
     const delta = (said === 'F' ? by * 5 / 9 : by) * (ask.up ? 1 : -1);
-    const move = (x: number | null) => x === null ? null : round1(Math.min(high, Math.max(low, x + delta)));
-    if (mode === 'auto') {
+    // Toward the edge of the range, never past it, and never the other way (a target set beyond it on the card).
+    const move = (x: number | null) => x === null ? null
+      : round1(delta > 0 ? Math.max(x, Math.min(high, x + delta)) : Math.min(x, Math.max(low, x + delta)));
+    if (mode === 'auto' && v.heat !== null && v.cool !== null) {
+      // Both move by the same, so they stay apart; as far as the nearer edge lets them.
+      const room = delta > 0 ? high - Math.max(v.heat, v.cool) : low - Math.min(v.heat, v.cool);
+      const d = delta > 0 ? Math.max(0, Math.min(delta, room)) : Math.min(0, Math.max(delta, room));
+      if (Math.abs(d) >= 0.01) { change.heat = round1(v.heat + d); change.cool = round1(v.cool + d); }
+    } else if (mode === 'auto') {
       const h = move(v.heat), c = move(v.cool);
-      if (h !== null && h !== v.heat) change.heat = h;
-      if (c !== null && c !== v.cool) change.cool = c;
+      if (h !== null && v.heat !== null && Math.abs(h - v.heat) >= 0.01) change.heat = h;
+      if (c !== null && v.cool !== null && Math.abs(c - v.cool) >= 0.01) change.cool = c;
     } else {
       const now = mode === 'heat' ? v.heat : v.cool;
       const next = move(now);
-      if (next !== null && next !== now) change[mode] = next;
+      if (next !== null && now !== null && Math.abs(next - now) >= 0.01) change[mode] = next;
     }
     if (change.heat === undefined && change.cool === undefined) {
       const at = mode === 'cool' ? v.cool : v.heat;
@@ -389,13 +415,14 @@ async function setOne(id: number, ask: TempAsk, lang: Lang, source: 'chat' | 'vo
 }
 
 /**
- * The command, done, or null when the message isn't one. `who` as in Chat ("user:3", "voice"). The
+ * The command, done, or null when the message isn't one. `who` as in Chat ("user:3", "voice"); `heardAs`,
+ * the language a speaker heard it in, which tells Cantonese from Mandarin. The
  * answer's temperatures are written "69°F": Chat writes them in its language (writtenDegrees), and a
  * speaker says them (spokenAnswer).
  */
-export async function runThermostatCommand(text: string, who: string): Promise<TempAnswer | null> {
+export async function runThermostatCommand(text: string, who: string, heardAs?: string | null): Promise<TempAnswer | null> {
   const places = deps.places();
-  const cmd = readTemperatureCommand(text, places);
+  const cmd = readTemperatureCommand(text, places, heardAs);
   if (!cmd) return null;
   const { lang } = cmd;
   const names = places.map((p) => p.alias);

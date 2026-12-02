@@ -72,7 +72,13 @@ class KindTest(unittest.TestCase):
             self.assertIsNone(q.zh_kind(text), text)
         for text in ['Chỉnh nhiệt độ bếp 69 độ', 'tăng nhiệt độ phòng ngủ', 'đặt nhiệt độ phòng ngủ 70 độ']:
             self.assertIsNone(q.vi_kind(text), text)
-        # Still questions: how warm it is.
+        # Still questions: how warm it is, and forecasts that say 升到 or 降到 (review, 2026-12-02).
+        for text, kind in [('聽日溫度會降到幾多度', 'tomorrow'), ('聽日氣溫會唔會升到三十度', 'tomorrow')]:
+            self.assertEqual(q.yue_kind(text), kind, text)
+        for text, kind in [('明天气温降到多少度', 'tomorrow'), ('明天温度会升到多少度', 'tomorrow')]:
+            self.assertEqual(q.zh_kind(text), kind, text)
+        self.assertEqual(q.vi_kind('để xem thời tiết hôm nay'), 'today')
+        self.assertEqual(q.vi_kind('đặt câu hỏi thời tiết ngày mai'), 'tomorrow')
         self.assertEqual(q.yue_kind('而家幾度？'), 'today')
         self.assertEqual(q.yue_kind('今日熱唔熱'), 'today')
         self.assertEqual(q.zh_kind('现在多少度'), 'today')

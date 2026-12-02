@@ -167,9 +167,12 @@ YUE_TOMORROW = [('ting', 'jat'), ('ming', 'tin'), ('ting', 'ji'), ('ting', 'dit'
 
 # Setting a thermostat, which HomeHub does (thermostat-command.ts): 廚房調到69度, 樓上溫度調高兩度, 主人房暖啲,
 # 把厨房温度调到21度. Its 溫度 or 度 made it a weather question, and the weather was read out (2026-12-02).
-SETTING_ZH = re.compile(r'(?:調|调|較|校|設|设|轉|转|改|升|降|加|減|减|set)\s*(?:高|低|到|去|做|成|為|为|返|番|至)'
+# Only the words that set something: not 升到 or 降到, which a forecast question has (聽日溫度會降到幾多度), and
+# in Vietnamese only with nhiệt độ, a heater or the AC (not "để xem thời tiết", "đặt câu hỏi thời tiết").
+SETTING_ZH = re.compile(r'(?:調|调|較|校|設|设|轉|转|改|set)\s*(?:高|低|到|去|做|成|為|为|返|番|至)'
                         r'|(?:暖|熱|热|凍|冻|冷|涼|凉|高|低)一?(?:啲|點|点|少少|些)', re.I)
-SETTING_VI = re.compile(r'^(?:chinh|dat|cai|de|dieu chinh|tang|giam|lam am|lam mat|lam lanh)\b')
+SETTING_VI = re.compile(r'^(?:chinh|dat|cai|dieu chinh|tang|giam)\b(?=.*\b(?:nhiet do|may suoi|may lanh|dieu hoa|\d+ do)\b)'
+                        r'|^(?:lam am|lam mat|lam lanh)\b')
 
 
 def _has(s: tuple[str, ...], options: list[tuple[str, ...]]) -> bool:

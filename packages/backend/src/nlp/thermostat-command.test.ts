@@ -93,6 +93,41 @@ describe('setting a thermostat by Chat or voice', () => {
     assert.deepEqual(read('tăng nhiệt độ phòng ngủ 2 độ'), { lang: 'vi', ask: { kind: 'step', up: true, by: 2, unit: null }, ids: [39] });
   });
 
+  it('Vietnamese down is down, and a light is never a thermostat (review, 2026-12-02)', async () => {
+    for (const [t, up] of [['giảm nhiệt độ bếp', false], ['làm mát bếp', false], ['làm lạnh bếp', false], ['chỉnh xuống nhiệt độ bếp', false],
+      ['tăng nhiệt độ bếp', true], ['làm ấm bếp', true], ['chỉnh lên nhiệt độ bếp', true]] as const) {
+      assert.equal((read(t)?.ask as { up?: boolean } | undefined)?.up, up, t);
+    }
+    await run('giảm nhiệt độ bếp');
+    assert.equal(heatF(38), 68, 'the kitchen at 70 goes down a step');
+    for (const t of ['tăng đèn bếp', 'giảm đèn phòng ngủ', 'chỉnh đèn bếp 70 độ', 'tăng phòng ngủ', 'giảm bếp']) assert.equal(read(t), null, t);
+    assert.deepEqual(read('tăng nhiệt độ trong nhà')?.ids, [37, 38, 39], 'trong nhà is the whole house');
+  });
+
+  it('in auto, the other target stays inside the range too', async () => {
+    // Master bedroom: auto at 66/76 °F, deadband 1.5 °C (2.7 °F), allowed 60–82 °F.
+    const r = (await run('set the master bedroom heat to 82'))!;
+    assert.match(r.response, /^Chat and voice can set master bedroom between 60°F and 79°F/);
+    assert.equal(changes.length, 0);
+    await run('set the master bedroom heat to 75');
+    const last = changes.at(-1)!.change;
+    assert.deepEqual([f(Number(last.heat)), f(Number(last.cool))], [75, 78], 'cooling moved up to keep its distance');
+    assert.match((await run('set the AC in the master bedroom to 60'))!.response, /between 63°F and 82°F/);
+    // A step stops where the nearer target meets the edge, both moving together.
+    views.set(39, view(HOME[2], 'auto', 79, 81));
+    await run('make the master bedroom warmer');
+    assert.deepEqual([f(Number(changes.at(-1)!.change.heat)), f(Number(changes.at(-1)!.change.cool))], [80, 82]);
+    // A target set past the edge on the card: "warmer" doesn't pull it back down.
+    views.set(37, view(HOME[0], 'heat', 84, null));
+    assert.match((await run('make it warmer upstairs'))!.response, /already at 84°F/);
+  });
+
+  it('the language a speaker heard it in, and simplified characters, tell Mandarin from Cantonese', () => {
+    assert.equal(read('空调调到26度')?.lang, 'zh');
+    assert.equal(readTemperatureCommand('把廚房温度調到21度', HOME, 'yue')?.lang, 'yue');
+    assert.equal(readTemperatureCommand('廚房調到21度', HOME, 'zh')?.lang, 'zh');
+  });
+
   it('leaves everything else alone', () => {
     for (const t of [
       'turn on the kitchen lights', 'set the kitchen lights to 50%', 'set the volume to 30 in the kitchen', 'turn up the music',
@@ -100,6 +135,7 @@ describe('setting a thermostat by Chat or voice', () => {
       'set a timer for 10 minutes', 'make it louder', 'set the kitchen to 69 at 6 pm', 'I am cold',
       '廚房幾度？', '開廚房燈', '主人房冷', '主人房好冷', '調高音量', '廚房燈調低啲', '熄冷氣',
       'tăng âm lượng', 'bật đèn bếp', 'nhiệt độ trong bếp bao nhiêu',
+      'set the water heater to 120', 'set the oven temperature to 350', 'turn up the heat lamp', 'set the heater fan to 3',
     ]) assert.equal(read(t), null, t);
   });
 
@@ -119,10 +155,11 @@ describe('setting a thermostat by Chat or voice', () => {
   });
 
   it('in auto, moves the target nearer the number, keeping them apart', async () => {
+    // Both targets are sent, the one not asked about as it was.
     await run('set the master bedroom to 68');
-    assert.deepEqual(changes.at(-1)!.change, { heat: set(68) });
+    assert.deepEqual(changes.at(-1)!.change, { heat: set(68), cool: c(76) });
     await run('set the master bedroom to 78');
-    assert.deepEqual(changes.at(-1)!.change, { cool: set(78) });
+    assert.deepEqual(changes.at(-1)!.change, { heat: set(68), cool: set(78) });
     assert.match((await run('set the AC in the master bedroom to 77'))!.response, /^Master bedroom is set to keep it between 68°F and 77°F\.$/);
   });
 
