@@ -136,7 +136,7 @@ export function sayOpenings(v: OpeningsView, lang: Lang, now: number, aloud: boo
   }
   if (unwatched.length) {
     const w = others(unwatched, lang).replace(/^all /, '').replace(/^the /, '1 ');
-    parts.push({ en: `${w} ${unwatched.length === 1 ? 'isn’t' : 'aren’t'} watched by the alarm, so I can’t tell about ${unwatched.length === 1 ? 'it' : 'them'}.`, yue: `有${w}警報冇監察，唔知閂咗未。`, zh: `有${w}没有警报监控，不知道关了没有。`, vi: `${w} không được báo động theo dõi, không biết đã đóng chưa.` }[lang]);
+    parts.push({ en: `${w} ${unwatched.length === 1 ? 'doesn’t' : 'don’t'} report open or closed, so I can’t tell about ${unwatched.length === 1 ? 'it' : 'them'}.`, yue: `有${w}唔會報開定閂，唔知閂咗未。`, zh: `有${w}不回报开关状态，不知道关了没有。`, vi: `${w} không báo trạng thái đóng mở, không biết đã đóng chưa.` }[lang]);
   }
   if (v.alarm && (v.alarm.connection === 'error' || v.alarm.connection === 'expired')) {
     parts.push({ en: 'The alarm isn’t answering, so the doors and windows may be out of date.', yue: '警報系統冇回應，門窗可能唔係最新。', zh: '警报系统没有回应，门窗可能不是最新的。', vi: 'Hệ thống báo động không phản hồi, cửa có thể chưa cập nhật.' }[lang]);

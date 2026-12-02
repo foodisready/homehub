@@ -699,7 +699,7 @@ Any signed-in user.
 
 | Method | Path | Who | What |
 |---|---|---|---|
-| `GET` | `/api/openings` | any | `{ items, alarm, garageAlert }`. `items`: each garage door (Meross openers) and alarm door and window sensor, `{ key, name, kind: 'garage' \| 'door' \| 'window', state: 'open' \| 'closed' \| 'unknown' \| 'unwatched', openSince, deviceId?, bypassed? }`, garage doors first. `unknown`: not answering; `unwatched`: the alarm panel isn't watching it ("Not Monitored"), so whether it's open isn't known. `alarm`: `{ connection, updatedAt, armed }`, or null with no alarm. `garageAlert`: `{ on, minutes, when: 'dark' \| 'always' }`. |
+| `GET` | `/api/openings` | any | `{ items, alarm, garageAlert }`. `items`: each garage door (Meross openers) and alarm door and window sensor, `{ key, name, kind: 'garage' \| 'door' \| 'window', state: 'open' \| 'closed' \| 'unknown' \| 'unwatched', openSince, deviceId?, bypassed? }`, garage doors first. `unknown`: not answering; `unwatched`: Alarm.com's "Not Monitored": it doesn't report open or closed (the panel still uses it when armed), so whether it's open isn't known. `alarm`: `{ connection, updatedAt, armed }`, or null with no alarm. `garageAlert`: `{ on, minutes, when: 'dark' \| 'always' }`. |
 | `PUT` | `/api/openings/garage-alert` | admin | `{ on?, minutes?, when? }`: the notification when a garage door is left open (minutes 5–240). Answers the saved settings; **400** for a bad value. |
 
 ## Away mode

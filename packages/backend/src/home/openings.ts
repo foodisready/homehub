@@ -15,7 +15,7 @@ import { getCachedState } from '../kasa/device.cache';
 import { alarmView } from '../alarmcom/alarmcom';
 
 export type OpeningKind = 'garage' | 'door' | 'window';
-/** `unwatched`: the alarm panel isn't watching it, so whether it's open isn't known. */
+/** `unwatched`: Alarm.com's "Not Monitored": it doesn't report open or closed (the panel still uses it), so whether it's open isn't known. */
 export type OpeningState = 'open' | 'closed' | 'unknown' | 'unwatched';
 
 export interface Opening {

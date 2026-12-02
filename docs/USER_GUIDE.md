@@ -373,7 +373,7 @@ The **Alarm** card on the Dashboard and the wall display shows:
 
 - **Disarmed** in green or **Armed · Stay** or **Armed · Away** in red, and whether any doors or windows are open.
 - **Arm Stay** and **Arm Away**, or **Disarm**. Arming asks you to confirm. If a door or window is open, it says which and asks before arming anyway: the alarm then bypasses that sensor, so it isn't protected until disarmed. Disarming asks for the alarm PIN every time. After 5 wrong PINs, HomeHub makes everyone wait before trying again, longer after each further miss.
-- **Not watched by alarm:** a sensor the alarm panel isn't watching (Alarm.com calls it "Not Monitored"), so the alarm won't sound if it opens and HomeHub can't tell whether it's open. The card's line counts them ("All doors and windows closed · 4 not watched"); hover over or tap one for why. Change this at the panel or with your alarm company. A bypassed sensor says **Bypassed** instead.
+- **No open/closed status:** a sensor that doesn't report open or closed to Alarm.com (Alarm.com calls it "Not Monitored"), so HomeHub can't tell whether it's open. It's only about reporting: the alarm panel itself still uses the sensor when armed, and still reports its low battery. The card's line counts them ("All doors and windows closed · 4 with no status"); hover over or tap one for why. Your alarm company may be able to turn on reporting. A bypassed sensor says **Bypassed** instead.
 - **Low battery:** when Alarm.com says a sensor's battery is low (the panel beeps for it, and lists it under *2 on the keypad), the card says so on its second line, such as "Low battery: Basement Center Window", and that sensor is listed first when you open the card. See [Low batteries](#low-batteries).
 - Tap the card for every sensor and the latest arming, disarming and doors opening, with who armed or disarmed it from HomeHub. That history is kept as long as Activity.
 
@@ -559,7 +559,7 @@ At the top of **Home** and the wall display, one line says whether the garage do
 - **All closed**, with **Garage ✓**, **Doors ✓** and **Windows ✓** for each kind there is.
 - **Open: Garage Left · 25 min, BACK DOOR · 2 min** in amber when something's open, garage doors first, with how long. More than three are counted ("+2 more").
 - A garage opener that isn't answering is never counted as closed: the line says **Garage Left isn't answering**.
-- **4 not watched by alarm**: sensors the alarm panel isn't watching (Alarm.com says "Not Monitored"). HomeHub can't tell whether they're open, so they're counted apart and never as closed.
+- **4 with no status**: sensors that don't report open or closed to Alarm.com (it says "Not Monitored"); the alarm panel still uses them when armed. HomeHub can't tell whether they're open, so they're counted apart and never as closed.
 - In the corner, whether the alarm is armed: **Alarm off**, **Armed · Stay** or **Armed · Away**.
 
 Tap the line to see each one. An open garage door has **Close**, which asks first ("Close Garage Left?"). Garage doors come from the openers HomeHub controls (see [Meross garage door openers](#meross-garage-door-openers)), and doors and windows from the alarm (see [Alarm system](#alarm-system-alarmcom)); with neither, the line isn't shown. It updates as soon as a door opens or closes.

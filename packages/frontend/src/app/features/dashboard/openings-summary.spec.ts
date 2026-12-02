@@ -13,7 +13,7 @@ describe('what’s open, at a glance', () => {
     const v = view([g('Garage Left', 'closed'), g('Garage Right', 'closed'), s('BACK DOOR', 'door', 'closed'), s('KITCHEN', 'window', 'closed'), s('CENTER BASEMENT', 'window', 'unwatched')]);
     assert.deepEqual(summarize(v, NOW), {
       tone: 'ok', headline: 'All closed',
-      chips: [{ label: 'Garage ✓', tone: 'ok' }, { label: 'Doors ✓', tone: 'ok' }, { label: 'Windows ✓', tone: 'ok' }, { label: '1 not watched by alarm', tone: 'muted' }],
+      chips: [{ label: 'Garage ✓', tone: 'ok' }, { label: 'Doors ✓', tone: 'ok' }, { label: 'Windows ✓', tone: 'ok' }, { label: '1 with no status', tone: 'muted' }],
     });
   });
 

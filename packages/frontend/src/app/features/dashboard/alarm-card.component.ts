@@ -153,7 +153,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
                   @if (s.opener) { <span class="tag" title="From the garage door opener. The alarm doesn’t watch this door.">Opener</span> }
                   @if (s.bypassed) { <span class="tag">Bypassed</span> }
                   @if (s.lowBattery) { <span class="tag">Low battery</span> }
-                  <span class="what" [attr.title]="unwatched(s) ? 'The alarm panel isn’t watching this sensor, so it won’t sound if it opens. Change this at the panel or with your alarm company.' : null">{{ s.state === 'unknown' ? unknownWords(s) : stateWords(s.state) }}@if (s.changedAt && isNotable(s)) { · {{ ago(s.changedAt) }}}</span>
+                  <span class="what" [attr.title]="unwatched(s) ? 'This sensor doesn’t report open or closed to Alarm.com (“Not Monitored”), so HomeHub can’t tell whether it’s open. The alarm panel itself still uses it when armed.' : null">{{ s.state === 'unknown' ? unknownWords(s) : stateWords(s.state) }}@if (s.changedAt && isNotable(s)) { · {{ ago(s.changedAt) }}}</span>
                 </li>
               }
             </ul>
@@ -276,7 +276,7 @@ export class AlarmCardComponent implements OnInit, OnDestroy {
     const open = this.notable().filter((s) => s.state !== 'active');
     if (open.length) return `Open: ${open.map((s) => s.name).join(', ')}`;
     const notWatched = v.sensors.filter((s) => this.unwatched(s)).length;
-    return `All doors and windows closed${notWatched ? ` · ${notWatched} not watched` : ''}`;
+    return `All doors and windows closed${notWatched ? ` · ${notWatched} with no status` : ''}`;
   });
 
   /** Something wrong with the connection, in words; null when all is well. */
@@ -396,10 +396,10 @@ export class AlarmCardComponent implements OnInit, OnDestroy {
   }
 
   isNotable(s: Sensor): boolean { return NOTABLE.has(s.state); }
-  /** Alarm.com's "Not Monitored": the panel isn't watching it (a bypass says so itself). */
+  /** Alarm.com's "Not Monitored": its open/closed isn't reported, though the panel still uses it (a bypass says so itself). */
   unwatched(s: Sensor): boolean { return s.state === 'unknown' && !s.bypassed && /not\s*monitored/i.test(s.label ?? ''); }
   unknownWords(s: Sensor): string {
-    if (/not\s*monitored/i.test(s.label ?? '')) return s.bypassed ? '—' : 'Not watched by alarm';
+    if (/not\s*monitored/i.test(s.label ?? '')) return s.bypassed ? '—' : 'No open/closed status';
     return s.label || '—';
   }
   stateWords(state: SensorState): string { return STATE_WORDS[state] ?? state; }

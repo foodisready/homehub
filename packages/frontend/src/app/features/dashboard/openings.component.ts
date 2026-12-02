@@ -102,8 +102,8 @@ import { alarmWords, since, summarize, type GarageAlert, type Opening, type Open
                 </ul>
               }
               @if (unwatched().length; as n) {
-                <h4>Not watched by alarm</h4>
-                <p class="note">{{ unwatchedNames() }}. The alarm panel isn’t watching {{ n === 1 ? 'this sensor' : 'these sensors' }}, so HomeHub can’t tell whether {{ n === 1 ? 'it’s' : 'they’re' }} open, and the alarm won’t sound if {{ n === 1 ? 'it opens' : 'one opens' }}. Change this at the panel or with your alarm company.</p>
+                <h4>No open/closed status</h4>
+                <p class="note">{{ unwatchedNames() }}. {{ n === 1 ? 'This sensor doesn’t' : 'These sensors don’t' }} report open or closed to Alarm.com (it says “Not Monitored”), so HomeHub can’t tell whether {{ n === 1 ? 'it’s' : 'they’re' }} open. That’s only what’s reported: the alarm panel itself still uses {{ n === 1 ? 'it' : 'them' }} when armed. Your alarm company may be able to turn on reporting.</p>
               }
               @if (stale()) { <p class="note">Alarm.com isn’t answering, so doors and windows may be out of date.</p> }
               @if (error()) { <p class="err" role="alert">{{ error() }}</p> }

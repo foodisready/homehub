@@ -31,8 +31,8 @@ describe('is everything closed?', () => {
 
   it('all closed, with what it can’t tell about said apart', () => {
     assert.equal(sayOpenings(view(HOUSE), 'en', NOW, false)!.response,
-      'Everything\'s closed: both garage doors and all 3 doors and windows. 2 windows aren’t watched by the alarm, so I can’t tell about them.');
-    assert.equal(sayOpenings(view(HOUSE), 'yue', NOW, false)!.response, '全部閂晒：兩道車房門同3個門窗。有2個窗警報冇監察，唔知閂咗未。');
+      'Everything\'s closed: both garage doors and all 3 doors and windows. 2 windows don’t report open or closed, so I can’t tell about them.');
+    assert.equal(sayOpenings(view(HOUSE), 'yue', NOW, false)!.response, '全部閂晒：兩道車房門同3個門窗。有2個窗唔會報開定閂，唔知閂咗未。');
   });
 
   it('open: what and for how long, the rest closed', () => {

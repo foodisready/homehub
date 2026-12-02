@@ -37,7 +37,7 @@ export function summarize(v: OpeningsView, now: number): Summary | null {
   const open = v.items.filter((i) => i.state === 'open');
   const quiet = v.items.filter((i) => i.state === 'unknown' && i.kind === 'garage');
   const unwatched = v.items.filter((i) => i.state === 'unwatched').length;
-  const muted: Chip[] = unwatched ? [{ label: `${unwatched} not watched by alarm`, tone: 'muted' }] : [];
+  const muted: Chip[] = unwatched ? [{ label: `${unwatched} with no status`, tone: 'muted' }] : [];
 
   if (open.length) {
     const shown = open.slice(0, 3).map((o) => `${o.name}${o.openSince ? ` · ${since(o.openSince, now)}` : ''}`);
