@@ -732,6 +732,13 @@ describe('Sonos speakers', () => {
         ['唱沉默是金許冠傑張國榮喺廚房喇叭', { op: 'play', what: '沉默是金許冠傑張國榮', room: '廚房喇叭', lang: 'yue' }],
         ['枪沉默是金许冠杰张国荣喺厨房喇叭。', { op: 'play', what: '沉默是金许冠杰张国荣', room: '厨房喇叭', lang: 'yue' }],
         ['喺廚房唱首十年', { op: 'play', what: '十年', room: '廚房' }], ['唱片', null],
+        // The room first, with no 喺 (from Chat, 2026-12-02): a speaker word or a room with a speaker.
+        ['廚房喇叭唱沉默是金許冠傑', { op: 'play', what: '沉默是金許冠傑', room: '廚房喇叭', lang: 'yue' }],
+        ['廚房喇叭播沉默是金許冠傑張國榮', { op: 'play', what: '沉默是金許冠傑張國榮', room: '廚房喇叭' }],
+        ['廚房播陳奕迅嘅歌', { op: 'play', what: '陳奕迅', kind: 'artist', room: '廚房' }],
+        ['厨房音响播放十年', { op: 'play', what: '十年', room: '厨房音响', lang: 'zh' }],
+        ['廚房喇叭暫停', { op: 'pause', room: '廚房喇叭' }],
+        ['電視播新聞', null],
         // Missed by voice (2026-12-01): "on the music" was read as a room, and 開音樂 wasn't known.
         ['Turn on the music.', { op: 'resume', room: undefined }], ['turn on the music in the kitchen', { op: 'resume', room: 'kitchen' }],
         ['開音樂', { op: 'resume', lang: 'yue' }], ['打开音乐', { op: 'resume', lang: 'zh' }], ['turn on the kitchen lights', null],

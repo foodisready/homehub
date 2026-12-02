@@ -163,6 +163,10 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
     if (m) { room = m[1]; s = s.slice(m[0].length); }
     m = !rooms ? null : /(.+?)(?:喺|在)([^喺在]+?)(?:度|播|播放|那里|這裡|这里)?$/.exec(s);
     if (!room && m && /^(?:播|放|唱|槍|枪|下一首|上一首|大|細|细|小|暫停|暂停|停|繼續|继续|音量)/.test(m[1])) { room = m[2]; s = m[1]; }
+    // The room first, with no 喺: 廚房喇叭唱沉默是金, 廚房播歌. Only a speaker word (喇叭, 音響) or a room with
+    // a speaker, so a song can't be cut in two.
+    m = !rooms || room ? null : /^(.{1,12}?)(?=播放|播|唱(?!片)|槍|枪|放(?:首|一首|張|张|啲|些)|下一首|上一首|暫停|暂停|繼續|继续|音量)/.exec(s);
+    if (m && (/(?:喇叭|音響|音响|揚聲器|扬声器|sonos|speaker)$/i.test(m[1].trim()) || speakerForRoom(m[1].trim()))) { room = m[1].trim(); s = s.slice(m[0].length); }
     s = s.trim();
     for (const [re, op] of ZH_CONTROLS) if (re.test(s)) return { op, lang, ...(room ? { room } : {}) };
     const vol = /^(?:音量|聲量|声量|(?:聲|声)音)(?:調|调|較|校|設|设|開|开)?(?:到|成|做|去)?(\d{1,3}|[一二兩两三四五六七八九十百〇零]+)(?:度|%)?$/.exec(s);
