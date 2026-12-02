@@ -16,6 +16,7 @@ const TMP_BASE = fs.mkdtempSync(path.join(os.tmpdir(), 'homehub-commands-test-')
 
 let db: Database.Database;
 let commands: typeof import('./commands');
+let findDeviceGroup: typeof import('./find-device').findDeviceGroup;
 
 const calls: { ip: string; state: boolean }[] = [];
 let failing = false;
@@ -26,6 +27,7 @@ describe('chat commands', () => {
     const { getDb } = await import('../db');
     const { getDriver } = await import('../drivers/registry');
     commands = await import('./commands');
+    ({ findDeviceGroup } = await import('./find-device'));
     db = getDb();
 
     getDriver('kasa').setPower = async (ip: string, state: boolean) => {
@@ -388,6 +390,34 @@ describe('chat commands', () => {
           assert.deepEqual(switched(), ['10.0.0.1=true', '10.0.0.3=true']);
         });
       }
+
+      it('a pair named without left or right is both of them (from Chat: "Turn on Brenden\'s bedside lamp")', async () => {
+        db.prepare("UPDATE devices SET alias = 'Brenden''s left bedside lamp' WHERE alias = 'My office lamp'").run();
+        db.prepare("UPDATE devices SET alias = 'Brenden''s right bedside lamp' WHERE alias = 'Media long lamp'").run();
+        try {
+          for (const text of ["Turn on Brenden's bedside lamp", "turn on brenden's bedside lamps"]) {
+            calls.length = 0;
+            await commands.runPowerCommand(text);
+            assert.deepEqual(switched(), ['10.0.0.1=true', '10.0.0.3=true'], text);
+          }
+          calls.length = 0;
+          await commands.runPowerCommand("turn off brenden's left bedside lamp");
+          assert.deepEqual(switched(), ['10.0.0.1=false'], 'one named, one switched');
+        } finally {
+          db.prepare("UPDATE devices SET alias = 'My office lamp' WHERE alias = 'Brenden''s left bedside lamp'").run();
+          db.prepare("UPDATE devices SET alias = 'Media long lamp' WHERE alias = 'Brenden''s right bedside lamp'").run();
+        }
+      });
+
+      it('a room said in Chinese is the room named in English (熄廚房)', async () => {
+        db.prepare("UPDATE devices SET room = 'Kitchen' WHERE alias IN ('My office lamp', 'Media long lamp')").run();
+        assert.deepEqual(findDeviceGroup('廚房').map((d) => d.alias).sort(), ['Media long lamp', 'My office lamp']);
+        assert.deepEqual(findDeviceGroup('车库'), [], 'not the garage');
+        db.prepare("INSERT INTO devices (alias, ip, room, driver_type) VALUES ('Kitchen camera', '10.0.0.99', 'Kitchen', 'wyze')").run();
+        try {
+          assert.ok(!findDeviceGroup('廚房').some((d) => d.alias === 'Kitchen camera'), 'a camera stays as it is');
+        } finally { db.prepare("DELETE FROM devices WHERE alias = 'Kitchen camera'").run(); }
+      });
 
       it("doesn't take a room for a name without lights or lamps", async () => {
         assert.equal(await commands.runPowerCommand("turn on brenden's"), null);

@@ -95,11 +95,53 @@ export function findDeviceGroup(name: string): NamedDevice[] {
   const room = devices.filter((d) => typeof d.room === 'string' && normalize(d.room) === wanted);
   if (room.length) return room;
 
+  // 熄廚房: a room said in Chinese, for a room named in English, as "turn off the kitchen".
+  const said = ZH_ROOMS.find(([re]) => re.test(name.trim()))?.[1];
+  if (said) {
+    // Not its cameras: 開客廳 means the lights, and a camera paused for privacy stays paused.
+    const inRoom = devices.filter((d) => typeof d.room === 'string' && roomKeys(d.room).some((k) => said.includes(k))
+      && d.driver_type !== 'wyze' && d.driver_type !== 'ring');
+    if (inRoom.length) return inRoom;
+  }
+
   const group = devices.filter((d) =>
     namesOf(d).slice(1).some((nickname) => singular(normalize(nickname)) === singular(wanted)));
   if (group.length > 1) return group;
 
+  const sides = sideBySide(wanted, devices);
+  if (sides.length) return sides;
+
   return roomLights(wanted, name, devices);
+}
+
+/**
+ * Rooms said in Chinese, for rooms named in English. Not the garage: 車房 alone isn't taken as every
+ * device there (its door). Cameras are left out (above).
+ */
+const ZH_ROOMS: [RegExp, string[]][] = [
+  [/^(?:廚房|厨房)$/, ['kitchen']],
+  [/^(?:客廳|客厅|大廳|大厅)$/, ['living room', 'living', 'family room']],
+  [/^(?:主人房|主卧|主臥|主卧室|主臥室)$/, ['master bedroom', 'master room', 'master']],
+  [/^(?:書房|书房)$/, ['office', 'study']],
+  [/^(?:飯廳|饭厅|餐廳|餐厅)$/, ['dining room', 'dining']],
+  [/^(?:地庫|地库|地下室)$/, ['basement']],
+];
+
+/** Words that tell two of a pair apart: "Brenden's left bedside lamp" and "… right …". */
+const SIDE = new Set(['left', 'right', 'upper', 'lower', 'front', 'back', 'top', 'bottom', 'inner', 'outer', 'north', 'south', 'east', 'west']);
+
+/**
+ * "Brenden's bedside lamp(s)": the name of a pair without the word that tells them apart, meaning both
+ * (from Chat, 2026-12-02). Only when two or more fit, each differing by that one word.
+ */
+function sideBySide(wanted: string, devices: NamedDevice[]): NamedDevice[] {
+  const w = singular(wanted);
+  if (w.split(' ').length < 2) return [];
+  const fits = devices.filter((d) => namesOf(d).some((n) => {
+    const a = singular(normalize(n)).split(' ');
+    return a.some((word, i) => SIDE.has(word) && [...a.slice(0, i), ...a.slice(i + 1)].join(' ') === w);
+  }));
+  return fits.length >= 2 ? fits : [];
 }
 
 /**

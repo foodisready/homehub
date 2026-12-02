@@ -665,6 +665,10 @@ To switch several devices together, give them the same nickname. If two plugs bo
 
 "**Room** lights" or "**room** lamps", such as "turn on Brenden's lights", switches the lights in that room. A room also answers to its name without "room", so "Brenden's" means "Brenden's room". Protected devices, and ones named as something else, such as a fan or TV, are left out. A nickname that matches the words wins.
 
+A pair named without the word that tells them apart is both: with "Brenden's left bedside lamp" and "Brenden's right bedside lamp", "turn on Brenden's bedside lamp" turns on both. The words are left and right, front and back, upper and lower, top and bottom, inner and outer, and north, south, east and west.
+
+A room said in Cantonese or Mandarin is the room named in English: 熄廚房 turns off what's in the Kitchen, as "turn off the kitchen" does. It works for 廚房, 客廳, 主人房, 書房, 飯廳 and 地庫 (and their Mandarin forms). Cameras are left as they are, so 開客廳 never resumes a paused camera, and 車房 alone isn't taken as the garage door.
+
 ### Teach HomeHub what you meant
 
 When Chat or voice doesn't understand a command, it's listed under **Settings → Teach HomeHub** (administrators only). Select **Teach**, check the words, then choose the devices or the scene you meant and select **Save**. HomeHub saves the words as a nickname for those devices, or as another name for the scene, so the same command works next time, in Chat and by voice. Select **Ignore** for anything that isn't a command, such as a question.
