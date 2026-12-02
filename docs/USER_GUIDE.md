@@ -67,6 +67,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Lock HomeHub on a phone](#lock-homehub-on-a-phone)
 - [Remote access](#remote-access)
 - [Health](#health)
+  - [Low batteries](#low-batteries)
   - [Restart the voice bridge](#restart-the-voice-bridge)
   - [Go back a version](#go-back-a-version)
 - [Voice control](#voice-control)
@@ -371,6 +372,7 @@ The **Alarm** card on the Dashboard and the wall display shows:
 
 - **Disarmed** in green or **Armed · Stay** or **Armed · Away** in red, and whether any doors or windows are open.
 - **Arm Stay** and **Arm Away**, or **Disarm**. Arming asks you to confirm. If a door or window is open, it says which and asks before arming anyway: the alarm then bypasses that sensor, so it isn't protected until disarmed. Disarming asks for the alarm PIN every time. After 5 wrong PINs, HomeHub makes everyone wait before trying again, longer after each further miss.
+- **Low battery:** when Alarm.com says a sensor's battery is low (the panel beeps for it, and lists it under *2 on the keypad), the card says so on its second line, such as "Low battery: Basement Center Window", and that sensor is listed first when you open the card. See [Low batteries](#low-batteries).
 - Tap the card for every sensor and the latest arming, disarming and doors opening, with who armed or disarmed it from HomeHub. That history is kept as long as Activity.
 
 A few things to know:
@@ -1076,6 +1078,16 @@ To reach HomeHub away from home, set up [Remote Access](./REMOTE_ACCESS.md). Don
 **More → Health** shows whether HomeHub is working, in plain words: its services, devices that aren't responding, voice speakers, the nightly backup, disk space and the computer's temperature. A ring at the top counts the checks that are fine and those that need a look, and **Check again** runs them all now. Below it, a tile for each area (HomeHub, Devices, Voice, Data, Computer and Settings) says how it's doing, with a yellow **Look** badge when something there needs a look, or a red **Fix** when something is wrong. Tap a tile for its checks, problems first, each with what to do about it; the arrow at the top, or your phone's Back button, goes back. Admins also see a notice on the Home page when something needs a look.
 
 HomeHub checks its computer's temperature every minute, so Health also says how hot it got in the last day if that was hotter than now. On a Raspberry Pi, it also shows whether the Pi is getting enough power. Admins get a notification when the computer stays at 80 °C or more for 5 minutes, which is where a Raspberry Pi starts slowing itself down, or when a Pi reports low power. Each notification is sent at most once every 6 hours.
+
+### Low batteries
+
+HomeHub watches the batteries of the devices that report one: the alarm's door, window and motion sensors (Alarm.com's low-battery flag, the one the panel beeps for) and Ring battery cameras at 20% or less.
+
+- **Health** has a **Batteries** line under Devices that names each low one, such as "Basement Center Window (alarm sensor)", so administrators also see **needs a look** on Home. The alarm card shows its own sensors' low batteries to everyone.
+- **A notification** goes to every phone with HomeHub's notifications on when a battery first goes low, such as "🔋 Basement Center Window: battery low", and once more a week later if it's still low. It isn't sent again every day. A battery that reads fine for a day after it's replaced is forgotten, so the next time it runs low you're told again.
+- **Ask** in Chat or a voice speaker: "which batteries are low?", 邊啲電池就嚟冇電？, 哪些电池快没电了？ or "Pin nào sắp hết?". Chat names them; a speaker answering in Cantonese, Mandarin or Vietnamese says how many and of what, since its voice can't say the sensors' English names, and points you to Health for which.
+
+Most alarm sensors take a 3 V lithium cell, such as a CR2032 or CR123A; the type is printed inside the sensor's cover. After you replace it, the panel and HomeHub clear the warning by themselves once the sensor next reports, which can take a few hours.
 
 ### Restart the voice bridge
 

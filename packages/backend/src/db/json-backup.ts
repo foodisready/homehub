@@ -347,6 +347,8 @@ export const THIS_HOMEHUB_ONLY = [
   'ring_token',
   // Alarm.com's trusted-device token: made for this HomeHub when its code was entered.
   'alarmcom_trust',
+  // Which low batteries this HomeHub has told people about (devices/batteries.ts): a backup tells nobody.
+  'battery_alerts',
   // Pairing between an active HomeHub and its backup (backup-sync.ts): each side's own.
   'backup_sync_serve', 'backup_sync_follow',
   // What this HomeHub spent on Claude this month.

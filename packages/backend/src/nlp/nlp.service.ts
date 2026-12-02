@@ -1,6 +1,7 @@
 import { answerAppNamesQuestion } from './app-names';
 import { runMusicCommand, runMusicRoomAnswer } from './music';
 import { runHomeAgainCommand } from './home-again';
+import { runBatteryQuestion } from './battery-question';
 import { runThermostatCommand, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
 import { writtenDegrees } from './spoken';
 import { runPageCommand } from '../family/page';
@@ -724,6 +725,9 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
     if (stated.offer) setPending(who, stated.offer);
     return { response: stated.response, actions: stated.actions };
   }
+  // "Which batteries are low?", 邊啲電池就嚟冇電？: only read.
+  const batteries = await runBatteryQuestion(text, who);
+  if (batteries) return { response: batteries.response, actions: batteries.actions };
   // "What does Alexa call the kitchen lights?": only read, and before the commands, as "call" isn't one.
   const appNames = answerAppNamesQuestion(text);
   if (appNames) return { response: appNames.response, actions: [] };

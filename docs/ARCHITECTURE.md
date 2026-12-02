@@ -76,7 +76,7 @@ Responsibilities:
 
 - Exposes plug controls as MCP tools over StreamableHTTP transport
 - Allows external AI agents (Claude Desktop, Cursor, custom bots) to control the hub
-- Tool registry: `list_devices`, `set_power_state`, `set_thermostat` (the target temperature, inside the thermostat's allowed range; with Claude it becomes a "Should I set …?" question, done on a yes), `get_energy_metrics`, `get_all_states`, `create_schedule`, `get_sunrise_sunset`, `get_weather` (Open-Meteo, `home/weather.ts`). The time, the date and the weather are also answered by rules in `nlp/questions.ts`, before any model
+- Tool registry: `list_devices`, `set_power_state`, `set_thermostat` (the target temperature, inside the thermostat's allowed range; with Claude it becomes a "Should I set …?" question, done on a yes), `get_energy_metrics`, `get_low_batteries` (read only: alarm sensors and Ring battery cameras, from `devices/batteries.ts`, which also tells everyone by notification once when a battery goes low and a week later if it still is), `get_all_states`, `create_schedule`, `get_sunrise_sunset`, `get_weather` (Open-Meteo, `home/weather.ts`). The time, the date and the weather are also answered by rules in `nlp/questions.ts`, before any model
 
 ### `scheduler` — Node.js v24
 

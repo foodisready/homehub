@@ -230,6 +230,8 @@ httpServer.listen(PORT, async () => {
   void import('./thermostat/schedule').then(({ startThermostatSchedules }) => startThermostatSchedules());
   // Away mode: thermostats, lived-in lights, and ending on the day you're back.
   void import('./home/away').then(({ startAwayMode }) => startAwayMode());
+  // Low batteries: told once by notification, and again a week later if still low.
+  void import('./devices/batteries').then(({ startBatteryWatch }) => startBatteryWatch());
 
   // Daily DB backup: run once at startup, then every 24 hours
   runBackup();

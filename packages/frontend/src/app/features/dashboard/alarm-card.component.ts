@@ -123,6 +123,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
             <span class="title">Alarm@if (v.partitions.length) {<span class="state" [class.wait]="!!pending()">{{ pending() ? pendingWords() : armWords() }}</span>}</span>
             @if (problem(); as p) { <span class="line warn">{{ p }}</span> }
             @else { <span class="line" [class.hot]="openCount() > 0">{{ summary() }}</span> }
+            @if (lowBattery(); as b) { <span class="line warn">Low battery: {{ b }}</span> }
           </span>
           <span class="chev" aria-hidden="true">{{ open() ? '▲' : '▼' }}</span>
         </button>
@@ -257,8 +258,15 @@ export class AlarmCardComponent implements OnInit, OnDestroy {
     return [...v.sensors, ...garage];
   });
   readonly notable = computed(() => this.doors().filter((s) => this.isNotable(s)));
+  // Open first, then a low battery (the panel beeps for it), then by name.
   readonly sorted = computed(() => [...this.doors()]
-    .sort((a, b) => Number(this.isNotable(b)) - Number(this.isNotable(a)) || a.name.localeCompare(b.name, undefined, { numeric: true })));
+    .sort((a, b) => Number(this.isNotable(b)) - Number(this.isNotable(a)) || Number(b.lowBattery) - Number(a.lowBattery)
+      || a.name.localeCompare(b.name, undefined, { numeric: true })));
+  /** The sensors whose battery is low, by name, for the card's second line; null when none. */
+  readonly lowBattery = computed(() => {
+    const low = (this.view()?.sensors ?? []).filter((s) => s.lowBattery).map((s) => s.name);
+    return low.length ? low.join(', ') : null;
+  });
 
   readonly summary = computed(() => {
     const v = this.view();

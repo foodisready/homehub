@@ -201,6 +201,17 @@ function sensors(): HealthItem[] {
     : { id: 'sensors', group: 'Devices', label: 'Water sensors', level: 'ok', detail: `All ${rows.length} reporting` }];
 }
 
+/** Low batteries: the alarm's sensors and Ring's battery cameras (devices/batteries.ts). */
+async function batteries(): Promise<HealthItem[]> {
+  const { batteryStatus, describe } = await import('../devices/batteries');
+  const { checked, low } = await batteryStatus();
+  const base: Pick<HealthItem, 'id' | 'group' | 'label'> = { id: 'batteries', group: 'Devices', label: 'Batteries' };
+  if (low.length) {
+    return [{ ...base, level: 'warn', link: '/', detail: `Low: ${list(low.map(describe))}. Replace or charge ${low.length === 1 ? 'it' : 'them'} soon. The battery type is printed inside the sensor's cover; most alarm sensors take a 3 V lithium cell, such as a CR2032 or CR123A.` }];
+  }
+  return checked ? [{ ...base, level: 'ok', detail: 'None low' }] : [];
+}
+
 function voice(now: number): HealthItem[] {
   // Only the active server runs voice; a backup's bridge waits by design.
   const enabled = getVoiceSettings().enabled && roleStatus().role === 'active';
@@ -393,6 +404,7 @@ export async function checkHealth(opts: { probe?: Probe; now?: number; dataDir?:
     ...cameraPictures(now),
     ...ring(),
     ...sensors(),
+    ...(await batteries()),
     ...(await sharing()),
     ...voice(now),
     ...backups(dataDir, now),

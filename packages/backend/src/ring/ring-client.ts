@@ -36,6 +36,8 @@ export interface RingCam {
   isDoorbell: boolean;
   hasBattery: boolean;
   offline: boolean;
+  /** A battery camera's charge now, 0–100; null for a wired one, or when Ring doesn't say. */
+  battery?(): number | null;
   /** A picture: Ring's of an event when `uuid` is given, a new one otherwise. */
   snapshot(uuid?: string): Promise<Buffer>;
   /** Calls `listener` for each doorbell press and motion. Returns a function that stops it. */
@@ -165,6 +167,10 @@ function toCam(camera: Lib, home: string | null = null): RingCam {
     isDoorbell: !!camera.isDoorbot,
     hasBattery: !!camera.hasBattery,
     offline: !!camera.isOffline,
+    battery(): number | null {
+      const n = camera.batteryLevel;
+      return typeof n === 'number' && Number.isFinite(n) ? n : null;
+    },
     async snapshot(uuid?: string): Promise<Buffer> {
       return Buffer.from(await camera.getSnapshot(uuid ? { uuid } : undefined));
     },

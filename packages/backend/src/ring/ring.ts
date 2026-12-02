@@ -318,6 +318,8 @@ export interface CameraStatus extends AddedCamera {
   /** null while HomeHub isn't connected to Ring. */
   offline: boolean | null;
   hasBattery: boolean;
+  /** A battery camera's charge, 0–100, when Ring says. */
+  batteryLevel: number | null;
   lastDingAt: string | null;
   lastMotionAt: string | null;
   /** End-to-end encryption is on, so Ring gives HomeHub no pictures. */
@@ -340,6 +342,7 @@ export function cameraStatuses(): CameraStatus[] {
       isDoorbell: cam?.isDoorbell ?? false,
       offline: cam ? cam.offline : null,
       hasBattery: cam?.hasBattery ?? false,
+      batteryLevel: cam?.hasBattery ? cam.battery?.() ?? null : null,
       lastDingAt: iso(last.ding),
       lastMotionAt: iso(last.motion),
       encrypted: last.encrypted === true,

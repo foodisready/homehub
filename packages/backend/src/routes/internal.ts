@@ -1,5 +1,6 @@
 import { runMusicCommand, runMusicRoomAnswer } from '../nlp/music';
 import { runThermostatCommand } from '../nlp/thermostat-command';
+import { runBatteryQuestion } from '../nlp/battery-question';
 import { runHomeAgainCommand } from '../nlp/home-again';
 import { runPageCommand } from '../family/page';
 import { announcementDone, answerAsk, openAsks, pendingAnnouncements } from '../family/reminders';
@@ -168,6 +169,13 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // commands, whose verbs are in it. A garage door found open is offered to be closed, to a bridge that
   // listens for the yes.
   const listens = ask === true || questions === true;
+  // "Which batteries are low?", 邊啲電池就嚟冇電？: from the alarm's sensors and Ring's cameras.
+  const batteries = await runBatteryQuestion(said ?? spoken, 'voice', language);
+  if (batteries) {
+    recordVoiceCommand(said ?? text.trim(), true);
+    if (canSay || batteries.lang === 'en') return res.json(sayIt(batteries, batteries.lang as VoiceLanguage));
+    return res.json({ handled: true, response: batteries.response, actions: batteries.actions });
+  }
   const stated = answerStateQuestion(said ?? spoken, language, listens);
   if (stated) {
     recordVoiceCommand(said ?? text.trim(), true);

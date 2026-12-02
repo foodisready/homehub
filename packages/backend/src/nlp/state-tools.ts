@@ -55,6 +55,15 @@ export const STATE_TOOLS = [
       parameters: { type: 'object', properties: {} },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'get_low_batteries',
+      description: 'Devices whose battery is low: the alarm\'s door, window and motion sensors (the ones its panel beeps for), and '
+        + 'Ring battery cameras at 20% or less. Use for "which batteries are low?" or "why is the alarm panel beeping?".',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
 ] as const;
 
 export const STATE_TOOL_NAMES = new Set<string>(STATE_TOOLS.map((t) => t.function.name));
@@ -150,6 +159,11 @@ export async function runStateTool(name: string, args: Record<string, unknown>):
         const devices = group.length ? group : [one!.device as Row];
         const thermostats = devices.some(isThermostat) ? await listThermostats() : [];
         return { unit: temperatureUnit() === 'F' ? 'Fahrenheit' : 'Celsius', devices: devices.map((d) => deviceFacts(d, thermostats)) };
+      }
+      case 'get_low_batteries': {
+        const { lowBatteries } = await import('../devices/batteries');
+        const low = await lowBatteries();
+        return { low: low.map((b) => ({ name: b.name, kind: b.kind === 'ring-camera' ? 'Ring camera' : 'alarm sensor', ...(b.level !== null ? { percent: b.level } : {}) })) };
       }
       case 'get_water_sensors':
         return waterSensors();
