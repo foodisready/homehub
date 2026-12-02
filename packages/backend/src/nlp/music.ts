@@ -154,10 +154,10 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
     const lang: Lang = !cantonese && (simplified || MANDARIN.test(t) || /[的在了吧些点继续乐声这们么个调换转头开关听说过灯]|什么|一下/.test(t)) ? 'zh' : 'yue';
     let s = t.replace(/^(?:唔該|唔该|請|请|幫我|帮我|麻煩你?|麻烦你?)/, '').replace(/(?:吖|啦|呀|吧|唔該|唔该|謝謝|谢谢)$/, '').trim();
     let room: string | undefined;
-    let m = !rooms ? null : /^(?:喺|在|去)(.+?)(?:度|那里|那裡|這裡|这里|呢度)?(?=播|放|下一首|上一首|大|細|细|小|暫停|暂停|停|繼續|继续|音量)/.exec(s);
+    let m = !rooms ? null : /^(?:喺|在|去)(.+?)(?:度|那里|那裡|這裡|这里|呢度)?(?=播|放|唱|槍|枪|下一首|上一首|大|細|细|小|暫停|暂停|停|繼續|继续|音量)/.exec(s);
     if (m) { room = m[1]; s = s.slice(m[0].length); }
     m = !rooms ? null : /(.+?)(?:喺|在)([^喺在]+?)(?:度|播|播放|那里|這裡|这里)?$/.exec(s);
-    if (!room && m && /^(?:播|放|下一首|上一首|大|細|细|小|暫停|暂停|停|繼續|继续|音量)/.test(m[1])) { room = m[2]; s = m[1]; }
+    if (!room && m && /^(?:播|放|唱|槍|枪|下一首|上一首|大|細|细|小|暫停|暂停|停|繼續|继续|音量)/.test(m[1])) { room = m[2]; s = m[1]; }
     s = s.trim();
     for (const [re, op] of ZH_CONTROLS) if (re.test(s)) return { op, lang, ...(room ? { room } : {}) };
     const vol = /^(?:音量|聲量|声量|(?:聲|声)音)(?:調|调|較|校|設|设|開|开)?(?:到|成|做|去)?(\d{1,3}|[一二兩两三四五六七八九十百〇零]+)(?:度|%)?$/.exec(s);
@@ -165,8 +165,10 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
       const level = chineseNumber(vol[1]);
       if (level !== null && level <= 100) return { op: 'volume', level, lang, ...(room ? { room } : {}) };
     }
-    // 播 or 播放 anything; 放 only with what's played after it (放水 isn't music).
-    m = /^(?:播放|播)(.+)$/.exec(s) ?? /^放((?:首|一首|張|张|啲|些|吓|下)?.+?(?:嘅|的)?(?:歌|專輯|专辑|歌單|歌单).*|(?:首|一首|張|张).+)$/.exec(s);
+    // 播 or 播放 anything; 放 only with what's played after it (放水 isn't music). 唱 ("sing") too, as
+    // people ask for a song: 唱沉默是金. The voice speaker often hears 唱 as 槍 (cheung3, coeng1), and
+    // nothing else HomeHub does starts with 槍, so that's taken as 唱 (2026-12-01). Not 唱片 (a record).
+    m = /^(?:播放|播|唱(?!片)|槍|枪)(.+)$/.exec(s) ?? /^放((?:首|一首|張|张|啲|些|吓|下)?.+?(?:嘅|的)?(?:歌|專輯|专辑|歌單|歌单).*|(?:首|一首|張|张).+)$/.exec(s);
     if (!m) return null;
     const what = chineseWhat(m[1]);
     if (!what) return { op: 'resume', lang, ...(room ? { room } : {}) };

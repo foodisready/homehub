@@ -257,7 +257,7 @@ Speakers grouped in the Sonos app play together: play, pause and skip on any of 
 
 Say what to play, in Chat, to Siri or to a voice speaker, in English, Cantonese, Mandarin or Vietnamese:
 
-- **A song, album, artist or playlist:** "play Good Riddance by Green Day in the kitchen", "play the album Dookie", "play my Sunday Chill playlist", "play some Jacky Cheung", 喺廚房播陳奕迅嘅歌, 播首十年, 播放周杰伦的专辑, "phát bài Diễm Xưa ở phòng khách", "phát nhạc Trịnh Công Sơn".
+- **A song, album, artist or playlist:** "play Good Riddance by Green Day in the kitchen", "play the album Dookie", "play my Sunday Chill playlist", "play some Jacky Cheung", 喺廚房播陳奕迅嘅歌, 播首十年, 唱沉默是金許冠傑張國榮喺廚房喇叭 (唱, "sing", works as 播), 播放周杰伦的专辑, "phát bài Diễm Xưa ở phòng khách", "phát nhạc Trịnh Công Sơn".
 - **The controls:** "next song", "previous song", "louder", "quieter", "volume 30", "pause the music", "resume the music" or "play music" (carry on), "play it again" or "start over" (the song from the beginning); 下一首, 上一首, 大聲啲, 細聲啲, 音量調到三十, 暫停音樂, 繼續播, 從頭播; 下一首, 大声点, 小声点, 暂停音乐, 继续播放, 从头播放; "bài tiếp theo", "to lên", "nhỏ lại", "âm lượng 30", "tạm dừng nhạc", "tiếp tục phát nhạc", "phát lại từ đầu". A radio station can't start over.
 
 HomeHub says what it chose, such as "Playing Good Riddance (Time of Your Life) by Green Day on Kitchen Sonos", and Chat tags it **Playing: …**. It looks in this order:

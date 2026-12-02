@@ -728,6 +728,10 @@ describe('Sonos speakers', () => {
         ['喺廚房播陳奕迅嘅歌', { op: 'play', what: '陳奕迅', kind: 'artist', room: '廚房', lang: 'yue' }],
         ['播陳奕迅嘅十年', { op: 'play', what: '十年', by: '陳奕迅', lang: 'yue' }],
         ['播放周杰伦的专辑', { op: 'play', what: '周杰伦', kind: 'album', lang: 'zh' }],
+        // Asked of the voice speaker: 唱 for play, heard as 枪, the singers straight after the song.
+        ['唱沉默是金許冠傑張國榮喺廚房喇叭', { op: 'play', what: '沉默是金許冠傑張國榮', room: '廚房喇叭', lang: 'yue' }],
+        ['枪沉默是金许冠杰张国荣喺厨房喇叭。', { op: 'play', what: '沉默是金许冠杰张国荣', room: '厨房喇叭', lang: 'yue' }],
+        ['喺廚房唱首十年', { op: 'play', what: '十年', room: '廚房' }], ['唱片', null],
         ['下一首', { op: 'next' }], ['大聲啲', { op: 'louder', lang: 'yue' }], ['细声点', { op: 'quieter', lang: 'zh' }],
         ['音量調到三十', { op: 'volume', level: 30 }], ['暫停音樂', { op: 'pause' }],
         ['phát bài Diễm Xưa', { op: 'play', what: 'Diễm Xưa', kind: 'track', lang: 'vi' }],
