@@ -13,6 +13,7 @@ import { requireAdmin } from '../middleware/auth';
 import { logger } from '../logger';
 import { setHomeOnly } from '../auth/home-only';
 import { disconnectAway } from '../socket';
+import { nicknameProblem } from '../family/page';
 
 export const usersRouter = Router();
 
@@ -98,7 +99,7 @@ usersRouter.put('/:id/nicknames', (req: Request, res: Response) => {
   const target = findUserById(targetId);
   if (!target) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
   try {
-    const nicknames = setUserNicknames(target.id, (req.body as { nicknames?: unknown })?.nicknames);
+    const nicknames = setUserNicknames(target.id, (req.body as { nicknames?: unknown })?.nicknames, (n) => nicknameProblem(n, target.id));
     logger.info({ changedBy: requestor.name, targetUser: target.name, count: nicknames.length }, 'Nicknames changed');
     res.json({ id: target.id, nicknames });
   } catch (err) {

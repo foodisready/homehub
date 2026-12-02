@@ -70,7 +70,7 @@ export class NicknameError extends Error {}
  * Saves what the family calls a person. Each up to 30 characters, at most 10, and none that's another
  * person's name or nickname (the intercom wouldn't know whom to page).
  */
-export function setUserNicknames(userId: number, given: unknown): string[] {
+export function setUserNicknames(userId: number, given: unknown, problem: (nickname: string) => string | null = () => null): string[] {
   if (!Array.isArray(given) || given.some((n) => typeof n !== 'string')) throw new NicknameError('nicknames must be a list of names');
   const key = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
   const names = [...new Map((given as string[]).map((n) => n.normalize('NFC').replace(/\s+/g, ' ').trim()).filter(Boolean).map((n) => [key(n), n])).values()];
@@ -79,6 +79,8 @@ export function setUserNicknames(userId: number, given: unknown): string[] {
   if (long) throw new NicknameError(`“${long.slice(0, 30)}…” is too long: 30 characters at most.`);
   const others = getDb().prepare('SELECT id, name, nicknames FROM users WHERE id != ?').all(userId) as { id: number; name: string; nicknames: string | null }[];
   for (const n of names) {
+    const why = problem(n);
+    if (why) throw new NicknameError(why);
     const taken = others.find((o) => key(o.name) === key(n) || nicknamesOf(o.nicknames).some((x) => key(x) === key(n)));
     if (taken) throw new NicknameError(`“${n}” is already ${taken.name}’s.`);
   }

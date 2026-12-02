@@ -1043,7 +1043,7 @@ You can also add someone by typing a name and password under **Settings → Peop
 
 Everyone can switch devices and set timers. Only administrators can add, edit or remove devices, or change settings.
 
-**Nicknames** under each person are what the family calls them, such as 卓羲, 媽媽 or Grandma. Type one and press **Add** or Enter; it's saved straight away, and ✕ on a tag removes it. Then "叫卓羲落嚟食飯", "tell Grandma dinner is ready" or "gọi Bà xuống ăn cơm" pages that person by the [Intercom](#intercom): on every speaker, said with the name you used ("卓羲，Jeff話：落嚟食飯"), and on their phone. Each nickname belongs to one person: HomeHub won't save one that's already someone else's name or nickname.
+**Nicknames** under each person are what the family calls them, such as 卓羲, 媽媽 or Grandma. Type one and press **Add** or Enter; it's saved straight away, and ✕ on a tag removes it. Then "叫卓羲落嚟食飯", "tell Grandma dinner is ready" or "gọi Bà xuống ăn cơm" pages that person by the [Intercom](#intercom): on every speaker, said with the name you used ("卓羲，Jeff話：落嚟食飯"), and on their phone. Each nickname belongs to one person: HomeHub won't save one that's already someone else's name or nickname, or a room's or speaker's name (pages to the kitchen stay the kitchen's).
 
 ### Home Wi-Fi or away
 

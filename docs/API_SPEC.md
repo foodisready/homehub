@@ -628,7 +628,7 @@ Total live wattage across all online devices.
 With it on, that person's requests from anywhere but home (`/api/*`, sign-in, refresh, live updates, Siri) answer **403** `{ "error": "This account works only on the home Wi-Fi, at http://…", "code": "HOME_ONLY" }`. The app signs them out and the sign-in page says why.
 
 ### `PUT /api/users/:id/nicknames` — own account or `admin`
-**Body** `{ "nicknames": ["卓羲", "Little E"] }` — **Response 200** `{ "id": 2, "nicknames": ["卓羲", "Little E"] }`, trimmed and each once. What the family calls them: the intercom pages them by these too (`叫卓羲落嚟食飯`, on the speakers and their phone), said back by the nickname used. `400` for more than 10, one over 30 characters, or one that's another person's name or nickname (`"“卓羲” is already Ethan’s."`); `403` for someone else's, not as an admin; `404` for no such person. An empty list removes them all.
+**Body** `{ "nicknames": ["卓羲", "Little E"] }` — **Response 200** `{ "id": 2, "nicknames": ["卓羲", "Little E"] }`, trimmed and each once. What the family calls them: the intercom pages them by these too (`叫卓羲落嚟食飯`, on the speakers and their phone), said back by the nickname used. `400` for more than 10, one over 30 characters, one under 2 letters, one that's a room or speaker, everyone (大家, everyone) or a word like "me", or one that's another person's name or nickname, compared as the intercom compares names (`"“卓羲” is already Ethan’s."`); `403` for someone else's, not as an admin; `404` for no such person. An empty list removes them all.
 
 ---
 

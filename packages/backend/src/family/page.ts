@@ -58,7 +58,8 @@ function people(): { id: number; name: string; calls: string[]; nicknames: strin
     .map((r) => {
       const local = r.name.includes('@') ? r.name.split('@')[0] : r.name;
       // What the family calls them too (Settings → Household members): 卓羲, Grandma.
-      const nicknames = nicknamesOf(r.nicknames).map(clean).filter((c) => c.length >= 1);
+      // Never one that's a room or speaker now (rooms added after the nickname): a room's page stays the room's.
+      const nicknames = nicknamesOf(r.nicknames).map(clean).filter((c) => c.length >= 2 && !isRoomName(c));
       const calls = [...new Set([r.name, local, local.replace(/[\d._-]+$/, '')].map(clean).filter((c) => c.length >= 2).concat(nicknames))];
       return { id: r.id, name: spokenName(r.name), calls, nicknames };
     });
@@ -105,6 +106,22 @@ export function targetAtStart(rest: string): { to: PageTarget; after: string } |
     }
   }
   return null;
+}
+
+const isRoomName = (n: string) => !!(speakerForRoom(n, undefined, true) || voiceSpeakersIn(n).length);
+
+/**
+ * Why a person can't be called this (Settings → People), or null. Compared as the intercom compares
+ * names (folded): not a room or speaker (its pages would go to that person's phone), not everyone, not a
+ * word like "me" or 佢, at least 2 letters, and not another person's name or nickname.
+ */
+export function nicknameProblem(nickname: string, userId: number): string | null {
+  const c = clean(nickname);
+  if (c.length < 2) return `“${nickname}” is too short: 2 letters at least.`;
+  if (EVERYONE.test(c) || NOT_A_NAME.test(c) || (hasChinese(nickname) && NOT_A_CHINESE_NAME.test(nickname.trim()))) return `“${nickname}” can’t be a person’s nickname: the intercom uses it for something else.`;
+  if (isRoomName(c)) return `“${nickname}” is a room or speaker, so it can’t be a person’s nickname.`;
+  const other = people().find((p) => p.id !== userId && p.calls.includes(c));
+  return other ? `“${nickname}” is already ${other.name}’s.` : null;
 }
 
 function voiceSpeakersIn(room: string): string[] {

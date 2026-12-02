@@ -15,7 +15,7 @@ process.env.OLLAMA_URL = 'http://127.0.0.1:9';
 
 import { getDb } from '../db';
 import { setUserNicknames } from '../auth/auth.service';
-import { forgetPagesForTests, readPage, runPageCommand, runPageTool } from './page';
+import { forgetPagesForTests, nicknameProblem, readPage, runPageCommand, runPageTool } from './page';
 import { clearQueueForTests, pendingAnnouncements } from './reminders';
 import { recordBridgeReport, setVoiceSettings } from '../system/voice-bridge';
 import { processMessage } from '../nlp/nlp.service';
@@ -120,6 +120,22 @@ describe('The intercom', () => {
     assert.throws(() => setUserNicknames(jeff, Array.from({ length: 11 }, (_, i) => `n${i}`)), /At most 10/);
     assert.throws(() => setUserNicknames(jeff, '卓羲'), /must be a list/);
     setUserNicknames(ethan, []);
+  });
+
+  it('a nickname can’t take a room’s, everyone’s or another person’s page (security review)', () => {
+    const check = (n: string, id = ethan) => nicknameProblem(n, id);
+    assert.match(check('Kitchen speaker')!, /room or speaker/, 'its pages would go to their phone');
+    assert.match(check('kitchen')!, /room or speaker/);
+    assert.match(check('everyone')!, /something else/);
+    assert.match(check('大家')!, /something else/);
+    assert.match(check('me')!, /something else/);
+    assert.match(check('佢仔')!, /something else/);
+    assert.match(check('E')!, /too short/);
+    assert.match(check('JÉFF')!, /already Jeff’s/, 'compared as the intercom compares names');
+    assert.equal(check('卓羲'), null);
+    assert.equal(check('Daisy'), null, 'D is only 啲 in Chinese');
+    // Through the route's check: refused, nothing saved.
+    assert.throws(() => setUserNicknames(ethan, ['卓羲', 'kitchen'], (n) => nicknameProblem(n, ethan)), /room or speaker/);
   });
 
   it('a reply goes back to whoever paged; with nothing paged lately, says so', async () => {
