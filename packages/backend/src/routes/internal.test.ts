@@ -334,6 +334,21 @@ describe('/internal/voice', () => {
     assert.deepEqual(calls, [{ ip: '10.9.0.1', state: true }]);
   });
 
+  it('one command written twice by speech recognition runs once (from the Pi: "Good night. Good night.")', async () => {
+    const db = getDb();
+    const scene = Number(db.prepare("INSERT INTO scenes (name, nicknames) VALUES ('Lamp off', '[]')").run().lastInsertRowid);
+    const lamp = (db.prepare("SELECT id FROM devices WHERE alias = 'My office lamp'").get() as { id: number }).id;
+    db.prepare('INSERT INTO scene_actions (scene_id, device_id, state) VALUES (?, ?, 0)').run(scene, lamp);
+    try {
+      const { body } = await say('Lamp off. Lamp off.');
+      assert.equal(body.handled, true, JSON.stringify(body));
+      assert.deepEqual(calls, [{ ip: '10.9.0.1', state: false }]);
+    } finally {
+      db.prepare('DELETE FROM scene_actions WHERE scene_id = ?').run(scene);
+      db.prepare('DELETE FROM scenes WHERE id = ?').run(scene);
+    }
+  });
+
   it('accepts a command whose first word was cut off', async () => {
     const { body } = await say('off my office lamp.');
     assert.equal(body.response, 'Turned off My office lamp.');

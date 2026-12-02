@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { chineseNumber, spokenAnswer, vietnameseNumber } from './spoken';
+import { chineseNumber, saidOnce, spokenAnswer, vietnameseNumber } from './spoken';
 
 describe('spokenAnswer', () => {
   it('reads Cantonese weather with 華氏 once and numbers in words', () => {
@@ -43,5 +43,17 @@ describe('spokenAnswer', () => {
   it('writes numbers out', () => {
     assert.deepEqual([0, 10, 12, 20, 45, 100, 105, 110].map(chineseNumber), ['零', '十', '十二', '二十', '四十五', '一百', '一百零五', '一百一十']);
     assert.deepEqual([10, 15, 21, 25, 41, 105].map(vietnameseNumber), ['mười', 'mười lăm', 'hai mươi mốt', 'hai mươi lăm', 'bốn mươi mốt', 'một trăm lẻ năm']);
+  });
+});
+
+describe('one sentence said over and over', () => {
+  it('is read once; anything else is left as it is', () => {
+    assert.equal(saidOnce('Good night. Good night.'), 'Good night.');
+    assert.equal(saidOnce('Good night. Good night. Good night. Good night.'), 'Good night.');
+    assert.equal(saidOnce('晚安。晚安。'), '晚安。');
+    assert.equal(saidOnce('Good night.'), 'Good night.');
+    assert.equal(saidOnce('Good night, most friends.'), 'Good night, most friends.');
+    assert.equal(saidOnce('Turn off the kitchen light. Turn on the den light.'), 'Turn off the kitchen light. Turn on the den light.');
+    assert.equal(saidOnce('Good night. Good night, everyone.'), 'Good night. Good night, everyone.');
   });
 });

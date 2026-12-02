@@ -13,7 +13,7 @@ import { answerStatusQuestion } from '../nlp/status';
 import { answerStateQuestion } from '../nlp/state-question';
 import { answerIndoorQuestion } from '../nlp/indoor';
 import { spokenDegrees } from '../nlp/questions';
-import { spokenAnswer, writtenDegrees } from '../nlp/spoken';
+import { saidOnce, spokenAnswer, writtenDegrees } from '../nlp/spoken';
 import { answerAsked, answerMissed, FOLLOW_UP_MS, type Answered } from '../nlp/question-reader';
 import { requireInternalKey } from '../middleware/internal';
 import { getDb } from '../db';
@@ -138,8 +138,11 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // questions: the bridge says an answer's `say` as it is, on a retry too (bridges from v0.2.12).
   // wake: the wake word the speaker was woken with, for Claude's reading of a miss (bridges from v0.2.18).
   // nameAlone: `text` is a device's name the bridge heard with no on or off word (bridges from v0.3.40).
-  const { text, retry, ask, lang, heard, questions, wake, nameAlone } = req.body as
+  const { text: sent, retry, ask, lang, heard: sentHeard, questions, wake, nameAlone } = req.body as
     { text?: unknown; retry?: unknown; ask?: unknown; lang?: unknown; heard?: unknown; questions?: unknown; wake?: unknown; nameAlone?: unknown };
+  // Speech recognition can write a short command twice or more: "Good night. Good night."
+  const text = typeof sent === 'string' ? saidOnce(sent) : sent;
+  const heard = typeof sentHeard === 'string' ? saidOnce(sentHeard) : sentHeard;
   if (typeof text !== 'string' || !text.trim()) {
     return res.status(400).json({ error: '`text` is required', code: 'VALIDATION_ERROR' });
   }

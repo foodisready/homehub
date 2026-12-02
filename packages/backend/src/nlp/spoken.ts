@@ -87,3 +87,14 @@ export function spokenAnswer(text: string, lang: QuestionLang | 'en'): string {
     .replace(/(\d+)分/g, (_m, n: string) => `${n.length === 2 && n[0] === '0' ? '零' : ''}${chineseNumber(Number(n))}分`)
     .replace(/\d+/g, (n) => chineseNumber(Number(n)));
 }
+
+/**
+ * One sentence said over and over, written once: speech recognition can write "Good night." twice or four
+ * times ("Good night. Good night."). Only when every sentence is the same; anything else is left as it is.
+ */
+export function saidOnce(text: string): string {
+  const parts = text.trim().split(/(?<=[.!?。！？])\s*/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return text;
+  const key = (p: string) => p.toLowerCase().replace(/[\s.!?,，。！？]+/g, '');
+  return key(parts[0]) && parts.every((p) => key(p) === key(parts[0])) ? parts[0] : text;
+}

@@ -38,7 +38,7 @@
     "tplink-smarthome-api": "^5.0.0",
     "tuyapi": "^7.7.1",
     "web-push": "^3.6.7",
-    "ws": "~8.21.3",
+    "ws": "8.23.0",
     "zod": "^4.3.5"
   },
   "devDependencies": {
@@ -59,6 +59,8 @@
   "overrides": {
     "ffmpeg-for-homebridge": "file:vendor/ffmpeg-for-homebridge",
     "minimatch": "^11.0.1",
-    "@eneris/push-receiver": "4.4.0"
+    "@eneris/push-receiver": "4.4.0",
+    "ws": "8.23.0",
+    "engine.io": "6.6.12"
   }
 }
