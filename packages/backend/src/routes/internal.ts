@@ -1,4 +1,4 @@
-import { runMusicCommand } from '../nlp/music';
+import { runMusicCommand, runMusicRoomAnswer } from '../nlp/music';
 import { runHomeAgainCommand } from '../nlp/home-again';
 import { runPageCommand } from '../family/page';
 import { announcementDone, answerAsk, openAsks, pendingAnnouncements } from '../family/reminders';
@@ -197,10 +197,12 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     if (canSay || home.lang === 'en') return res.json(sayIt(home, home.lang as VoiceLanguage));
     return res.json({ handled: true, response: home.response, actions: home.actions });
   }
-  const music = await runMusicCommand(said ?? spoken, 'voice');
+  // "Kitchen", 廚房, answering "Which speaker?": the song asked for plays there.
+  const music = await runMusicRoomAnswer(said ?? spoken, 'voice') ?? await runMusicCommand(said ?? spoken, 'voice');
   if (music) {
     recordVoiceCommand(said ?? text.trim(), true);
-    if (canSay || music.lang === 'en') return res.json(sayIt(music, music.lang as VoiceLanguage));
+    // listen: the speaker listens for the room without the wake word (bridges from v0.3.83; others ignore it).
+    if (canSay || music.lang === 'en') return res.json({ ...sayIt(music, music.lang as VoiceLanguage), ...(music.listen ? { listen: true } : {}) });
     return res.json({ handled: true, response: music.response, actions: music.actions });
   }
 

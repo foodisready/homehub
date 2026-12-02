@@ -30,6 +30,9 @@ class CommandResult:
     say_lang: str | None = None
     # Set when it asks: the speaker listens for a yes or no and sends it with this.
     confirm_id: str | None = None
+    # HomeHub asked something else ("Which speaker?"): the speaker listens for the answer, without the
+    # wake word, and sends it as a command (HomeHub v0.3.83 and later).
+    listen: bool = False
 
 
 class HomeHub:
@@ -158,4 +161,5 @@ class HomeHub:
         say = res.get('say') if isinstance(res.get('say'), str) and res.get('say') else None
         confirm_id = res.get('confirmId') if say and isinstance(res.get('confirmId'), str) else None
         return CommandResult(bool(res.get('handled')), str(res.get('response') or ''), failed, info,
-                             say, str(res.get('lang') or lang or 'en') if say else None, confirm_id)
+                             say, str(res.get('lang') or lang or 'en') if say else None, confirm_id,
+                             bool(say) and res.get('listen') is True)

@@ -7,7 +7,7 @@ import unittest
 
 from homehub_voice import confirm
 from homehub_voice.homehub import CommandResult, HomeHub
-from homehub_voice.pipeline import answer
+from homehub_voice.pipeline import LISTEN, answer, asked_of
 
 AUDIO = b'\0' * 32000
 
@@ -355,3 +355,41 @@ class ClientTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MusicHub(NameHub):
+    """HomeHub v0.3.83 and later: "Which speaker?" comes back with listen, and the room said next plays it."""
+    def command(self, text, retry=False, lang=None, ask=False, name_alone=False, **kw):
+        if name_alone:
+            return super().command(text, retry, lang, ask, name_alone)
+        self.sent.append((text, retry, lang, ask))
+        if text.startswith('唱'):
+            q = '邊個喇叭？講個房間，例如廚房。'
+            return CommandResult(True, q, [], None, q, 'yue', None, True)
+        if text == '廚房':
+            s = '喺 Kitchen Sonos 播緊沉默是金。'
+            return CommandResult(True, s, [], None, s, 'yue')
+        return CommandResult(False, "Sorry, I didn't understand.")
+
+
+class ListenForAnswerTest(unittest.TestCase):
+    """唱沉默是金 → "邊個喇叭？" → 廚房 did nothing: the speaker didn't listen for the room (2026-12-02)."""
+
+    def test_the_room_said_after_which_speaker_goes_to_homehub_as_heard(self):
+        hub = MusicHub()
+        a = answer(AUDIO, True, Whisper(''), hub, Ears('yue', '唱沉默是金'))
+        self.assertEqual((a.reply, a.asked, a.lang), ('邊個喇叭？講個房間，例如廚房。', LISTEN, 'yue'))
+        # 廚房 alone would be taken for 廚房燈's name and asked "on or off?"; listening, it's sent as heard.
+        b = answer(AUDIO, True, Whisper(''), hub, Ears('yue', '廚房'), asked=a.asked, prefer=a.lang)
+        self.assertEqual(hub.sent[-1][0], '廚房')
+        self.assertEqual((b.reply, b.asked), ('喺 Kitchen Sonos 播緊沉默是金。', None))
+        self.assertNotIn('name alone', [x[1] for x in hub.sent])
+
+    def test_without_the_question_a_name_alone_is_still_asked_about(self):
+        hub = MusicHub()
+        a = answer(AUDIO, True, Whisper(''), hub, Ears('yue', '廚房燈'))
+        self.assertEqual(a.reply, '係咪要開廚房燈？')
+
+    def test_an_older_homehub_sends_no_listen(self):
+        from homehub_voice.homehub import CommandResult as R
+        self.assertIsNone(asked_of(R(True, 'Which speaker?', [], None, 'Which speaker?', 'en')))

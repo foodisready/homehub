@@ -36,7 +36,11 @@ export type MusicAsk =
   | { op: Control; room?: string; lang: Lang }
   | { op: 'volume'; level: number; room?: string; lang: Lang };
 
-export interface MusicAnswer { response: string; actions: ActionTaken[]; lang: Lang }
+export interface MusicAnswer {
+  response: string; actions: ActionTaken[]; lang: Lang;
+  /** It asked which speaker: the room said next plays it (runMusicRoomAnswer). A voice speaker listens for it. */
+  listen?: true;
+}
 
 /** One press of "louder" or "quieter": a bigger step than the remote's, as it's said once. */
 export const SAID_STEP = 8;
@@ -526,6 +530,12 @@ function nameOf(f: Found, lang: Lang): string {
 
 const SAY = {
   playing: (lang: Lang, what: string, room: string) => ({ en: `Playing ${what} on ${room}.`, yue: `喺 ${room} 播緊${what}。`, zh: `正在 ${room} 播放${what}。`, vi: `Đang phát ${what} trên ${room}.` }[lang]),
+  whichAloud: (lang: Lang) => ({
+    en: 'Which speaker? Say the room.',
+    yue: '邊個喇叭？講個房間，例如廚房。',
+    zh: '哪个音箱？说个房间，比如厨房。',
+    vi: 'Loa nào? Nói tên phòng, ví dụ phòng bếp.',
+  }[lang]),
   which: (lang: Lang, rooms: string[]) => ({
     en: `Which speaker? Say it with the room, such as “play it in the kitchen”: ${rooms.join(', ')}.`,
     yue: `邊個喇叭？講埋房間，例如「喺廚房播」：${rooms.join('、')}。`,
@@ -586,10 +596,52 @@ async function onlyIn(speaker: Speaker): Promise<void> {
   }
 }
 
-/** A music command, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice"). */
-export async function runMusicCommand(text: string, who: string): Promise<MusicAnswer | null> {
+// After "Which speaker?": what was asked, by whom, so the room said next plays it. 唱沉默是金, "which
+// speaker?", "kitchen" did nothing (2026-12-02): the room alone wasn't a command.
+const WHICH_MS = 60_000;
+const awaitingRoom = new Map<string, { text: string; at: number }>();
+
+/** A room alone ("kitchen", 廚房, 喺廚房, "ở phòng bếp"), as said in answer to "Which speaker?". */
+export function roomAlone(text: string): string | null {
+  const t = text.trim().replace(/[\s.!?。！？,，、]+$/u, '')
+    .replace(/(?:喇|啦|呀|吖|囉|啊|吧|唔該|唔该|please)$/iu, '').trim()
+    .replace(/^(?:喺|在|去|ở|trong|tại|trên|(?:in|on|at)\s+(?:the\s+)?|the\s+)/iu, '')
+    .replace(/(?:度|播|播放|嗰度|那里|那裡)$/u, '').trim();
+  return t && t.length <= 30 ? t : null;
+}
+
+/** Whether the words are only a room's (書房, "office") or a Spotify speaker's kind ("echo", "google home"). */
+function onlyARoom(room: string): boolean {
+  const w = fold(room).replace(/\b(?:the|my|speakers?|loa)\b|喇叭|音箱/g, ' ').replace(/\s+/g, ' ').trim();
+  return ROOM_WORDS.some(([re]) => new RegExp(`^(?:${re.source})$`).test(w))
+    || /^(?:echo|alexa|google|nest|office|living room|bedroom|kitchen|den|study)(?: (?:show|dot|home|hub|display|mini|max))*$/.test(w);
+}
+
+/**
+ * The answer to "Which speaker?", within a minute of it: the song asked for, played in the room said.
+ * Null for anything that isn't one of the speakers, which is then taken as usual.
+ */
+export async function runMusicRoomAnswer(text: string, who: string): Promise<MusicAnswer | null> {
+  const waiting = awaitingRoom.get(who);
+  if (!waiting) return null;
+  if (Date.now() - waiting.at > WHICH_MS) { awaitingRoom.delete(who); return null; }
+  const room = roomAlone(text);
+  if (!room || readMusic(text)) return null;
+  // Only a room alone: "turn on the kitchen light" in that minute is a light, not the Kitchen speaker.
+  if (!speakerForRoom(room, allSpeakers(), true) && !(onlyARoom(room) && await connectFor(room, who))) return null;
+  awaitingRoom.delete(who);
+  return runMusicCommand(waiting.text, who, room);
+}
+
+/**
+ * A music command, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice").
+ * inRoom: the room, said in answer to "Which speaker?".
+ */
+export async function runMusicCommand(text: string, who: string, inRoom?: string): Promise<MusicAnswer | null> {
   let ask = readMusic(text);
   if (!ask) return null;
+  if (inRoom) ask = { ...ask, room: inRoom };
+  awaitingRoom.delete(who);
   const { lang } = ask;
   const rows = speakerRows();
   let speaker: Speaker | null = null;
@@ -625,7 +677,12 @@ export async function runMusicCommand(text: string, who: string): Promise<MusicA
     }
   }
   speaker ??= await speakerByDefault();
-  if (!speaker) return { response: SAY.which(lang, rows.map((r) => r.alias)), actions: [], lang };
+  if (!speaker) {
+    awaitingRoom.set(who, { text, at: Date.now() });
+    // Said aloud, the speakers' English names can't be in a Cantonese, Mandarin or Vietnamese voice.
+    const say = who === 'voice' && lang !== 'en' ? SAY.whichAloud(lang) : SAY.which(lang, rows.map((r) => r.alias));
+    return { response: say, actions: [], lang, listen: true };
+  }
   const config = configOf(speaker);
 
   try {

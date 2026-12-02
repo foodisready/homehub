@@ -61,6 +61,10 @@ class Commander(Protocol):
 _confirming: ContextVar[str | None] = ContextVar('confirming', default=None)
 # Whether that question turns things on or off: "Just the kitchen lights" answers it with fewer of them.
 _confirm_verb: ContextVar[str | None] = ContextVar('confirm_verb', default=None)
+# Answer.asked after HomeHub asks something other than yes or no ("Which speaker?"): the next words are
+# sent as they are, so "廚房" or "kitchen" alone isn't taken for a light's name and asked "on or off?".
+LISTEN = 'listen:'
+_listening: ContextVar[bool] = ContextVar('listening', default=False)
 # The wake word the speaker was woken with, while its command is answered: HomeHub's Claude is told,
 # since speech recognition can catch its end at the start of the command (老友 heard as 冇有).
 _woken: ContextVar[str] = ContextVar('woken', default='')
@@ -96,7 +100,14 @@ def asked_back(heard: str, res: CommandResult, t0: float, t1: float, passes: int
         return None
     lang = res.say_lang or 'en'
     return Answer(heard, res.say, res.confirm_id is None, t1 - t0, time.monotonic() - t1, lang=lang,
-                  asked=confirm.asking(res.confirm_id, res.say) if res.confirm_id else None, passes=passes)
+                  asked=asked_of(res), passes=passes)
+
+
+def asked_of(res: CommandResult) -> str | None:
+    """What the speaker listens for after HomeHub's words: a yes or no, the answer to another question, or nothing."""
+    if res.confirm_id:
+        return confirm.asking(res.confirm_id, res.say)
+    return LISTEN if getattr(res, 'listen', False) is True else None
 
 
 @dataclass
@@ -183,9 +194,11 @@ def answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander,
     token = _confirming.set(confirm_id)
     verb_token = _confirm_verb.set(verb)
     woken = _woken.set(wake or '')
+    listening = _listening.set(asked == LISTEN)
     try:
         a = _answer(audio, spoke, listener, homehub, ears, asked, vi_ears, prefer, where)
     finally:
+        _listening.reset(listening)
         _woken.reset(woken)
         _confirm_verb.reset(verb_token)
         _confirming.reset(token)
@@ -208,7 +221,7 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
     t0 = time.monotonic()
     # Straight after a reminder asked "done yet?": its answer is read more loosely.
     just_asked = bool(asked and asked.startswith(ask.PREFIX))
-    if asked == sos.ASKED or just_asked or (asked and asked.startswith(confirm.PREFIX)):
+    if asked == sos.ASKED or just_asked or asked == LISTEN or (asked and asked.startswith(confirm.PREFIX)):
         asked = None   # listening for "cancel" or an answer: anything else is taken as usual
     which = asked if asked and asked.startswith(vi.WHICH_PREFIX) else None
     en_which = asked if asked and asked.startswith(EN_WHICH_PREFIX) else None
@@ -405,7 +418,7 @@ def finish(sent: tuple[str, CommandResult | None, float], total_s: float) -> Ans
         return Answer(heard, NO_HOMEHUB, False, total_s - homehub_s, homehub_s)
     if res.say:
         return Answer(heard, res.say, res.confirm_id is None, total_s - homehub_s, homehub_s, lang=res.say_lang or 'en',
-                      asked=confirm.asking(res.confirm_id, res.say) if res.confirm_id else None)
+                      asked=asked_of(res))
     if SEVERAL.match(res.response or ''):
         # "Turn on the lights" fits several: ask which, rather than read out every light's name.
         question, follow_up = which_asked(heard.split(' → ')[-1])
@@ -505,7 +518,10 @@ def send_chinese(way: Chinese, r: Reading, homehub: Commander, t0: float, where:
     t1 = time.monotonic()
     if not text.strip(' 。，.,!?！？'):
         return Answer('', way.not_understood, False, t1 - t0, lang=way.lang, passes=passes)
-    # A name alone switches nothing: HomeHub can't know whether on or off was meant.
+    # A name alone switches nothing: HomeHub can't know whether on or off was meant. Answering HomeHub's
+    # question (廚房, to "邊個喇叭？"), it's sent as heard.
+    if command is not None and command.action == 'ask' and _listening.get():
+        command = None
     act = command if command and command.action != 'ask' else None
     heard = f'{text} → {act.homehub_text}' if act else text
     if command is not None and command.action == 'ask' and (res := ask_on_or_off(homehub, command.name, way.lang)):
@@ -665,7 +681,10 @@ def send_vietnamese(text: str, command: vi.Command | None, homehub: Commander, t
     if command is not None and command.action == 'which':
         # "Bật đèn": the name was lost. Ask which, and listen for it.
         return Answer(text, vi.reply(command, False, '', []), False, t1 - t0, lang='vi', asked=vi.which_asked(command))
-    # A name alone switches nothing: HomeHub can't know whether on or off was meant.
+    # A name alone switches nothing: HomeHub can't know whether on or off was meant. Answering HomeHub's
+    # question ("phòng bếp", to "Loa nào?"), it's sent as heard.
+    if command is not None and command.action == 'ask' and _listening.get():
+        command = None
     act = command if command and command.action != 'ask' else None
     heard = f'{text} → {act.homehub_text}' if act else text
     if command is not None and command.action == 'ask':

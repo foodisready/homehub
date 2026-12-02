@@ -786,6 +786,32 @@ describe('Sonos speakers', () => {
       sonos.grouped = false; sonos.state.localhost = 'STOPPED';
     });
 
+    it('"Which speaker?" is answered by the room alone, by voice or in Chat', async () => {
+      sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
+      assert.equal(await nlp.runMusicRoomAnswer('kitchen', who), null, 'nothing asked: a room alone is nothing');
+      const q = (await nlp.runMusicCommand('play Morning Song', who))!;
+      assert.match(q.response, /^Which speaker\?/);
+      assert.equal(q.listen, true);
+      assert.equal(await nlp.runMusicRoomAnswer('turn on the kitchen light', who), null, 'a command with a room in it is still that command');
+      assert.equal(await nlp.runMusicRoomAnswer('the bathroom', who), null, 'not a speaker');
+      sonos.sent = [];
+      assert.equal((await nlp.runMusicRoomAnswer('Kitchen.', who))!.response, 'Playing Morning Song on Kitchen Sonos.');
+      assert.ok(played('127.0.0.1').length);
+      assert.equal(await nlp.runMusicRoomAnswer('kitchen', who), null, 'answered once');
+
+      // Asked aloud in Cantonese: no English names to read out, and 喺廚房 answers it.
+      sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
+      const yue = (await nlp.runMusicCommand('播陳奕迅嘅歌', 'voice'))!;
+      assert.equal(yue.response, '邊個喇叭？講個房間，例如廚房。');
+      assert.equal((await nlp.runMusicRoomAnswer('喺廚房呀', 'voice'))!.response, '喺 Kitchen Sonos 播緊歌單「陳奕迅 精選」。');
+      // Chat still lists the speakers; another music command in between drops the question.
+      sonos.state['127.0.0.1'] = 'STOPPED';
+      assert.match((await nlp.runMusicCommand('播陳奕迅嘅歌', who))!.response, /Kitchen Sonos/);
+      await nlp.runMusicCommand('next song in the kitchen', who);
+      assert.equal(await nlp.runMusicRoomAnswer('廚房', who), null);
+      assert.equal(nlp.roomAlone('in the living room'), 'living room');
+    });
+
     it('finds a song on Spotify, by its artist, and plays it through Sonos', async () => {
       const r = (await nlp.runMusicCommand('play Good Riddance by Green Day in the living room', who))!;
       assert.equal(r.response, 'Playing Good Riddance (Time of Your Life) by Green Day on Living room Sonos.');
