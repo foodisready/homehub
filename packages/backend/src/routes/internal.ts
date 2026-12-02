@@ -176,7 +176,7 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     if (canSay || batteries.lang === 'en') return res.json(sayIt(batteries, batteries.lang as VoiceLanguage));
     return res.json({ handled: true, response: batteries.response, actions: batteries.actions });
   }
-  const stated = answerStateQuestion(said ?? spoken, language, listens);
+  const stated = answerStateQuestion(said ?? spoken, language, listens, true);
   if (stated) {
     recordVoiceCommand(said ?? text.trim(), true);
     const lang = stated.said.lang;

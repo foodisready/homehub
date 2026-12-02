@@ -16,6 +16,8 @@ import { askText, nameIn, type Lang, type Proposal } from './confirm';
 import { findDeviceByName, findDeviceGroup } from './find-device';
 import { asksWhether, fold, hasChinese, MANDARIN, viRoomWays } from './native-commands';
 import type { ActionTaken } from './nlp.service';
+import { readOpeningsQuestion, sayOpenings } from './openings-question';
+import { openingsView, type Opening } from '../home/openings';
 
 type Row = { id: number; alias: string; room: string | null; nicknames: string | null; driver_type: string | null };
 type Now = 'on' | 'off' | 'offline';
@@ -204,14 +206,39 @@ function answer(rows: Row[], groupName: string | null, lang: Lang, text: string,
   return { response: `${response}${lang === 'yue' || lang === 'zh' ? '' : ' '}${ask}`, actions, said: { lang }, offer };
 }
 
+/** "Is everything closed?", answered; an open garage door offered to be closed, as for "is the garage closed?". */
+function openingsAnswer(text: string, lang: Lang, mayOffer: boolean, aloud: boolean): StateAnswer | null {
+  const v = openingsView();
+  const rows = new Map(allRows().map((r) => [r.id, r]));
+  const garageName = (o: Opening) => {
+    const r = o.deviceId !== undefined ? rows.get(o.deviceId) : undefined;
+    const n = r ? nameIn(r, lang, text) : o.name;
+    return lang === 'zh' ? simplified(n) : n;
+  };
+  const said = sayOpenings(v, lang, Date.now(), aloud, garageName);
+  if (!said) return null;
+  const actions: ActionTaken[] = [{ tool: 'get_openings', args: {}, result: v.items.map((i) => ({ name: i.name, kind: i.kind, state: i.state })) }];
+  const open = said.open.filter((o) => o.kind === 'garage' && o.deviceId !== undefined).map((o) => rows.get(o.deviceId!)).filter((r): r is Row => !!r);
+  if (!mayOffer || !open.length) return { response: said.response, actions, said: { lang } };
+  const offer: Proposal = {
+    deviceIds: open.map((r) => r.id).sort((a, b) => a - b), aliases: open.map((r) => r.alias),
+    names: open.map((r) => garageName({ key: '', name: r.alias, kind: 'garage', state: 'open', openSince: null, deviceId: r.id })),
+    state: false, minutes: null, door: true, lang, phrase: null, text,
+  };
+  return { response: `${said.response}${lang === 'yue' || lang === 'zh' ? '' : ' '}${askText(offer)}`, actions, said: { lang }, offer };
+}
+
 /**
  * The answer to a question about what a device is doing, or null when the text isn't one or names
  * nothing HomeHub knows (then the next rules, or Claude, have it). heard: the language the speaker
  * heard, for Chinese that could be either. mayOffer: whoever asked can answer a yes or no.
  */
-export function answerStateQuestion(text: string, heard: Lang | null = null, mayOffer = true): StateAnswer | null {
+export function answerStateQuestion(text: string, heard: Lang | null = null, mayOffer = true, aloud = false): StateAnswer | null {
   const t = text.trim();
   if (!t) return null;
+  // "Is everything closed?", 啲門窗閂晒未？: the garage doors and the alarm's doors and windows.
+  const everything = readOpeningsQuestion(t, heard);
+  if (everything) return openingsAnswer(t, everything, mayOffer, aloud);
   if (asksWhether(t)) {
     const lang = languageOf(t, heard);
     const { rows, name } = devicesIn(t, lang);

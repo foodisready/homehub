@@ -29,6 +29,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Ring doorbells and cameras](#ring-doorbells-and-cameras)
   - [IP cameras (Reolink, Amcrest and others)](#ip-cameras-reolink-amcrest-and-others)
 - [Control your devices](#control-your-devices)
+- [What's open](#whats-open)
 - [Activity](#activity)
 - [Energy](#energy)
 - [Rooms](#rooms)
@@ -372,6 +373,7 @@ The **Alarm** card on the Dashboard and the wall display shows:
 
 - **Disarmed** in green or **Armed · Stay** or **Armed · Away** in red, and whether any doors or windows are open.
 - **Arm Stay** and **Arm Away**, or **Disarm**. Arming asks you to confirm. If a door or window is open, it says which and asks before arming anyway: the alarm then bypasses that sensor, so it isn't protected until disarmed. Disarming asks for the alarm PIN every time. After 5 wrong PINs, HomeHub makes everyone wait before trying again, longer after each further miss.
+- **Not watched by alarm:** a sensor the alarm panel isn't watching (Alarm.com calls it "Not Monitored"), so the alarm won't sound if it opens and HomeHub can't tell whether it's open. The card's line counts them ("All doors and windows closed · 4 not watched"); hover over or tap one for why. Change this at the panel or with your alarm company. A bypassed sensor says **Bypassed** instead.
 - **Low battery:** when Alarm.com says a sensor's battery is low (the panel beeps for it, and lists it under *2 on the keypad), the card says so on its second line, such as "Low battery: Basement Center Window", and that sensor is listed first when you open the card. See [Low batteries](#low-batteries).
 - Tap the card for every sensor and the latest arming, disarming and doors opening, with who armed or disarmed it from HomeHub. That history is kept as long as Activity.
 
@@ -549,6 +551,22 @@ When something will turn a device off by itself, its dashboard row says when and
 - **"Off at 9:04 AM · in 17 min · schedule":** a "turn off after" schedule, such as on at sunrise for 2 hours. The countdown is from now, so it can be less than the schedule's length. More than an hour away, only the time shows.
 
 If more than one applies, it shows whichever comes first. Garage doors say "Closes at".
+
+## What's open
+
+At the top of **Home** and the wall display, one line says whether the garage doors and the alarm's doors and windows are closed, so you can see it at a glance:
+
+- **All closed**, with **Garage ✓**, **Doors ✓** and **Windows ✓** for each kind there is.
+- **Open: Garage Left · 25 min, BACK DOOR · 2 min** in amber when something's open, garage doors first, with how long. More than three are counted ("+2 more").
+- A garage opener that isn't answering is never counted as closed: the line says **Garage Left isn't answering**.
+- **4 not watched by alarm**: sensors the alarm panel isn't watching (Alarm.com says "Not Monitored"). HomeHub can't tell whether they're open, so they're counted apart and never as closed.
+- In the corner, whether the alarm is armed: **Alarm off**, **Armed · Stay** or **Armed · Away**.
+
+Tap the line to see each one. An open garage door has **Close**, which asks first ("Close Garage Left?"). Garage doors come from the openers HomeHub controls (see [Meross garage door openers](#meross-garage-door-openers)), and doors and windows from the alarm (see [Alarm system](#alarm-system-alarmcom)); with neither, the line isn't shown. It updates as soon as a door opens or closes.
+
+**A garage door left open:** when one has been open 15 minutes after dark, everyone with HomeHub's notifications on is told: "🚗 Garage Left is open. It's been open 15 minutes, and it's dark out. Close it from Home, or say “close the garage”." If it's still open 45 minutes later, they're told once more, and then not again until it's been closed and left open again. A door left open since the afternoon is told about when it gets dark. "After dark" is sunset to sunrise at your home's location (8 PM to 6 AM until a location is set). Administrators change this when the line is open, under **When a garage door is left open**: turn it off, choose 10 to 60 minutes, or **any time** instead of **after dark**.
+
+**Ask** in Chat or a voice speaker, in any of the four languages: "is everything closed?", "is anything open?", "did I leave anything open?", "what's open?"; 啲門窗閂晒未？, 有冇門窗開咗？; 门窗都关了吗？, 有没有门窗开着？; "Cửa đã đóng hết chưa?", "Có cửa nào mở không?". The answer is the same as the line, such as "Open: Garage Left (25 min). Everything else is closed. Should I close Garage Left?": say or type yes and it closes. It never offers to open one. A speaker answering in Cantonese, Mandarin or Vietnamese names a garage door by its nickname and counts the alarm's doors and windows ("開咗：左邊車房門同1個門"), since its voice can't say their English names.
 
 ## Activity
 

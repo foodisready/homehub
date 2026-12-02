@@ -58,6 +58,16 @@ export const STATE_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'get_openings',
+      description: 'What\'s open: each garage door (open, closed or not answering, and for how long) and the alarm\'s doors and '
+        + 'windows, including ones the alarm panel isn\'t watching. Use for "is everything closed?", "is anything open?" or '
+        + '"did I leave the back door open?".',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'get_low_batteries',
       description: 'Devices whose battery is low: the alarm\'s door, window and motion sensors (the ones its panel beeps for), and '
         + 'Ring battery cameras at 20% or less. Use for "which batteries are low?" or "why is the alarm panel beeping?".',
@@ -159,6 +169,12 @@ export async function runStateTool(name: string, args: Record<string, unknown>):
         const devices = group.length ? group : [one!.device as Row];
         const thermostats = devices.some(isThermostat) ? await listThermostats() : [];
         return { unit: temperatureUnit() === 'F' ? 'Fahrenheit' : 'Celsius', devices: devices.map((d) => deviceFacts(d, thermostats)) };
+      }
+      case 'get_openings': {
+        const { openingsView } = await import('../home/openings');
+        const v = openingsView();
+        if (!v.items.length) return { items: [], note: 'HomeHub has no garage door openers or alarm door and window sensors.' };
+        return { now: new Date().toISOString(), items: v.items.map((i) => ({ name: i.name, kind: i.kind, state: i.state === 'unwatched' ? 'not watched by the alarm, so unknown' : i.state, ...(i.openSince ? { openSince: i.openSince } : {}) })) };
       }
       case 'get_low_batteries': {
         const { lowBatteries } = await import('../devices/batteries');

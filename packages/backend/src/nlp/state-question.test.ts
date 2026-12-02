@@ -80,6 +80,19 @@ describe('Is the garage closed?', () => {
     set('Garage Left', false);
   });
 
+  it('"is everything closed?" covers the garage door, and offers to close it when open', () => {
+    // No alarm signed in here: the garage door alone.
+    set('Garage Left', false);
+    assert.equal(say('Is everything closed?'), 'Everything\'s closed: the garage door.');
+    assert.equal(say('啲門窗閂晒未？'), '全部閂晒：車房門。');
+    set('Garage Left', true);
+    const r = sq.answerStateQuestion('is anything open?')!;
+    assert.match(r.response, /^Open: Garage Left( \(\d+ min\))?\. Should I close Garage Left\?$/);
+    assert.deepEqual([r.offer!.door, r.offer!.state, r.offer!.deviceIds], [true, false, [ids['Garage Left']]]);
+    assert.match(say('有冇門窗開咗')!, /^開咗：左邊車房門(（\d+分鐘）)?。係咪要閂左邊車房門？$/);
+    set('Garage Left', false);
+  });
+
   it('answers lights on or off, and an offline one as not known', () => {
     assert.equal(say('廚房燈開咗未？'), '廚房燈開咗。');
     assert.equal(say('厨房灯开着吗'), '厨房灯开着。');

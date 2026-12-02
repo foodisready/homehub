@@ -88,7 +88,7 @@ describe('read-only tools', () => {
 
   it('offers only tools that read, and runs no other through the read-only door', async () => {
     const names = service.READ_TOOLS.map((t) => t.function.name);
-    assert.deepEqual(names.sort(), ['get_activity', 'get_device_state', 'get_low_batteries', 'get_sunrise_sunset', 'get_thermostats', 'get_water_sensors', 'get_weather']);
+    assert.deepEqual(names.sort(), ['get_activity', 'get_device_state', 'get_low_batteries', 'get_openings', 'get_sunrise_sunset', 'get_thermostats', 'get_water_sensors', 'get_weather']);
     assert.equal(await service.runReadTool('set_power_state', { alias: 'Kitchen lights', state: 'off' }), null);
     assert.equal(((await service.runReadTool('get_device_state', { name: 'Kitchen fan' })) as R).devices[0].state, 'off');
   });

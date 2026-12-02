@@ -78,6 +78,7 @@ import { startMotionRules } from './sensors/motion';
 import { seedAdminIfEmpty } from './auth/auth.service';
 import { applyHomeTimezone } from './home/home-settings';
 import { homeSettingsRouter } from './routes/home-settings';
+import { openingsRouter } from './routes/openings';
 import { setupRouter } from './routes/setup';
 import { matterRouter } from './routes/matter';
 import { matterBridgeRouter } from './routes/matter-bridge';
@@ -183,6 +184,7 @@ app.use('/api/matter',                 requireAdmin, matterRouter);
 app.use('/api/matter-bridge',          requireAdmin, matterBridgeRouter);
 app.use('/api/thermostats',            thermostatsRouter);
 app.use('/api/away',                   awayRouter);
+app.use('/api/openings',               openingsRouter);
 app.use('/api/ai',                     aiRouter);
 app.use('/api/energy',                 energyUsageRouter);
 app.use('/api/family',                 familyRouter);
@@ -232,6 +234,8 @@ httpServer.listen(PORT, async () => {
   void import('./home/away').then(({ startAwayMode }) => startAwayMode());
   // Low batteries: told once by notification, and again a week later if still low.
   void import('./devices/batteries').then(({ startBatteryWatch }) => startBatteryWatch());
+  // A garage door left open after dark: told once, and again 45 minutes later.
+  void import('./home/openings').then(({ startGarageWatch }) => startGarageWatch());
 
   // Daily DB backup: run once at startup, then every 24 hours
   runBackup();

@@ -12,6 +12,7 @@ import { HomeSetupNoticeComponent } from './home-setup-notice.component';
 import { CamerasCardComponent } from './cameras-card.component';
 import { MusicCardComponent } from './music-card.component';
 import { AlarmCardComponent } from './alarm-card.component';
+import { OpeningsComponent } from './openings.component';
 import { AwayComponent } from './away.component';
 import { RoomsViewComponent } from './rooms-view.component';
 import { FloorMapComponent } from './floor-map.component';
@@ -65,7 +66,7 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [DeviceRowComponent, RoomsViewComponent, FloorMapComponent, DeviceFilterComponent, SystemStatusComponent, HomeSetupNoticeComponent, CamerasCardComponent, MusicCardComponent, AlarmCardComponent, AwayComponent, DecimalPipe, NgTemplateOutlet, WallFrameComponent, RouterLink],
+  imports: [DeviceRowComponent, RoomsViewComponent, FloorMapComponent, DeviceFilterComponent, SystemStatusComponent, HomeSetupNoticeComponent, CamerasCardComponent, MusicCardComponent, AlarmCardComponent, OpeningsComponent, AwayComponent, DecimalPipe, NgTemplateOutlet, WallFrameComponent, RouterLink],
   styles: [`
     .back-to-wall { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin: 0 0 0.75rem; border-radius: 14px;
       background: var(--accent); color: #fff; font-weight: 650; text-decoration: none; }
@@ -130,6 +131,7 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
     @if (wall) {
       <!-- The wall display (/wall): the rooms, with a clock, weather, Coming up and scenes above. -->
       <app-wall-frame>
+        <app-openings />
         <app-alarm-card />
         <app-cameras-card />
         <app-music-card [devices]="devices()" />
@@ -151,6 +153,8 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
       <!-- HomeHub self-update card (shows when an upstream release is available) -->
       <app-system-status />
       <app-home-setup-notice />
+      <!-- What's open, at a glance: the garage doors and the alarm's doors and windows -->
+      <app-openings />
       <!-- Away mode: a button when off, a banner while on -->
       <app-away />
       <!-- The alarm, read from Alarm.com, once signed in -->
