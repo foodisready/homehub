@@ -113,7 +113,7 @@ import { alarmWords, since, summarize, type GarageAlert, type Opening, type Open
                 <div class="alert">
                   <label><input type="checkbox" [checked]="v.garageAlert.on" (change)="saveAlert({ on: $any($event.target).checked })" /> Tell everyone after</label>
                   <select [value]="v.garageAlert.minutes" (change)="saveAlert({ minutes: +$any($event.target).value })" [disabled]="!v.garageAlert.on" aria-label="Minutes open before telling">
-                    @for (m of minutes; track m) { <option [value]="m" [selected]="m === v.garageAlert.minutes">{{ m }} minutes</option> }
+                    @for (m of minuteChoices(); track m) { <option [value]="m" [selected]="m === v.garageAlert.minutes">{{ m }} minutes</option> }
                   </select>
                   <select [value]="v.garageAlert.when" (change)="saveAlert({ when: $any($event.target).value })" [disabled]="!v.garageAlert.on" aria-label="When">
                     <option value="dark" [selected]="v.garageAlert.when === 'dark'">after dark</option>
@@ -140,7 +140,8 @@ export class OpeningsComponent implements OnInit, OnDestroy {
   readonly closing = signal(false);
   readonly error = signal('');
   private readonly now = signal(Date.now());
-  readonly minutes = [10, 15, 20, 30, 45, 60];
+  /** 10 to 60 minutes, and the one saved if it's something else (the API takes 5 to 240). */
+  readonly minuteChoices = computed(() => [...new Set([10, 15, 20, 30, 45, 60, this.view()?.garageAlert.minutes ?? 15])].sort((a, b) => a - b));
 
   readonly admin = computed(() => this.auth.user()?.role === 'admin');
   readonly summary = computed(() => { const v = this.view(); return v ? summarize(v, this.now()) : null; });

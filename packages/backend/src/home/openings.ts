@@ -152,6 +152,8 @@ export function garageToTell(doors: Opening[], told: Told, alert: GarageAlert, n
   const next: Told = {};
   const tell: GarageTell[] = [];
   for (const d of doors) {
+    // Not answering for a moment: what's been told is kept, or each blip would tell again (review).
+    if (d.kind === 'garage' && d.state === 'unknown' && told[d.key]) { next[d.key] = { ...told[d.key] }; continue; }
     if (d.kind !== 'garage' || d.state !== 'open' || d.deviceId === undefined) continue;
     // Opened while HomeHub didn't see it: from when it was first seen open.
     const since = d.openSince ?? told[d.key]?.since ?? new Date(now).toISOString();

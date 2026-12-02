@@ -24,7 +24,8 @@ const EN = [
 // Doors, windows, the garage, "everything" (全部), or closing (閂), which only doors do.
 const ZH_ALL = /^(?:啲|所有|全部|成間屋嘅?|屋企嘅?|家里的?|家裡的?)?(?:門窗|门窗|門同窗|门和窗|門口|大門|大门|門|门|窗|嘢|东西|東西)?(?:全部|都|晒|曬)?(?:閂|关|關|锁|鎖)(?:晒|曬|好|咗|了|上|掉)?(?:晒|曬|好)?(?:未|嗎|吗|冇|没有|沒有|未呀|了吗|了沒|了没|好了吗)$/;
 const ZH_ANY = /^(?:有冇|有没有|有沒有)(?:嘢|乜嘢|門窗|门窗|門|门|窗|啲門窗|东西|東西)(?:開咗|開住|開著|開着|开着|未閂|未關|未关|冇閂|没关|沒關)/;
-const ZH_DOOR_WORDS = /門|门|窗|閂|闩/;
+// A door, a window or the garage must be named: 有冇嘢開咗 and 全部閂晒未 ask about lights and plugs too (review, 2026-12-02).
+const ZH_DOOR_WORDS = /門|门|窗|車房|车房|車庫|车库/;
 const YUE = /[咗冇係系緊嘅唔佢哋喺晒曬閂]|未$/;
 
 const VI = [
@@ -39,7 +40,7 @@ export function readOpeningsQuestion(text: string, heard: Lang | null = null): L
   if (!raw || raw.length > 60) return null;
   if (hasChinese(raw)) {
     const t = raw.replace(/[\s.!?,;:。！？，、～~]+/g, '').replace(/[呀啊啦喇呢吖喎嘛先]+$/, '');
-    if (!(ZH_ALL.test(t) || ZH_ANY.test(t)) || !ZH_DOOR_WORDS.test(t) && !/全部|所有|嘢|东西|東西/.test(t)) return null;
+    if (!(ZH_ALL.test(t) || ZH_ANY.test(t)) || !ZH_DOOR_WORDS.test(t)) return null;
     // 啲燈閂晒未 is the lights (status.ts's), not the doors.
     if (/燈|灯|電|电|冷氣|冷气|暖氣|暖气|風扇|风扇/.test(t)) return null;
     if (heard === 'yue' || heard === 'zh') return heard;

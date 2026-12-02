@@ -53,6 +53,17 @@ describe('a garage door left open', () => {
     assert.equal(garageToTell([door('open', null)], first.next, GARAGE_ALERT_DEFAULT, T0 + 15 * MIN, true).tell.length, 1);
   });
 
+  it('an opener that drops off for a moment doesn’t tell again (review)', () => {
+    const opened = at(T0);
+    let s = garageToTell([door('open', opened)], {}, GARAGE_ALERT_DEFAULT, T0 + 15 * MIN, true);
+    assert.equal(s.tell.length, 1);
+    s = garageToTell([door('unknown', null)], s.next, GARAGE_ALERT_DEFAULT, T0 + 16 * MIN, true);
+    s = garageToTell([door('open', opened)], s.next, GARAGE_ALERT_DEFAULT, T0 + 17 * MIN, true);
+    assert.deepEqual(s.tell, [], 'the same opening: not told again');
+    s = garageToTell([door('open', opened)], s.next, GARAGE_ALERT_DEFAULT, T0 + 15 * MIN + AGAIN_MS, true);
+    assert.equal(s.tell[0].title, '🚗 Garage Left is still open');
+  });
+
   it('says how long', () => {
     assert.deepEqual([duration(MIN), duration(15 * MIN), duration(60 * MIN), duration(80 * MIN), duration(120 * MIN)], ['1 minute', '15 minutes', '1 hour', '1 hour 20 minutes', '2 hours']);
   });

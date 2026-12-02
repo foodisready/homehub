@@ -16,7 +16,7 @@ describe('is everything closed?', () => {
     for (const [t, lang] of [
       ['Is everything closed?', 'en'], ['are all the doors and windows shut', 'en'], ['is anything open?', 'en'], ['is anything left open', 'en'],
       ['did I leave anything open?', 'en'], ["what's open?", 'en'], ['is the house closed up for the night', 'en'], ['are any windows open', 'en'],
-      ['啲門窗閂晒未？', 'yue'], ['啲門窗閂曬未', 'yue'], ['門窗全部閂曬未呀', 'yue'], ['門窗全部閂晒未呀', 'yue'], ['有冇門窗開咗', 'yue'], ['全部閂晒未', 'yue'],
+      ['啲門窗閂晒未？', 'yue'], ['啲門窗閂曬未', 'yue'], ['門窗全部閂曬未呀', 'yue'], ['門窗全部閂晒未呀', 'yue'], ['有冇門窗開咗', 'yue'],
       ['门窗都关了吗？', 'zh'], ['有没有门窗开着', 'zh'],
       ['Cửa đã đóng hết chưa?', 'vi'], ['Có cửa nào mở không?', 'vi'],
     ] as const) assert.equal(readOpeningsQuestion(t), lang, t);
@@ -24,7 +24,9 @@ describe('is everything closed?', () => {
 
   it('leaves the rest to the other questions and commands', () => {
     for (const t of ['is the garage closed?', 'is the kitchen light on?', 'close the garage', 'what is on?', '啲燈閂晒未', '車房門閂咗未', 'open the window',
-      'turn off everything', 'đèn bếp bật chưa', 'is everything off']) assert.equal(readOpeningsQuestion(t), null, t);
+      'turn off everything', 'đèn bếp bật chưa', 'is everything off',
+      // Lights and plugs too, not only doors (review): left to the rules that see every device.
+      '有冇嘢開咗', '有没有东西开着', '全部关了吗', '所有东西都关了吗', '全部閂晒未', '所有嘢閂晒未', '閂晒未', '閂咗未', '都閂咗未', '全部閂晒']) assert.equal(readOpeningsQuestion(t), null, t);
   });
 
   it('all closed, with what it can’t tell about said apart', () => {
