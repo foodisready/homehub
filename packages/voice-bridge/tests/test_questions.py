@@ -64,6 +64,21 @@ class KindTest(unittest.TestCase):
             self.assertIsNone(q.yue_kind(text), text)
 
 
+    def test_setting_a_thermostat_is_a_command_not_the_weather(self):
+        # 溫度 and 度 made these weather questions, and the weather was read out (2026-12-02).
+        for text in ['樓上溫度調高兩度', '廚房調到六十九度', '主人房溫度較到七十度', '主人房暖啲', '廚房凍一啲']:
+            self.assertIsNone(q.yue_kind(text), text)
+        for text in ['把厨房温度调到21度', '主卧冷一点', '温度调低一点']:
+            self.assertIsNone(q.zh_kind(text), text)
+        for text in ['Chỉnh nhiệt độ bếp 69 độ', 'tăng nhiệt độ phòng ngủ', 'đặt nhiệt độ phòng ngủ 70 độ']:
+            self.assertIsNone(q.vi_kind(text), text)
+        # Still questions: how warm it is.
+        self.assertEqual(q.yue_kind('而家幾度？'), 'today')
+        self.assertEqual(q.yue_kind('今日熱唔熱'), 'today')
+        self.assertEqual(q.zh_kind('现在多少度'), 'today')
+        self.assertEqual(q.vi_kind('nhiệt độ hôm nay bao nhiêu'), 'today')
+
+
 class ReplyTest(unittest.TestCase):
     def test_vietnamese_time_and_date(self):
         self.assertEqual(q.vi_reply('time', CLOCK), 'Bây giờ là ba giờ bốn mươi lăm phút chiều.')

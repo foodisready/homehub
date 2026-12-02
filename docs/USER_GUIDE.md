@@ -258,7 +258,7 @@ Speakers grouped in the Sonos app play together: play, pause and skip on any of 
 Say what to play, in Chat, to Siri or to a voice speaker, in English, Cantonese, Mandarin or Vietnamese:
 
 - **A song, album, artist or playlist:** "play Good Riddance by Green Day in the kitchen", "play the album Dookie", "play my Sunday Chill playlist", "play some Jacky Cheung", 喺廚房播陳奕迅嘅歌, 播首十年, 唱沉默是金許冠傑張國榮喺廚房喇叭 (唱, "sing", works as 播), 播放周杰伦的专辑, "phát bài Diễm Xưa ở phòng khách", "phát nhạc Trịnh Công Sơn".
-- **The controls:** "next song", "previous song", "louder", "quieter", "volume 30", "pause the music", "resume the music" or "play music" (carry on), "play it again" or "start over" (the song from the beginning); 下一首, 上一首, 大聲啲, 細聲啲, 音量調到三十, 暫停音樂, 繼續播, 從頭播; 下一首, 大声点, 小声点, 暂停音乐, 继续播放, 从头播放; "bài tiếp theo", "to lên", "nhỏ lại", "âm lượng 30", "tạm dừng nhạc", "tiếp tục phát nhạc", "phát lại từ đầu". A radio station can't start over.
+- **The controls:** "next song", "previous song", "louder", "quieter", "volume 30", "pause the music", "resume the music", "turn on the music" or "play music" (carry on), "play it again" or "start over" (the song from the beginning); 下一首, 上一首, 大聲啲, 細聲啲, 音量調到三十, 暫停音樂, 繼續播, 開音樂, 從頭播; 下一首, 大声点, 小声点, 暂停音乐, 继续播放, 从头播放; "bài tiếp theo", "to lên", "nhỏ lại", "âm lượng 30", "tạm dừng nhạc", "tiếp tục phát nhạc", "phát lại từ đầu". A radio station can't start over.
 
 HomeHub says what it chose, such as "Playing Good Riddance (Time of Your Life) by Green Day on Kitchen Sonos", and Chat tags it **Playing: …**. It looks in this order:
 
@@ -305,6 +305,15 @@ To set its temperature ranges, an administrator opens the thermostat with **Edit
 
 - **Comfortable**, 68–76 °F at first: where you like it when you're home and awake. The thermostat's card points out a target outside it, and HomeHub's savings advice will keep to it.
 - **Never beyond**, 60–82 °F at first: the furthest Chat, voice, schedules and scenes can ever set it, at night and while you're out too. You can still go further on the thermostat itself or with **−** and **+**, within the thermostat's own limits.
+
+**Set the temperature by Chat or voice**, in English, Cantonese, Mandarin or Vietnamese, to Siri or a voice speaker too:
+
+- **A temperature:** "set the kitchen to 69", "set kitchen temperature to 69° F", "set the thermostat upstairs to 68 degrees", "heat the kitchen to 70", "set the AC in the master bedroom to 74", "set the house to 68"; 廚房調到69度, 主人房溫度較到七十度, 將樓上暖氣調去華氏六十八度; 把厨房温度调到21度; "chỉnh nhiệt độ bếp 69 độ", "đặt nhiệt độ phòng ngủ lên 70 độ".
+- **Warmer or cooler:** "make it warmer", "make the kitchen a bit cooler", "make it colder upstairs by 2 degrees", "turn up the heat", "turn the kitchen thermostat down"; 主人房暖啲, 廚房凍一啲, 樓上溫度調高兩度; 卧室冷一点, 温度调低一点; "tăng nhiệt độ phòng ngủ", "giảm nhiệt độ bếp 2 độ". A step is 2 °F (1 °C) unless you say how many degrees.
+
+A thermostat is found by its name or room, or the usual words for them: "upstairs" finds "2nd Floor Thermostat", 主人房 the master bedroom's. With no room said and more than one thermostat, HomeHub asks which. It answers what it set, such as "Kitchen is set to heat to 69°F." It sets the target for the mode the thermostat is in. In **Auto**, the target nearer the number moves (say "heat" or "AC" to choose), and "warmer" or "cooler" moves both. Without °F or °C, the number is in your home's unit, unless it only makes sense in the other: in a home in °F, 調到21度 sets 21 °C (70 °F).
+
+It always stays inside **Never beyond**. A number outside it is refused, with the range Chat and voice can set; "warmer" and "cooler" stop at its edge. A thermostat that's off is turned on, in the mode it was last in; one is never turned off this way (that's asked first, as above). A protected thermostat is changed only from its card. The change holds until the next scheduled one, as a change on the card does. With Claude Haiku for Chat (**AI for Chat and voice**), other wordings work too, such as "warm up the second floor to 70": Chat asks first, "Should I set 2nd Floor Thermostat to 70 degrees Fahrenheit?", and sets it on a yes.
 
 ### Temperature schedule
 

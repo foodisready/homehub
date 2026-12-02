@@ -1,6 +1,8 @@
 import { answerAppNamesQuestion } from './app-names';
 import { runMusicCommand, runMusicRoomAnswer } from './music';
 import { runHomeAgainCommand } from './home-again';
+import { runThermostatCommand, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
+import { writtenDegrees } from './spoken';
 import { runPageCommand } from '../family/page';
 import SunCalc from 'suncalc';
 import { solarLocation } from '../home/home-settings';
@@ -99,6 +101,25 @@ export const TOOLS: OllamaTool[] = [
           minutes: { type: 'string', description: 'Only with state "on": turn the device off after this many minutes, e.g. "60" for an hour' },
         },
         required: ['alias', 'state'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'set_thermostat',
+      description: 'Set a thermostat\'s target temperature, e.g. "set the kitchen to 69", "make the bedroom 21 degrees". Only inside '
+        + 'the range allowed for it; it never turns a thermostat off (that is set_power_state, and asks first). A thermostat that is '
+        + 'off is turned on in its last mode. Use get_thermostats first to see each one and its unit.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'The thermostat\'s name or its room, e.g. "Kitchen Thermostat" or "upstairs". Leave out only if the home has one.' },
+          temperature: { type: 'number', description: 'The target, e.g. 69' },
+          unit: { type: 'string', enum: ['F', 'C'], description: 'The unit the user said; leave out for the home\'s own unit' },
+          target: { type: 'string', enum: ['heat', 'cool'], description: 'Only in auto mode, when the user said heating or cooling (AC)' },
+        },
+        required: ['temperature'],
       },
     },
   },
@@ -272,6 +293,12 @@ async function executeTool(name: string, args: Record<string, unknown>, userMess
       await applyPower(device, state, minutes);
       return { success: true, alias: device.alias, state: state ? 'on' : 'off', ...(minutes ? { minutes } : {}) };
     }
+
+    case 'set_thermostat':
+      if (asksForLater(userMessage)) {
+        return { error: 'The user asked for this at a later time or on a schedule, not now. A thermostat\'s schedule is on the Schedules page. Nothing was changed.' };
+      }
+      return setThermostatByTool(args, ctx.who);
 
     case 'get_energy_metrics': {
       const alias = String(args.alias ?? '');
@@ -710,6 +737,10 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // "Kitchen", answering "Which speaker?": the song asked for plays there.
   const music = await runMusicRoomAnswer(text, who) ?? await runMusicCommand(text, who);
   if (music) return { response: music.response, actions: music.actions };
+  // "Set the kitchen to 69", 廚房調到69度, "make it warmer upstairs": a thermostat's temperature, before
+  // the power commands ("turn up the heat" isn't "on").
+  const temp = await runThermostatCommand(text, who);
+  if (temp) return { response: writtenDegrees(temp.response, temp.lang), actions: temp.actions };
   const ruled = await runVacuumCommand(text) ?? await runPowerCommand(text) ?? await runNativeCommand(text);
   if (ruled?.ask) {
     // Turning a thermostat off: asked first, and done on a yes (byAnswer).
@@ -911,7 +942,7 @@ function claudeStyle(): string {
 
 Replies may be read aloud: answer in one or two short sentences of plain text, with no markdown, lists or headings.
 The home's time zone is ${tz}, and it's now ${now} there (${today}). Say times in the home's time zone, the way people say them ("5:02 PM").
-Switching a device asks the person first: call set_power_state for what they most likely mean, and HomeHub asks them "Should I turn on …?" itself. Don't offer to switch something in your own words, and never say something was switched.
+Switching a device asks the person first: call set_power_state for what they most likely mean, and HomeHub asks them "Should I turn on …?" itself. Setting a thermostat's temperature works the same way, with set_thermostat. Don't offer to switch something in your own words, and never say something was switched.
 HomeHub learns names: when someone says yes to its question, it remembers the words they used for next time, and an admin can add nicknames on a device's page. Never say HomeHub can't remember a name.`;
 }
 
@@ -941,6 +972,15 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
         asked = { response: r.ask.question, actions: [] };
       }
       return r.result;
+    }
+    if (name === 'set_thermostat' && !asksForLater(text)) {
+      // A temperature too: "Should I set Kitchen Thermostat to 69 degrees?", done on the yes.
+      if (asked) return { error: 'HomeHub is already asking the user about one change. Wait for their answer.' };
+      const q = await thermostatToolQuestion(args, text, lang ?? 'en');
+      if ('error' in q) return q;
+      setPending(who, q.proposal);
+      asked = { response: askText(q.proposal), actions: [] };
+      return { asking: true, note: 'HomeHub is asking the user to confirm. Nothing was changed yet.' };
     }
     if (name !== 'set_power_state' || asksForLater(text)) return executeTool(name, args, text, ctx);
     if (asked) return { error: 'HomeHub is already asking the user about one change. Wait for their answer.' };

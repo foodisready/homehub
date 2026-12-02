@@ -77,7 +77,8 @@ const ZH_CONTROLS: [RegExp, Control][] = [
   [/^(?:大聲|大声|較大聲|校大聲|調大聲|调大声|(?:聲|声)音?大|音量大|调大(?:音量|声音)?|調大(?:音量|聲音)?)(?:一)?(?:啲|點|点|些)?$/, 'louder'],
   [/^(?:細聲|细声|小聲|小声|較細聲|校細聲|調細聲|调小声|(?:聲|声)音?(?:細|细|小)|音量(?:細|细|小)|调小(?:音量|声音)?|調小(?:音量|聲音)?)(?:一)?(?:啲|點|点|些)?$/, 'quieter'],
   [/^(?:暫停|暂停)(?:播放)?(?:音樂|音乐|啲歌|首歌|歌)?$|^(?:停|停止|熄|關|关)(?:咗|掉)?(?:啲|嘅)?(?:音樂|音乐|歌)$/, 'pause'],
-  [/^(?:繼續|继续)(?:播|播放)?(?:音樂|音乐|歌)?$|^播(?:返)?(?:啲)?(?:音樂|音乐|歌)$/, 'resume'],
+  // 開音樂, as 熄音樂 pauses it (missed by voice, 2026-12-01).
+  [/^(?:繼續|继续)(?:播|播放)?(?:音樂|音乐|歌)?$|^播(?:返)?(?:啲)?(?:音樂|音乐|歌)$|^(?:開|开|打開|打开)(?:返|番)?(?:啲)?(?:音樂|音乐)$/, 'resume'],
 ];
 
 const VI_CONTROLS: [RegExp, Control][] = [
@@ -200,7 +201,8 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
     .replace(/^(?:please\s+|can you\s+|could you\s+|would you\s+)/, '')
     .replace(/\s+please$/, '').trim();
   let room: string | undefined;
-  const r = !rooms ? null : /\s+(?:in|on|at|through)\s+(?:the\s+)?(.+?)(?:\s+(?:sonos|speakers?))?$/.exec(s);
+  // Not the "on" of "turn on the music": that read "music" as a room, and the command was missed (2026-12-01).
+  const r = !rooms ? null : /(?<!^(?:turn|switch))\s+(?:in|on|at|through)\s+(?:the\s+)?(.+?)(?:\s+(?:sonos|speakers?))?$/.exec(s);
   const roomless = r ? s.slice(0, r.index) : s;
   for (const [re, op] of EN_CONTROLS) if (re.test(roomless)) return { op, lang: 'en', ...(r ? { room: r[1] } : {}) };
   // "Pause Google Home", "resume the echo", "skip the kitchen sonos": only a speaker's name, so "stop the

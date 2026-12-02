@@ -1,4 +1,5 @@
 import { runMusicCommand, runMusicRoomAnswer } from '../nlp/music';
+import { runThermostatCommand } from '../nlp/thermostat-command';
 import { runHomeAgainCommand } from '../nlp/home-again';
 import { runPageCommand } from '../family/page';
 import { announcementDone, answerAsk, openAsks, pendingAnnouncements } from '../family/reminders';
@@ -11,7 +12,7 @@ import { answerStatusQuestion } from '../nlp/status';
 import { answerStateQuestion } from '../nlp/state-question';
 import { answerIndoorQuestion } from '../nlp/indoor';
 import { spokenDegrees } from '../nlp/questions';
-import { spokenAnswer } from '../nlp/spoken';
+import { spokenAnswer, writtenDegrees } from '../nlp/spoken';
 import { answerAsked, answerMissed, FOLLOW_UP_MS, type Answered } from '../nlp/question-reader';
 import { requireInternalKey } from '../middleware/internal';
 import { getDb } from '../db';
@@ -204,6 +205,14 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     // listen: the speaker listens for the room without the wake word (bridges from v0.3.83; others ignore it).
     if (canSay || music.lang === 'en') return res.json({ ...sayIt(music, music.lang as VoiceLanguage), ...(music.listen ? { listen: true } : {}) });
     return res.json({ handled: true, response: music.response, actions: music.actions });
+  }
+
+  // "Set the kitchen to 69", 廚房調到69度, 主人房暖啲: a thermostat's temperature, before the power commands.
+  const temp = await runThermostatCommand(said ?? spoken, 'voice');
+  if (temp) {
+    recordVoiceCommand(said ?? text.trim(), true);
+    if (canSay || temp.lang === 'en') return res.json(sayIt(temp, temp.lang as VoiceLanguage));
+    return res.json({ handled: true, response: writtenDegrees(temp.response, temp.lang), actions: temp.actions });
   }
 
   const ruled = await withActivity({ source: 'voice' }, async () => await runVacuumCommand(spoken) ?? runPowerCommand(spoken));

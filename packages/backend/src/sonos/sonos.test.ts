@@ -732,6 +732,9 @@ describe('Sonos speakers', () => {
         ['唱沉默是金許冠傑張國榮喺廚房喇叭', { op: 'play', what: '沉默是金許冠傑張國榮', room: '廚房喇叭', lang: 'yue' }],
         ['枪沉默是金许冠杰张国荣喺厨房喇叭。', { op: 'play', what: '沉默是金许冠杰张国荣', room: '厨房喇叭', lang: 'yue' }],
         ['喺廚房唱首十年', { op: 'play', what: '十年', room: '廚房' }], ['唱片', null],
+        // Missed by voice (2026-12-01): "on the music" was read as a room, and 開音樂 wasn't known.
+        ['Turn on the music.', { op: 'resume', room: undefined }], ['turn on the music in the kitchen', { op: 'resume', room: 'kitchen' }],
+        ['開音樂', { op: 'resume', lang: 'yue' }], ['打开音乐', { op: 'resume', lang: 'zh' }], ['turn on the kitchen lights', null],
         ['下一首', { op: 'next' }], ['大聲啲', { op: 'louder', lang: 'yue' }], ['细声点', { op: 'quieter', lang: 'zh' }],
         ['音量調到三十', { op: 'volume', level: 30 }], ['暫停音樂', { op: 'pause' }],
         ['phát bài Diễm Xưa', { op: 'play', what: 'Diễm Xưa', kind: 'track', lang: 'vi' }],

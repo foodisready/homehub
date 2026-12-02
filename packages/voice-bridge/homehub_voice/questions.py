@@ -7,6 +7,8 @@ English questions need nothing from here: HomeHub's English reply is read out.
 """
 from __future__ import annotations
 
+import re
+
 from . import cantonese as yue
 from . import mandarin as zh
 from . import vietnamese as vi
@@ -49,7 +51,7 @@ def vi_kind(text: str) -> str | None:
     if not vi.has_vietnamese(text):
         return None
     ws = vi.words(text)
-    if vi.read_verb(ws)[0] in ('on', 'off'):
+    if vi.read_verb(ws)[0] in ('on', 'off') or SETTING_VI.match(vi.plain(text)):
         return None
     p = f' {vi.plain(text)} '
     has = lambda phrases: any(f' {x} ' in p for x in phrases)  # noqa: E731
@@ -163,6 +165,13 @@ YUE_WEAR = [('zoek', 'me'), ('zoek', 'mat'), ('zoek', 'di', 'me'), ('zoek', 'di'
 YUE_TOMORROW = [('ting', 'jat'), ('ming', 'tin'), ('ting', 'ji'), ('ting', 'dit')]   # 聽日, 明天
 
 
+# Setting a thermostat, which HomeHub does (thermostat-command.ts): 廚房調到69度, 樓上溫度調高兩度, 主人房暖啲,
+# 把厨房温度调到21度. Its 溫度 or 度 made it a weather question, and the weather was read out (2026-12-02).
+SETTING_ZH = re.compile(r'(?:調|调|較|校|設|设|轉|转|改|升|降|加|減|减|set)\s*(?:高|低|到|去|做|成|為|为|返|番|至)'
+                        r'|(?:暖|熱|热|凍|冻|冷|涼|凉|高|低)一?(?:啲|點|点|少少|些)', re.I)
+SETTING_VI = re.compile(r'^(?:chinh|dat|cai|de|dieu chinh|tang|giam|lam am|lam mat|lam lanh)\b')
+
+
 def _has(s: tuple[str, ...], options: list[tuple[str, ...]]) -> bool:
     return any(s[i:i + len(o)] == o for o in options for i in range(len(s) - len(o) + 1))
 
@@ -175,7 +184,7 @@ def yue_kind(text: str) -> str | None:
     # Before commands: 着 in "着乜嘢衫" also switches things on.
     if _has(s, YUE_WEAR):
         return _wear_kind(_has(s, YUE_TOMORROW))
-    if yue.read_verb(s)[0] is not None:
+    if yue.read_verb(s)[0] is not None or SETTING_ZH.search(text):
         return None
     if _has(s, YUE_TIME):
         return 'time'
@@ -297,7 +306,7 @@ def zh_kind(text: str) -> str | None:
     s = zh.syllables(text)
     if _has(s, ZH_WEAR):
         return _wear_kind(_has(s, ZH_TOMORROW))
-    if zh.read_verb(s)[0] is not None:
+    if zh.read_verb(s)[0] is not None or SETTING_ZH.search(text):
         return None
     if _has(s, ZH_TIME):
         return 'time'

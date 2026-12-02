@@ -42,6 +42,8 @@ export interface Proposal {
   phrase:    string | null;
   /** The command as given: once confirmed, it's no longer a miss to teach. */
   text:      string;
+  /** Set the thermostats to this, rather than switch them (Claude's set_thermostat, thermostat-command.ts). */
+  temperature?: { value: number; unit: 'F' | 'C'; side: 'heat' | 'cool' | null };
 }
 
 export type Reading =
@@ -212,6 +214,16 @@ function listNames(all: string[], lang: Lang): string {
 /** "Should I turn off My office lamp?", in the language the command was given in. */
 export function askText(p: Proposal): string {
   const names = listNames(p.names ?? p.aliases, p.lang);
+  if (p.temperature) {
+    // In words, as a speaker would say it: "69°F" is read "69 F".
+    const { value: n, unit } = p.temperature;
+    switch (p.lang) {
+      case 'vi': return `Có phải bạn muốn chỉnh ${names} đến ${n} độ ${unit} không?`;
+      case 'yue': return `係咪要將${names}調到${unit === 'F' ? '華氏' : '攝氏'}${n}度？`;
+      case 'zh': return `要把${names}调到${unit === 'F' ? '华氏' : '摄氏'}${n}度吗？`;
+      default: return `Should I set ${names} to ${n} degrees${unit === 'F' ? ' Fahrenheit' : ' Celsius'}?`;
+    }
+  }
   const verb = p.door ? 'close' : p.state ? 'on' : 'off';
   const minutes = p.minutes;
   switch (p.lang) {
@@ -323,6 +335,13 @@ export interface Confirmed { response: string; actions: ActionTaken[]; learned: 
  * keeping and HomeHub would then read them as exactly these devices.
  */
 export async function confirm(p: Proposal): Promise<Confirmed> {
+  if (p.temperature) {
+    const { setThermostats } = await import('./thermostat-command');
+    const { writtenDegrees } = await import('./spoken');
+    const set = await setThermostats(p.deviceIds, { kind: 'set', ...p.temperature }, p.lang, 'chat');
+    if (set.ok) resolveMiss(p.text);
+    return { response: writtenDegrees(set.response, p.lang), actions: set.actions, learned: null };
+  }
   const rows = getDb().prepare(`SELECT * FROM devices WHERE id IN (${p.deviceIds.map(() => '?').join(',')})`)
     .all(...p.deviceIds) as Row[];
   const name = p.aliases.join(', ');

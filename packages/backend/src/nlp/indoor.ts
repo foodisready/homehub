@@ -46,12 +46,12 @@ const says = (said: string, words: string[]) => words.some((w) => new RegExp(`\\
 const placeName = (s: string) => lower(s).replace(/\bthermostats?\b/g, '').replace(/\bm\.\s*/g, 'master ').replace(/\s+/g, ' ').trim();
 
 /** The words a thermostat answers to: its name and room, and the words for those places. */
-function wordsFor(p: Place): { en: string[]; word: Word | null } {
+function wordsFor(p: Place): { en: string[]; word: Word | null; words: Word[] } {
   const names = [placeName(p.alias), ...(p.room ? [placeName(p.room)] : [])].filter(Boolean);
   const words = WORDS.filter((w) => names.some((n) => says(n, w.en)));
   // The most specific first: "master bedroom" before "bedroom".
   words.sort((a, b) => b.en[0].length - a.en[0].length);
-  return { en: [...new Set([...names, ...words.flatMap((w) => w.en)])], word: words[0] ?? null };
+  return { en: [...new Set([...names, ...words.flatMap((w) => w.en)])], word: words[0] ?? null, words };
 }
 
 const EN_TEMP = /\b(?:temperature|temp|degrees|thermostats?|how\s+(?:hot|cold|warm|chilly|cool)|(?:hot|cold|warm|chilly)\s+(?:is\s+it|in)|is\s+it\s+(?:hot|cold|warm|chilly))\b/;
@@ -69,7 +69,7 @@ const VI_NOT = /\b(?:ngoai troi|ben ngoai|thoi tiet|ngay mai|chinh|dat|bat|tat|t
 
 // Words only Cantonese uses: speech recognition writes Cantonese in simplified characters too (而家屋企几多度),
 // so 几 or 内 alone doesn't make it Mandarin.
-const CANTONESE = /而家|宜家|屋企|幾多|几多|嘅|係|系咪|唔|冇|咩|呀|啲|喺|入面|樓上|楼上|主人房|睡房|廚房/;
+export const CANTONESE = /而家|宜家|屋企|幾多|几多|嘅|係|系咪|唔|冇|咩|呀|啲|喺|入面|樓上|楼上|主人房|睡房|廚房/;
 
 /**
  * Which thermostats a message asks the temperature of, or null when it isn't asking that. `heardAs`:
@@ -107,6 +107,31 @@ export function readIndoorQuestion(text: string, places: Place[], heardAs?: stri
 }
 
 /**
+ * The thermostats a place in a command names ("the kitchen", 主人房, "phòng ngủ", "upstairs"), and what's
+ * left of the words once the places are taken out, so a caller can tell "kitchen" from "kitchen lights".
+ * `said`: in English lower case, in Chinese as written, in Vietnamese folded (no accents) and lower case.
+ */
+export function placesSaid(said: string, places: Place[], lang: 'en' | 'zh' | 'vi'): { ids: number[]; rest: string } {
+  const known = places.map((p) => ({ p, ...wordsFor(p) }));
+  if (lang === 'zh') {
+    const t = fold(said);
+    const wordsOf = (k: typeof known[number]) => [...k.words.flatMap((w) => [...w.yue, ...w.zh]), ...k.en.filter((n) => hasChinese(n))].map(fold);
+    const ids = known.filter((k) => wordsOf(k).some((w) => t.includes(w))).map((k) => k.p.id);
+    const all = [...new Set(known.flatMap(wordsOf))].sort((a, b) => b.length - a.length);
+    let rest = t;
+    for (const w of all) rest = rest.split(w).join(' ');
+    return { ids: ids.length ? narrow(ids, known, (w) => [...w.yue, ...w.zh].some((x) => t.includes(fold(x)))) : [], rest: rest.replace(/\s+/g, ' ').trim() };
+  }
+  const wordsOf = (k: typeof known[number]) => lang === 'vi' ? k.words.flatMap((w) => w.vi) : k.en;
+  const ids = known.filter((k) => says(said, wordsOf(k))).map((k) => k.p.id);
+  const all = [...new Set(known.flatMap(wordsOf))].sort((a, b) => b.length - a.length);
+  let rest = said;
+  for (const w of all) rest = rest.replace(new RegExp(`\\b${escape(w)}\\b`, 'g'), ' ');
+  const top = ids.length ? narrow(ids, known, (w) => says(said, lang === 'vi' ? w.vi : w.en)) : [];
+  return { ids: top, rest: rest.replace(/\s+/g, ' ').trim() };
+}
+
+/**
  * When a more specific place was said, only the thermostats it names: "master bedroom" matches a
  * bedroom thermostat and the master bedroom's, but means the master bedroom's.
  */
@@ -120,10 +145,10 @@ function narrow(ids: number[], known: { p: Place; word: Word | null }[], said: (
 
 // ── Saying it ───────────────────────────────────────────────────
 
-const deg = (c: number, unit: 'F' | 'C') => degrees(unit === 'F' ? Math.round(c * 9 / 5 + 32) : Math.round(c), unit);
+export const deg = (c: number, unit: 'F' | 'C') => degrees(unit === 'F' ? Math.round(c * 9 / 5 + 32) : Math.round(c), unit);
 
 /** The place's name in the language asked: 廚房, bếp; in English, the thermostat's own name less "Thermostat". */
-function nameIn(lang: IndoorLang, v: ThermostatView): string {
+export function nameIn(lang: IndoorLang, v: Place): string {
   const word = wordsFor(v).word;
   const VI: Record<string, string> = { bep: 'bếp', 'nha bep': 'nhà bếp', 'phong ngu lon': 'phòng ngủ lớn', 'phong ngu': 'phòng ngủ', 'tren lau': 'trên lầu',
     'duoi lau': 'dưới lầu', 'phong khach': 'phòng khách', 'phong an': 'phòng ăn', 'hanh lang': 'hành lang', 'tang ham': 'tầng hầm', 'phong lam viec': 'phòng làm việc', 'phong khach ngu': 'phòng khách ngủ' };
@@ -210,7 +235,7 @@ export async function answerIndoorQuestion(
   return { response, actions, ...(heard.lang !== 'en' ? { said: { lang: heard.lang } } : {}) };
 }
 
-function thermostatPlaces(): Place[] {
+export function thermostatPlaces(): Place[] {
   return (getDb().prepare("SELECT id, alias, room, driver_config FROM devices WHERE driver_type IN ('matter', 'honeywell')").all() as (Place & { driver_config: string | null })[])
     .filter((r) => { try { return JSON.parse(r.driver_config ?? '{}')?.kind === 'thermostat'; } catch { return false; } })
     .map(({ id, alias, room }) => ({ id, alias, room }));

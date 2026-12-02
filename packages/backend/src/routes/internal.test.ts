@@ -219,6 +219,36 @@ describe('/internal/voice', () => {
     }
   });
 
+  it('a thermostat’s temperature is set by voice, said back in the language heard', async () => {
+    // "Set kitchen temperature to 69 degrees Fahrenheit." wasn't understood, in English or Cantonese (2026-12-02).
+    const tc = await import('../nlp/thermostat-command');
+    const sets: { id: number; change: Record<string, unknown>; source: string }[] = [];
+    getDb().prepare("INSERT INTO devices (alias, ip, room, driver_type, driver_config) VALUES ('Kitchen Thermostat', 'honeywell:8', 'Kitchen', 'honeywell', '{\"kind\":\"thermostat\",\"deviceId\":8}')").run();
+    const c = (f: number) => (f - 32) * 5 / 9;
+    const view = (id: number) => ({ id, alias: 'Kitchen Thermostat', room: 'Kitchen', temperature: c(70), heat: c(68), cool: null, mode: 'heat' as const,
+      modes: ['off' as const, 'heat' as const], running: null, heatLimits: [4, 32] as [number, number], coolLimits: null, deadband: 1.5, unit: 'F' as const,
+      online: true, comfort: { low: c(68), high: c(76) }, allowed: { low: c(60), high: c(82) } });
+    tc.setThermostatCommandDepsForTests({
+      read: async (id) => view(id),
+      change: async (id, change, source) => { sets.push({ id, change, source }); return { ...view(id), ...change } as never; },
+      isProtected: () => false,
+    });
+    try {
+      const en = await fetch(`${baseUrl}/internal/voice/command`, { method: 'POST', headers: key, body: JSON.stringify({ text: 'Set kitchen temperature to 69 degrees Fahrenheit.', questions: true }) });
+      const a = await en.json() as { handled: boolean; say: string };
+      assert.equal(a.handled, true);
+      assert.match(a.say, /^Kitchen is set to heat to 69/);
+      const yue = await fetch(`${baseUrl}/internal/voice/command`, { method: 'POST', headers: key, body: JSON.stringify({ text: '廚房調到六十九度', lang: 'yue', questions: true }) });
+      const b = await yue.json() as { handled: boolean; say: string; lang: string };
+      assert.equal(b.lang, 'yue');
+      assert.match(b.say, /^廚房暖氣調咗去華氏六十九度/);
+      assert.deepEqual(sets.map((x) => [x.source, Math.round(Number(x.change.heat) * 9 / 5 + 32)]), [['voice', 69], ['voice', 69]]);
+    } finally {
+      tc.setThermostatCommandDepsForTests(null);
+      getDb().prepare("DELETE FROM devices WHERE alias = 'Kitchen Thermostat'").run();
+    }
+  });
+
   it('a name heard alone is asked as a yes or no, from whether it is on now', async () => {
     // 卓希床頭燈 with 開 lost: "你想開定熄…？" couldn't be answered 係 (2026-11-28).
     const { getAllCachedStates } = await import('../kasa/device.cache');
