@@ -6,7 +6,7 @@ import { AiWarmupService } from '../../core/services/ai-warmup.service';
 import { ChatHistory, type ActionTaken, type ChatEntry, type HelpLink } from './chat-history';
 import { suggest, type ChatNames, type Chip } from './chat-suggest';
 import { actionLabel, replyLang } from './action-label';
-import { MIC_LABEL, MIC_ORDER, canListen, defaultMicLang, listenOnce, sayAloud, stopSpeaking, type MicLang } from './speech';
+import { MIC_LABEL, MIC_ORDER, canListen, canSpeak, defaultMicLang, hasVoiceFor, listenOnce, primeSpeech, sayAloud, stopSpeaking, type MicLang } from './speech';
 
 /** "Don't show again" on the Claude hint: this browser only. */
 const HINT_OFF_KEY = 'homehub.chat.claudeHint';
@@ -19,6 +19,9 @@ const ANSWER = /^(?:yes|yeah|yep|ok(?:ay)?|sure|no|nope|có|co|dạ|da|vâng|van
 const NAMES_STALE_MS = 30_000;
 /** The wall panel's 🎤 language: this tablet's own choice. */
 const MIC_KEY = 'homehub.wall.micLang';
+/** Chat's "Read aloud": this device's own choice, off until turned on. The wall's is its own (wall-frame). */
+const ALOUD_KEY = 'homehub.chat.readAloud';
+const LANG_NAME = { en: 'English', yue: 'Cantonese', zh: 'Mandarin', vi: 'Vietnamese' } as const;
 /** A shared screen: the wall panel's conversation is cleared after this long untouched. */
 const PANEL_IDLE_MS = 2 * 60_000;
 
@@ -111,7 +114,10 @@ const PANEL_IDLE_MS = 2 * 60_000;
     .bubble-assistant { background: var(--surface); color: var(--text); border-bottom-left-radius: 0.25rem; }
     .bubble-error     { background: #450a0a; color: var(--red); }
 
-    .answered { font-size:0.72rem; color:var(--text-muted); margin-top:0.3rem; }
+    .answered { font-size:0.72rem; color:var(--text-muted); margin-top:0.3rem; display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; }
+    .hear { background:none; border:1px solid var(--border); color:var(--text-muted); border-radius:999px; min-width:2rem; height:1.75rem; padding:0 0.5rem; font-size:0.8rem; line-height:1; cursor:pointer; }
+    .hear.on { color:var(--accent); border-color:var(--accent); }
+    .aloud.on { border-color: var(--accent); color: var(--accent); }
     .actions-list {
       margin-top: 0.4rem;
       display: flex;
@@ -234,6 +240,10 @@ const PANEL_IDLE_MS = 2 * 60_000;
           <h1>{{ panel() ? 'Ask HomeHub' : 'Chat' }}</h1>
         </div>
         <div style="display:flex; align-items:center; gap:0.6rem">
+          @if (speechOk) {
+            <button class="suggestion-btn aloud" type="button" [class.on]="aloud()" [attr.aria-pressed]="aloud()" (click)="toggleAloud()"
+              [title]="aloud() ? 'Answers are read aloud on this device. Tap to stop.' : 'Read each answer aloud on this device'">{{ aloud() ? '🔊 Reading aloud' : '🔈 Read aloud' }}</button>
+          }
           @if (entries().length > 0) {
             <button class="suggestion-btn" type="button" (click)="newChat()" [disabled]="loading()">New chat</button>
           }
@@ -304,8 +314,17 @@ const PANEL_IDLE_MS = 2 * 60_000;
                     }
                   </div>
                 }
-                @if (entry.role === 'assistant' && entry.seconds !== undefined) {
-                  <div class="answered">{{ answeredBy(entry) }} · {{ duration(entry.seconds) }}</div>
+                @if (entry.role === 'assistant' && !entry.error && (speechOk || entry.seconds !== undefined)) {
+                  <div class="answered">
+                    @if (speechOk && entry.content.trim()) {
+                      <button type="button" class="hear" [class.on]="speakingAt() === $index" (click)="hear($index, entry.content)"
+                        [attr.aria-label]="speakingAt() === $index ? 'Stop reading' : 'Read this aloud'">{{ speakingAt() === $index ? '■' : '🔊' }}</button>
+                    }
+                    @if (entry.seconds !== undefined) { <span>{{ answeredBy(entry) }} · {{ duration(entry.seconds) }}</span> }
+                  </div>
+                  @if (noVoiceAt() === $index) {
+                    <div class="answered" role="status">This device has no {{ langName(entry.content) }} voice to read it with. You can add one in the device’s speech or text-to-speech settings.</div>
+                  }
                 }
               </div>
             </div>
@@ -406,9 +425,21 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
 
   /** The wall display's Ask HomeHub panel (wall-frame): bigger, a ✕, its own 🎤, and cleared when left alone. */
   readonly panel = input(false);
-  /** Read each answer aloud (the wall's "Speak answers"). */
+  /** Read each answer aloud (the wall's "Speak answers"): the panel's switch, kept by the wall. */
   readonly speak = input(false);
+  readonly speakChange = output<boolean>();
   readonly closed = output<void>();
+
+  /** This browser can read aloud: the 🔊 on each answer and the Read aloud switch. */
+  readonly speechOk = canSpeak();
+  private readonly ownAloud = signal(((): boolean => { try { return localStorage.getItem(ALOUD_KEY) === 'on'; } catch { return false; } })());
+  /** Each new answer read aloud: on the wall, its own setting; elsewhere this device's choice. Off until turned on. */
+  readonly aloud = computed(() => (this.panel() ? this.speak() : this.ownAloud()));
+  /** The answer being read now (its place in the chat), for its ■. */
+  readonly speakingAt = signal<number | null>(null);
+  /** An answer this device has no voice for, said under it. */
+  readonly noVoiceAt = signal<number | null>(null);
+  private reading = 0;
 
   /** The wall's own 🎤: only on a secure address with speech recognition. */
   readonly micOk = canListen();
@@ -430,8 +461,41 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
 
   close(): void {
     this.stopMic?.();
-    stopSpeaking();
+    this.quiet();
     this.closed.emit();
+  }
+
+  toggleAloud(): void {
+    const on = !this.aloud();
+    if (on) primeSpeech(); else this.quiet();
+    if (this.panel()) { this.speakChange.emit(on); return; }
+    this.ownAloud.set(on);
+    try { localStorage.setItem(ALOUD_KEY, on ? 'on' : 'off'); } catch { /* this visit */ }
+  }
+
+  /** 🔊 on an answer: read it, or stop it when it's the one being read. */
+  hear(at: number, text: string): void {
+    if (this.speakingAt() === at) { this.quiet(); return; }
+    this.readAloud(at, text, true);
+  }
+
+  langName(text: string): string { return LANG_NAME[replyLang(text)]; }
+
+  private readAloud(at: number, text: string, tapped: boolean): void {
+    this.noVoiceAt.set(null);
+    // No voice for its language: a tap says so; reading on its own would read it in the wrong language.
+    if (!hasVoiceFor(text)) { if (tapped) this.noVoiceAt.set(at); return; }
+    const mine = ++this.reading;
+    this.speakingAt.set(at);
+    sayAloud(text, () => { if (this.reading === mine) this.speakingAt.set(null); });
+  }
+
+  /** Stop reading aloud. */
+  private quiet(): void {
+    this.reading++;
+    this.speakingAt.set(null);
+    this.noVoiceAt.set(null);
+    stopSpeaking();
   }
 
   /** Whether the box had the cursor when the language button was pressed: the keyboard stays up. */
@@ -455,7 +519,8 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   /** One tap: listen, show the words as they come, and send them when the speaker stops. */
   toggleMic(): void {
     if (this.listening()) { this.stopMic?.(); return; }
-    stopSpeaking();
+    this.quiet();
+    if (this.aloud()) primeSpeech();
     this.touch();
     this.micNote.set('Listening…');
     this.listening.set(true);
@@ -568,6 +633,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
 
   newChat(): void {
     if (this.loading()) return;
+    this.quiet();
     this.history.clear();
     this.chatInput?.nativeElement.focus();
   }
@@ -634,6 +700,9 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   send(): void {
     const text = this.draft.trim();
     if (!text || this.loading()) return;
+    // A new question: the last answer stops being read.
+    this.quiet();
+    if (this.aloud()) primeSpeech();
 
     // The box is disabled while waiting, which takes the cursor out of it. A
     // tapped suggestion doesn't bring it back, so a phone's keyboard stays down.
@@ -720,7 +789,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
                 });
                 this.finish();
                 this.shouldScroll = true;
-                if (this.speak()) sayAloud(finalText);
+                if (this.aloud()) this.readAloud(this.entries().length - 1, finalText, false);
               } else if (event.type === 'error') {
                 this.history.add({ role: 'assistant', content: event.message, error: true });
                 this.finish();
@@ -751,6 +820,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   }
 
   ngOnDestroy(): void {
+    this.quiet();
     clearInterval(this.ticker);
     clearInterval(this.idleCheck);
     this.stopMic?.();

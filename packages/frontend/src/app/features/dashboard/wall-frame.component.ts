@@ -171,7 +171,7 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
 
     @if (chatOpen()) {
       <aside class="chat-panel" aria-label="Ask HomeHub" [style.top.px]="visible()?.top" [style.height.px]="visible()?.height" [style.bottom]="visible() ? 'auto' : null">
-        <app-chat [panel]="true" [speak]="speakAnswers()" (closed)="closeChat()" />
+        <app-chat [panel]="true" [speak]="speakAnswers()" (speakChange)="setSpeak($event)" (closed)="closeChat()" />
       </aside>
     }
 

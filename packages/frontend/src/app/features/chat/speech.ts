@@ -1,14 +1,14 @@
 /**
- * Speaking and listening for the wall display's Ask HomeHub panel, with the browser's own speech:
+ * Speaking and listening in Chat and the wall display's Ask HomeHub panel, with the browser's own speech:
  * answers read aloud (any address), and its own 🎤 (only on a secure https:// address, where browsers
  * allow a page the microphone; at the home http:// address the keyboard's 🎤 does the listening).
  */
 import { replyLang, type ReplyLang } from './action-label';
+import { SPEECH_LANG, voiceFor } from './voices';
 
 export type MicLang = ReplyLang;
 
-/** What the browser's speech calls each language. */
-export const SPEECH_LANG: Record<MicLang, string> = { en: 'en-US', yue: 'zh-HK', zh: 'zh-CN', vi: 'vi-VN' };
+export { SPEECH_LANG } from './voices';
 export const MIC_LABEL: Record<MicLang, string> = { en: 'EN', yue: '粵', zh: '普', vi: 'VI' };
 export const MIC_ORDER: MicLang[] = ['en', 'yue', 'zh', 'vi'];
 
@@ -21,20 +21,45 @@ export function defaultMicLang(): MicLang {
   return 'en';
 }
 
-/** Reads a reply aloud in its own language, stopping one still being read. */
-export function sayAloud(text: string): void {
-  if (typeof speechSynthesis === 'undefined' || !text.trim()) return;
-  const lang = SPEECH_LANG[replyLang(text)];
+/** Whether this browser can read aloud at all. */
+export const canSpeak = (): boolean => typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
+
+/**
+ * Whether this device can read `text` in its language. True while the browser hasn't listed its voices
+ * yet (some list them only after a moment), so a tap still tries.
+ */
+export function hasVoiceFor(text: string): boolean {
+  if (!canSpeak()) return false;
+  const voices = speechSynthesis.getVoices();
+  return !voices.length || !!voiceFor(voices, replyLang(text));
+}
+
+/** Reads a reply aloud in its own language, stopping one still being read. `done` when it ends or is stopped. */
+export function sayAloud(text: string, done?: () => void): void {
+  if (!canSpeak() || !text.trim()) { done?.(); return; }
+  const lang = replyLang(text);
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = lang;
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().replace('_', '-') === lang.toLowerCase());
+  u.lang = SPEECH_LANG[lang];
+  const voice = voiceFor(speechSynthesis.getVoices(), lang);
   if (voice) u.voice = voice;
+  if (done) { u.onend = () => done(); u.onerror = () => done(); }
   speechSynthesis.cancel();
   speechSynthesis.speak(u);
 }
 
+/**
+ * Lets an answer that comes later be read: iPhones and iPads read aloud only after the page has spoken
+ * during a tap, so a silent word is said on the tap that sends or turns reading on.
+ */
+export function primeSpeech(): void {
+  if (!canSpeak()) return;
+  const u = new SpeechSynthesisUtterance(' ');
+  u.volume = 0;
+  speechSynthesis.speak(u);
+}
+
 export function stopSpeaking(): void {
-  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  if (canSpeak()) speechSynthesis.cancel();
 }
 
 type Recognizer = {
