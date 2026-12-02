@@ -571,11 +571,16 @@ function nowPlayingOn(s: Speaker): void {
  * A room said: the music plays there only. A speaker left grouped with others (by All rooms on the Music
  * page) would otherwise play it in every room of the group: asked for in the master bedroom, it played
  * in the kitchen too (2026-12-02). The others leave the group and stop, as when a room is taken out on
- * the Music page. If that fails, it still plays, on the group.
+ * the Music page; a protected speaker in the group stays in it. If that fails, it still plays, on the group.
  */
 async function onlyIn(speaker: Speaker): Promise<void> {
   try {
-    await setPlayOn(speaker.id, [speaker.id]);
+    const group = (await soundSystem()).groups.find((g) => g.rooms.some((r) => r.deviceId === speaker.id));
+    const others = group?.rooms.filter((r) => r.deviceId !== null && r.deviceId !== speaker.id) ?? [];
+    if (!others.length) return;
+    // A protected speaker is changed only from its card: it stays in the group, and plays this too.
+    const locked = allSpeakers().filter((s) => isProtectedDevice(s) && others.some((r) => r.deviceId === s.id)).map((s) => s.id);
+    await setPlayOn(speaker.id, [speaker.id, ...locked]);
   } catch (err) {
     logger.warn({ id: speaker.id, reason: (err as Error).message }, 'Could not take the other rooms out of the group');
   }

@@ -771,6 +771,14 @@ describe('Sonos speakers', () => {
       await nlp.runMusicCommand('play Morning Song in the living room', who);
       assert.deepEqual(sonos.sent.filter((x) => x.action === 'BecomeCoordinatorOfStandaloneGroup').map((x) => x.host), ['127.0.0.1'], 'the Kitchen leaves');
       assert.ok(played('localhost').length);
+      // A protected speaker in the group isn't taken out.
+      db.prepare("UPDATE devices SET is_protected = 1 WHERE ip = 'localhost'").run();
+      try {
+        sonos.grouped = true; sonos.sent = [];
+        await nlp.runMusicCommand('play Morning Song in the kitchen', who);
+        assert.deepEqual(sonos.sent.filter((x) => /BecomeCoordinator|DelegateGroup|^Pause$/.test(x.action)).map((x) => x.host), [], 'the protected Living room is left in the group');
+        assert.ok(played('localhost').length, 'the group plays it, through its leader');
+      } finally { db.prepare("UPDATE devices SET is_protected = 0 WHERE ip = 'localhost'").run(); }
       // No room said: the group plays it, as before.
       sonos.grouped = true; sonos.sent = []; sonos.state.localhost = 'PLAYING';
       await nlp.runMusicCommand('play Morning Song', who);
