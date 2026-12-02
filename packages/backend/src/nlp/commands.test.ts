@@ -168,6 +168,25 @@ describe('chat commands', () => {
       assert.match(r!.response, /I left Hall Thermostat on: say “turn off Hall Thermostat” to turn it off\./);
     });
 
+    it('takes no timer: the room for 20 minutes leaves it as it is, and an ended timer never turns one off', async () => {
+      // 2026-11-22 and 11-27: "kitchen lights for N minutes" caught Kitchen Thermostat, and the timer turned it off.
+      const r = await commands.runPowerCommand('turn on the hall for 20 minutes');
+      assert.deepEqual(calls, [{ ip: '10.0.0.51', state: true }]);
+      assert.match(r!.response, /I left Hall Thermostat as it is: a thermostat doesn't take a timer\./);
+      const timers = () => db.prepare("SELECT alias FROM devices WHERE timer_off_at IS NOT NULL ORDER BY alias").all().map((x) => (x as { alias: string }).alias);
+      assert.deepEqual(timers(), ['Hall lamp']);
+      calls.length = 0;
+      const one = await commands.runPowerCommand('turn on the hall thermostat for 20 minutes');
+      assert.match(one!.response, /doesn't take a timer/);
+      assert.deepEqual(calls, []);
+      // A timer already set on one (from before): when it ends, the thermostat stays on and the timer goes.
+      db.prepare("UPDATE devices SET timer_off_at = datetime('now', '-1 minute') WHERE alias = 'Hall Thermostat'").run();
+      const { sweepPowerTimers } = await import('../devices/power');
+      await sweepPowerTimers();
+      assert.ok(!(calls as { ip: string; state: boolean }[]).some((c) => c.ip === 'honeywell:9' && !c.state), 'not turned off');
+      assert.ok(!timers().includes('Hall Thermostat'), 'its timer cleared');
+    });
+
     it('is never one of the room\'s lights', async () => {
       // Voice PE, 2026-11-27: "Turn on the kitchen light" also turned on Kitchen Thermostat.
       const on = await commands.runPowerCommand('turn on the hall lights');

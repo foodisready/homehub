@@ -344,6 +344,12 @@ export async function runPowerCommand(
   if (cameraCommand) group = group.filter(isCamera);
   if (group.length) {
     if (!command.state && group.every(isCamera)) return { response: CAMERA_PAUSE_REFUSED, actions: [] };
+    // "Turn on the kitchen for 20 minutes": the timer's end would turn the thermostat off, so it's left as it is.
+    if (command.state && command.minutes && group.some(isThermostat) && !group.every(isThermostat)) {
+      const left = group.filter(isThermostat);
+      const done = await runGroupCommand(group.filter((d) => !isThermostat(d)), command);
+      return { ...done, response: `${done.response} I left ${joinNames(left.map((d) => d.alias))} as ${left.length > 1 ? 'they are' : 'it is'}: a thermostat doesn't take a timer.` };
+    }
     const thermostats = command.state ? [] : group.filter(isThermostat);
     if (thermostats.length === group.length && thermostats.length) return askOff(thermostats);
     if (thermostats.length) {
@@ -369,6 +375,9 @@ export async function runPowerCommand(
   if (cameraCommand && !isCamera(device)) return null;
   if (!command.state && isCamera(device)) return { response: CAMERA_PAUSE_REFUSED, actions: [] };
   if (!command.state && isThermostat(device)) return askOff([device]);
+  if (command.minutes && isThermostat(device)) {
+    return { response: `${device.alias} doesn't take a timer: its end would turn it off, stopping the heating and cooling. Say “turn on ${device.alias}” without a time.`, actions: [] };
+  }
   if (!assistantMaySwitch(device, command.state)) {
     return {
       response: `${device.alias} is protected, so Chat won't switch it. Use its tile on the dashboard.`,

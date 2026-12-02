@@ -101,7 +101,8 @@ export function cancelPowerTimer(deviceId: number): void {
 /** Switch a device now. `minutes` turns it back off after that long. */
 export async function applyPower(device: PowerDevice, state: boolean, minutes?: number): Promise<void> {
   await sendPower(device, state);
-  if (state && minutes) {
+  // A thermostat takes no timer: its end would turn it off, stopping all heating and cooling.
+  if (state && minutes && !isThermostatRow(device)) {
     setOverride(device.id, true, minutes);
   } else {
     cancelPowerTimer(device.id);
@@ -153,7 +154,20 @@ export function assistantMaySwitch(
 
 const unreachable = new Set<number>();
 
-async function expireTimer(device: PowerDevice & { timer_off_at: string; timer_label?: string | null }): Promise<void> {
+/** A thermostat (Honeywell or Matter): driver_config.kind 'thermostat'. */
+function isThermostatRow(device: { driver_config?: string | null }): boolean {
+  try { return !!device.driver_config && JSON.parse(device.driver_config)?.kind === 'thermostat'; } catch { return false; }
+}
+
+async function expireTimer(device: PowerDevice & { timer_off_at: string; timer_label?: string | null; driver_config?: string | null }): Promise<void> {
+  // Off stops all heating and cooling, so it's only ever done on purpose, asked first: a timer never does it.
+  if (isThermostatRow(device)) {
+    getDb().prepare('UPDATE devices SET override_state = NULL, override_until = NULL, timer_off_at = NULL WHERE id = ? AND timer_off_at = ?')
+      .run(device.id, device.timer_off_at);
+    emitDeviceOverride(device.id, null, null);
+    logger.info({ deviceId: device.id, alias: device.alias }, 'Timer ended on a thermostat: left on, as a timer never turns one off');
+    return;
+  }
   try {
     const cause = device.timer_label
       ? { source: 'schedule' as const, detail: device.timer_label }
