@@ -686,7 +686,7 @@ Everything else stays on until someone is home, so a late flight leaves the hous
 
 - **Disarm the alarm**, any way and with anyone's code: the keypad, the Alarm.com app or the Alarm card. HomeHub notices within a minute, ends Away mode and tells everyone with notifications on. A disarm in the first 2 minutes after Away mode starts doesn't count: some panels pass through disarmed when changing from Stay to Away.
 - **I'm back** on Home. If the alarm is armed and an alarm PIN is set, it asks for the PIN, disarms the alarm and ends Away mode in one step; or choose **End Away mode, leave the alarm armed**.
-- **Say or type "I'm home"**: "I'm back", 我返嚟喇, 我回来了 or "Tôi về rồi", to Chat or a voice speaker. It has to say you're there, not on your way: 我返屋企, 我回家 or "tôi về nhà" alone don't end it. This never disarms the alarm, since voice and Chat can't; the answer says if the alarm is still armed. A scene named "I'm home" still runs too.
+- **Say or type "I'm home"**: "I'm back", 我返嚟喇, 我回来了 or "Tôi về rồi", to Chat or a voice speaker. It has to say you're there, not on your way: 我返屋企, 我回家 or "tôi về nhà" alone don't end it. This never disarms the alarm, since voice and Chat can't; the answer says if the alarm is still armed. A scene named "I'm home" still runs too. Since anyone near a speaker could say it, everyone with notifications on is told when Away mode ends this way.
 
 Then lamps it turned on go off, and cameras it resumed are paused again (ones that were already on stay on). Thermostats still at their away temperatures go back to normal.
 

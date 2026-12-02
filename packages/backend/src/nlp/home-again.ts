@@ -44,7 +44,7 @@ export async function runHomeAgainCommand(text: string, who: string): Promise<{ 
   if (who === 'rewrite') return null;
   const lang = readImHome(text);
   if (!lang || !isActiveServer() || !awayView().active) return null;
-  const v = await endAway('voice');
+  const v = await endAway('voice', new Date(), who === 'voice' ? 'a voice speaker' : 'Chat');
   if (sceneFromText(text)) return null;
   const armed = !!v.alarm?.armed;
   return {

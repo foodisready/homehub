@@ -556,8 +556,9 @@ export function startAway(input: { until?: unknown; arm?: unknown; bypass?: unkn
 /** Why it ended: someone is home. */
 export type AwayEnd = 'person' | 'disarm' | 'voice';
 
-export function endAway(why: AwayEnd, now = new Date()): Promise<AwayView> {
-  return serial(() => end(why, now));
+/** `said`: for 'voice', where "I'm home" was said ("a voice speaker", "Chat"), for the notice. */
+export function endAway(why: AwayEnd, now = new Date(), said?: string): Promise<AwayView> {
+  return serial(() => end(why, now, said));
 }
 
 /** What each thermostat goes back to, as words: "Hall to 68°F, cooling 76°F". */
@@ -602,7 +603,7 @@ async function warmUp(s: AwayState, now: Date): Promise<void> {
     { url: '/dashboard' });
 }
 
-async function end(why: AwayEnd, now: Date): Promise<AwayView> {
+async function end(why: AwayEnd, now: Date, said?: string): Promise<AwayView> {
   const s = state();
   if (!s) return awayView();
   write(AWAY_STATE_KEY, null);
@@ -616,6 +617,12 @@ async function end(why: AwayEnd, now: Date): Promise<AwayView> {
   if (why === 'disarm' && !paused) {
     const back = s.phase === 'warm' ? [] : backWords(s.applied, s.before, now);
     sendPushToAll('Away mode ended', `The alarm was disarmed, so HomeHub takes it someone is home. Welcome back.${back.length ? ` ${back.join('; ')}.` : ''}`, { url: '/dashboard' });
+  }
+  // Said, not signed in to the app or with a code: anyone near a speaker could. So everyone is told,
+  // and can start it again if it wasn't one of them.
+  if (why === 'voice' && !paused) {
+    const cams = (s.cameras ?? []).length;
+    sendPushToAll('Away mode ended', `Someone said “I’m home” to ${said ?? 'HomeHub'}.${cams ? ` ${cams === 1 ? 'A camera it turned on is' : `${cams} cameras it turned on are`} paused again.` : ''} If that wasn’t one of you, start Away mode again and check the cameras.`, { url: '/dashboard' });
   }
   return awayView();
 }
