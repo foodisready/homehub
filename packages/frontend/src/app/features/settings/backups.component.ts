@@ -162,16 +162,16 @@ const COUNT_LABELS: [string, string, string][] = [
           </p>
           <div class="pass-form">
             <div class="pw">
-              <input [type]="showPass() ? 'text' : 'password'" [(ngModel)]="pass1" placeholder="Backup passphrase (10+ characters)"
-                     autocomplete="new-password" aria-label="Backup passphrase" spellcheck="false" autocapitalize="off" />
+              <input type="text" [class.masked]="!showPass()" [(ngModel)]="pass1" placeholder="Backup passphrase (10+ characters)"
+                     autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore aria-label="Backup passphrase" />
               <button type="button" class="eye" (click)="showPass.set(!showPass())"
                     [attr.aria-label]="showPass() ? 'Hide passphrase' : 'Show passphrase'" [title]="showPass() ? 'Hide' : 'Show'">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="showPass() ? icons.eyeOff : icons.eye" /></svg>
             </button>
             </div>
             <div class="pw">
-              <input [type]="showPass() ? 'text' : 'password'" [(ngModel)]="pass2" placeholder="Type it again"
-                     autocomplete="new-password" aria-label="Type the backup passphrase again" spellcheck="false" autocapitalize="off" />
+              <input type="text" [class.masked]="!showPass()" [(ngModel)]="pass2" placeholder="Type it again"
+                     autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore aria-label="Type the backup passphrase again" />
             </div>
           </div>
           <div class="pass-form">
@@ -224,8 +224,8 @@ const COUNT_LABELS: [string, string, string][] = [
         </span>
         <div class="pass-form" style="margin-top:0;flex:1 1 100%">
           <div class="pw">
-            <input [type]="showPass() ? 'text' : 'password'" [(ngModel)]="uploadPass" placeholder="Backup passphrase" autocomplete="off"
-                   aria-label="Backup passphrase for the uploaded file" (keydown.enter)="sendUpload()" spellcheck="false" autocapitalize="off" />
+            <input type="text" [class.masked]="!showPass()" [(ngModel)]="uploadPass" placeholder="Backup passphrase" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore
+                   aria-label="Backup passphrase for the uploaded file" (keydown.enter)="sendUpload()" />
             <button type="button" class="eye" (click)="showPass.set(!showPass())"
                     [attr.aria-label]="showPass() ? 'Hide passphrase' : 'Show passphrase'" [title]="showPass() ? 'Hide' : 'Show'">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="showPass() ? icons.eyeOff : icons.eye" /></svg>

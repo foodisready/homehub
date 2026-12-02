@@ -104,6 +104,9 @@ select:focus { border-color: var(--accent); }
 /* Passwords for other services (TP-Link, Meross, Wyze, cameras) and for other people's HomeHub
    accounts: hidden as they're typed, but not password boxes, so the browser doesn't offer to
    save them as this site's sign-in and replace the admin's saved password. */
+/* A secret with its own show button (Settings, Backups): masked text, not a password box, for the same
+   reason as input.secret. */
+input.masked { -webkit-text-security: disc; text-security: disc; }
 input.secret {
   -webkit-text-security: disc; text-security: disc;
   /* The eye: tapping it shows what's typed (SecretInputDirective). */

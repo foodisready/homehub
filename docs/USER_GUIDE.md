@@ -1039,7 +1039,7 @@ The easiest way to add people is an invite. In **Settings → People**, select *
 - Invited people get family logins, never administrator ones.
 - Open HomeHub at its network address, such as `http://homehub.local:4200`, before showing the code. A code made on `localhost` points phones at an address they can't reach, and HomeHub warns you.
 
-You can also add someone by typing a name and password under **Settings → People**.
+You can also add someone by typing a name and password under **Settings → People**. **Change password** on your own name lets your browser's password manager update your saved HomeHub password. On anyone else's it doesn't, so your saved password stays yours. Other secrets HomeHub asks for, such as the alarm PIN, a device's or service's password and the backup passphrase, are never offered to the password manager as your HomeHub password.
 
 Everyone can switch devices and set timers. Only administrators can add, edit or remove devices, or change settings.
 

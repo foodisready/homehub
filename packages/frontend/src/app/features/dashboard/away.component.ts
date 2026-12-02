@@ -125,7 +125,7 @@ export function fromWallClock(value: string, tz: string): Date | null {
     .arm-opt small { display: block; font-size: 0.78rem; color: var(--text-muted); line-height: 1.4; margin-top: 0.1rem; }
     .warn { border: 1px solid var(--red); border-radius: var(--radius); padding: 0.6rem 0.75rem; font-size: 0.85rem; line-height: 1.45; margin-top: 0.75rem; }
     .note { font-size: 0.85rem; color: var(--text-muted); margin: 0.4rem 0 0; text-align: right; }
-    .pin { font-family: inherit; font-size: 1.3rem; letter-spacing: 0.3em; text-align: center; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.55rem 0.8rem; width: 100%; margin-top: 0.5rem; }
+    .pin { -webkit-text-security: disc; text-security: disc; font-family: inherit; font-size: 1.3rem; letter-spacing: 0.3em; text-align: center; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.55rem 0.8rem; width: 100%; margin-top: 0.5rem; }
     .stack { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; }
     .stack button { width: 100%; }
   `],
@@ -271,7 +271,7 @@ export function fromWallClock(value: string, tz: string): Date | null {
         <div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="away-pin-title" (click)="$event.stopPropagation()">
           <h3 id="away-pin-title">Welcome back</h3>
           <p class="lead">The alarm is armed ({{ armedWords(armed) }}). Enter the alarm PIN to disarm it as Away mode ends.</p>
-          <input class="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="Alarm PIN" maxlength="8" [ngModel]="pin()" (ngModelChange)="pin.set($event)" (keydown.enter)="end(true)" />
+          <input class="pin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore aria-label="Alarm PIN" maxlength="8" [ngModel]="pin()" (ngModelChange)="pin.set($event)" (keydown.enter)="end(true)" />
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <div class="stack">
             <button class="btn-primary" type="button" [disabled]="busy() || pin().length < 4" (click)="end(true)">{{ busy() ? 'Disarming…' : 'Disarm and end Away mode' }}</button>

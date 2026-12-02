@@ -404,7 +404,7 @@ const DRIVER_LABEL: Record<string, string> = {
                       <div class="edit-row" style="margin-top:0.4rem">
                         <input type="text"     [(ngModel)]="editAuthUser" placeholder="Username (clear to remove the login)" autocomplete="off" aria-label="Username" />
                         <div class="pass-wrap">
-                          <input [type]="showAuthPass ? 'text' : 'password'" [(ngModel)]="editAuthPass" [placeholder]="hasSavedPassword(d) ? 'Saved (leave blank to keep)' : 'Password'" autocomplete="new-password" aria-label="Password" />
+                          <input type="text" [class.masked]="!showAuthPass" [(ngModel)]="editAuthPass" [placeholder]="hasSavedPassword(d) ? 'Saved (leave blank to keep)' : 'Password'" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore aria-label="Password" />
                           <button type="button" class="pass-eye" (click)="showAuthPass = !showAuthPass" [attr.aria-label]="showAuthPass ? 'Hide password' : 'Show password'">
                             @if (showAuthPass) {
                               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -709,8 +709,8 @@ const DRIVER_LABEL: Record<string, string> = {
                 <div class="tuya-cloud-form">
                   <input type="text"     [(ngModel)]="tuyaAccessId"     placeholder="Access ID (Client ID)" autocomplete="off" />
                   <div class="pass-wrap">
-                    <input [type]="showTuyaSecret ? 'text' : 'password'" [(ngModel)]="tuyaAccessSecret"
-                           placeholder="Access Secret" autocomplete="new-password" />
+                    <input type="text" [class.masked]="!showTuyaSecret" [(ngModel)]="tuyaAccessSecret"
+                           placeholder="Access Secret" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore />
                     <button type="button" class="pass-eye" (click)="showTuyaSecret = !showTuyaSecret">
                       @if (showTuyaSecret) {
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -789,9 +789,9 @@ const DRIVER_LABEL: Record<string, string> = {
                     </div>
                   }
                   <div class="pass-wrap">
-                    <input [type]="showSmtpPass ? 'text' : 'password'" [(ngModel)]="smtpPass"
+                    <input type="text" [class.masked]="!showSmtpPass" [(ngModel)]="smtpPass"
                            [placeholder]="hasSmtpPass() ? 'Password (leave blank to keep current)' : 'Password / API key'"
-                           autocomplete="new-password" />
+                           autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore />
                     <button type="button" class="pass-eye" (click)="showSmtpPass = !showSmtpPass">
                       @if (showSmtpPass) {
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -841,9 +841,9 @@ const DRIVER_LABEL: Record<string, string> = {
                 <div class="tuya-cloud-form">
                   <input type="text" [(ngModel)]="twilioAccountSid" placeholder="Account SID (starts with AC)" autocomplete="off" />
                   <div class="pass-wrap">
-                    <input [type]="showTwilioToken ? 'text' : 'password'" [(ngModel)]="twilioAuthToken"
+                    <input type="text" [class.masked]="!showTwilioToken" [(ngModel)]="twilioAuthToken"
                            [placeholder]="hasTwilioToken() ? 'Auth Token (leave blank to keep current)' : 'Auth Token'"
-                           autocomplete="new-password" />
+                           autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore />
                     <button type="button" class="pass-eye" (click)="showTwilioToken = !showTwilioToken">
                       @if (showTwilioToken) {
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -904,7 +904,14 @@ const DRIVER_LABEL: Record<string, string> = {
                   @if (editingUserId() === u.id) {
                     <div style="flex:1;width:100%">
                       <div class="edit-row single">
-                        <input type="text" class="secret" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore [(ngModel)]="editPassword" placeholder="New password" />
+                        @if (u.name === currentUser()) {
+                          <!-- Your own: a real password box, so the browser offers to update your saved HomeHub password. -->
+                          <input type="text" autocomplete="username" [value]="u.name" readonly hidden aria-hidden="true" />
+                          <input type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" [(ngModel)]="editPassword" placeholder="Your new password" aria-label="Your new password" />
+                        } @else {
+                          <!-- Someone else's: not a password box, so it never replaces your saved password. -->
+                          <input type="text" class="secret" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore [(ngModel)]="editPassword" placeholder="New password" />
+                        }
                       </div>
                       <div style="display:flex;gap:0.5rem;margin-top:0.4rem">
                         <button class="btn-sm btn-primary" (click)="savePassword(u.id)">Save</button>
