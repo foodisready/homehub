@@ -760,6 +760,24 @@ describe('Sonos speakers', () => {
       assert.deepEqual(searches, [], 'no Spotify search needed');
     });
 
+    it('a room said plays there only: the rooms grouped with it leave and stop', async () => {
+      // Grouped by All rooms: the Living room leads, the Kitchen follows.
+      sonos.grouped = true; sonos.sent = [];
+      await nlp.runMusicCommand('play Morning Song in the kitchen', who);
+      assert.deepEqual(sonos.sent.filter((x) => x.action === 'DelegateGroupCoordinationTo').map((x) => x.host), ['localhost'], 'the Kitchen takes the group over');
+      assert.ok(sonos.sent.some((x) => x.host === 'localhost' && x.action === 'Pause'), 'the Living room stops');
+      assert.ok(played('127.0.0.1').length, 'and it plays in the Kitchen');
+      sonos.grouped = true; sonos.sent = [];
+      await nlp.runMusicCommand('play Morning Song in the living room', who);
+      assert.deepEqual(sonos.sent.filter((x) => x.action === 'BecomeCoordinatorOfStandaloneGroup').map((x) => x.host), ['127.0.0.1'], 'the Kitchen leaves');
+      assert.ok(played('localhost').length);
+      // No room said: the group plays it, as before.
+      sonos.grouped = true; sonos.sent = []; sonos.state.localhost = 'PLAYING';
+      await nlp.runMusicCommand('play Morning Song', who);
+      assert.deepEqual(sonos.sent.filter((x) => /BecomeCoordinator|DelegateGroup/.test(x.action)), []);
+      sonos.grouped = false; sonos.state.localhost = 'STOPPED';
+    });
+
     it('finds a song on Spotify, by its artist, and plays it through Sonos', async () => {
       const r = (await nlp.runMusicCommand('play Good Riddance by Green Day in the living room', who))!;
       assert.equal(r.response, 'Playing Good Riddance (Time of Your Life) by Green Day on Living room Sonos.');

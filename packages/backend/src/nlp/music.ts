@@ -20,7 +20,7 @@ import type { ActionTaken } from './nlp.service';
 import { leaderFor, playChoice } from '../drivers/SonosDriver';
 import { SonosError, pause, play, setVolume, skip, soap, stepGroupVolume, stepVolume } from '../sonos/protocol';
 import { libraryOf, parseSpotifyLink, type Playable } from '../sonos/music';
-import { soundSystem } from '../sonos/system';
+import { setPlayOn, soundSystem } from '../sonos/system';
 import { playSpotifyOn } from '../sonos/play';
 import { noteRecent } from '../sonos/recent';
 import { clientId, connection, library, search, SpotifyError, type SpotifyItem } from '../spotify/spotify';
@@ -567,6 +567,20 @@ function nowPlayingOn(s: Speaker): void {
   emitDeviceState(s.id, s.alias, true, null);
 }
 
+/**
+ * A room said: the music plays there only. A speaker left grouped with others (by All rooms on the Music
+ * page) would otherwise play it in every room of the group: asked for in the master bedroom, it played
+ * in the kitchen too (2026-12-02). The others leave the group and stop, as when a room is taken out on
+ * the Music page. If that fails, it still plays, on the group.
+ */
+async function onlyIn(speaker: Speaker): Promise<void> {
+  try {
+    await setPlayOn(speaker.id, [speaker.id]);
+  } catch (err) {
+    logger.warn({ id: speaker.id, reason: (err as Error).message }, 'Could not take the other rooms out of the group');
+  }
+}
+
 /** A music command, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice"). */
 export async function runMusicCommand(text: string, who: string): Promise<MusicAnswer | null> {
   let ask = readMusic(text);
@@ -614,6 +628,7 @@ export async function runMusicCommand(text: string, who: string): Promise<MusicA
       const found = await find(ask, speaker, who);
       if (found === 'no-spotify') return { response: SAY.noSpotify(lang, ask.what), actions: [], lang };
       if (!found) return { response: SAY.notFound(lang, ask.what), actions: [action({ what: ask.what }, { error: 'not found' })], lang };
+      if (room) await onlyIn(speaker);
       if (found.from === 'sonos') {
         await playChoice(speaker.ip, config, { id: found.item.id, title: found.item.title });
       } else {
