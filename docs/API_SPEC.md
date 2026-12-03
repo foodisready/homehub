@@ -240,6 +240,12 @@ Body: `{ source, id, phrase, deviceIds }` or `{ source, id, phrase, sceneId }`. 
 ### `POST /api/nlp/misses/dismiss` — `admin` only
 Body: `{ source, id }`. Leaves that miss, and any with the same wording, out of the list. **Response 204**
 
+### `POST /api/nlp/feedback` — anyone signed in
+👎 on a Chat answer. Body: `{ said, answer, by?, meant? }`: what was said (up to 500 characters), HomeHub's answer (2,000), who answered (`rules` or `model`; anything else is dropped) and, optionally, what they meant (500). **Response 201** `{ id }`; `400` without `said` and `answer`. Only that an answer was marked is logged, not the words.
+
+### `GET /api/nlp/feedback` — `admin` only
+The answers marked wrong, newest first, up to 50: `[{ id, said, answer, handledBy, meant, createdAt, userName }]`.
+
 ### `GET /api/nlp/replies` — `admin` only
 What voice and Chat say after a command. Returns `{ moments, builtIn, chosen, maxCustom, maxLength }`:
 - `moments`: `on`, `off`, `timer`, `scene` and `not_understood`, each with its fill-ins (`{device}`, `{minutes}`, `{scene}`) and the one every reply must include.

@@ -3,6 +3,7 @@ import { chatModelDown, processMessage, processMessageStream, READ_TOOLS, runRea
 import { getCommandStats } from '../nlp/command-log';
 import { chatNames } from '../nlp/chat-names';
 import { dismissMiss, listMisses, teach, TeachError, type MissSource } from '../nlp/teach';
+import { FeedbackError, listFeedback, saveFeedback } from '../nlp/feedback';
 import { requireAdmin } from '../middleware/auth';
 import { BUILT_IN, MAX_CUSTOM, MAX_LENGTH, MOMENTS, ReplyError, getReplyChoices, saveReplyChoices } from '../nlp/replies';
 import { logger } from '../logger';
@@ -103,6 +104,21 @@ nlpRouter.put('/voice/wake-word-limit', requireAdmin, (req: Request, res: Respon
     if (!(err instanceof SpeakerChoiceError)) throw err;
     res.status(400).json({ error: err.message, code: 'VALIDATION_ERROR' });
   }
+});
+
+// POST /api/nlp/feedback { said, answer, by?, meant? } — 👎 on a Chat answer. Anyone signed in.
+nlpRouter.post('/feedback', (req: Request, res: Response) => {
+  try {
+    res.status(201).json(saveFeedback(req.body, req.user?.sub ?? null));
+  } catch (err) {
+    if (err instanceof FeedbackError) return res.status(400).json({ error: err.message, code: 'VALIDATION_ERROR' });
+    throw err;
+  }
+});
+
+// GET /api/nlp/feedback — the answers marked wrong, newest first. Admin only.
+nlpRouter.get('/feedback', requireAdmin, (_req: Request, res: Response) => {
+  res.json(listFeedback());
 });
 
 // GET /api/nlp/misses — commands the rules didn't understand, to teach. Admin only.

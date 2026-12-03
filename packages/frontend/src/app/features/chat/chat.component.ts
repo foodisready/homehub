@@ -1,3 +1,4 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal, computed, input, output, ViewChild, ElementRef, AfterViewChecked, AfterViewInit, NgZone, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -321,7 +322,18 @@ const PANEL_IDLE_MS = 2 * 60_000;
                         [attr.aria-label]="speakingAt() === $index ? 'Stop reading' : 'Read this aloud'">{{ speakingAt() === $index ? '■' : '🔊' }}</button>
                     }
                     @if (entry.seconds !== undefined) { <span>{{ answeredBy(entry) }} · {{ duration(entry.seconds) }}</span> }
+                    @if (wrongSent().includes($index)) { <span role="status">· Thanks, saved to fix</span> }
+                    @else if (wrongAt() !== $index) {
+                      <button type="button" class="hear" (click)="openWrong($index)" aria-label="This answer is wrong" title="This answer is wrong">👎</button>
+                    }
                   </div>
+                  @if (wrongAt() === $index) {
+                    <div style="display:flex;gap:0.4rem;align-items:center;margin-top:0.35rem;flex-wrap:wrap">
+                      <input type="text" style="flex:1 1 12rem;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:0.4rem 0.6rem;font-size:0.85rem" [(ngModel)]="wrongMeant" maxlength="500" placeholder="What did you mean? (optional)" aria-label="What did you mean?" (keydown.enter)="sendWrong($index)" />
+                      <button type="button" class="suggestion-btn" (click)="sendWrong($index)" [disabled]="wrongBusy()">Send</button>
+                      <button type="button" class="suggestion-btn" (click)="wrongAt.set(null)">Cancel</button>
+                    </div>
+                  }
                   @if (noVoiceAt() === $index) {
                     <div class="answered" role="status">This device has no {{ langName(entry.content) }} voice to read it with. You can add one in the device’s speech or text-to-speech settings.</div>
                   }
@@ -403,6 +415,8 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   private readonly onResize = () => this.fit();
   private readonly onFocusChange = () => requestAnimationFrame(() => this.fit());
   readonly warmup = inject(AiWarmupService);
+  /** For 👎 (the rest uses fetch, for the answer's stream). */
+  private readonly http = inject(HttpClient);
 
   private readonly _loading      = signal(false);
   private readonly _streamingText = signal('');
@@ -480,6 +494,27 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   }
 
   langName(text: string): string { return LANG_NAME[replyLang(text)]; }
+
+  /** 👎: the answer the box is open under, and the ones already sent. */
+  readonly wrongAt = signal<number | null>(null);
+  readonly wrongSent = signal<number[]>([]);
+  readonly wrongBusy = signal(false);
+  wrongMeant = '';
+
+  openWrong(at: number): void { this.wrongMeant = ''; this.wrongAt.set(at); }
+
+  /** Saves what was said, the answer and what was meant, to fix (POST /api/nlp/feedback). */
+  sendWrong(at: number): void {
+    const list = this.entries();
+    const answer = list[at];
+    const said = [...list.slice(0, at)].reverse().find((e) => e.role === 'user');
+    if (!answer || !said || this.wrongBusy()) return;
+    this.wrongBusy.set(true);
+    this.http.post('/api/nlp/feedback', { said: said.content, answer: answer.content, by: answer.by, meant: this.wrongMeant.trim() }).subscribe({
+      next: () => { this.wrongBusy.set(false); this.wrongAt.set(null); this.wrongSent.update((s) => [...s, at]); },
+      error: () => { this.wrongBusy.set(false); },
+    });
+  }
 
   private readAloud(at: number, text: string, tapped: boolean): void {
     this.noVoiceAt.set(null);

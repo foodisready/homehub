@@ -14,6 +14,7 @@ import { answerStateQuestion } from '../nlp/state-question';
 import { answerIndoorQuestion } from '../nlp/indoor';
 import { spokenDegrees } from '../nlp/questions';
 import { saidOnce, spokenAnswer, writtenDegrees } from '../nlp/spoken';
+import { doubtfulWeather } from '../nlp/doubt';
 import { answerAsked, answerMissed, FOLLOW_UP_MS, type Answered } from '../nlp/question-reader';
 import { requireInternalKey } from '../middleware/internal';
 import { getDb } from '../db';
@@ -244,7 +245,9 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // the bridge sent its English for a question it read ("what's the weather" for 主人房幾度). An answer in
   // Cantonese, Mandarin or Vietnamese only to a bridge that says HomeHub's words.
   const indoor = ruled ? null : await answerIndoorQuestion(said ?? spoken, undefined, undefined, language);
-  const handled = ruled ?? (indoor && (!indoor.said || canSay) ? indoor : null) ?? answerStatusQuestion(spoken) ?? await answerAsked(spoken, { ...reading, read: canSay });
+  const first = ruled ?? (indoor && (!indoor.said || canSay) ? indoor : null) ?? answerStatusQuestion(spoken) ?? await answerAsked(spoken, { ...reading, read: canSay });
+  // The weather for what names a room with a thermostat and a number: a setting misread, not said (doubt.ts).
+  const handled = doubtfulWeather(said ?? spoken, first) ? null : first;
   if (handled) {
     recordVoiceCommand(said ?? text.trim(), true);
     const own = (handled as Answered).said;

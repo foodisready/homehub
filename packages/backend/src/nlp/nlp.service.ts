@@ -1,5 +1,6 @@
 import { answerAppNamesQuestion } from './app-names';
 import { runMusicCommand, runMusicRoomAnswer, runMusicTool } from './music';
+import { doubtfulWeather } from './doubt';
 import { runHomeAgainCommand } from './home-again';
 import { runBatteryQuestion } from './battery-question';
 import { runThermostatCommand, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
@@ -798,7 +799,13 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
     return { response: askText(proposal), actions: [] };
   }
   // "What's the temperature in the kitchen?": the thermostats, before the weather has it.
-  return ruled ?? await answerIndoorQuestion(text) ?? answerStatusQuestion(text) ?? await answerAsked(text, { who, ...CHAT_QUESTION });
+  const answered = ruled ?? await answerIndoorQuestion(text) ?? answerStatusQuestion(text) ?? await answerAsked(text, { who, ...CHAT_QUESTION });
+  // The weather for what names a room with a thermostat and a number is a setting it didn't read: the AI has it.
+  if (doubtfulWeather(text, answered)) {
+    logger.info({ text }, 'A weather answer looked wrong (a room and a number): left to the AI');
+    return null;
+  }
+  return answered;
 };
 
 /** The question for turning thermostats off, as a proposal a yes carries out. */

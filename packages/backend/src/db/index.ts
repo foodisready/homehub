@@ -92,6 +92,17 @@ function migrate(db: Database.Database): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    -- 👎 on a Chat answer: what was said, what HomeHub answered, and what they meant (nlp/feedback.ts).
+    CREATE TABLE IF NOT EXISTS chat_feedback (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id    INTEGER,
+      said       TEXT NOT NULL,
+      answer     TEXT NOT NULL,
+      handled_by TEXT,
+      meant      TEXT,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+
     CREATE TABLE IF NOT EXISTS voice_commands (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
       text       TEXT NOT NULL,
