@@ -602,6 +602,11 @@ describe('Sonos speakers', () => {
     it('“Something random” keeps who saved it (for their Spotify), never a person the request names', async () => {
       const made = await (await send('POST', '/api/scenes', { name: 'Good morning', actions: [{ deviceId: speaker, state: true, play: { id: 'random', title: 'Something random', from: 99 }, volume: 20 }] })).json() as { id: number; actions: { play?: unknown }[] };
       assert.deepEqual(made.actions[0].play, { id: 'random', title: 'Something random', from: 1 });
+      const listed = async () => ((await (await send('GET', '/api/scenes')).json()) as { id: number; personal: boolean }[]).find((x) => x.id === made.id)!.personal;
+      assert.equal(await listed(), false);
+      const kid = db.prepare("INSERT INTO users (name, password_hash, role, personal_scenes) VALUES ('kid', 'x', 'member', ?)").run(JSON.stringify({ 999: made.id })).lastInsertRowid;
+      assert.equal(await listed(), true, 'someone’s own scene, left off the wall display');
+      db.prepare('DELETE FROM users WHERE id = ?').run(kid);
       const stored = (db.prepare('SELECT play FROM scene_actions WHERE scene_id = ?').get(made.id) as { play: string }).play;
       assert.deepEqual(JSON.parse(stored), { id: 'random', title: 'Something random', from: 1 });
     });

@@ -10,6 +10,7 @@ import { RANDOM_PLAY, moodOf, configWithPlay, isPlayChoice, playChoiceOf, sceneV
 import { armForScene, isSceneAlarm, sceneAlarmOf } from '../alarmcom/scene-alarm';
 import { MAX_STAY_ON_MINUTES } from './schedules';
 import { setSceneTimer } from '../devices/power';
+import { personalScenesOf } from '../nlp/personal-scenes';
 
 export const scenesRouter = Router();
 
@@ -71,8 +72,12 @@ const ALARM_ERROR = '`alarm` must be "stay", "away" or null';
 
 // GET /api/scenes
 scenesRouter.get('/', (_req, res) => {
-  const scenes = getDb().prepare('SELECT * FROM scenes ORDER BY name').all() as SceneRow[];
-  res.json(scenes.map(withActions));
+  const db = getDb();
+  const scenes = db.prepare('SELECT * FROM scenes ORDER BY name').all() as SceneRow[];
+  // Someone's own version of a house scene ("Brenden good night"): the wall display leaves these out.
+  const personal = new Set((db.prepare('SELECT personal_scenes FROM users WHERE personal_scenes IS NOT NULL').all() as { personal_scenes: string }[])
+    .flatMap((u) => personalScenesOf(u.personal_scenes).map((p) => p.runSceneId)));
+  res.json(scenes.map((s) => ({ ...withActions(s), personal: personal.has(s.id) })));
 });
 
 // POST /api/scenes

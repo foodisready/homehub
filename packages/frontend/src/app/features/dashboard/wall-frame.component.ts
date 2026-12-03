@@ -11,7 +11,7 @@ import { ChatComponent } from '../chat/chat.component';
 import { ChatHistory } from '../chat/chat-history';
 
 interface Weather { unit: 'C' | 'F'; temperature: number; summary: string; today: { high: number; low: number; rain: number } }
-interface Scene { id: number; name: string; icon: string | null }
+interface Scene { id: number; name: string; icon: string | null; voiceMayPause?: boolean; personal?: boolean }
 interface Schedule { id: number; deviceAlias: string; state: boolean; enabled: boolean; next?: string | null; problem?: string | null; stayOnMinutes?: number | null }
 interface Coming { key: string; at: number; names: string; state: boolean }
 
@@ -23,6 +23,8 @@ const WINDOWED_KEY = 'homehub.wall.windowed';
 const WALL_SIZED = '(min-width: 600px) and (min-height: 600px)';
 const wallSized = () => typeof matchMedia !== 'function' || matchMedia(WALL_SIZED).matches;
 const NIGHT_KEY = 'homehub.wall.night';
+/** On a phone, whether Coming up is open (it starts folded to the next item): this phone's own choice. */
+const COMING_KEY = 'homehub.wall.comingOpen';
 /** "Speak answers" in the Ask HomeHub panel: this tablet's own choice. */
 const SPEAK_KEY = 'homehub.wall.speak';
 /** Closed with ✕, the conversation stays this long, for a second question; then it goes. */
@@ -75,6 +77,8 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
     .bar { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 1.1rem; flex-wrap: wrap; }
     .scene { border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 0.7rem 1.2rem; font-size: 1rem; font-weight: 600; min-height: 3rem; }
     .scene.done { border-color: var(--green); color: #4ade80; }
+    .bar.swipe { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem 1rem; padding: 0 1rem; }
+    .bar.swipe .scene { flex: none; padding: 0.5rem 0.95rem; min-height: 2.6rem; font-size: 0.92rem; }
     .scene:active { transform: scale(0.97); }
     .menu-btn { position: fixed; right: calc(1rem + env(safe-area-inset-right, 0px)); bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); z-index: 20; width: 3rem; height: 3rem; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-size: 1.3rem; padding: 0; opacity: 0.7; }
     .lock-btn, .home-btn { right: calc(4.6rem + env(safe-area-inset-right, 0px)); display: grid; place-items: center; }
@@ -133,8 +137,24 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
         }
       </div>
       <section class="coming" aria-labelledby="wall-coming">
-        <h2 id="wall-coming">Coming up</h2>
-        @if (coming().length) {
+        @if (phone()) {
+          <h2 id="wall-coming" [style.margin]="comingOpen() ? null : '0'">
+            <button type="button" (click)="toggleComing()" [attr.aria-expanded]="comingOpen()"
+                    style="all:unset;cursor:pointer;display:flex;gap:0.4rem;align-items:baseline;width:100%">
+              <span>Coming up</span>
+              @if (!comingOpen() && coming()[0]; as c) {
+                <span style="text-transform:none;letter-spacing:0;font-size:0.9rem;font-weight:500;color:var(--text);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ clock(c.at) }} · {{ c.names }} {{ c.state ? 'on' : 'off' }}</span>
+                @if (coming().length > 1) { <span style="text-transform:none;letter-spacing:0;font-size:0.85rem">+{{ coming().length - 1 }}</span> }
+              } @else { <span style="flex:1"></span> }
+              <span aria-hidden="true" style="font-size:0.85rem">{{ comingOpen() ? '▴' : '▾' }}</span>
+            </button>
+          </h2>
+        } @else {
+          <h2 id="wall-coming">Coming up</h2>
+        }
+        @if (phone() && !comingOpen()) {
+          @if (!coming().length) { <p class="none" style="margin-top:0.3rem">Nothing scheduled in the next 12 hours.</p> }
+        } @else if (coming().length) {
           <ol>
             @for (c of coming(); track c.key) { <li><b>{{ clock(c.at) }}</b><span>{{ c.names }} {{ c.state ? 'on' : 'off' }}</span></li> }
           </ol>
@@ -148,7 +168,7 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
     </button>
 
     @if (scenes().length) {
-      <div class="bar" role="group" aria-label="Scenes">
+      <div class="bar" [class.swipe]="phone()" role="group" aria-label="Scenes">
         @for (s of scenes(); track s.id) {
           <button type="button" class="scene" [class.done]="ran() === s.id" (click)="run(s)">{{ ran() === s.id ? '✓ ' : '' }}{{ s.name }}</button>
         }
@@ -298,6 +318,14 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   // ── Ask HomeHub ──
   private readonly chatHistory = inject(ChatHistory);
   readonly chatOpen = signal(false);
+  /** A phone, not a tablet: Coming up folds to the next item and the scenes are one row to swipe. */
+  readonly phone = signal(!wallSized());
+  readonly comingOpen = signal(((): boolean => { try { return localStorage.getItem(COMING_KEY) === 'open'; } catch { return false; } })());
+  toggleComing(): void {
+    const open = !this.comingOpen();
+    this.comingOpen.set(open);
+    try { localStorage.setItem(COMING_KEY, open ? 'open' : 'closed'); } catch { /* this visit only */ }
+  }
   readonly speakAnswers = signal(((): boolean => { try { return localStorage.getItem(SPEAK_KEY) === 'on'; } catch { return false; } })());
   private chatKeep?: ReturnType<typeof setTimeout>;
   // Locked: the panel closes and the conversation goes, so whoever unlocks starts fresh.
@@ -414,7 +442,9 @@ export class WallFrameComponent implements OnInit, OnDestroy {
     this.http.get<{ timezone?: string }>('/api/home-settings').subscribe({ next: (h) => this.timeZone.set(h.timezone), error: () => undefined });
     this.loadWeather();
     this.loadSchedules();
-    this.http.get<Scene[]>('/api/scenes').subscribe({ next: (s) => this.scenes.set(s.slice(0, 8)), error: () => undefined });
+    // Not someone's own version of a scene (for their Siri), nor one allowed to pause cameras by voice,
+    // whose name is a phrase meant to be hard to guess: a shared screen would show it to visitors.
+    this.http.get<Scene[]>('/api/scenes').subscribe({ next: (s) => this.scenes.set(s.filter((x) => !x.personal && !x.voiceMayPause).slice(0, 8)), error: () => undefined });
     this.timers.push(setInterval(() => this.loadWeather(), 15 * 60_000));
     this.timers.push(setInterval(() => this.loadSchedules(), 5 * 60_000));
     void this.holdScreen();
