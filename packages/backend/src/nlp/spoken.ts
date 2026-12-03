@@ -58,6 +58,36 @@ export function writtenDegrees(text: string, lang: QuestionLang | 'en'): string 
   });
 }
 
+// Rooms in English, as the Cantonese and Mandarin voices can say them ([pattern, Cantonese, Mandarin]).
+const ROOMS_SAID: [RegExp, string, string][] = [
+  [/\bmaster bedroom\b/gi, '主人房', '主卧'], [/\bliving room\b|\bfamily room\b|\blounge\b/gi, '客廳', '客厅'],
+  [/\bdining room\b/gi, '飯廳', '饭厅'], [/\bbedroom\b/gi, '睡房', '卧室'], [/\bkitchen\b/gi, '廚房', '厨房'],
+  [/\bpatio\b|\bbackyard\b|\bgarden\b|\bdeck\b/gi, '後院', '后院'], [/\boffice\b|\bstudy\b/gi, '書房', '书房'],
+  [/\bgarage\b/gi, '車房', '车库'], [/\bbasement\b/gi, '地庫', '地下室'], [/\bbathroom\b/gi, '浴室', '浴室'],
+];
+
+/**
+ * What a Cantonese or Mandarin voice can't say, said another way. It skips English words and some
+ * characters, so "喺 Kitchen & Patio Sonos 播緊Beyond嘅「真的愛妳」。" came out as 喺…播緊…嘅「真的愛」, sounding
+ * cut off (2026-12-03). Rooms are said in Chinese, a speaker as 喇叭 (音箱), 妳 as 你; a singer or title in
+ * English letters, which it can't say at all, is left out or said as "the song you asked for".
+ */
+function sayableInChinese(text: string, yue: boolean): string {
+  let t = text;
+  for (const [re, y, z] of ROOMS_SAID) t = t.replace(re, yue ? y : z);
+  return t
+    // 廚房 & 後院 Sonos → 廚房同後院喇叭
+    .replace(/([\u3400-\u9fff])\s*(?:&|\band\b)\s*(?=[\u3400-\u9fff])/g, `$1${yue ? '同' : '和'}`)
+    // Sonos 喇叭 is 喇叭, not 喇叭喇叭.
+    .replace(/\s*\b(?:sonos|speakers?)\b\s*(喇叭|音箱|音響|音响)?/gi, (_m, word: string | undefined) => word ?? (yue ? '喇叭' : '音箱'))
+    // An English singer before 嘅 (的) and a title: Beyond嘅「真的愛妳」 → 「真的愛妳」.
+    .replace(/[A-Za-z][A-Za-z0-9 .'’&-]*(?:嘅|的)(?=「)/g, '')
+    // A title with no Chinese in it can't be said: the song asked for.
+    .replace(/「[^「」\u3400-\u9fff]*」/g, yue ? '你要嘅歌' : '你要的歌')
+    .replace(/妳/g, '你')
+    .replace(/\s+(?=[\u3400-\u9fff「」，。])|(?<=[\u3400-\u9fff「」，。])\s+/g, '');
+}
+
 /** `text` as a speaker should read it in `lang`. The unit is said once, with the first temperature. */
 export function spokenAnswer(text: string, lang: QuestionLang | 'en'): string {
   if (lang === 'en') return spokenDegrees(text);
@@ -77,7 +107,7 @@ export function spokenAnswer(text: string, lang: QuestionLang | 'en'): string {
 
   const yue = lang === 'yue';
   const fahrenheit = yue ? '華氏' : '华氏';
-  return text
+  return sayableInChinese(text, yue)
     // A city in English letters ("New York：") is beyond a Chinese voice, and slows it badly: left unsaid.
     .replace(/^[A-Za-z][A-Za-z .'-]*：/, '')
     .replace(TEMPERATURE, temps((n, unit, once) => `${once && unit === 'F' ? fahrenheit : ''}${chineseNumber(n)}度`))

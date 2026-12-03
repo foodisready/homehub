@@ -36,6 +36,16 @@ describe('spokenAnswer', () => {
     assert.equal(spokenAnswer('紐約：聽日應該唔會落雨。', 'yue'), '紐約：聽日應該唔會落雨。');
   });
 
+  it('says in Chinese what a Chinese voice would skip: rooms, a speaker, 妳, an English singer or title (2026-12-03)', () => {
+    // Heard on the box as 喺…播緊…嘅「真的愛」: every English word and 妳 left out.
+    assert.equal(spokenAnswer('喺 Kitchen & Patio Sonos 播緊Beyond嘅「真的愛妳」。', 'yue'), '喺廚房同後院喇叭播緊「真的愛你」。');
+    assert.equal(spokenAnswer('在 Kitchen & Patio Sonos 播放Beyond的「真的爱你」。', 'zh'), '在厨房和后院音箱播放「真的爱你」。');
+    assert.equal(spokenAnswer('喺 Kitchen Sonos 播緊Green Day嘅「Good Riddance」。', 'yue'), '喺廚房喇叭播緊你要嘅歌。');
+    assert.equal(spokenAnswer('喺 Master Bedroom Sonos 播緊歌單「陳奕迅精選」。', 'yue'), '喺主人房喇叭播緊歌單「陳奕迅精選」。');
+    assert.equal(spokenAnswer('熄咗廚房燈。', 'yue'), '熄咗廚房燈。', 'Chinese alone is as it was');
+    assert.equal(spokenAnswer('HomeHub 仲未有 Sonos 喇叭。', 'yue'), 'HomeHub仲未有喇叭。', 'not 喇叭喇叭');
+  });
+
   it('keeps English as spoken degrees', () => {
     assert.equal(spokenAnswer("It's 40°F.", 'en'), "It's 40 degrees.");
   });

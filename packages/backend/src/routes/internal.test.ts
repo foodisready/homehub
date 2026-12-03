@@ -372,7 +372,8 @@ describe('/internal/voice', () => {
     const res = await fetch(`${baseUrl}/internal/voice/command`, { method: 'POST', headers: key, body: JSON.stringify({ text: '下一首', lang: 'yue', questions: true }) });
     const body = await res.json() as { handled: boolean; say: string; lang: string };
     assert.equal(body.handled, true);
-    assert.equal(body.say, 'HomeHub 仲未有 Sonos 喇叭。');
+    // Said without the English "Sonos", which the Cantonese voice can't say.
+    assert.equal(body.say, 'HomeHub仲未有喇叭。');
     assert.equal(body.lang, 'yue');
     assert.equal((await say('play my office lamp')).body.handled, false);
     assert.deepEqual(calls, []);
