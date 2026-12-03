@@ -183,6 +183,8 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE scene_actions ADD COLUMN play TEXT'); } catch {}
   // A scene's Sonos Play action: the volume it sets on that speaker first. Null: left as it is.
   try { db.exec('ALTER TABLE scene_actions ADD COLUMN volume INTEGER'); } catch {}
+  // A scene's On action may turn the device off again after this many minutes (Good night's sleep music).
+  try { db.exec('ALTER TABLE scene_actions ADD COLUMN off_after INTEGER'); } catch {}
   // Siri keys (siri/keys.ts): each lets one person's iPhone or iPad Shortcut talk to HomeHub. Only a hash
   // of the key is kept. Not in JSON backups.
   db.exec(`

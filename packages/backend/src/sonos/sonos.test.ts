@@ -579,6 +579,26 @@ describe('Sonos speakers', () => {
       assert.match(sonos.sent.find((x) => x.action === 'SetVolume')!.body, /<DesiredVolume>35<\/DesiredVolume>/);
     });
 
+    it('“Turn off after” sets a timer named after the scene, by a tap or by voice, and is checked', async () => {
+      const made = await (await send('POST', '/api/scenes', { name: 'Bedtime music', actions: [{ deviceId: speaker, state: true, offAfter: 45 }] })).json() as { id: number; actions: { offAfter?: number }[] };
+      assert.equal(made.actions[0].offAfter, 45);
+      assert.equal((await send('PATCH', `/api/scenes/${made.id}`, { actions: [{ deviceId: speaker, state: true, offAfter: 0 }] })).status, 400);
+      assert.equal((await send('PATCH', `/api/scenes/${made.id}`, { actions: [{ deviceId: speaker, state: true, offAfter: 1441 }] })).status, 400);
+      const timer = () => db.prepare("SELECT timer_label, CAST((julianday(timer_off_at) - julianday('now')) * 1440 AS INTEGER) AS mins FROM devices WHERE id = ?").get(speaker) as { timer_label: string | null; mins: number | null };
+      db.prepare('UPDATE devices SET timer_off_at = NULL, timer_label = NULL WHERE id = ?').run(speaker);
+      await send('POST', `/api/scenes/${made.id}/run`);
+      assert.equal(timer().timer_label, 'Bedtime music');
+      assert.ok(timer().mins! >= 43 && timer().mins! <= 45, String(timer().mins));
+      db.prepare('UPDATE devices SET timer_off_at = NULL, timer_label = NULL WHERE id = ?').run(speaker);
+      const { runPowerCommand } = await import('../nlp/commands');
+      await runPowerCommand('bedtime music');
+      assert.equal(timer().timer_label, 'Bedtime music', 'by voice or Chat too');
+      // A Pause action keeps no timer.
+      const paused = await (await send('PATCH', `/api/scenes/${made.id}`, { actions: [{ deviceId: speaker, state: false, offAfter: 30 }] })).json() as { actions: { offAfter?: number }[] };
+      assert.equal(paused.actions[0].offAfter, undefined);
+      db.prepare('UPDATE devices SET timer_off_at = NULL, timer_label = NULL WHERE id = ?').run(speaker);
+    });
+
     it('“Something random” keeps who saved it (for their Spotify), never a person the request names', async () => {
       const made = await (await send('POST', '/api/scenes', { name: 'Good morning', actions: [{ deviceId: speaker, state: true, play: { id: 'random', title: 'Something random', from: 99 }, volume: 20 }] })).json() as { id: number; actions: { play?: unknown }[] };
       assert.deepEqual(made.actions[0].play, { id: 'random', title: 'Something random', from: 1 });

@@ -60,6 +60,16 @@ export const MOODS = {
     queries: ['uplifting songs', 'inspirational instrumental', 'inspiring music', 'motivational songs', 'positive vibes'],
     words: /inspir|uplift|motivat|positive|hope|epic|勵志|励志|正能量/i,
   },
+  coffee: {
+    title: 'Coffee & breakfast',
+    queries: ['morning coffee jazz', 'coffee shop acoustic', 'breakfast music', 'soft morning acoustic', 'sunday morning coffee'],
+    words: /coffee|breakfast|brunch|caf[eé]|sunday morning|acoustic morning|咖啡|早餐/i,
+  },
+  cooking: {
+    title: 'Cooking',
+    queries: ['cooking music', 'dinner jazz', 'cooking playlist', 'italian dinner music', 'dinner party'],
+    words: /cook|kitchen|dinner|supper|煮飯|晚餐|做饭/i,
+  },
   sleep: {
     title: 'Sleep',
     queries: ['sleep piano', 'deep sleep music', 'peaceful sleep', 'calm sleep ambient', 'sleep instrumental'],
@@ -67,7 +77,7 @@ export const MOODS = {
   },
 } as const;
 export type Mood = keyof typeof MOODS;
-const MOOD_ID = /^mood:(energetic|inspirational|sleep)$/;
+const MOOD_ID = /^mood:(energetic|inspirational|coffee|cooking|sleep)$/;
 export const moodOf = (id: string): Mood | null => (MOOD_ID.test(id) ? id.slice(5) as Mood : null);
 /** Search results that aren't for a grown-up's morning or night: children's, crude or noise-only. */
 const NOT_FOR_US = /baby|babies|kid|child|nursery|lullab|toddler|shit|fuck|bitch|white noise|brown noise|pink noise|fan noise|vacuum|hair ?dryer/i;

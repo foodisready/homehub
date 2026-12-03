@@ -91,6 +91,15 @@ export function setScheduleTimer(deviceId: number, minutes: number, label: strin
     .run(`${minutes} minutes`, label, deviceId);
 }
 
+/**
+ * A scene's "Turn off after" on a device it turned on: a schedule-style timer named after the scene.
+ * Never a thermostat (it would stop the heating), a camera (pausing one is protected) or a garage door.
+ */
+export function setSceneTimer(device: { id: number; driver_type?: string | null; driver_config?: string | null }, minutes: number, sceneName: string): void {
+  if (isThermostatRow(device) || device.driver_type === 'wyze' || device.driver_type === 'meross') return;
+  setScheduleTimer(device.id, minutes, sceneName);
+}
+
 /** Switching a device by hand replaces its timer, so it can't fire later. */
 export function cancelPowerTimer(deviceId: number): void {
   const row = getDb().prepare('SELECT timer_off_at FROM devices WHERE id = ?')

@@ -6,7 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Device } from '../../shared/models/device.model';
 import { type PlayChoice, type SonosChoice, allChoices, loadSonosLibrary } from '../../shared/sonos/sonos-library';
 
-interface SceneAction { deviceId: number; alias: string; state: boolean; camera?: boolean; play?: PlayChoice; volume?: number }
+interface SceneAction { deviceId: number; alias: string; state: boolean; camera?: boolean; play?: PlayChoice; volume?: number; offAfter?: number }
 /** 'stay': arms Stay however the scene is run. 'away': arms Away only when tapped in the app. Never disarms. */
 type SceneAlarm = 'stay' | 'away';
 interface Scene { id: number; name: string; icon: string | null; actions: SceneAction[]; voiceMayPause?: boolean; alarm?: SceneAlarm | null }
@@ -204,6 +204,14 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
                   @if (choicesError()) { <p class="check-help" style="margin-left:0">Couldn’t read your Sonos Favorites just now.</p> }
                 </div>
               }
+              @if (actionState(d.id) === true && mayTimeOut(d)) {
+                <div class="play-pick">
+                  <select class="vol" [attr.aria-label]="d.alias + ': turn off after'" [ngModel]="offMap.get(d.id) ?? null" (ngModelChange)="setOffAfter(d.id, $event)">
+                    <option [ngValue]="null">{{ d.driverType === 'sonos' ? 'Keep playing' : 'Stay on' }}</option>
+                    @for (m of offAfters; track m) { <option [ngValue]="m">{{ d.driverType === 'sonos' ? 'Pause' : 'Turn off' }} after {{ m < 60 ? m + ' min' : (m / 60) + (m === 60 ? ' hour' : ' hours') }}</option> }
+                  </select>
+                </div>
+              }
             }
           </div>
 
@@ -369,8 +377,21 @@ export class ScenesComponent implements OnInit {
   readonly moods = [
     { id: 'mood:energetic', title: 'Energetic music', label: '⚡ Energetic: a different upbeat Spotify playlist each time' },
     { id: 'mood:inspirational', title: 'Inspirational music', label: '🌄 Inspirational: a different uplifting Spotify playlist each time' },
+    { id: 'mood:coffee', title: 'Coffee & breakfast music', label: '☕ Coffee & breakfast: soft morning music, a different Spotify playlist each time' },
+    { id: 'mood:cooking', title: 'Cooking music', label: '🍳 Cooking: a different dinner-time Spotify playlist each time' },
     { id: 'mood:sleep', title: 'Sleep music', label: '😴 Sleep: a different calm Spotify playlist each time' },
   ];
+
+  /** "Turn off after", for an On action: a timer named after the scene. */
+  readonly offAfters = [15, 30, 45, 60, 90, 120, 180, 240];
+  readonly offMap = new Map<number, number>();
+  setOffAfter(deviceId: number, m: number | null): void {
+    if (m === null) this.offMap.delete(deviceId); else this.offMap.set(deviceId, m);
+  }
+  /** Not a camera, a garage door or a thermostat, whose turning off a timer mustn't do. */
+  mayTimeOut(d: Device): boolean {
+    return d.driverType !== 'wyze' && d.driverType !== 'meross' && (d.driverConfig as { kind?: string } | null)?.kind !== 'thermostat';
+  }
 
   savedMissing(deviceId: number): PlayChoice | null {
     const p = this.savedPlays.get(deviceId);
@@ -418,6 +439,7 @@ export class ScenesComponent implements OnInit {
       this.actionMap.set(a.deviceId, a.state);
       if (a.play) { this.playMap.set(a.deviceId, a.play.id); this.savedPlays.set(a.deviceId, a.play); }
       if (typeof a.volume === 'number') this.volumeMap.set(a.deviceId, a.volume);
+      if (typeof a.offAfter === 'number') this.offMap.set(a.deviceId, a.offAfter);
     }
     this.loadChoices();
     this.actionsChanged.update((n) => n + 1);
@@ -434,6 +456,7 @@ export class ScenesComponent implements OnInit {
     this.actionMap.clear();
     this.playMap.clear();
     this.volumeMap.clear();
+    this.offMap.clear();
     this.savedPlays.clear();
     this.actionsChanged.update((n) => n + 1);
     this.formError.set('');
@@ -446,7 +469,8 @@ export class ScenesComponent implements OnInit {
       .map(([deviceId, state]) => {
         const play = state ? this.playFor(deviceId) : null;
         const volume = state ? this.volumeMap.get(deviceId) : undefined;
-        return { deviceId, state: state as boolean, ...(play ? { play } : {}), ...(volume !== undefined ? { volume } : {}) };
+        const offAfter = state ? this.offMap.get(deviceId) : undefined;
+        return { deviceId, state: state as boolean, ...(play ? { play } : {}), ...(volume !== undefined ? { volume } : {}), ...(offAfter !== undefined ? { offAfter } : {}) };
       });
     if (!actions.length && !this.form.alarm) { this.formError.set('Add at least one device action.'); return; }
 

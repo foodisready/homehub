@@ -1,4 +1,4 @@
-import { applyPower, assistantMaySwitch, isProtectedDevice, type PowerDevice } from '../devices/power';
+import { applyPower, assistantMaySwitch, isProtectedDevice, setSceneTimer, type PowerDevice } from '../devices/power';
 import { reply } from './replies';
 import { findDeviceByName, findDeviceGroup, findScene, normalize, type NamedScene } from './find-device';
 import { getDb } from '../db';
@@ -244,7 +244,7 @@ async function runDoorCommand(command: PowerCommand): Promise<{ response: string
 /** Why a garage door wasn't opened: closing is fine by voice or Chat, opening only from the dashboard. */
 export const DOOR_OPEN_REFUSED = "For safety, I won't open a garage door from here. Use its tile on the dashboard. I can close it.";
 
-type SceneAction = PowerDevice & { scene_state: number; scene_play?: string | null; scene_volume?: number | null };
+type SceneAction = PowerDevice & { scene_state: number; scene_play?: string | null; scene_volume?: number | null; scene_off_after?: number | null };
 
 /** A scene's Sonos Play action with its chosen favorite and volume, so the speaker starts that. */
 const withScenePlay = (d: SceneAction): PowerDevice => (d.driver_type === 'sonos' && d.scene_state === 1
@@ -285,7 +285,7 @@ function notifyCamerasPaused(sceneName: string, cameras: string[]): void {
 /** Runs a scene for Chat or voice, which must leave protected devices alone. */
 async function runScene(scene: NamedScene): Promise<{ response: string; actions: ActionTaken[] }> {
   const devices = getDb().prepare(`
-    SELECT d.*, sa.state AS scene_state, sa.play AS scene_play, sa.volume AS scene_volume
+    SELECT d.*, sa.state AS scene_state, sa.play AS scene_play, sa.volume AS scene_volume, sa.off_after AS scene_off_after
     FROM scene_actions sa JOIN devices d ON d.id = sa.device_id
     WHERE sa.scene_id = ?
   `).all(scene.id) as SceneAction[];
@@ -301,7 +301,11 @@ async function runScene(scene: NamedScene): Promise<{ response: string; actions:
   const protectedNames = devices.filter((d) => !sceneMaySwitch(d, mayPause)).map((d) => d.alias);
 
   const results = await withActivity({ source: 'scene', detail: scene.name }, () =>
-    Promise.allSettled(allowed.map((d) => applyPower(withScenePlay(d), d.scene_state === 1))));
+    Promise.allSettled(allowed.map(async (d) => {
+      await applyPower(withScenePlay(d), d.scene_state === 1);
+      // "Turn off after": a timer named after the scene, as a tap on the scene sets.
+      if (d.scene_state === 1 && d.scene_off_after && d.scene_off_after >= 1) setSceneTimer(d, d.scene_off_after, scene.name);
+    })));
   const actions: ActionTaken[] = results.map((result, i) => {
     const args = { alias: allowed[i].alias, state: allowed[i].scene_state === 1 ? 'on' : 'off' };
     return result.status === 'fulfilled'

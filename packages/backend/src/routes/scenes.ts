@@ -8,17 +8,19 @@ import { withActivity } from '../activity/activity';
 import { requireAdmin } from '../middleware/auth';
 import { RANDOM_PLAY, moodOf, configWithPlay, isPlayChoice, playChoiceOf, sceneVolumeOf } from '../drivers/SonosDriver';
 import { armForScene, isSceneAlarm, sceneAlarmOf } from '../alarmcom/scene-alarm';
+import { MAX_STAY_ON_MINUTES } from './schedules';
+import { setSceneTimer } from '../devices/power';
 
 export const scenesRouter = Router();
 
 interface SceneRow     { id: number; name: string; icon: string | null; created_at: string; voice_may_pause?: number; nicknames?: string | null; alarm?: string | null }
-interface ActionRow    { id: number; scene_id: number; device_id: number; state: number; play?: string | null; volume?: number | null }
+interface ActionRow    { id: number; scene_id: number; device_id: number; state: number; play?: string | null; volume?: number | null; off_after?: number | null }
 interface DeviceRow    { id: number; alias: string; ip: string; driver_type: string; driver_config: string | null }
 
 function withActions(scene: SceneRow) {
   const db      = getDb();
   const actions = db.prepare(`
-    SELECT sa.id, sa.scene_id, sa.device_id, sa.state, sa.play, sa.volume, d.alias, d.driver_type
+    SELECT sa.id, sa.scene_id, sa.device_id, sa.state, sa.play, sa.volume, sa.off_after, d.alias, d.driver_type
     FROM scene_actions sa JOIN devices d ON d.id = sa.device_id
     WHERE sa.scene_id = ?
   `).all(scene.id) as (ActionRow & { alias: string; driver_type: string })[];
@@ -33,7 +35,8 @@ function withActions(scene: SceneRow) {
       const sonosOn = a.driver_type === 'sonos' && a.state === 1;
       const play = sonosOn ? playChoiceOf(a.play) : null;
       const volume = sonosOn ? sceneVolumeOf(a.volume) : null;
-      return { id: a.id, deviceId: a.device_id, alias: a.alias, state: a.state === 1, camera: a.driver_type === 'wyze', ...(play ? { play } : {}), ...(volume !== null ? { volume } : {}) };
+      const offAfter = a.state === 1 ? offAfterOf(a.off_after) : null;
+      return { id: a.id, deviceId: a.device_id, alias: a.alias, state: a.state === 1, camera: a.driver_type === 'wyze', ...(play ? { play } : {}), ...(volume !== null ? { volume } : {}), ...(offAfter !== null ? { offAfter } : {}) };
     }),
   };
 }
@@ -56,6 +59,14 @@ function actionVolume(a: { state: boolean; volume?: unknown }): number | null | 
   return sceneVolumeOf(a.volume) ?? undefined;
 }
 const VOLUME_ERROR = 'A Sonos action’s volume must be a whole number from 0 to 100, or left out';
+/** "Turn off after": minutes, 1 to a day, on an On action. */
+const offAfterOf = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_STAY_ON_MINUTES ? v : null);
+/** An action's "Turn off after" for its column: only on an On action. Undefined when it isn't valid. */
+function actionOffAfter(a: { state: boolean; offAfter?: unknown }): number | null | undefined {
+  if (a.offAfter === undefined || a.offAfter === null || !a.state) return null;
+  return offAfterOf(a.offAfter) ?? undefined;
+}
+const OFF_AFTER_ERROR = 'An action’s offAfter must be whole minutes from 1 to 1440, or left out';
 const ALARM_ERROR = '`alarm` must be "stay", "away" or null';
 
 // GET /api/scenes
@@ -81,6 +92,7 @@ scenesRouter.post('/', requireAdmin, (req: Request, res: Response) => {
   }
   if (actions.some((a) => actionPlay(a) === undefined)) return res.status(400).json({ error: PLAY_ERROR, code: 'VALIDATION_ERROR' });
   if (actions.some((a) => actionVolume(a) === undefined)) return res.status(400).json({ error: VOLUME_ERROR, code: 'VALIDATION_ERROR' });
+  if (actions.some((a) => actionOffAfter(a) === undefined)) return res.status(400).json({ error: OFF_AFTER_ERROR, code: 'VALIDATION_ERROR' });
   if (voiceMayPause !== undefined && typeof voiceMayPause !== 'boolean') {
     return res.status(400).json({ error: '`voiceMayPause` must be true or false', code: 'VALIDATION_ERROR' });
   }
@@ -90,8 +102,8 @@ scenesRouter.post('/', requireAdmin, (req: Request, res: Response) => {
     const result = db.prepare('INSERT INTO scenes (name, icon, voice_may_pause, alarm) VALUES (?, ?, ?, ?)')
       .run(name.trim(), icon ?? null, voiceMayPause ? 1 : 0, sceneAlarmOf(alarm));
     const sceneId = result.lastInsertRowid;
-    const insert  = db.prepare('INSERT INTO scene_actions (scene_id, device_id, state, play, volume) VALUES (?, ?, ?, ?, ?)');
-    for (const a of actions) insert.run(sceneId, a.deviceId, a.state ? 1 : 0, actionPlay(a, req.user?.sub) ?? null, actionVolume(a) ?? null);
+    const insert  = db.prepare('INSERT INTO scene_actions (scene_id, device_id, state, play, volume, off_after) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const a of actions) insert.run(sceneId, a.deviceId, a.state ? 1 : 0, actionPlay(a, req.user?.sub) ?? null, actionVolume(a) ?? null, actionOffAfter(a) ?? null);
     if (isSceneAlarm(alarm)) logger.info({ sceneId, alarm, by: req.user?.name }, 'Scene arms the alarm');
     const created = db.prepare('SELECT * FROM scenes WHERE id = ?').get(sceneId) as SceneRow;
     res.status(201).json(withActions(created));
@@ -125,14 +137,15 @@ scenesRouter.patch('/:id', requireAdmin, (req: Request, res: Response) => {
     return res.status(400).json({ error: '`icon` must be a short text', code: 'VALIDATION_ERROR' });
   }
   const db = getDb();
-  let list: { deviceId: number; state: boolean; play?: unknown; volume?: unknown }[] | undefined;
+  let list: { deviceId: number; state: boolean; play?: unknown; volume?: unknown; offAfter?: unknown }[] | undefined;
   if (actions !== undefined) {
     const ok = Array.isArray(actions) && actions.every((a) =>
       a && Number.isInteger(a.deviceId) && typeof a.state === 'boolean');
     if (!ok) return res.status(400).json({ error: 'A scene needs at least one device', code: 'VALIDATION_ERROR' });
-    list = [...new Map((actions as { deviceId: number; state: boolean; play?: unknown; volume?: unknown }[]).map((a) => [a.deviceId, a])).values()];
+    list = [...new Map((actions as { deviceId: number; state: boolean; play?: unknown; volume?: unknown; offAfter?: unknown }[]).map((a) => [a.deviceId, a])).values()];
     if (list.some((a) => actionPlay(a) === undefined)) return res.status(400).json({ error: PLAY_ERROR, code: 'VALIDATION_ERROR' });
     if (list.some((a) => actionVolume(a) === undefined)) return res.status(400).json({ error: VOLUME_ERROR, code: 'VALIDATION_ERROR' });
+    if (list.some((a) => actionOffAfter(a) === undefined)) return res.status(400).json({ error: OFF_AFTER_ERROR, code: 'VALIDATION_ERROR' });
     const known = db.prepare('SELECT id FROM devices WHERE id = ?');
     if (list.some((a) => !known.get(a.deviceId))) {
       return res.status(400).json({ error: 'A device in this scene no longer exists', code: 'VALIDATION_ERROR' });
@@ -153,8 +166,8 @@ scenesRouter.patch('/:id', requireAdmin, (req: Request, res: Response) => {
       if (icon !== undefined) db.prepare('UPDATE scenes SET icon = ? WHERE id = ?').run(icon, scene.id);
       if (list) {
         db.prepare('DELETE FROM scene_actions WHERE scene_id = ?').run(scene.id);
-        const insert = db.prepare('INSERT INTO scene_actions (scene_id, device_id, state, play, volume) VALUES (?, ?, ?, ?, ?)');
-        for (const a of list) insert.run(scene.id, a.deviceId, a.state ? 1 : 0, actionPlay(a, req.user?.sub) ?? null, actionVolume(a) ?? null);
+        const insert = db.prepare('INSERT INTO scene_actions (scene_id, device_id, state, play, volume, off_after) VALUES (?, ?, ?, ?, ?, ?)');
+        for (const a of list) insert.run(scene.id, a.deviceId, a.state ? 1 : 0, actionPlay(a, req.user?.sub) ?? null, actionVolume(a) ?? null, actionOffAfter(a) ?? null);
       }
       if (voiceMayPause !== undefined) db.prepare('UPDATE scenes SET voice_may_pause = ? WHERE id = ?').run(voiceMayPause ? 1 : 0, scene.id);
       if (alarm !== undefined) db.prepare('UPDATE scenes SET alarm = ? WHERE id = ?').run(sceneAlarmOf(alarm), scene.id);
@@ -198,7 +211,7 @@ scenesRouter.post('/:id/run', async (req: Request, res: Response) => {
   if (!scene) return res.status(404).json({ error: 'Scene not found', code: 'NOT_FOUND' });
 
   const actions = db.prepare(`
-    SELECT sa.state, sa.play, sa.volume, d.id, d.ip, d.alias, d.driver_type, d.driver_config
+    SELECT sa.state, sa.play, sa.volume, sa.off_after, d.id, d.ip, d.alias, d.driver_type, d.driver_config
     FROM scene_actions sa JOIN devices d ON d.id = sa.device_id
     WHERE sa.scene_id = ?
   `).all(scene.id) as (ActionRow & DeviceRow & { alias: string })[];
@@ -216,6 +229,8 @@ scenesRouter.post('/:id/run', async (req: Request, res: Response) => {
       const config = configJson ? JSON.parse(configJson) : undefined;
       await getDriver(a.driver_type ?? 'kasa').setPower(a.ip, a.state === 1, config);
       withActivity({ source: 'scene', detail: scene.name }, () => noteState(a.id, a.state === 1));
+      const offAfter = a.state === 1 ? offAfterOf(a.off_after) : null;
+      if (offAfter) setSceneTimer(a, offAfter, scene.name);
       emitDeviceState(a.id, a.alias, a.state === 1, getCachedState(a.id)?.wattage ?? null);
       return { alias: a.alias, state: a.state === 1 };
     })
