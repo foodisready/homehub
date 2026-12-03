@@ -1,6 +1,22 @@
 import { answerAppNamesQuestion } from './app-names';
 import { runMusicCommand, runMusicRoomAnswer, runMusicTool } from './music';
 import { doubtfulWeather } from './doubt';
+import { fromWhatWasSaid } from './grounded';
+
+/**
+ * Why the AI may not page or play this: the message, or what to play, isn't from what was said (it made
+ * one up for "Call Chi Hong", 2026-12-02). Null when it is. A page always needs a message said.
+ */
+function notSaid(name: string, args: Record<string, unknown>, said: string): string | null {
+  if (name === 'page') {
+    const message = typeof args.message === 'string' ? args.message : '';
+    return fromWhatWasSaid(message, said) ? null
+      : 'Nothing was said: page only with a message the user said, in their words. If they gave none, ask what to say; never make one up.';
+  }
+  const what = typeof args.what === 'string' ? args.what.trim() : '';
+  return !what || fromWhatWasSaid(what, said) ? null
+    : 'Nothing was played: play only what the user named, in their words. If it isn\'t clear what they asked for, ask them.';
+}
 import { runHomeAgainCommand } from './home-again';
 import { runBatteryQuestion } from './battery-question';
 import { runThermostatCommand, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
@@ -296,6 +312,8 @@ async function executeTool(name: string, args: Record<string, unknown>, userMess
       if (asksForLater(userMessage)) {
         return { error: 'The user asked for this at a later time or on a schedule, not now. Nothing was done.' };
       }
+      const ungrounded = notSaid(name, args, userMessage);
+      if (ungrounded) return { error: ungrounded };
       const r = name === 'page' ? await runPageTool(args, ctx.who, langOf(userMessage)) : await runMusicTool(args, ctx.who, langOf(userMessage));
       return 'error' in r ? r : { success: true, note: r.response };
     }
@@ -1032,6 +1050,8 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
       // Music and the intercom are done at once, as when the rules read them, and HomeHub's own answer is
       // the reply ("Playing 沉默是金 on Kitchen Sonos"), with its action tags.
       if (asked) return { error: 'HomeHub is already answering about one thing. Wait for the user.' };
+      const ungrounded = notSaid(name, args, text);
+      if (ungrounded) return { error: ungrounded };
       const said = lang ?? langOf(text);
       const r = name === 'page' ? await runPageTool(args, who, said) : await runMusicTool(args, who, said);
       if ('error' in r) return r;
