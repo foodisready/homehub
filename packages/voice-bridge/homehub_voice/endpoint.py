@@ -22,6 +22,11 @@ SHORT_SPEECH_S = 1.0
 SHORT_END_SILENCE_S = 1.3
 # Give up if nobody speaks this soon after the wake word.
 NO_SPEECH_S = 4.0
+# Answering one of HomeHub's own questions (亞娘，你冇事吖嘛？): people stop to think first, so the speaker
+# waits longer for them to start, and lets them talk a little longer. At 4 s, a week of check-in
+# questions got no answer: the speaker had stopped listening (2026-11-29 to 12-03).
+ANSWER_NO_SPEECH_S = 8.0
+ANSWER_MAX_S = 12.0
 # The longest command.
 MAX_S = 8.0
 # What's recognised is the speech, with this much around it: a soft 熄 or "s" starts quieter than the
@@ -107,6 +112,9 @@ class Endpointer:
 
     def __init__(self, detector: SpeechDetector | None = None) -> None:
         self.detector = detector
+        # How long to wait for someone to start speaking, and the longest it listens: longer for an answer.
+        self.no_speech_s = NO_SPEECH_S
+        self.max_s = MAX_S
         self.audio = bytearray()
         self.spoke = False
         self.quiet = 0.0
@@ -142,9 +150,14 @@ class Endpointer:
             else:
                 self.quiet += len(chunk) / BYTES_PER_SECOND
         end_after = END_SILENCE_S if self.voiced >= SHORT_SPEECH_S else SHORT_END_SILENCE_S
-        if (self.spoke and self.quiet >= end_after) or (not self.spoke and self.seconds >= NO_SPEECH_S) or self.seconds >= MAX_S:
+        if (self.spoke and self.quiet >= end_after) or (not self.spoke and self.seconds >= self.no_speech_s) or self.seconds >= self.max_s:
             self.done = True
         return self.done
+
+    def for_answer(self) -> 'Endpointer':
+        """Listening for the answer to a question HomeHub asked: waits longer for it to start."""
+        self.no_speech_s, self.max_s = ANSWER_NO_SPEECH_S, ANSWER_MAX_S
+        return self
 
     def speech(self) -> bytes:
         """The audio to recognise: from just before the first speech to just after the last. All of it

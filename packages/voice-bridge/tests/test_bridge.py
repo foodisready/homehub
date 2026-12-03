@@ -72,6 +72,25 @@ class EndpointTest(unittest.TestCase):
         self.assertTrue(e.done and e.spoke)
         self.assertAlmostEqual(e.seconds, 0.5 + 1.2 + 0.8, delta=0.1)
 
+    def test_an_answer_is_given_longer_to_start(self):
+        # 亞娘 stops to think after 你冇事吖嘛？: 6 s of quiet, then 冇事. A command after a wake word
+        # gives up at 4 s; an answer to HomeHub's question waits for it.
+        audio = tone(6, False) + tone(0.8, True) + tone(3, False)
+        cmd = self.feed(audio)
+        self.assertFalse(cmd.spoke)
+        self.assertAlmostEqual(cmd.seconds, 4.0, delta=0.1)
+        e = Endpointer().for_answer()
+        for c in chunks(audio):
+            if e.add(c):
+                break
+        self.assertTrue(e.spoke)
+        self.assertAlmostEqual(e.seconds, 6 + 0.8 + 1.3, delta=0.15)
+        e = Endpointer().for_answer()
+        for c in chunks(tone(20, False)):
+            if e.add(c):
+                break
+        self.assertAlmostEqual(e.seconds, 8.0, delta=0.1, msg='nobody answers: it still stops')
+
     def test_a_pause_after_a_short_start_doesnt_end_it(self):
         # "Mở đèn" (0.7 s), a 1-second pause, then "nhà bếp": 0.8 s of quiet used to end it after "đèn".
         e = self.feed(tone(0.5, False) + tone(0.7, True) + tone(1.0, False) + tone(0.6, True) + tone(3, False))
@@ -1101,6 +1120,30 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(c.events[-1][1].get('listen'))
         self.assertEqual(link.asked[0], 'ask:7')
         self.assertEqual(link.asked[2], 'yue')
+
+    async def test_the_answer_to_a_question_is_given_longer(self):
+        FakeClient.voice_flags = 1 | 16 | 32
+        link, c = await self.connected_link(lambda *a: None)
+        self.assertTrue(await link.announce('亞娘，你冇事吖嘛？', 'yue', ask=3))
+        await c.handlers['handle_start']('a1', 0, None, '老友')
+        self.assertEqual(link.run.listen.no_speech_s, 8.0)
+        await c.handlers['handle_stop'](True)
+        link.asked = None
+        await c.handlers['handle_start']('c1', 0, None, '老友')
+        self.assertEqual(link.run.listen.no_speech_s, 4.0, 'a command after the wake word, as before')
+        await c.handlers['handle_stop'](True)
+        link.task.cancel()
+
+    async def test_a_question_not_said_is_not_waited_on(self):
+        FakeClient.voice_flags = 1 | 16 | 32
+
+        async def fails(*a, **k):
+            raise ConnectionError('gone')
+        link, c = await self.connected_link(lambda *a: None)
+        c.send_voice_assistant_announcement_await_response = fails
+        self.assertFalse(await link.announce('亞娘，你冇事吖嘛？', 'yue', ask=3))
+        self.assertIsNone(link.asked)
+        link.task.cancel()
 
     async def test_a_speaker_that_cant_listen_after_still_says_it(self):
         FakeClient.voice_flags = 1 | 16

@@ -774,7 +774,7 @@ Tick **Ask at home first** and, at the check time, the speakers ask before anyon
 - **No answer:** it asks once more 5 minutes later, then tells the family. Any other sign meanwhile, such as a lamp switched or the kettle filled, counts too.
 - If no speaker could say the question, the family is told straight away.
 
-On a speaker that can listen straight after speaking, the person just answers. On others, they say the wake word first, then the answer.
+On a speaker that can listen straight after speaking, the person just answers. It waits up to 8 seconds for them to start, longer than after a wake word, because people often pause before answering. On others, they say the wake word first, then the answer.
 
 ### Make the alert hard to miss
 

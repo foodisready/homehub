@@ -439,19 +439,27 @@ class SpeakerLink:
         loop = asyncio.get_running_loop()
         url = await loop.run_in_executor(None, self._speak(text, lang, chime))
         self.said = (text, time.monotonic())   # heard back, it isn't a command
+        from .ask import PREFIX
+        if ask is not None:
+            # Set before it's said too: the speaker can start listening for the answer before it reports
+            # the question said, and that run must already know it's an answer.
+            self.asked = (f'{PREFIX}{ask}', time.monotonic(), lang)
         try:
             listen = ask is not None and self.can_start
             done = await c.send_voice_assistant_announcement_await_response(url, ANNOUNCE_TIMEOUT_S, text, start_conversation=listen)
         except Exception as e:  # noqa: BLE001 — one speaker failing mustn't stop the others
             log.warning('%s could not say %r: %s', self.who, text, e)
+            if ask is not None:
+                self.asked = None
             return False
         if getattr(done, 'success', True) is False:
             log.warning('%s did not say %r', self.who, text)
+            if ask is not None:
+                self.asked = None
             return False
         log.info('%s said %r', self.who, text)
         if ask is not None:
             # The answer that follows ("食咗") isn't TV talk: it's the reply to this.
-            from .ask import PREFIX
             self.asked = (f'{PREFIX}{ask}', time.monotonic(), lang)
         return True
 
@@ -489,7 +497,7 @@ class SpeakerLink:
 
         async def process(run: Run) -> None:
             try:
-                await asyncio.wait_for(run.ended.wait(), MAX_S + 1)
+                await asyncio.wait_for(run.ended.wait(), run.listen.max_s + 1)
             except TimeoutError:
                 pass
             if self.run is not run:
@@ -640,6 +648,9 @@ class SpeakerLink:
             # names its wake word on those runs too (#4 (老友) heard '系啦', 2026-11-28), though none was said.
             now = time.monotonic()
             answering = bool((self.asked and now - self.asked[1] <= FOLLOW_UP_S) or (self.again and now - self.again[0] <= FOLLOW_UP_S))
+            if self.asked and now - self.asked[1] <= FOLLOW_UP_S:
+                # The answer to HomeHub's own question: given longer to start, as people stop to think.
+                run.listen.for_answer()
             if run.wake and not answering and self.one_answers.echo(wake_language(run.wake, self.languages)):
                 run.echo = run.dropped = True
                 run.ended.set()
