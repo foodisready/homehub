@@ -258,10 +258,20 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
     quick = ''
     if ears is not None:
         chinese = chinese_on(ears)
-        # The second pass starts straight away, set to the language a hint gives, or the first that's on.
-        first = prefer if prefer in chinese else chinese[0]
-        second = _second.submit(heard_again, ears, audio, first) if not in_vietnamese and not en_which else None
-        lang, quick = hearing.result() if hearing is not None else ears.hear(audio)
+        if _listening.get() and not in_vietnamese and not en_which:
+            # An answer to HomeHub's own question ("Which speaker?"): read in the language it was said in,
+            # as SenseVoice tells it, not the question's. Asked in Mandarin, 廚房 said in Cantonese was heard
+            # as 请方爸爸 and nothing played (2026-12-03). The second pass waits for that, about a second
+            # more, only for these answers.
+            lang, quick = hearing.result() if hearing is not None else ears.hear(audio)
+            if lang in chinese:
+                prefer = lang
+            second = _second.submit(heard_again, ears, audio, prefer if prefer in chinese else chinese[0])
+        else:
+            # The second pass starts straight away, set to the language a hint gives, or the first that's on.
+            first = prefer if prefer in chinese else chinese[0]
+            second = _second.submit(heard_again, ears, audio, first) if not in_vietnamese and not en_which else None
+            lang, quick = hearing.result() if hearing is not None else ears.hear(audio)
         if in_vietnamese and lang != 'en':
             # The Vietnamese wake word can fire on Cantonese: 熄阿亮燈 woke "Xin Chào", and the Vietnamese
             # model wrote "XÍCH A LƯỢM TĂNG", no command, so the speaker stayed quiet. When the Vietnamese

@@ -385,6 +385,24 @@ class ListenForAnswerTest(unittest.TestCase):
         self.assertEqual((b.reply, b.asked), ('喺 Kitchen Sonos 播緊沉默是金。', None))
         self.assertNotIn('name alone', [x[1] for x in hub.sent])
 
+    def test_the_room_is_heard_in_the_language_it_was_said_in_not_the_questions(self):
+        # Asked in Mandarin, answered 廚房 in Cantonese: a second pass set to Mandarin wrote 请方爸爸 and
+        # nothing played (2026-12-03). SenseVoice's label for the answer decides the second pass.
+        class TwoEars(Ears):
+            def transcribe(self, audio, lang=None):
+                return '请方爸爸' if lang == 'zh' else '廚房'
+        hub = MusicHub()
+        b = answer(AUDIO, True, Whisper(''), hub, TwoEars('yue', '厨房', chinese=('yue', 'zh')), asked=LISTEN, prefer='zh')
+        self.assertEqual(hub.sent[-1][:3], ('廚房', False, 'yue'))
+        self.assertEqual(b.reply, '喺 Kitchen Sonos 播緊沉默是金。')
+        # Said in Mandarin, as asked: heard in Mandarin, as before.
+        class ZhEars(Ears):
+            def transcribe(self, audio, lang=None):
+                return '厨房' if lang == 'zh' else '球場'
+        hub = MusicHub()
+        answer(AUDIO, True, Whisper(''), hub, ZhEars('zh', '厨房', chinese=('yue', 'zh')), asked=LISTEN, prefer='zh')
+        self.assertEqual(hub.sent[-1][0], '厨房')
+
     def test_without_the_question_a_name_alone_is_still_asked_about(self):
         hub = MusicHub()
         a = answer(AUDIO, True, Whisper(''), hub, Ears('yue', '廚房燈'))
