@@ -99,6 +99,12 @@ describe('setting a thermostat by Chat or voice', () => {
     assert.deepEqual(read('調主人房去七十度'), { lang: 'yue', ask: { kind: 'set', value: 70, unit: null, side: null }, ids: [39] });
     assert.deepEqual(read('主人房溫度68度'), { lang: 'yue', ask: { kind: 'set', value: 68, unit: null, side: null }, ids: [39] });
     for (const t of ['主人房68度', '主人房而家溫度68度', '而家幾多度', '今日最高68度', '主人房溫度幾多度']) assert.equal(read(t), null, t);
+    // 較溫度, said any way round.
+    const set68 = (unit: 'F' | null = null) => ({ lang: 'yue', ask: { kind: 'set', value: 68, unit, side: null }, ids: [39] });
+    for (const t of ['較主人房溫度68度', '主人房較溫度68度', '較溫度主人房68度', '校主人房溫度68度']) assert.deepEqual(read(t), set68(), t);
+    assert.deepEqual(read('主人房較溫度去68度華氏'), set68('F'));
+    assert.deepEqual(read('較高主人房溫度'), { lang: 'yue', ask: { kind: 'step', up: true, by: null, unit: null }, ids: [39] });
+    assert.deepEqual(read('較低主人房溫度兩度'), { lang: 'yue', ask: { kind: 'step', up: false, by: 2, unit: null }, ids: [39] });
   });
 
   it('Vietnamese down is down, and a light is never a thermostat (review, 2026-12-02)', async () => {

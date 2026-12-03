@@ -189,11 +189,16 @@ function zhWhere(what: string, places: Place[]): { ids: number[]; all?: boolean;
 }
 
 function readChinese(text: string, places: Place[], heardAs?: string | null): TempCommand | null {
-  const t = text.replace(/[\s.,!?。，！？、：:；;「」"'°º]/g, '').replace(/(?:啦|呀|吖|喇|囉|啊|吧|唔該|唔该|謝謝|谢谢|一下)+$/, '');
+  let t = text.replace(/[\s.,!?。，！？、：:；;「」"'°º]/g, '').replace(/(?:啦|呀|吖|喇|囉|啊|吧|唔該|唔该|謝謝|谢谢|一下)+$/, '');
   // As the speaker heard it; else Cantonese words, else simplified characters (空调调到26度) or Mandarin words.
   const simplified = MANDARIN.test(t) || /[调设温凉冻点让给将为气热]/.test(t);
   const lang: Lang = heardAs === 'yue' || heardAs === 'zh' ? heardAs : CANTONESE.test(t) ? 'yue' : simplified || questionLang(t) === 'zh' ? 'zh' : 'yue';
   let m: RegExpExecArray | null;
+  // Said in any order, read in one (2026-12-02): 調整 and 設定 are 調; 主人房較溫度68度 is 主人房溫度較68度;
+  // 較高主人房溫度 is 主人房溫度較高. Only for reading: lang is from what was said.
+  t = t.replace(/調整|调整|調較|调校|調校|設定|设定/g, (w) => (/[设调]/.test(w) ? '调' : '調'))
+    .replace(/^(.+?)(調|调|較|校|設|设|改)(溫度|温度)/, '$1$3$2')
+    .replace(/^((?:調|调|較|校)(?:高|低))(.+?(?:溫度|温度))(.*)$/, '$2$1$3');
 
   // 廚房調到69度, 主人房溫度較到七十度, 把厨房温度设到21度, 樓上暖氣set去華氏70度, 廚房69度F.
   m = new RegExp(`^(.*?)${ZH_SET}${ZH_TO}?${ZH_SCALE}?${ZH_NUM}度${ZH_SCALE}?([FfCc])?$`).exec(t);
