@@ -954,6 +954,55 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kinds[-1], 'VOICE_ASSISTANT_RUN_END')
         link.task.cancel()
 
+    async def stuck_run(self, answer_fn, speak=None):
+        """A run whose answer or reply never comes in time: the events the speaker hears, and the log."""
+        from homehub_voice import speakers
+
+        with mock.patch.object(speakers, 'STUCK_S', 0.2):
+            link, c = await self.connected_link(answer_fn, speak)
+            with self.assertLogs('homehub-voice', 'INFO') as logs:
+                await c.handlers['handle_start']('conv1', 0, None, '老友')
+                await c.handlers['handle_stop'](False)
+                for _ in range(200):
+                    await asyncio.sleep(0.01)
+                    if c.events and c.events[-1][0] == 'VOICE_ASSISTANT_RUN_END':
+                        break
+        link.task.cancel()
+        return [k for k, _ in c.events], c.events, '\n'.join(logs.output)
+
+    async def test_a_stuck_answer_ends_the_run_instead_of_spinning(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def stuck(audio, spoke, asked=None, prefer=None, wake=''):
+            release.wait(5)
+            return mock.Mock(heard='x', reply='x', handled=True, stt_s=0, homehub_s=0, lang='en', asked=None)
+
+        kinds, events, log = await self.stuck_run(stuck)
+        self.assertIn('woke', log, 'every wake is logged as it starts')
+        self.assertIn('VOICE_ASSISTANT_ERROR', kinds)
+        self.assertEqual(dict(events)['VOICE_ASSISTANT_ERROR']['code'], 'bridge-timeout')
+        self.assertEqual(kinds[-1], 'VOICE_ASSISTANT_RUN_END', 'the speaker listens for the wake word again')
+        self.assertNotIn('VOICE_ASSISTANT_TTS_START', kinds)
+        self.assertIn('recognising and answering the command took over', log)
+
+    async def test_a_reply_that_is_never_made_ends_the_run(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def answer_fn(audio, spoke, asked=None, prefer=None, wake=''):
+            return mock.Mock(heard='開廚房燈', reply='開咗廚房燈。', short=None, handled=True, stt_s=0, homehub_s=0, lang='yue', asked=None)
+
+        def slow_speak(text, host, lang='en', **kw):
+            release.wait(5)
+            return 'http://me/late.wav'
+
+        kinds, events, log = await self.stuck_run(answer_fn, slow_speak)
+        self.assertIn('VOICE_ASSISTANT_TTS_START', kinds)
+        self.assertNotIn('VOICE_ASSISTANT_TTS_END', kinds)
+        self.assertEqual(kinds[-2:], ['VOICE_ASSISTANT_ERROR', 'VOICE_ASSISTANT_RUN_END'])
+        self.assertIn('making the reply', log)
+
     async def test_only_the_loudest_of_two_speakers_answers(self):
         from homehub_voice import speakers
 

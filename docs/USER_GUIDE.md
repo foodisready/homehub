@@ -1282,6 +1282,8 @@ with your account's name in place of `admin`; without a name it lists the accoun
 
 **A motion rule says it's waiting for the first report:** select **Connect sensor** and wait for "Sensor connected", then wave at it. It ignores new motion for a short time after each report.
 
+**A voice speaker keeps spinning and nothing happens:** after 45 seconds HomeHub ends the turn and the speaker plays its error sound; say the command again. If it spins longer than that, or keeps happening, unplug the speaker and plug it back in, or select **Restart voice bridge** in **Settings → Voice control**. The voice bridge's log notes every wake as it starts, so it shows whether the command reached HomeHub.
+
 **The Cameras page says it can't reach the bridge:** the bridge can take a minute to start. Check it's running with `docker compose -f docker-compose.yml ps wyze-bridge`, and that `.env` doesn't set `HOMEHUB_CAMERA_BRIDGE=0`. `docker compose -f docker-compose.yml logs wyze-bridge` shows what it's doing.
 
 **Wyze sign-in didn't work:** check the email, password, API key ID and API key, then sign in again. Wyze also limits how often an account can sign in, so after several tries, wait a few minutes.

@@ -78,6 +78,17 @@ def near_silence(voiced: float, peak: float) -> bool:
 # How long a speaker may take to turn its microphone off after being told the speech has ended.
 MIC_STOP_S = 0.5
 
+# The longest a command's answer, and then its first spoken sentence, may take before the run is ended
+# with an error. Recognising English takes about ten seconds on a Pi and HomeHub gives up after fifteen,
+# so a real answer is well inside this. Past it, something is stuck, and a Voice PE left waiting spins
+# its lights for ever (唱總有你鼓勵李克勤廚房喇叭, 2026-12-03): the error ends it with the speaker's error
+# sound, so it listens for the wake word again. The stuck work is left to finish on its own.
+STUCK_S = 45.0
+
+
+class Stuck(Exception):
+    """A step of a run that took longer than STUCK_S."""
+
 # A reminder waits this long for a command being answered to finish, then is said anyway.
 ANNOUNCE_WAIT_S = 20.0
 # How long a speaker has to say a reminder.
@@ -399,6 +410,16 @@ class SpeakerLink:
             self.on_change()
         return changed
 
+    async def _unless_stuck(self, work: asyncio.Future, n: int, what: str):
+        """The work's result, or Stuck after STUCK_S. Work in a thread can't be stopped, so it's left to
+        finish on its own; anything it raises later is only logged."""
+        try:
+            return await asyncio.wait_for(asyncio.shield(work), STUCK_S)
+        except TimeoutError:
+            work.add_done_callback(lambda f: f.cancelled() or not f.exception() or log.warning(
+                '%s #%d: %s finished late, with %r', self.who, n, what, f.exception()))
+            raise Stuck(f'{what} took over {STUCK_S:.0f}s') from None
+
     def _speak(self, text: str, lang: str, chime: str | None = None) -> Callable[[], str]:
         """Makes the reply, in a format this speaker plays; an announcement's with its chime first."""
         return functools.partial(self.speak, text, self.speaker.host, lang, **({'flac': True} if self.flac else {}),
@@ -473,6 +494,8 @@ class SpeakerLink:
                 pass
             if self.run is not run:
                 run.dropped = True
+                log.info('%s #%d (%s) was stopped by the speaker or woken again before it was answered',
+                         self.who, run.n, run.wake or 'no wake word')
                 return
             t_end = time.monotonic()
             if run.echo:
@@ -506,7 +529,8 @@ class SpeakerLink:
                              self.who, run.n, run.wake or 'no wake word', run.listen.voiced, run.listen.peak)
                     return
                 speech = run.listen.speech()
-                a = await loop.run_in_executor(None, self.answer, speech, run.listen.spoke, asked, prefer, run.wake)
+                a = await self._unless_stuck(loop.run_in_executor(None, self.answer, speech, run.listen.spoke, asked, prefer, run.wake),
+                                             run.n, 'recognising and answering the command')
                 # No words at all: most often the wake word heard in a noise or a conversation, so the
                 # speaker goes quiet instead of saying "Sorry, I didn't hear anything" to nobody.
                 if not a.heard.strip(' 。，.,!?！？') and not a.handled:
@@ -555,7 +579,7 @@ class SpeakerLink:
                                                     self.can_announce and not follow_up and not try_again)
                 event(E.VOICE_ASSISTANT_TTS_START, {'text': now})
                 self.said = (a.reply, time.monotonic())
-                url = await loop.run_in_executor(None, self._speak(now, lang))
+                url = await self._unless_stuck(loop.run_in_executor(None, self._speak(now, lang)), run.n, f'making the reply {now!r}')
                 event(E.VOICE_ASSISTANT_TTS_END, {'url': url})
                 self.one_answers.replying(lang, getattr(self.speak, 'seconds', lambda _u: 0.0)(url) + PLAY_START_S)
                 if make_whole:
@@ -581,6 +605,9 @@ class SpeakerLink:
                     run.listen.seconds, run.listen.voiced, len(speech) / BYTES_PER_SECOND, min(run.listen.floor, run.listen.peak), run.listen.peak, a.stt_s, how,
                     a.homehub_s, time.monotonic() - t_end,
                 )
+            except Stuck as e:
+                log.warning('%s #%d (%s): %s, so the run is ended with an error', self.who, run.n, run.wake or 'no wake word', e)
+                event(E.VOICE_ASSISTANT_ERROR, {'code': 'bridge-timeout', 'message': str(e)[:200]})
             except Exception as e:  # noqa: BLE001 — the speaker must always hear the run end
                 log.exception('%s #%d failed', self.who, run.n)
                 event(E.VOICE_ASSISTANT_ERROR, {'code': 'bridge-error', 'message': str(e)[:200]})
@@ -607,6 +634,8 @@ class SpeakerLink:
             self.run = run
             self.one_answers.started(run)
             run.wake = (wake_word or '').strip()
+            # Every wake, as it starts: a run that never gets further still shows it reached the bridge.
+            log.info('%s #%d (%s) woke', self.who, run.n, run.wake or 'no wake word')
             # Listening for the answer to a question it just asked (or a second try) isn't an echo: the Voice PE
             # names its wake word on those runs too (#4 (老友) heard '系啦', 2026-11-28), though none was said.
             now = time.monotonic()
