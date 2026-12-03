@@ -6,7 +6,7 @@ import { getCachedState, noteState } from '../kasa/device.cache';
 import { logger } from '../logger';
 import { withActivity } from '../activity/activity';
 import { requireAdmin } from '../middleware/auth';
-import { RANDOM_PLAY, configWithPlay, isPlayChoice, playChoiceOf, sceneVolumeOf } from '../drivers/SonosDriver';
+import { RANDOM_PLAY, moodOf, configWithPlay, isPlayChoice, playChoiceOf, sceneVolumeOf } from '../drivers/SonosDriver';
 import { armForScene, isSceneAlarm, sceneAlarmOf } from '../alarmcom/scene-alarm';
 
 export const scenesRouter = Router();
@@ -46,7 +46,7 @@ function withActions(scene: SceneRow) {
 function actionPlay(a: { state: boolean; play?: unknown }, savedBy?: number): string | null | undefined {
   if (a.play === undefined || a.play === null || !a.state) return null;
   if (!isPlayChoice(a.play)) return undefined;
-  const random = a.play.id === RANDOM_PLAY;
+  const random = a.play.id === RANDOM_PLAY || moodOf(a.play.id) !== null;
   return JSON.stringify({ id: a.play.id, title: a.play.title.trim(), ...(random && savedBy ? { from: savedBy } : {}) });
 }
 const PLAY_ERROR = 'A Sonos action’s play must be a favorite or Sonos playlist from the list ({ id, title }), or left out';

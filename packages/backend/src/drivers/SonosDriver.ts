@@ -44,9 +44,37 @@ export interface PlayChoice { id: string; title: string; from?: number }
 /** "Something random": the id of a choice that picks anew each time. */
 export const RANDOM_PLAY = 'random';
 
+/**
+ * Music for a mood, picked anew each time: a Spotify playlist found by searching for it (a few
+ * wordings, so it varies), or one of the person's own saved playlists and albums named for it.
+ * Searching needs the Spotify of whoever saved the choice (`from`).
+ */
+export const MOODS = {
+  energetic: {
+    title: 'Energetic',
+    queries: ['morning energy', 'upbeat morning', 'feel good morning', 'happy upbeat hits', 'morning motivation'],
+    words: /energ|upbeat|hype|pump|feel ?good|happy|power|motivat|wake ?up|morning|活力|動感|动感/i,
+  },
+  inspirational: {
+    title: 'Inspirational',
+    queries: ['uplifting songs', 'inspirational instrumental', 'inspiring music', 'motivational songs', 'positive vibes'],
+    words: /inspir|uplift|motivat|positive|hope|epic|勵志|励志|正能量/i,
+  },
+  sleep: {
+    title: 'Sleep',
+    queries: ['sleep piano', 'deep sleep music', 'peaceful sleep', 'calm sleep ambient', 'sleep instrumental'],
+    words: /sleep|slumber|lull|night ?time|bedtime|calm|relax|ambient|睡|眠|安眠|晚安/i,
+  },
+} as const;
+export type Mood = keyof typeof MOODS;
+const MOOD_ID = /^mood:(energetic|inspirational|sleep)$/;
+export const moodOf = (id: string): Mood | null => (MOOD_ID.test(id) ? id.slice(5) as Mood : null);
+/** Search results that aren't for a grown-up's morning or night: children's, crude or noise-only. */
+const NOT_FOR_US = /baby|babies|kid|child|nursery|lullab|toddler|shit|fuck|bitch|white noise|brown noise|pink noise|fan noise|vacuum|hair ?dryer/i;
+
 export function isPlayChoice(v: unknown): v is PlayChoice {
   const c = v as PlayChoice;
-  return !!c && typeof c === 'object' && typeof c.id === 'string' && (c.id === RANDOM_PLAY || /^(FV:2\/\d+|SQ:\d+)$/.test(c.id))
+  return !!c && typeof c === 'object' && typeof c.id === 'string' && (c.id === RANDOM_PLAY || MOOD_ID.test(c.id) || /^(FV:2\/\d+|SQ:\d+)$/.test(c.id))
     && typeof c.title === 'string' && c.title.trim().length > 0 && c.title.length <= 200
     && (c.from === undefined || (Number.isInteger(c.from) && c.from > 0));
 }
@@ -56,7 +84,8 @@ export function playChoiceOf(json: string | null | undefined): PlayChoice | null
   if (!json) return null;
   try {
     const v = JSON.parse(json);
-    return isPlayChoice(v) ? { id: v.id, title: v.title, ...(v.id === RANDOM_PLAY && v.from ? { from: v.from } : {}) } : null;
+    const picks = v?.id === RANDOM_PLAY || moodOf(String(v?.id ?? '')) !== null;
+    return isPlayChoice(v) ? { id: v.id, title: v.title, ...(picks && v.from ? { from: v.from } : {}) } : null;
   } catch { return null; }
 }
 
@@ -115,6 +144,67 @@ async function spotifySaved(userId: number): Promise<{ uri: string; title: strin
 
 /** The last random pick, so the same thing isn't played twice running. */
 let lastRandom: string | null = null;
+/** The same for each mood. */
+const lastMood = new Map<Mood, string>();
+
+/** Playlists found for each mood, kept half a day: several searches each. */
+const moodCache = new Map<Mood, { at: number; found: { uri: string; title: string }[] }>();
+const MOOD_KEEP_MS = 12 * 60 * 60_000;
+
+async function moodPlaylists(mood: Mood, userId: number): Promise<{ uri: string; title: string }[]> {
+  const kept = moodCache.get(mood);
+  if (kept && Date.now() - kept.at < MOOD_KEEP_MS && kept.found.length) return kept.found;
+  const spotify = await import('../spotify/spotify');
+  const seen = new Set<string>();
+  const found: { uri: string; title: string }[] = [];
+  for (const q of MOODS[mood].queries) {
+    try {
+      const r = await spotify.search(userId, q);
+      for (const p of r.playlists) {
+        if (seen.has(p.uri) || NOT_FOR_US.test(p.title)) continue;
+        seen.add(p.uri);
+        found.push({ uri: p.uri, title: p.title });
+      }
+    } catch (err) {
+      logger.warn({ mood, q, reason: (err as Error)?.message }, 'Spotify search for a mood failed');
+    }
+  }
+  if (found.length) moodCache.set(mood, { at: Date.now(), found });
+  return found;
+}
+
+/**
+ * Plays music for a mood on the speaker's group: one of the Spotify playlists found for it, or one of
+ * the person's saved playlists and albums named for it, never the same as last time. Needs that
+ * person's Spotify (`from`). A pick Sonos won't play gives way to another, once.
+ */
+export async function playMood(ip: string, config: Record<string, unknown> | undefined, mood: Mood, from: number | null): Promise<{ title: string }> {
+  const spotify = await import('../spotify/spotify');
+  if (!from || !spotify.connection(from).connected) {
+    throw new SonosError(`${MOODS[mood].title} music is found on Spotify: link Spotify under Music, then save the scene again.`, 'NO_SPOTIFY');
+  }
+  let saved: { uri: string; title: string }[] = [];
+  try { saved = (await spotifySaved(from)).filter((i) => MOODS[mood].words.test(i.title) && !NOT_FOR_US.test(i.title)); } catch { /* search alone */ }
+  const pool = [...saved, ...await moodPlaylists(mood, from)].filter((p, i, all) => all.findIndex((x) => x.uri === p.uri) === i);
+  const { playSpotifyOn } = await import('../sonos/play');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const fresh = pool.length > 1 ? pool.filter((p) => p.uri !== lastMood.get(mood)) : pool;
+    if (!fresh.length) break;
+    const pick = fresh[Math.floor(Math.random() * fresh.length)];
+    lastMood.set(mood, pick.uri);
+    const link = parseSpotifyLink(pick.uri);
+    if (!link) continue;
+    try {
+      await playSpotifyOn(ip, config, link);
+      return pick;
+    } catch (err) {
+      if (attempt === 1 || (err instanceof SonosError && err.code === 'NO_SPOTIFY')) throw err;
+      logger.warn({ mood, title: pick.title, reason: (err as Error)?.message }, 'Sonos couldn’t play the mood pick; trying another');
+      pool.splice(pool.indexOf(pick), 1);
+    }
+  }
+  throw new SonosError(`HomeHub couldn’t find ${MOODS[mood].title.toLowerCase()} music on Spotify just now. Try again later.`, 'GONE');
+}
 
 /**
  * Plays something random: any of the Sonos Favorites and playlists, and with `from`, that person's
@@ -177,8 +267,9 @@ export class SonosDriver implements DeviceDriver {
     if (volume !== null) await setVolume(ip, volume);
     const chosen = on && config && isPlayChoice(config.play) ? config.play : null;
     if (chosen) {
-      const started = chosen.id === RANDOM_PLAY
-        ? await playRandom(ip, config, chosen.from ?? null)
+      const mood = moodOf(chosen.id);
+      const started = chosen.id === RANDOM_PLAY ? await playRandom(ip, config, chosen.from ?? null)
+        : mood ? await playMood(ip, config, mood, chosen.from ?? null)
         : await playChoice(ip, config, chosen);
       logger.info({ ip, favorite: started.title, random: chosen.id === RANDOM_PLAY }, 'Sonos started a favorite');
       return;

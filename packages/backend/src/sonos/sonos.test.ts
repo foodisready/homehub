@@ -699,6 +699,10 @@ describe('Sonos speakers', () => {
           searches.push(q);
           if (/good riddance/i.test(q)) return res.end(JSON.stringify({ tracks: page([track('g', 'Good Riddance (Time of Your Life)', 'Green Day')]), albums: page([]), playlists: page([]) }));
           if (/陳奕迅/.test(q)) return res.end(JSON.stringify({ tracks: page([track('e', '十年', '陳奕迅')]), albums: page([]), playlists: page([{ uri: `spotify:playlist:${id22('p')}`, name: '陳奕迅 精選', owner: { display_name: 'Fan' }, images: [] }]) }));
+          if (/sleep/i.test(q)) return res.end(JSON.stringify({ tracks: page([]), albums: page([]), playlists: page([
+            { uri: `spotify:playlist:${id22('s')}`, name: 'Deep Sleep Piano', owner: { display_name: 'Calm' }, images: [] },
+            { uri: `spotify:playlist:${id22('l')}`, name: 'Lullabies for Baby Sleep', owner: { display_name: 'Kids' }, images: [] },
+          ]) }));
           if (/live in berlin/i.test(q)) return res.end(JSON.stringify({ tracks: page([]), albums: page([{ uri: `spotify:album:${id22('b')}`, name: 'Live in Berlin', artists: [{ name: 'Depeche Mode' }], images: [] }]), playlists: page([]) }));
           return res.end(JSON.stringify({ tracks: page([]), albums: page([]), playlists: page([]) }));
         }
@@ -1110,6 +1114,19 @@ describe('Sonos speakers', () => {
       const r = await processMessage('play Morning Song in the kitchen', [], who, 'admin');
       assert.equal(r.response, 'Playing Morning Song on Kitchen Sonos.');
       assert.equal(r.actions[0].tool, 'play_music');
+    });
+
+    it('plays music for a mood from Spotify, leaving out children’s playlists, and needs Spotify linked', async () => {
+      const driver = await import('../drivers/SonosDriver');
+      const user = Number(who.split(':')[1]);
+      sonos.sent = [];
+      const picked = await driver.playMood('127.0.0.1', { uuid: KITCHEN }, 'sleep', user);
+      assert.equal(picked.title, 'Deep Sleep Piano');
+      assert.ok(played('127.0.0.1').some((x) => x.body.includes(id22('s'))), 'played that playlist');
+      assert.ok(searches.some((q) => /sleep/.test(q)));
+      await assert.rejects(driver.playMood('127.0.0.1', { uuid: KITCHEN }, 'sleep', null), (err: Error & { code?: string }) => err.code === 'NO_SPOTIFY');
+      assert.ok(driver.isPlayChoice({ id: 'mood:sleep', title: 'Sleep music' }));
+      assert.ok(!driver.isPlayChoice({ id: 'mood:party', title: 'Party' }));
     });
   });
 });
