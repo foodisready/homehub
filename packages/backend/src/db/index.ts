@@ -274,6 +274,8 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE schedules ADD COLUMN rooms TEXT'); } catch {}
   // A Sonos Play schedule: the favorite or Sonos playlist it starts, as JSON { id, title }. Null: carry on with what was playing.
   try { db.exec('ALTER TABLE schedules ADD COLUMN play TEXT'); } catch {}
+  // A 👎 dealt with in Settings → Teach HomeHub (taught, or marked done), so it leaves the list.
+  try { db.exec('ALTER TABLE chat_feedback ADD COLUMN resolved INTEGER NOT NULL DEFAULT 0'); } catch {}
   // A schedule may run a scene instead of switching a device ("Kitchen good morning" at 7 AM on
   // weekdays): device_id becomes optional and scene_id is added, exactly one of the two set. SQLite
   // can't change a column's NOT NULL, so the table is rebuilt once, keeping every row and id.

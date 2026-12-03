@@ -42,7 +42,7 @@ describe('teaching missed commands', () => {
 
   beforeEach(() => {
     db.pragma('foreign_keys = OFF');
-    for (const t of ['devices', 'scenes', 'scene_actions', 'voice_commands', 'chat_commands']) db.prepare(`DELETE FROM ${t}`).run();
+    for (const t of ['devices', 'scenes', 'scene_actions', 'voice_commands', 'chat_commands', 'chat_feedback']) db.prepare(`DELETE FROM ${t}`).run();
     db.pragma('foreign_keys = ON');
     const add = db.prepare('INSERT INTO devices (alias, ip, room) VALUES (?, ?, ?)');
     add.run('Brenden bed lamp', '10.0.0.1', "Brenden's room");
@@ -153,6 +153,42 @@ describe('teaching missed commands', () => {
       voiceMiss('開主人房燈');
       voiceMiss('開主人房燈。');
       assert.equal(teachMod.listMisses().length, 1);
+    });
+  });
+
+  describe('👎 on a Chat answer', () => {
+    const wrong = async (said: string, answer: string, meant = '') =>
+      (await import('./feedback')).saveFeedback({ said, answer, by: 'rules', meant }, null).id;
+
+    it('is listed with the answer and what was meant, in place of a plain miss of the same words', async () => {
+      log.recordCommand('reading lights', 'model');
+      const id = await wrong('Reading lights', 'Turned on My office lamp.', 'the desk lamp in Brenden’s room');
+      voiceMiss('something else');
+      const list = teachMod.listMisses();
+      assert.equal(list.length, 2);
+      const fb = list.find((m) => m.source === 'feedback')!;
+      assert.equal(fb.id, id);
+      assert.equal(fb.text, 'Reading lights');
+      assert.equal(fb.answer, 'Turned on My office lamp.');
+      assert.equal(fb.meant, 'the desk lamp in Brenden’s room');
+      assert.equal(fb.phrase, 'reading lights');
+      assert.ok(!list.some((m) => m.source === 'chat'), 'the plain miss of the same words is folded into it');
+    });
+
+    it('is taught like any miss, which clears it and the plain miss', async () => {
+      log.recordCommand('reading lights', 'model');
+      const id = await wrong('reading lights', 'Turned on My office lamp.');
+      const r = teachMod.teach({ source: 'feedback', id, phrase: 'reading lights', deviceIds: [(db.prepare("SELECT id FROM devices WHERE alias = 'Desk'").get() as { id: number }).id] });
+      assert.deepEqual(r.devices, ['Desk']);
+      assert.deepEqual(teachMod.listMisses(), []);
+      assert.equal((db.prepare('SELECT resolved FROM chat_feedback WHERE id = ?').get(id) as { resolved: number }).resolved, 1);
+    });
+
+    it('is marked done, and stays in the 👎 history', async () => {
+      const id = await wrong('what is the weather', 'It is 30 degrees.', 'Celsius please');
+      teachMod.dismissMiss('feedback', id);
+      assert.deepEqual(teachMod.listMisses(), []);
+      assert.equal((await import('./feedback')).listFeedback().length, 1);
     });
   });
 

@@ -10,7 +10,8 @@ import { findDeviceByName, findDeviceGroup, findScene, normalize } from './find-
  * other way.
  */
 
-export type MissSource = 'voice' | 'chat';
+/** Where a miss came from: voice or Chat not understanding, or 👎 on a Chat answer. */
+export type MissSource = 'voice' | 'chat' | 'feedback';
 
 export interface Miss {
   source:    MissSource;
@@ -21,6 +22,10 @@ export interface Miss {
   phrase:    string;
   /** Whether it reads like a device command or a scene's name. */
   kind:      'device' | 'scene';
+  /** On a 👎: what HomeHub answered, what they say they meant, and who. */
+  answer?:   string;
+  meant?:    string | null;
+  userName?: string | null;
 }
 
 export class TeachError extends Error {}
@@ -56,7 +61,11 @@ export function suggestPhrase(text: string): { phrase: string; kind: 'device' | 
 
 const toIso = (sqlite: string) => sqlite.replace(' ', 'T') + 'Z';
 
-/** Commands neither the rules nor anyone has dealt with yet, newest first, one per wording. */
+/**
+ * Commands neither the rules nor anyone has dealt with yet, newest first, one per wording. A 👎 on
+ * a Chat answer comes first among the same wording, since it says what HomeHub answered and what
+ * was meant.
+ */
 export function listMisses(limit = 30): Miss[] {
   const db = getDb();
   const voice = db.prepare(
@@ -66,26 +75,38 @@ export function listMisses(limit = 30): Miss[] {
     "SELECT id, text, created_at FROM chat_commands WHERE handled_by = 'model' AND resolved = 0 ORDER BY id DESC LIMIT 200",
   ).all() as { id: number; text: string; created_at: string }[];
 
-  const all = [
-    ...voice.map((r) => ({ source: 'voice' as const, ...r })),
-    ...chat.map((r) => ({ source: 'chat' as const, ...r })),
-  ].filter((r) => r.text.trim()).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const wrong = db.prepare(`
+    SELECT f.id, f.said, f.answer, f.meant, f.created_at, u.name AS user_name
+    FROM chat_feedback f LEFT JOIN users u ON u.id = f.user_id WHERE f.resolved = 0 ORDER BY f.id DESC LIMIT 200
+  `).all() as { id: number; said: string; answer: string; meant: string | null; created_at: string; user_name: string | null }[];
 
-  const seen = new Set<string>();
-  const out: Miss[] = [];
+  type Row = { source: MissSource; id: number; text: string; at: string; extra?: Pick<Miss, 'answer' | 'meant' | 'userName'> };
+  const all: Row[] = [
+    // 👎 times are already ISO; the command logs' are SQLite's.
+    ...wrong.map((r) => ({ source: 'feedback' as const, id: r.id, text: r.said, at: r.created_at, extra: { answer: r.answer, meant: r.meant, userName: r.user_name } })),
+    ...voice.map((r) => ({ source: 'voice' as const, id: r.id, text: r.text, at: toIso(r.created_at) })),
+    ...chat.map((r) => ({ source: 'chat' as const, id: r.id, text: r.text, at: toIso(r.created_at) })),
+  ].filter((r) => r.text.trim());
+
+  // One per wording: a 👎 wins over a plain miss of the same words, then the newest.
+  const best = new Map<string, Row>();
   for (const r of all) {
     const key = cleanUp(r.text);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    out.push({ source: r.source, id: r.id, text: r.text, createdAt: toIso(r.created_at), ...suggestPhrase(r.text) });
-    if (out.length >= limit) break;
+    if (!key) continue;
+    const had = best.get(key);
+    const isWrong = (x: Row) => x.source === 'feedback';
+    const better = !had || (isWrong(r) && !isWrong(had)) || (isWrong(r) === isWrong(had) && r.at > had.at);
+    if (better) best.set(key, r);
   }
-  return out;
+  return [...best.values()].sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit)
+    .map((r) => ({ source: r.source, id: r.id, text: r.text, createdAt: r.at, ...suggestPhrase(r.text), ...(r.extra ?? {}) }));
 }
 
 function missText(source: MissSource, id: number): string {
-  const table = source === 'voice' ? 'voice_commands' : 'chat_commands';
-  const row = getDb().prepare(`SELECT text FROM ${table} WHERE id = ?`).get(id) as { text: string } | undefined;
+  const sql = source === 'voice' ? 'SELECT text FROM voice_commands WHERE id = ?'
+    : source === 'chat' ? 'SELECT text FROM chat_commands WHERE id = ?'
+    : 'SELECT said AS text FROM chat_feedback WHERE id = ?';
+  const row = getDb().prepare(sql).get(id) as { text: string } | undefined;
   if (!row) throw new TeachError('That command is no longer in the list.');
   return row.text;
 }
@@ -94,8 +115,8 @@ function missText(source: MissSource, id: number): string {
 export function resolve(text: string): void {
   const db = getDb();
   const key = cleanUp(text);
-  for (const table of ['voice_commands', 'chat_commands']) {
-    const rows = db.prepare(`SELECT id, text FROM ${table} WHERE resolved = 0`).all() as { id: number; text: string }[];
+  for (const [table, column] of [['voice_commands', 'text'], ['chat_commands', 'text'], ['chat_feedback', 'said']]) {
+    const rows = db.prepare(`SELECT id, ${column} AS text FROM ${table} WHERE resolved = 0`).all() as { id: number; text: string }[];
     const mark = db.prepare(`UPDATE ${table} SET resolved = 1 WHERE id = ?`);
     for (const r of rows) if (cleanUp(r.text) === key) mark.run(r.id);
   }

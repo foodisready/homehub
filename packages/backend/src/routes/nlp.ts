@@ -127,7 +127,7 @@ nlpRouter.get('/misses', requireAdmin, (_req: Request, res: Response) => {
 });
 
 const missRef = (body: Record<string, unknown>): { source: MissSource; id: number } | null =>
-  (body.source === 'voice' || body.source === 'chat') && Number.isInteger(body.id)
+  (body.source === 'voice' || body.source === 'chat' || body.source === 'feedback') && Number.isInteger(body.id)
     ? { source: body.source, id: body.id as number }
     : null;
 

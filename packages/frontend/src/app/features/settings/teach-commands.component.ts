@@ -3,15 +3,19 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 
 interface Miss {
-  source: 'voice' | 'chat'; id: number; text: string; createdAt: string;
+  /** "feedback": 👎 on a Chat answer. */
+  source: 'voice' | 'chat' | 'feedback'; id: number; text: string; createdAt: string;
   phrase: string; kind: 'device' | 'scene';
+  /** On a 👎: what HomeHub answered, what they meant, and who. */
+  answer?: string; meant?: string | null; userName?: string | null;
 }
 interface DeviceLite { id: number; alias: string; room: string | null }
 interface SceneLite { id: number; name: string }
 
 /**
- * Settings → Teach HomeHub: commands Chat or voice didn't understand, each
- * with Teach (say which devices or scene they meant) and Ignore. Admin only.
+ * Settings → Teach HomeHub: commands Chat or voice didn't understand, and Chat answers someone
+ * marked 👎, each with Teach (say which devices or scene they meant) and Ignore (Done for a 👎,
+ * which may need a fix in HomeHub rather than a new name). Admin only.
  */
 @Component({
   selector: 'app-teach-commands',
@@ -46,11 +50,16 @@ interface SceneLite { id: number; name: string }
     .msg.ok { color:var(--green); }
     .msg.err { color:var(--red); overflow-wrap:anywhere; }
     .empty { font-size:0.85rem; color:var(--text-muted); }
+    .badge.wrong { border-color:var(--red); color:var(--red); }
+    .said { font-size:0.8rem; color:var(--text-muted); margin-top:0.3rem; overflow-wrap:anywhere; line-height:1.4; }
+    .said b { color:var(--text); font-weight:500; }
+    .answer { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
   `],
   template: `
     <p class="intro">
-      Commands that Chat or voice didn't understand. Select <b>Teach</b> to tell HomeHub what you meant:
+      Commands that Chat or voice didn't understand, and Chat answers someone marked 👎. Select <b>Teach</b> to tell HomeHub what you meant:
       it saves the words as a nickname for those devices, or another name for a scene, and understands them next time.
+      A 👎 that a new name won't fix, such as a wrong fact, can be marked <b>Done</b> once it's dealt with.
     </p>
     @if (message()) { <p class="msg" [class.ok]="!isError()" [class.err]="isError()" style="margin-bottom:0.5rem">{{ message() }}</p> }
 
@@ -59,13 +68,20 @@ interface SceneLite { id: number; name: string }
         <div class="head">
           <div class="text">
             "{{ m.text }}"
-            <div class="meta"><span class="badge">{{ m.source === 'voice' ? 'Voice' : 'Chat' }}</span>{{ when(m.createdAt) }}</div>
+            <div class="meta">
+              @if (m.source === 'feedback') { <span class="badge wrong">👎 Chat</span> } @else { <span class="badge">{{ m.source === 'voice' ? 'Voice' : 'Chat' }}</span> }
+              {{ when(m.createdAt) }}@if (m.userName) { · {{ m.userName }} }
+            </div>
           </div>
           <div class="actions">
             <button class="btn-sm btn-primary" type="button" (click)="open(m)">{{ openId() === key(m) ? 'Close' : 'Teach' }}</button>
-            <button class="btn-sm btn-ghost" type="button" (click)="dismiss(m)" [disabled]="busy()">Ignore</button>
+            <button class="btn-sm btn-ghost" type="button" (click)="dismiss(m)" [disabled]="busy()">{{ m.source === 'feedback' ? 'Done' : 'Ignore' }}</button>
           </div>
         </div>
+        @if (m.source === 'feedback') {
+          <div class="said answer"><b>HomeHub answered:</b> {{ m.answer }}</div>
+          @if (m.meant) { <div class="said"><b>They meant:</b> {{ m.meant }}</div> }
+        }
 
         @if (openId() === key(m)) {
           <div class="panel">
@@ -110,7 +126,7 @@ interface SceneLite { id: number; name: string }
         }
       </div>
     } @empty {
-      <p class="empty">Nothing to teach. Commands HomeHub doesn't understand show up here.</p>
+      <p class="empty">Nothing to teach. Commands HomeHub doesn't understand, and answers marked 👎 in Chat, show up here.</p>
     }
   `,
 })

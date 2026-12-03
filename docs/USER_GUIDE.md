@@ -530,7 +530,7 @@ Set up a timer in Chat by adding a time, such as "turn on my office lamp for an 
 
 To speak to Chat instead of typing, use your phone keyboard's mic. In Gboard on Android, add **粵語 (香港)** (or 普通话, or Tiếng Việt) under **Gboard settings → Languages**, and tick it under **Voice typing → Languages**. Then tap 🌐 to switch the keyboard to that language and tap 🎤. On an iPhone or iPad, add the keyboard in **Settings → General → Keyboard → Keyboards**, such as **Cantonese, Traditional** (not Chinese, Traditional, whose 🎤 listens for Mandarin); dictation follows the keyboard's language. Keyboard dictation works at HomeHub's home address (`http://`) too. A yes said to "Did you mean…?", such as "dạ" or "phải", is understood even when the keyboard writes "phẩy".
 
-If an answer is wrong, tap **👎** under it. You can type what you meant, such as "set the master bedroom to 68", and tap **Send**; it's kept on your HomeHub so the miss can be fixed, and the answer says **Thanks, saved to fix**. Nothing leaves your HomeHub.
+If an answer is wrong, tap **👎** under it. You can type what you meant, such as "set the master bedroom to 68", and tap **Send**; it's kept on your HomeHub so the miss can be fixed, and the answer says **Thanks, saved to fix**. Administrators see it under **Settings → Teach HomeHub** (see [Teach HomeHub what you meant](#teach-homehub-what-you-meant)). Nothing leaves your HomeHub.
 
 To hear an answer, tap **🔊** under it, and **■** to stop. To hear every answer as it comes, tap **🔈 Read aloud** at the top of Chat; it turns to **🔊 Reading aloud**, and tapping it again stops. It's off until you turn it on, and each phone, tablet or computer keeps its own choice. Answers are read by the device's own voice, in the answer's language. If the device has no voice for that language (some Android phones and Windows computers have no Cantonese or Vietnamese voice), 🔊 says so instead of reading it in the wrong language; add one in the device's speech or text-to-speech settings. iPhones and iPads have Cantonese (Hong Kong), Mandarin and Vietnamese voices built in.
 
@@ -677,6 +677,8 @@ A room said in Cantonese or Mandarin is the room named in English: 熄廚房 tur
 ### Teach HomeHub what you meant
 
 When Chat or voice doesn't understand a command, it's listed under **Settings → Teach HomeHub** (administrators only). Select **Teach**, check the words, then choose the devices or the scene you meant and select **Save**. HomeHub saves the words as a nickname for those devices, or as another name for the scene, so the same command works next time, in Chat and by voice. Select **Ignore** for anything that isn't a command, such as a question.
+
+Chat answers someone marked **👎** are in the same list, marked **👎 Chat**, with HomeHub's answer, what they said they meant and who. When the miss was a name HomeHub didn't know, **Teach** fixes it the same way. When it was something else, such as a wrong fact or the wrong kind of answer, select **Done** once it's dealt with: it leaves the list, and the same words said again are listed as new.
 
 HomeHub refuses words it would still read some other way, for example another device's name or a room's name, and says why.
 
