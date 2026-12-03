@@ -11,9 +11,8 @@ export type DeviceMatch =
   | { device: NamedDevice }
   | { error: string; candidates?: string[] };
 
-/** A name as HomeHub compares it: lower case, no possessive 's, no leading my or the. */
-export const normalize = (name: string) =>
-  name.toLowerCase().replace(/['’]s\b/g, '').replace(/[_-]+/g, ' ').trim().replace(/^(my|the)\s+/, '');
+import { fold, normalize } from './fold';
+export { normalize };
 
 const singular = (name: string) => name.split(/\s+/).map((word) => word.replace(/s$/, '')).join(' ');
 
@@ -52,8 +51,9 @@ export interface NamedScene {
   name: string;
 }
 
-// Speech recognition may hear "Goodnight" as "good night".
-const sceneKey = (name: string) => normalize(name).replace(/[^a-z0-9]/g, '');
+// Speech recognition may hear "Goodnight" as "good night". Any letters count, so a scene can have a
+// Cantonese, Mandarin or Vietnamese name too: 廚房早晨 and 厨房早晨, "Chúc ngủ ngon" and "chuc ngu ngon", match.
+const sceneKey = (name: string) => fold(name).replace(/[^\p{L}\p{N}]/gu, '');
 
 const parseNames = (value: unknown): string[] => {
   try {

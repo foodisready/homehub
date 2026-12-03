@@ -802,6 +802,8 @@ A scene sets several devices at once, and each one can do something different. F
 
 Run it from the Scenes page, or in Chat or voice with "run Goodnight". Chat and voice skip protected devices.
 
+A scene can have other names, in any language, such as 廚房早晨 or "Chúc ngủ ngon" for a Cantonese or Vietnamese speaker: when Chat or a voice speaker doesn't understand one, teach it under **Settings → Teach HomeHub** and choose the scene. Simplified and traditional characters (厨房 and 廚房), and Vietnamese with or without accents, match the same. To speak English to a voice speaker, wake it with its English wake word: after the Cantonese one, it listens for Cantonese.
+
 To change a scene, select **Edit** on its card (administrators only). You can change its name, icon, and what each device does. The scene's devices are listed first, with bold names and their choice filled in (green for **On**, blue for **Off**); devices it skips are greyed, and the heading counts the devices in the scene. Select **Save Changes**. Other names HomeHub has learned for the scene, in **Teach HomeHub**, still work. After a rename, say the new name in Chat or voice. If you change a scene so it no longer pauses a camera, **Voice may pause cameras** turns off, and you tick it again if you later add a camera pause back.
 
 ### Arm the alarm with a scene

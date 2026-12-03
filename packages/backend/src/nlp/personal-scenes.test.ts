@@ -64,6 +64,19 @@ describe('personal scenes', () => {
     assert.deepEqual(switched, ['127.0.0.22']);
   });
 
+  it('finds a scene by a Cantonese, Mandarin or Vietnamese name, simplified or traditional, with or without accents', async () => {
+    const find = (await import('./find-device')).findScene;
+    db.prepare('UPDATE scenes SET nicknames = ? WHERE id = ?').run(JSON.stringify(['廚房早晨', 'Chúc ngủ ngon']), brendens);
+    for (const said of ['廚房早晨', '厨房早晨。', '厨房 早晨', 'Chúc ngủ ngon', 'chuc ngu ngon!']) assert.equal(find(said)?.name, 'Brenden good night', said);
+    for (const said of ['早晨', '廚房', '開廚房燈', '']) assert.equal(find(said), null, said);
+    assert.equal(find('good night')?.name, 'Good night', 'English as before');
+    switched.length = 0;
+    const r = await activity.withActivity({ source: 'voice' }, () => commands.runPowerCommand('厨房早晨。'));
+    assert.match(r!.response, /Brenden good night/);
+    assert.deepEqual(switched, ['127.0.0.22']);
+    db.prepare('UPDATE scenes SET nicknames = NULL WHERE id = ?').run(brendens);
+  });
+
   it('checks what’s saved, and forgets a swap to a scene that’s gone', () => {
     assert.throws(() => personal.setPersonalScenes(ethan, [{ sceneId: house, runSceneId: house }]), /different scene/);
     assert.throws(() => personal.setPersonalScenes(ethan, [{ sceneId: house, runSceneId: 999 }]), /from the list/);

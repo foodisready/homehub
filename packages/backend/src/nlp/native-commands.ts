@@ -35,19 +35,8 @@ type Handled = { response: string; actions: ActionTaken[] };
 
 // ── Folding: what's compared when looking a name up ─────────────
 
-/** Simplified characters that appear in home names, as the traditional ones nicknames are written in. */
-const S2T: Record<string, string> = Object.fromEntries(
-  [...'开開关關灯燈厅廳门門厨廚书書边邊头頭楼樓区區细細写寫办辦闭閉灭滅闩閂个個后後车車库庫阳陽卧臥风風电電视視机機热熱气氣饭飯园園帘簾间間儿兒画畫龙龍盏盞'.matchAll(/(.)(.)/g)]
-    .map(([, s, t]) => [s, t]),
-);
-
-/** Lower case, no accents (đ as d), traditional characters: "Đèn Bếp" and "den bep", 厨房灯 and 廚房燈, fold the same. */
-export const fold = (text: string) =>
-  normalize(text)
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/[^\x00-\x7f]/g, (c) => S2T[c] ?? c)
-    .replace(/\s+/g, ' ');
+import { fold } from './fold';
+export { fold };
 
 /**
  * The home's own spelling of a typed name, when only accents or simplified characters differ and
