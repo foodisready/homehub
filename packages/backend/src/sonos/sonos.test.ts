@@ -578,6 +578,28 @@ describe('Sonos speakers', () => {
       assert.ok(order.indexOf('SetVolume') >= 0 && order.indexOf('SetVolume') < order.indexOf('Play'), 'the volume is set before it plays');
       assert.match(sonos.sent.find((x) => x.action === 'SetVolume')!.body, /<DesiredVolume>35<\/DesiredVolume>/);
     });
+
+    it('“Something random” keeps who saved it (for their Spotify), never a person the request names', async () => {
+      const made = await (await send('POST', '/api/scenes', { name: 'Good morning', actions: [{ deviceId: speaker, state: true, play: { id: 'random', title: 'Something random', from: 99 }, volume: 20 }] })).json() as { id: number; actions: { play?: unknown }[] };
+      assert.deepEqual(made.actions[0].play, { id: 'random', title: 'Something random', from: 1 });
+      const stored = (db.prepare('SELECT play FROM scene_actions WHERE scene_id = ?').get(made.id) as { play: string }).play;
+      assert.deepEqual(JSON.parse(stored), { id: 'random', title: 'Something random', from: 1 });
+    });
+
+    it('“Something random” plays one of the favorites or playlists, never the same twice running', async () => {
+      const driver = new driverMod.SonosDriver();
+      sonos.sent = [];
+      // No Spotify linked for user 1 here: Sonos Favorites and playlists only.
+      await driver.setPower('127.0.0.1', true, { uuid: KITCHEN, play: { id: 'random', title: 'Something random', from: 1 } });
+      assert.ok(sonos.sent.some((x) => x.action === 'Play'), 'started playing');
+      const titles: string[] = [];
+      for (let i = 0; i < 8; i++) titles.push((await driverMod.playRandom('127.0.0.1', { uuid: KITCHEN }, null)).title);
+      const known = ['Morning Song', 'Q100 & Friends', 'Snow Song', 'Dinner'];
+      assert.ok(titles.every((t) => known.includes(t)), titles.join());
+      for (let i = 1; i < titles.length; i++) assert.notEqual(titles[i], titles[i - 1], 'not the same twice running');
+      assert.equal(driverMod.playChoiceOf('{"id":"random","title":"Something random","from":1}')?.from, 1);
+      assert.equal(driverMod.playChoiceOf('{"id":"random","title":"Something random","from":"me"}'), null);
+    });
   });
   describe('the whole sound system', () => {
     let server: http.Server;

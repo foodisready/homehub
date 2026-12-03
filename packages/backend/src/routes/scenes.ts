@@ -6,7 +6,7 @@ import { getCachedState, noteState } from '../kasa/device.cache';
 import { logger } from '../logger';
 import { withActivity } from '../activity/activity';
 import { requireAdmin } from '../middleware/auth';
-import { configWithPlay, isPlayChoice, playChoiceOf, sceneVolumeOf } from '../drivers/SonosDriver';
+import { RANDOM_PLAY, configWithPlay, isPlayChoice, playChoiceOf, sceneVolumeOf } from '../drivers/SonosDriver';
 import { armForScene, isSceneAlarm, sceneAlarmOf } from '../alarmcom/scene-alarm';
 
 export const scenesRouter = Router();
@@ -38,10 +38,16 @@ function withActions(scene: SceneRow) {
   };
 }
 
-/** A scene action's Sonos favorite, as JSON for its play column: only on a Play (on) action. Undefined when it's not a valid choice. */
-function actionPlay(a: { state: boolean; play?: unknown }): string | null | undefined {
+/**
+ * A scene action's Sonos favorite, as JSON for its play column: only on a Play (on) action. Undefined
+ * when it's not a valid choice. "Something random" also draws on the Spotify saved albums and
+ * playlists of whoever saves the scene (`savedBy`), never a person the request names.
+ */
+function actionPlay(a: { state: boolean; play?: unknown }, savedBy?: number): string | null | undefined {
   if (a.play === undefined || a.play === null || !a.state) return null;
-  return isPlayChoice(a.play) ? JSON.stringify({ id: a.play.id, title: a.play.title.trim() }) : undefined;
+  if (!isPlayChoice(a.play)) return undefined;
+  const random = a.play.id === RANDOM_PLAY;
+  return JSON.stringify({ id: a.play.id, title: a.play.title.trim(), ...(random && savedBy ? { from: savedBy } : {}) });
 }
 const PLAY_ERROR = 'A Sonos action’s play must be a favorite or Sonos playlist from the list ({ id, title }), or left out';
 /** A Sonos Play action's volume: only on a Play (on) action. Undefined when it isn't 0–100. */
@@ -85,7 +91,7 @@ scenesRouter.post('/', requireAdmin, (req: Request, res: Response) => {
       .run(name.trim(), icon ?? null, voiceMayPause ? 1 : 0, sceneAlarmOf(alarm));
     const sceneId = result.lastInsertRowid;
     const insert  = db.prepare('INSERT INTO scene_actions (scene_id, device_id, state, play, volume) VALUES (?, ?, ?, ?, ?)');
-    for (const a of actions) insert.run(sceneId, a.deviceId, a.state ? 1 : 0, actionPlay(a) ?? null, actionVolume(a) ?? null);
+    for (const a of actions) insert.run(sceneId, a.deviceId, a.state ? 1 : 0, actionPlay(a, req.user?.sub) ?? null, actionVolume(a) ?? null);
     if (isSceneAlarm(alarm)) logger.info({ sceneId, alarm, by: req.user?.name }, 'Scene arms the alarm');
     const created = db.prepare('SELECT * FROM scenes WHERE id = ?').get(sceneId) as SceneRow;
     res.status(201).json(withActions(created));
@@ -148,7 +154,7 @@ scenesRouter.patch('/:id', requireAdmin, (req: Request, res: Response) => {
       if (list) {
         db.prepare('DELETE FROM scene_actions WHERE scene_id = ?').run(scene.id);
         const insert = db.prepare('INSERT INTO scene_actions (scene_id, device_id, state, play, volume) VALUES (?, ?, ?, ?, ?)');
-        for (const a of list) insert.run(scene.id, a.deviceId, a.state ? 1 : 0, actionPlay(a) ?? null, actionVolume(a) ?? null);
+        for (const a of list) insert.run(scene.id, a.deviceId, a.state ? 1 : 0, actionPlay(a, req.user?.sub) ?? null, actionVolume(a) ?? null);
       }
       if (voiceMayPause !== undefined) db.prepare('UPDATE scenes SET voice_may_pause = ? WHERE id = ?').run(voiceMayPause ? 1 : 0, scene.id);
       if (alarm !== undefined) db.prepare('UPDATE scenes SET alarm = ? WHERE id = ?').run(sceneAlarmOf(alarm), scene.id);

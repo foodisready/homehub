@@ -192,6 +192,7 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
                 <div class="play-pick">
                   <select [attr.aria-label]="'What ' + d.alias + ' plays'" [ngModel]="playMap.get(d.id) ?? ''" (ngModelChange)="setPlay(d.id, $event)">
                     <option value="">Carry on with what was playing</option>
+                    <option value="random">🔀 Something random: Sonos Favorites and your Spotify saved albums and playlists</option>
                     @if (savedMissing(d.id); as p) { <option [value]="p.id">{{ p.title }} (not in Sonos Favorites now)</option> }
                     @for (c of choices(); track c.id) { <option [value]="c.id">{{ c.title }}{{ c.kind === 'playlist' ? ' (playlist)' : '' }}</option> }
                   </select>
@@ -365,7 +366,7 @@ export class ScenesComponent implements OnInit {
 
   savedMissing(deviceId: number): PlayChoice | null {
     const p = this.savedPlays.get(deviceId);
-    return p && !this.choices().some((c) => c.id === p.id) ? p : null;
+    return p && p.id !== 'random' && !this.choices().some((c) => c.id === p.id) ? p : null;
   }
 
   /** Reads the favorites through any Sonos, once per form. */
@@ -382,6 +383,8 @@ export class ScenesComponent implements OnInit {
   private playFor(deviceId: number): PlayChoice | null {
     const id = this.playMap.get(deviceId);
     if (!id) return null;
+    // Picked anew each time it runs; HomeHub adds the Spotify saved music of whoever saves the scene.
+    if (id === 'random') return { id: 'random', title: 'Something random' };
     const c = this.choices().find((x) => x.id === id);
     if (c) return { id: c.id, title: c.title };
     const saved = this.savedPlays.get(deviceId);
