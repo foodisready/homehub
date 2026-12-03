@@ -415,6 +415,28 @@ describe('Claude Haiku option', () => {
     assert.match(usage().lastError ?? '', /rejected the key/);
   });
 
+  it('voice: music or a page the rules missed is read by Claude, with only what was said, and done at once', async () => {
+    choice.setClaudeKey(KEY); choice.setAiMode('claude');
+    const toolUse = (name: string, input: Record<string, unknown>) => message([{ type: 'tool_use', id: 'tu_1', name, input }], 'tool_use');
+    // Said with the words the rules don't take: Claude pages, with the message as said.
+    anthropic.chat = [toolUse('page', { to: 'everyone', message: '落嚟食飯' })];
+    const r = await voice('/command', { text: '可唔可以同大家講聲落嚟食飯', ask: true, lang: 'yue' });
+    const tools = anthropic.requests.find((q) => Array.isArray(q.tools))?.tools.map((t: { name: string }) => t.name);
+    assert.deepEqual(tools, ['play_music', 'page'], 'only music and the intercom');
+    assert.equal(r.body.handled, true);
+    assert.equal(r.body.lang, 'yue');
+    assert.match(r.body.say, /落嚟食飯|冇地方/, 'paged, or said there was nowhere to');
+    // A message that wasn't said is refused, and nothing is done.
+    anthropic.requests = [];
+    anthropic.chat = [toolUse('page', { to: 'everyone', message: 'the house is on fire' }), message([{ type: 'text', text: 'NONE' }])];
+    const made = await voice('/command', { text: '可唔可以同大家講聲落嚟食飯', ask: true, lang: 'yue' });
+    assert.notEqual(made.body.handled, true);
+    // Nothing of music or a page in the words: Claude isn't asked for them at all.
+    anthropic.requests = [];
+    await voice('/command', { text: 'make the front brighter', ask: true, lang: 'en' });
+    assert.ok(!anthropic.requests.some((q) => Array.isArray(q.tools)), 'no music or page call');
+  });
+
   it('voice: opening a garage door is refused, never asked', async () => {
     choice.setClaudeKey(KEY); choice.setAiMode('claude');
     db.prepare("INSERT INTO devices (alias, ip, room, driver_type) VALUES ('Garage', '192.0.2.12', 'Garage', 'meross')").run();

@@ -30,7 +30,7 @@ import { realInvoker, realNotifier } from '../sensors/shutoff-runtime';
 import { notifyStaleRecovery } from '../sensors/stale-check';
 import { runPowerCommand, runScheduledScene } from '../nlp/commands';
 import { commandIn } from '../nlp/voice-clean';
-import { answerVoiceAsk, askForVoice, thermostatProposal } from '../nlp/nlp.service';
+import { answerVoiceAsk, askForVoice, musicOrPageForVoice, thermostatProposal } from '../nlp/nlp.service';
 import { askText, onOrOffProposal, setPending } from '../nlp/confirm';
 import { randomUUID } from 'crypto';
 import { recordVoiceCommand } from '../nlp/command-log';
@@ -262,10 +262,19 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // With Claude in use, HomeHub asks before doing what it read. Not on a first try the bridge will
   // hear again more carefully. Claude reading nothing to switch leaves it not understood, as before.
   // A question Claude reads is answered, on a first try too: an English one then needn't wait for Whisper.
-  const [asked, answer] = await Promise.all([
-    ask === true && retry !== true ? askForVoice(spoken, language, typeof wake === 'string' ? wake.trim().slice(0, 40) : '') : null,
+  // Music or a page the rules didn't read ("唱真的愛你beyond喺廚房" heard out of order): Claude, with only
+  // those two tools, at the same time, and done at once as the rules would (nlp.service.ts).
+  const wakeWord = typeof wake === 'string' ? wake.trim().slice(0, 40) : '';
+  const careful = ask === true && retry !== true;
+  const [asked, answer, played] = await Promise.all([
+    careful ? askForVoice(spoken, language, wakeWord) : null,
     canSay ? answerMissed(spoken, reading) : null,
+    careful && canSay ? musicOrPageForVoice(said ?? spoken, language, wakeWord) : null,
   ]);
+  if (played) {
+    recordVoiceCommand(said ?? text.trim(), true);
+    return res.json({ ...sayIt({ response: played.say, actions: played.actions }, played.lang as VoiceLanguage), ...(played.listen ? { listen: true } : {}) });
+  }
   if (asked) {
     if (retry !== true) recordVoiceCommand(text.trim(), false);
     return res.json({ handled: false, response: asked.say, say: asked.say, lang: asked.lang, actions: [],

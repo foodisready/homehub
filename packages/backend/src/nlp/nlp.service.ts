@@ -992,6 +992,51 @@ export async function askForVoice(text: string, lang: Lang | null, wake = ''): P
   return { say: askText(proposal), lang: proposal.lang, confirmId };
 }
 
+/** Words that may ask for music or a page, in each language: only then is Claude asked (voice-tools below). */
+const MUSIC_OR_PAGE = /播|唱|槍|枪|歌|聽|听|音樂|音乐|喇叭|音響|音响|下一首|大聲|細聲|叫|話|话|講|讲|通知|廣播|广播|告訴|告诉|\b(?:play|song|music|album|playlist|speaker|sonos|tell|page|announce|ask|louder|quieter|skip|pause)\b|phát|nhạc|bài|loa|nói|gọi|báo|nhắn/i;
+
+/**
+ * A voice command the rules didn't read, which may ask for music or a page: Claude, with only the
+ * play_music and page tools, as Chat has them. Done at once, as when the rules read it, since neither
+ * can open a door or switch a device; and only with what was said (notSaid), so a song or message is
+ * never made up. "唱真的愛你beyond喺廚房" heard with its words out of order, say. Null when Claude isn't in
+ * use, the words have nothing of music or a page in them, or Claude calls neither tool.
+ */
+export async function musicOrPageForVoice(text: string, lang: Lang | null, wake = ''): Promise<{ say: string; lang: Lang; actions: ActionTaken[]; listen?: true } | null> {
+  if (!askingOn() || asksForLater(text) || !MUSIC_OR_PAGE.test(text)) return null;
+  const key = claudeInUse();
+  if (!key) return null;
+  const said = lang ?? langOf(text);
+  let done: { response: string; actions: ActionTaken[]; lang: Lang; listen?: true } | null = null;
+  const execute = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
+    if (done) return { error: 'Already done. Stop.' };
+    if (name !== 'play_music' && name !== 'page') return { error: 'Not available here.' };
+    const ungrounded = notSaid(name, args, text);
+    if (ungrounded) return { error: ungrounded };
+    const r = name === 'page' ? await runPageTool(args, 'voice', said) : await runMusicTool(args, 'voice', said);
+    if ('error' in r) return r;
+    // "Which speaker?": the speaker listens for the room, as when the rules read it.
+    done = { response: r.response, actions: r.actions, lang: said, ...('listen' in r && r.listen ? { listen: true as const } : {}) };
+    return { success: true, note: r.response };
+  };
+  const system = `What follows was said to a voice speaker at home, through speech recognition, and HomeHub's own rules didn't understand it. If it asks to play music or control what's playing, call play_music; if it asks to tell, call or announce something to someone at home, call page. Otherwise call nothing and answer NONE. Use only words that were said: never make up a song, a room or a message. Speech recognition often runs words together or puts the room last, and mishears the wake word at the start.${wake ? `\nThe wake word just before it was "${wake}".` : ''}`;
+  try {
+    const r = await chatWithClaude(text, [], {
+      apiKey: key, system, tools: TOOLS.filter((t) => t.function.name === 'play_music' || t.function.name === 'page'),
+      execute, stop: () => done !== null, timeoutMs: 6_000,
+    });
+    recordClaudeUse(r.inputTokens, r.outputTokens);
+  } catch (err) {
+    const e = err as ClaudeChatError;
+    logger.warn({ err: e.message, status: e.status }, 'Claude could not read a voice command for music or a page');
+    if (!done) return null;
+  }
+  const finished = done as { response: string; actions: ActionTaken[]; lang: Lang; listen?: true } | null;
+  if (!finished) return null;
+  logger.info({ actions: finished.actions.map((a) => a.tool) }, 'Voice command read by Claude for music or a page');
+  return { say: finished.response, lang: finished.lang, actions: finished.actions, ...(finished.listen ? { listen: true as const } : {}) };
+}
+
 /**
  * The yes or no heard after the speaker asked. Null when it isn't asking that any more (answered,
  * or more than two minutes ago). heard: the answer as said. A length of time in it ("係啦，五十分鐘")
