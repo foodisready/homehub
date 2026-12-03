@@ -186,7 +186,9 @@ export function readPage(text: string): PageAsk | null {
   const page = (to: PageTarget, message: string): PageAsk | null => (message ? { op: 'page', to, message, lang } : null);
 
   if (lang === 'en') {
-    const s = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?(?:please\s+|can you\s+|could you\s+)?/i, '');
+    const s = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?(?:please\s+|can you\s+|could you\s+)?/i, '')
+      // "Tell Google to page Brenden…", "ask Alexa to tell…": said out of habit; HomeHub does the paging (2026-12-03).
+      .replace(/^(?:tell|ask)\s+(?:google|alexa|siri|homehub|hey google)\s+to\s+(?=(?:page|tell|ask|call|announce|broadcast|let)\s)/i, '');
     let m = /^(?:reply|answer|respond)(?:\s+to\s+(?:them|him|her))?\s*[:,]?\s+(?:with\s+|that\s+)?(.+)$/i.exec(s);
     if (m) return { op: 'reply', message: messageOf(m[1]), lang };
     m = /^(?:announce|broadcast)\s*[:,]?\s+(.+)$/i.exec(s);

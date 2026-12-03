@@ -176,6 +176,10 @@ describe('The intercom', () => {
       const b2 = (await runPageCommand('tell brenden to come downstairs', `user:${jeff}`))!;
       assert.equal(b2.response, 'Paging Kitchen speaker, Den speaker and Brenden’s phone: “come downstairs”', 'with notifications on, to the phone too');
       assert.equal(pendingAnnouncements()[0].text, 'Brenden, Jeff says: come downstairs');
+      // From Chat (2026-12-01): said as to another assistant.
+      clearQueueForTests();
+      const b3 = (await runPageCommand('tell google to page brenden to come downstairs', `user:${jeff}`))!;
+      assert.equal(b3.response, 'Paging Kitchen speaker, Den speaker and Brenden’s phone: “come downstairs”');
       // Replying from that account: called by name, never by the email.
       clearQueueForTests();
       await runPageCommand('reply coming', `user:${brenden}`);
@@ -191,6 +195,9 @@ describe('The intercom', () => {
     assert.equal(r.response, 'Paging Kitchen speaker and Den speaker: “come for dinner”');
     assert.equal(pendingAnnouncements()[0].text, 'Grandma, Jeff says: come for dinner');
     for (const t of ['tell alexa to turn off the lights', 'ask google to play music', 'tell them to stop', 'tell Bob hello']) assert.equal(readPage(t), null, t);
+    // Said out of habit to another assistant, then the page (2026-12-03, from Chat).
+    assert.deepEqual(readPage('tell google to tell Grandma to come down'), { op: 'page', to: { kind: 'everyone', name: 'Grandma' }, message: 'come down', lang: 'en' });
+    assert.equal((readPage('Ask Alexa to tell the kitchen dinner is ready') as { message?: string } | null)?.message, 'dinner is ready');
     clearQueueForTests();
     const y = (await runPageCommand('叫卓羲落嚟食飯快啲落嚟', `user:${jeff}`))!;
     assert.match(y.response, /落嚟食飯快啲落嚟/);

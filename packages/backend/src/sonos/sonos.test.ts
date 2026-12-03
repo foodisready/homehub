@@ -804,6 +804,21 @@ describe('Sonos speakers', () => {
         ['can you play a playlist', null], ['can you play an album by voice?', null], ['can you play a song', null], ['play something', null],
         ['can you play the Dookie album', { op: 'play', what: 'Dookie', kind: 'album' }],
         ['can you play a playlist called Chill', { op: 'play', what: 'Chill', kind: 'playlist' }],
+        // The room first, in any language (2026-12-03), read as if it came last.
+        ['in the kitchen, play Good Riddance by Green Day', { op: 'play', what: 'Good Riddance', by: 'Green Day', room: 'kitchen' }],
+        ['on the kitchen speaker play jazz', { op: 'play', what: 'jazz', room: 'kitchen' }],
+        ['In the living room play Live in Berlin', { op: 'play', what: 'Live in Berlin', room: 'living room' }],
+        ['kitchen play jazz', { op: 'play', what: 'jazz', room: 'kitchen' }],
+        ['kitchen sonos: pause', { op: 'pause', room: 'kitchen' }], ['in the kitchen volume 30', { op: 'volume', level: 30, room: 'kitchen' }],
+        ['in the kitchen turn it up', { op: 'louder', room: 'kitchen' }], ['in the kitchen next song', { op: 'next', room: 'kitchen' }],
+        ['沉默是金喺廚房播', { op: 'play', what: '沉默是金', room: '廚房', lang: 'yue' }],
+        ['十年在厨房播放', { op: 'play', what: '十年', room: '厨房', lang: 'zh' }],
+        ['ở bếp phát nhạc Trịnh Công Sơn', { op: 'play', what: 'Trịnh Công Sơn', kind: 'artist', room: 'bếp', lang: 'vi' }],
+        ['ở phòng khách, tạm dừng nhạc', { op: 'pause', room: 'phòng khách' }],
+        // ...but not anything else that starts with a room, or words that only might be one.
+        ['in the kitchen turn on the lights', null], ['in the kitchen turn off the lamp', null], ['kitchen lights on', null],
+        ['hotel california play', null], ['garage play', null], ['in the kitchen', null], ['ở bếp tắt đèn', null], ['ở bếp bật đèn', null],
+        ['喺廚房開燈', null], ['廚房熄燈', null],
       ];
       for (const [text, want] of cases) {
         const got = nlp.readMusic(text) as Record<string, unknown> | null;

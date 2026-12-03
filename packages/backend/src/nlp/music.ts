@@ -163,6 +163,10 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
     if (m) { room = m[1]; s = s.slice(m[0].length); }
     m = !rooms ? null : /(.+?)(?:喺|在)([^喺在]+?)(?:度|播|播放|那里|這裡|这里)?$/.exec(s);
     if (!room && m && /^(?:播|放|唱|槍|枪|下一首|上一首|大|細|细|小|暫停|暂停|停|繼續|继续|音量)/.test(m[1])) { room = m[2]; s = m[1]; }
+    // What first, then where, with 播 last: 沉默是金喺廚房播 (2026-12-03). Only with 喺 or 在 and 播 at the end,
+    // so a song's own words can't be read as a room.
+    m = !rooms || room ? null : /^(.+?)(?:喺|在)([^喺在]{1,12}?)(?:度|嗰度|那里|那裡)?(?:播放|播)$/.exec(s);
+    if (m && !/^(?:播|放|唱|槍|枪)/.test(m[1])) { room = m[2]; s = `播${m[1]}`; }
     // The room first, with no 喺: 廚房喇叭唱沉默是金, 廚房播歌. Only a speaker word (喇叭, 音響) or a room with
     // a speaker, so a song can't be cut in two.
     m = !rooms || room ? null : /^(.{1,12}?)(?=播放|播|唱(?!片)|槍|枪|放(?:首|一首|張|张|啲|些)|下一首|上一首|暫停|暂停|繼續|继续|音量)/.exec(s);
@@ -188,7 +192,10 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
   if (vi) {
     let s = t.replace(/^(?:làm ơn|hãy|cho tôi|cho mình)\s+/i, '').replace(/\s+(?:đi|nhé|nha|giùm|giúp tôi)$/i, '');
     let room: string | undefined;
-    const r = !rooms ? null : /\s+(?:ở|trong|tại|trên)\s+(.+)$/i.exec(s);
+    // The room first: "ở bếp phát nhạc jazz", "trong phòng khách, tạm dừng nhạc" (2026-12-03).
+    const lead = !rooms ? null : /^(?:ở|trong|tại|trên)\s+(.+?)\s*,?\s+(?=(?:phát|cho nghe|nghe|mở|bật|tạm dừng|dừng|tắt|tiếp tục|bài|to|nhỏ|giảm|tăng|vặn|âm lượng|quay lại|chuyển|qua|bỏ qua)(?:\s|$))/i.exec(s);
+    if (lead) { room = lead[1]; s = s.slice(lead[0].length); }
+    const r = !rooms || room ? null : /\s+(?:ở|trong|tại|trên)\s+(.+)$/i.exec(s);
     if (r) { room = r[1]; s = s.slice(0, r.index); }
     const f = fold(s).replace(/\s+/g, ' ').trim();
     for (const [re, op] of VI_CONTROLS) if (re.test(f)) return { op, lang: 'vi', ...(room ? { room } : {}) };
@@ -200,26 +207,34 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
     return { op: 'play', ...vietnameseWhat(m[1]), lang: 'vi', ...(room ? { room } : {}) };
   }
 
-  const s = t.toLowerCase()
+  let s = t.toLowerCase()
     .replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?/, '')
     .replace(/^(?:please\s+|can you\s+|could you\s+|would you\s+)/, '')
     .replace(/\s+please$/, '').trim();
-  let room: string | undefined;
+  // The room first: "in the kitchen, play jazz", "on the kitchen speaker play jazz", "kitchen sonos: pause",
+  // "kitchen play jazz" (2026-12-03). Without in, on, at or through, only a name that's just one speaker's
+  // room, so "Hotel California play" or a light command isn't taken. The rest is then read as said, with no
+  // room after it: "in the living room play Live in Berlin" plays all of Live in Berlin.
+  const lead = !rooms ? null : /^(?:(in|on|at|through)\s+)?(?:the\s+)?(.+?)(?:\s+(?:sonos|speakers?))?\s*[,:]?\s+(?=(?:play|put on|start playing|listen to|pause|stop|resume|unpause|skip|next|previous|restart|replay|louder|quieter|softer|volume|turn (?:it|the music|the volume|the sound) (?:up|down)|turn (?:up|down) the)\b)/.exec(s);
+  const leadRoom = lead && !/^(?:play|turn|switch|set|please)\b/.test(lead[2]) && (lead[1] || speakerForRoom(lead[2], undefined, true)) ? lead[2] : null;
+  if (lead && leadRoom) s = s.slice(lead[0].length);
   // Not the "on" of "turn on the music": that read "music" as a room, and the command was missed (2026-12-01).
-  const r = !rooms ? null : /(?<!^(?:turn|switch))\s+(?:in|on|at|through)\s+(?:the\s+)?(.+?)(?:\s+(?:sonos|speakers?))?$/.exec(s);
+  const r = !rooms || leadRoom ? null : /(?<!^(?:turn|switch))\s+(?:in|on|at|through)\s+(?:the\s+)?(.+?)(?:\s+(?:sonos|speakers?))?$/.exec(s);
+  const roomSaid = leadRoom ?? r?.[1];
   const roomless = r ? s.slice(0, r.index) : s;
-  for (const [re, op] of EN_CONTROLS) if (re.test(roomless)) return { op, lang: 'en', ...(r ? { room: r[1] } : {}) };
+  for (const [re, op] of EN_CONTROLS) if (re.test(roomless)) return { op, lang: 'en', ...(roomSaid ? { room: roomSaid } : {}) };
   // "Pause Google Home", "resume the echo", "skip the kitchen sonos": only a speaker's name, so "stop the
   // dishwasher" stays a device command.
   const named = !rooms || r ? null : /^(pause|stop|resume|unpause|skip)\s+(?:the\s+)?((?:google|nest|echo|alexa|amazon)\b.*|.+?\s+(?:sonos|speaker|display))$/.exec(s);
   if (named) return { op: named[1] === 'skip' ? 'next' : /^(?:resume|unpause)$/.test(named[1]) ? 'resume' : 'pause', lang: 'en', room: named[2].replace(/\s+(?:sonos|speaker)$/, '') };
   const vol = /^(?:set\s+|turn\s+)?(?:the\s+)?volume\s+(?:to\s+|at\s+)?(\d{1,3})(?:\s*%|\s+percent)?$/.exec(roomless);
-  if (vol && Number(vol[1]) <= 100) return { op: 'volume', level: Number(vol[1]), lang: 'en', ...(r ? { room: r[1] } : {}) };
+  if (vol && Number(vol[1]) <= 100) return { op: 'volume', level: Number(vol[1]), lang: 'en', ...(roomSaid ? { room: roomSaid } : {}) };
   const m = /^(?:play|put on|start playing|listen to)\s+(.+)$/.exec(s);
   if (!m) return null;
   // Keep the original spelling of what's asked for, for the search and the answer.
   const original = text.trim().replace(END, '');
-  const at = original.toLowerCase().indexOf(m[1]);
+  // After a room said first, the words come at the end ("kitchen play Kitchen Sink" plays Kitchen Sink).
+  const at = leadRoom ? original.toLowerCase().lastIndexOf(m[1]) : original.toLowerCase().indexOf(m[1]);
   const asked = at >= 0 ? original.slice(at, at + m[1].length) : m[1];
   if (r) {
     const inRoom = new RegExp(`\\s+(?:in|on|at|through)\\s+(?:the\\s+)?${escapeRe(r[1])}(?:\\s+(?:sonos|speakers?))?$`, 'i');
@@ -227,7 +242,7 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
     return what && !NAMES_NOTHING.test(what.what.toLowerCase()) ? { op: 'play', ...what, lang: 'en', room: r[1] } : null;
   }
   const what = englishWhat(asked);
-  return what && !NAMES_NOTHING.test(what.what.toLowerCase()) ? { op: 'play', ...what, lang: 'en' } : null;
+  return what && !NAMES_NOTHING.test(what.what.toLowerCase()) ? { op: 'play', ...what, lang: 'en', ...(leadRoom ? { room: leadRoom } : {}) } : null;
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
