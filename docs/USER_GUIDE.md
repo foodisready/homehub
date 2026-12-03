@@ -45,6 +45,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 - [Intercom](#intercom)
 - [Call for help (SOS)](#call-for-help-sos)
 - [Scenes](#scenes)
+  - [Arm the alarm with a scene](#arm-the-alarm-with-a-scene)
   - [Pause cameras by voice](#pause-cameras-by-voice)
 - [Motion lights](#motion-lights)
   - [Several lights from one sensor](#several-lights-from-one-sensor)
@@ -379,7 +380,7 @@ The **Alarm** card on the Dashboard and the wall display shows:
 
 A few things to know:
 
-- Arming and disarming are only in the app: the Alarm card, and in [Away mode](#away-mode), arming as it starts and disarming with the PIN under **I'm back**. Disarming the alarm any way ends Away mode. Chat, voice, scenes, schedules and AI assistants can't arm or disarm the alarm. The keypad and the Alarm.com app work as before, and Alarm.com and your monitoring company see a change from HomeHub as they would one from the Alarm.com app.
+- Arming and disarming are only in the app: the Alarm card, and in [Away mode](#away-mode), arming as it starts and disarming with the PIN under **I'm back**. Disarming the alarm any way ends Away mode. Chat, voice, schedules and AI assistants can't arm or disarm it. The one exception is a scene set to arm it ([Arm the alarm with a scene](#arm-the-alarm-with-a-scene)): Stay however the scene is run, Away only when it's tapped. Nothing but the app disarms. The keypad and the Alarm.com app work as before, and Alarm.com and your monitoring company see a change from HomeHub as they would one from the Alarm.com app.
 - HomeHub checks the alarm every minute, so a change at the keypad or a door opening shows within a minute. Alarm.com's instant updates don't work with HomeHub yet; HomeHub tries them every few hours.
 - Under each door and window, the card shows when it was last opened and closed, and **Recent** lists the latest arming, disarming and doors, with who armed or disarmed it. HomeHub reads these from Alarm.com's activity history every 30 seconds, so even a door opened and closed in a moment is there, with the time it happened. The Alarm.com login needs permission to see activity; without it, HomeHub notes only the changes it sees in its once-a-minute check.
 - Garage doors with an opener HomeHub controls (Meross) are listed with the alarm's doors, marked **Opener**, with their last opened and closed times, and in **Recent**. They come from the opener, checked every 30 seconds, not from the alarm, so arming doesn't ask about them and the alarm doesn't watch them.
@@ -799,7 +800,26 @@ A scene sets several devices at once, and each one can do something different. F
 
 Run it from the Scenes page, or in Chat or voice with "run Goodnight". Chat and voice skip protected devices.
 
-To change a scene, select **Edit** on its card (administrators only). You can change its name, icon, and what each device does; the scene's devices are listed first. Select **Save Changes**. Other names HomeHub has learned for the scene, in **Teach HomeHub**, still work. After a rename, say the new name in Chat or voice. If you change a scene so it no longer pauses a camera, **Voice may pause cameras** turns off, and you tick it again if you later add a camera pause back.
+To change a scene, select **Edit** on its card (administrators only). You can change its name, icon, and what each device does. The scene's devices are listed first, with bold names and their choice filled in (green for **On**, blue for **Off**); devices it skips are greyed, and the heading counts the devices in the scene. Select **Save Changes**. Other names HomeHub has learned for the scene, in **Teach HomeHub**, still work. After a rename, say the new name in Chat or voice. If you change a scene so it no longer pauses a camera, **Voice may pause cameras** turns off, and you tick it again if you later add a camera pause back.
+
+### Arm the alarm with a scene
+
+With HomeHub signed in to Alarm.com (see [Alarm system](#alarm-system-alarmcom)), an administrator can make a scene arm the alarm too, so "Good night" turns off the bedside lamps and arms Stay. Under **Alarm** in the scene's form, choose:
+
+- **Arm Stay**: arms Stay however the scene is run: tapped on the Scenes page or the wall display, in Chat, or said to a voice speaker or Siri.
+- **Arm Away**: arms Away only when the scene is tapped on the Scenes page or the wall display. Said to Chat, a voice speaker or Siri, the scene runs but the alarm is left as it is, and the answer says so. This is so no one can arm Away by voice while someone is still moving around inside.
+- **Leave as is**: the scene doesn't touch the alarm.
+
+A scene can arm the alarm with no devices in it. Its card shows **🔒 Arms Stay** or **🔒 Arms Away (tap only)**.
+
+Whichever you choose:
+
+- A scene never disarms. That's only done in the app, with the alarm PIN.
+- It doesn't arm while a door or window is open. It says which ("I didn't arm the alarm: Back door is open.") and leaves the alarm disarmed; it never bypasses them.
+- An alarm that's already armed is left as it is: "The alarm is already armed Away."
+- AI assistants can't arm it through a scene.
+
+The answer, on the Scenes page, the wall display, in Chat or by voice, ends with what the alarm did, such as "Arming the alarm: Stay." The alarm's history names the person and the scene, such as "Anna (scene Good night)". Arming Away from a scene doesn't start HomeHub's [Away mode](#away-mode).
 
 ### Pause cameras by voice
 

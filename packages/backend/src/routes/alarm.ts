@@ -11,7 +11,8 @@ import type { CodeMethod } from '../alarmcom/types';
  * only. The password is never sent back.
  *
  * Arming and disarming are for people in the app: requests from the AI assistant server are
- * turned away, and Chat, voice, scenes and schedules have no way to reach them.
+ * turned away, and Chat, voice and schedules have no way to reach them. A scene may arm (never
+ * disarm), by the rules in alarmcom/scene-alarm.ts.
  */
 export const alarmRouter = Router();
 

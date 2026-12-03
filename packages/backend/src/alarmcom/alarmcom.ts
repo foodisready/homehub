@@ -25,8 +25,9 @@ import {
  *   Alarm.com refuses is tried once only: HomeHub stops and Settings asks to sign in again.
  * - Only the active HomeHub connects. Alarm.com's websocket tells it about changes as they happen;
  *   it also reads everything every POLL_MS (every LIVE_POLL_MS while the websocket is up).
- * - Arming and disarming come from the app only, never from Chat, voice, scenes, schedules or
- *   assistants. Disarming needs the alarm PIN (alarm-pin.ts). A command is sent once: if
+ * - Arming and disarming come from the app, never from schedules or assistants. The one exception:
+ *   a scene an admin set to arm (scene-alarm.ts) arms Stay however it's run, and Away only when
+ *   tapped in the app. Nothing but the app disarms. Disarming needs the alarm PIN (alarm-pin.ts). A command is sent once: if
  *   Alarm.com doesn't answer, HomeHub reads the alarm rather than sending it again.
  * - The alarm's history (who armed it, doors opening) is kept in alarm_events, pruned with Activity.
  */

@@ -499,19 +499,19 @@ Enable or disable a schedule.
 ## Scenes
 
 ### `GET /api/scenes`
-Every scene, by name: `{ id, name, icon, nicknames, voiceMayPause, actions: [{ id, deviceId, alias, state, camera }] }`. `camera` is true for a camera, whose `state` false means paused.
+Every scene, by name: `{ id, name, icon, nicknames, voiceMayPause, alarm, actions: [{ id, deviceId, alias, state, camera }] }`. `alarm` is `"stay"`, `"away"` or null (see `POST /api/scenes/:id/run`). `camera` is true for a camera, whose `state` false means paused.
 
 ### `POST /api/scenes` — `admin` only
-**Body** `{ "name": "Pineapple time", "icon": "🌙", "actions": [{ "deviceId": 4, "state": false }], "voiceMayPause": true }`. `voiceMayPause` is optional, default false. **201** with the scene, **409** if the name is taken.
+**Body** `{ "name": "Pineapple time", "icon": "🌙", "actions": [{ "deviceId": 4, "state": false }], "voiceMayPause": true }`. `voiceMayPause` is optional, default false. `alarm` is optional: `"stay"`, `"away"` or null (default). A scene needs at least one action, or an `alarm`. **201** with the scene, **400** for any other `alarm`, **409** if the name is taken.
 
 ### `PATCH /api/scenes/:id` — `admin` only
-**Body** `{ "voiceMayPause": true }`. Whether running this scene by voice or Chat may pause its cameras. Without it, voice and Chat leave cameras on, since anyone who says the wake word could otherwise turn them off. When voice or Chat does pause cameras, everyone with notifications on gets one. **200** with the scene, **400** for anything but true or false, **404** for an unknown scene.
+**Body** `{ "voiceMayPause": true }`. Whether running this scene by voice or Chat may pause its cameras. Without it, voice and Chat leave cameras on, since anyone who says the wake word could otherwise turn them off. When voice or Chat does pause cameras, everyone with notifications on gets one. **200** with the scene, **400** for anything but true or false, **404** for an unknown scene. Also takes `name`, `icon`, `actions` (replacing them all) and `alarm` (`"stay"`, `"away"` or null); **400** if that would leave a scene with no actions and no `alarm`.
 
 ### `DELETE /api/scenes/:id` — `admin` only
 **Response 204**
 
 ### `POST /api/scenes/:id/run`
-Runs it from the app, switching every device in it. Returns `{ scene, actions: [{ alias, state }], failed }`.
+Runs it from the app, switching every device in it. Returns `{ scene, actions: [{ alias, state }], failed, alarm? }`. With the scene's `alarm` set, `alarm` is `{ armed, said }`: the alarm is armed (`"stay"` or `"away"`) unless a door or window on it is open (never bypassed), it's already armed or arming (left as it is), or HomeHub isn't connected to Alarm.com; `said` is the sentence to show, such as "Arming the alarm: Stay." or "I didn't arm the alarm: Back Dr is open." A request from the AI assistant server (`x-homehub-client`) never arms. Run by Chat, voice or Siri (`nlp/commands.ts`), a scene arms `"stay"` the same way and never `"away"`; nothing disarms. The rules are in `alarmcom/scene-alarm.ts`.
 
 ---
 

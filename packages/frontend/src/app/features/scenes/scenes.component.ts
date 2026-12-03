@@ -7,7 +7,10 @@ import { Device } from '../../shared/models/device.model';
 import { type PlayChoice, type SonosChoice, allChoices, loadSonosLibrary } from '../../shared/sonos/sonos-library';
 
 interface SceneAction { deviceId: number; alias: string; state: boolean; camera?: boolean; play?: PlayChoice; volume?: number }
-interface Scene { id: number; name: string; icon: string | null; actions: SceneAction[]; voiceMayPause?: boolean }
+/** 'stay': arms Stay however the scene is run. 'away': arms Away only when tapped in the app. Never disarms. */
+type SceneAlarm = 'stay' | 'away';
+interface Scene { id: number; name: string; icon: string | null; actions: SceneAction[]; voiceMayPause?: boolean; alarm?: SceneAlarm | null }
+interface RunAnswer { actions: { alias: string; state: boolean }[]; failed: number; alarm?: { armed: boolean; said: string } }
 
 const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','🌿','⚡'];
 
@@ -122,7 +125,7 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
             <div class="card scene-card">
               <div class="scene-icon">{{ s.icon ?? '💡' }}</div>
               <div class="scene-name">{{ s.name }}</div>
-              <div class="scene-sub">{{ s.actions.length }} device{{ s.actions.length !== 1 ? 's' : '' }}</div>
+              <div class="scene-sub">{{ s.actions.length }} device{{ s.actions.length !== 1 ? 's' : '' }}@if (s.alarm) { · 🔒 Arms {{ s.alarm === 'stay' ? 'Stay' : 'Away (tap only)' }}}</div>
               <button class="run-btn" [disabled]="runningId() === s.id" (click)="run(s)">
                 {{ runningId() === s.id ? 'Running…' : 'Run' }}
               </button>
@@ -201,6 +204,25 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
               }
             }
           </div>
+
+          @if (alarmReady() || form.alarm) {
+            <div class="field">
+              <label>Alarm</label>
+              <div class="state-toggle" role="group" aria-label="Alarm">
+                <button class="state-btn skip" [class.active-skip]="!form.alarm" [attr.aria-pressed]="!form.alarm" (click)="form.alarm = null">Leave as is</button>
+                <button class="state-btn" [class.active-off]="form.alarm === 'stay'" [attr.aria-pressed]="form.alarm === 'stay'" (click)="form.alarm = 'stay'">Arm Stay</button>
+                <button class="state-btn" [class.active-off]="form.alarm === 'away'" [attr.aria-pressed]="form.alarm === 'away'" (click)="form.alarm = 'away'">Arm Away</button>
+              </div>
+              <p class="check-help" style="margin-left:0">
+                @if (form.alarm === 'away') {
+                  Arms Away only when the scene is tapped here or on the wall display. Said to Chat, the voice speaker or Siri, the scene runs but leaves the alarm as it is.
+                } @else {
+                  Arm Stay works however the scene is run: tapped, Chat, the voice speaker or Siri.
+                }
+                A scene never disarms, leaves an alarm that's already armed as it is, and doesn't arm while a door or window is open: it says which.
+              </p>
+            </div>
+          }
 
           @if (formPausesCameras()) {
             <div class="field">
@@ -281,7 +303,16 @@ export class ScenesComponent implements OnInit {
     this.http.get<Device[]>('/api/devices').subscribe((d) => this._devices.set(d));
   }
 
-  private blankForm() { return { name: '', icon: '💡', voiceMayPause: false }; }
+  private blankForm() { return { name: '', icon: '💡', voiceMayPause: false, alarm: null as SceneAlarm | null }; }
+
+  /** HomeHub is signed in to Alarm.com, so a scene can arm it. */
+  readonly alarmReady = signal(false);
+  private checkAlarm(): void {
+    this.http.get<{ connection: string }>('/api/alarm').subscribe({
+      next: (a) => this.alarmReady.set(a.connection !== 'signed-out'),
+      error: () => this.alarmReady.set(false),
+    });
+  }
 
   pausesCameras(scene: Scene): boolean {
     return scene.actions.some((a) => a.camera && !a.state);
@@ -361,13 +392,15 @@ export class ScenesComponent implements OnInit {
     this.closeForm();
     this.formDevices.set(this.devices());
     this.loadChoices();
+    this.checkAlarm();
     this.showForm.set(true);
   }
 
   openEdit(scene: Scene): void {
     this.closeForm();
     this.editingId.set(scene.id);
-    this.form = { name: scene.name, icon: scene.icon ?? '💡', voiceMayPause: !!scene.voiceMayPause };
+    this.form = { name: scene.name, icon: scene.icon ?? '💡', voiceMayPause: !!scene.voiceMayPause, alarm: scene.alarm ?? null };
+    this.checkAlarm();
     for (const a of scene.actions) {
       this.actionMap.set(a.deviceId, a.state);
       if (a.play) { this.playMap.set(a.deviceId, a.play.id); this.savedPlays.set(a.deviceId, a.play); }
@@ -402,12 +435,13 @@ export class ScenesComponent implements OnInit {
         const volume = state ? this.volumeMap.get(deviceId) : undefined;
         return { deviceId, state: state as boolean, ...(play ? { play } : {}), ...(volume !== undefined ? { volume } : {}) };
       });
-    if (!actions.length) { this.formError.set('Add at least one device action.'); return; }
+    if (!actions.length && !this.form.alarm) { this.formError.set('Add at least one device action.'); return; }
 
     this.saving.set(true);
     const body = {
       name: this.form.name.trim(), icon: this.form.icon, actions,
       voiceMayPause: this.formPausesCameras() && this.form.voiceMayPause,
+      alarm: this.form.alarm,
     };
     const id = this.editingId();
     const request = id === null
@@ -425,13 +459,15 @@ export class ScenesComponent implements OnInit {
 
   run(scene: Scene): void {
     this.runningId.set(scene.id);
-    this.http.post<{ actions: { alias: string; state: boolean }[]; failed: number }>(`/api/scenes/${scene.id}/run`, {}).subscribe({
-      next: ({ actions, failed }) => {
+    this.http.post<RunAnswer>(`/api/scenes/${scene.id}/run`, {}).subscribe({
+      next: ({ actions, failed, alarm }) => {
         const summary = actions.map((a) => `${a.alias} → ${a.state ? 'on' : 'off'}`).join(', ');
-        const msg = failed ? `Done (${failed} failed): ${summary}` : `Done: ${summary}`;
+        const done = !actions.length && !failed ? '' : failed ? `Done (${failed} failed): ${summary}` : `Done: ${summary}`;
+        const msg = [done, alarm?.said ?? ''].filter(Boolean).join(' ');
         this._runResult.update((r) => ({ ...r, [scene.id]: msg }));
         this.runningId.set(null);
-        setTimeout(() => this._runResult.update((r) => { const n = { ...r }; delete n[scene.id]; return n; }), 4000);
+        // What the alarm did (or why it didn't arm) stays longer, to be read.
+        setTimeout(() => this._runResult.update((r) => { const n = { ...r }; delete n[scene.id]; return n; }), alarm ? 10_000 : 4000);
       },
       error: () => { this.runningId.set(null); },
     });

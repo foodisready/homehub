@@ -31,6 +31,11 @@ export interface ActivityContext {
   via?: ActivitySource | null;
   userId?: number | null;
   userName?: string | null;
+  /**
+   * Set when the AI assistant server (MCP) started this, however deeply it's nested (Chat asked by
+   * the assistant, then a scene). Kept through nesting, so nothing it starts can arm the alarm.
+   */
+  fromAssistant?: boolean;
 }
 
 const als = new AsyncLocalStorage<ActivityContext>();
@@ -46,6 +51,7 @@ export function withActivity<T>(ctx: ActivityContext, fn: () => T): T {
     userId: ctx.userId ?? outer?.userId ?? null,
     userName: ctx.userName ?? outer?.userName ?? null,
     via: ctx.via ?? (outer && outer.source !== ctx.source ? outer.source : null),
+    fromAssistant: outer?.fromAssistant === true || ctx.fromAssistant === true || ctx.source === 'assistant',
   };
   return als.run(merged, fn);
 }

@@ -153,6 +153,7 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
           <button type="button" class="scene" [class.done]="ran() === s.id" (click)="run(s)">{{ ran() === s.id ? '✓ ' : '' }}{{ s.name }}</button>
         }
       </div>
+      @if (alarmSaid()) { <p role="status" style="margin:0.25rem 0 0;font-size:0.9rem;color:var(--text-muted)">🔒 {{ alarmSaid() }}</p> }
     }
 
     <div class="rooms"><ng-content /></div>
@@ -279,6 +280,8 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   private readonly schedules = signal<Schedule[]>([]);
   readonly timeZone = signal<string | undefined>(undefined);
   readonly ran = signal<number | null>(null);
+  /** What a scene that arms the alarm did, or why it didn't arm (a door open), for a few seconds. */
+  readonly alarmSaid = signal('');
   readonly menu = signal(false);
   readonly wakeLock = signal<'held' | 'none'>('none');
   readonly isFull = signal(!!document.fullscreenElement);
@@ -492,8 +495,13 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   }
 
   run(s: Scene): void {
-    this.http.post(`/api/scenes/${s.id}/run`, {}).subscribe({
-      next: () => { this.ran.set(s.id); setTimeout(() => { if (this.ran() === s.id) this.ran.set(null); }, 2500); },
+    this.http.post<{ alarm?: { said: string } }>(`/api/scenes/${s.id}/run`, {}).subscribe({
+      next: (r) => {
+        this.ran.set(s.id); setTimeout(() => { if (this.ran() === s.id) this.ran.set(null); }, 2500);
+        const said = r?.alarm?.said ?? '';
+        this.alarmSaid.set(said);
+        if (said) setTimeout(() => { if (this.alarmSaid() === said) this.alarmSaid.set(''); }, 10_000);
+      },
       error: () => undefined,
     });
   }

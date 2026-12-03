@@ -7,10 +7,11 @@ import { logger } from '../logger';
 import { withActivity } from '../activity/activity';
 import { requireAdmin } from '../middleware/auth';
 import { configWithPlay, isPlayChoice, playChoiceOf, sceneVolumeOf } from '../drivers/SonosDriver';
+import { armForScene, isSceneAlarm, sceneAlarmOf } from '../alarmcom/scene-alarm';
 
 export const scenesRouter = Router();
 
-interface SceneRow     { id: number; name: string; icon: string | null; created_at: string; voice_may_pause?: number; nicknames?: string | null }
+interface SceneRow     { id: number; name: string; icon: string | null; created_at: string; voice_may_pause?: number; nicknames?: string | null; alarm?: string | null }
 interface ActionRow    { id: number; scene_id: number; device_id: number; state: number; play?: string | null; volume?: number | null }
 interface DeviceRow    { id: number; alias: string; ip: string; driver_type: string; driver_config: string | null }
 
@@ -21,9 +22,11 @@ function withActions(scene: SceneRow) {
     FROM scene_actions sa JOIN devices d ON d.id = sa.device_id
     WHERE sa.scene_id = ?
   `).all(scene.id) as (ActionRow & { alias: string; driver_type: string })[];
-  const { voice_may_pause, ...rest } = scene;
+  const { voice_may_pause, alarm, ...rest } = scene;
   return {
     ...rest,
+    // Arms the alarm when run: 'stay' however it's run, 'away' only when tapped in the app. Null: leaves it.
+    alarm: sceneAlarmOf(alarm),
     // Whether voice and Chat may pause this scene's cameras. Only an admin can change it.
     voiceMayPause: voice_may_pause === 1,
     actions: actions.map((a) => {
@@ -47,6 +50,7 @@ function actionVolume(a: { state: boolean; volume?: unknown }): number | null | 
   return sceneVolumeOf(a.volume) ?? undefined;
 }
 const VOLUME_ERROR = 'A Sonos action’s volume must be a whole number from 0 to 100, or left out';
+const ALARM_ERROR = '`alarm` must be "stay", "away" or null';
 
 // GET /api/scenes
 scenesRouter.get('/', (_req, res) => {
@@ -56,13 +60,17 @@ scenesRouter.get('/', (_req, res) => {
 
 // POST /api/scenes
 scenesRouter.post('/', requireAdmin, (req: Request, res: Response) => {
-  const { name, icon, actions, voiceMayPause } = req.body as {
+  const { name, icon, voiceMayPause, alarm } = req.body as {
     name: string;
     icon?: string;
-    actions: { deviceId: number; state: boolean; play?: unknown; volume?: unknown }[];
+    actions?: { deviceId: number; state: boolean; play?: unknown; volume?: unknown }[];
     voiceMayPause?: unknown;
+    alarm?: unknown;
   };
-  if (!name?.trim() || !actions?.length) {
+  const actions = req.body?.actions ?? [];
+  if (alarm !== undefined && alarm !== null && !isSceneAlarm(alarm)) return res.status(400).json({ error: ALARM_ERROR, code: 'VALIDATION_ERROR' });
+  // A scene switches at least one device, or arms the alarm.
+  if (!name?.trim() || !Array.isArray(actions) || (!actions.length && !isSceneAlarm(alarm))) {
     return res.status(400).json({ error: 'name and actions are required', code: 'VALIDATION_ERROR' });
   }
   if (actions.some((a) => actionPlay(a) === undefined)) return res.status(400).json({ error: PLAY_ERROR, code: 'VALIDATION_ERROR' });
@@ -73,10 +81,12 @@ scenesRouter.post('/', requireAdmin, (req: Request, res: Response) => {
 
   const db = getDb();
   try {
-    const result = db.prepare('INSERT INTO scenes (name, icon, voice_may_pause) VALUES (?, ?, ?)').run(name.trim(), icon ?? null, voiceMayPause ? 1 : 0);
+    const result = db.prepare('INSERT INTO scenes (name, icon, voice_may_pause, alarm) VALUES (?, ?, ?, ?)')
+      .run(name.trim(), icon ?? null, voiceMayPause ? 1 : 0, sceneAlarmOf(alarm));
     const sceneId = result.lastInsertRowid;
     const insert  = db.prepare('INSERT INTO scene_actions (scene_id, device_id, state, play, volume) VALUES (?, ?, ?, ?, ?)');
     for (const a of actions) insert.run(sceneId, a.deviceId, a.state ? 1 : 0, actionPlay(a) ?? null, actionVolume(a) ?? null);
+    if (isSceneAlarm(alarm)) logger.info({ sceneId, alarm, by: req.user?.name }, 'Scene arms the alarm');
     const created = db.prepare('SELECT * FROM scenes WHERE id = ?').get(sceneId) as SceneRow;
     res.status(201).json(withActions(created));
   } catch (err: any) {
@@ -87,14 +97,17 @@ scenesRouter.post('/', requireAdmin, (req: Request, res: Response) => {
   }
 });
 
-// PATCH /api/scenes/:id  { name?, icon?, actions?, voiceMayPause? }
+// PATCH /api/scenes/:id  { name?, icon?, actions?, voiceMayPause?, alarm? }
 // Edits a scene in place: its id, and the nicknames HomeHub has learned for it, stay.
 scenesRouter.patch('/:id', requireAdmin, (req: Request, res: Response) => {
-  const { name, icon, actions, voiceMayPause } = req.body as {
-    name?: unknown; icon?: unknown; actions?: unknown; voiceMayPause?: unknown;
+  const { name, icon, actions, voiceMayPause, alarm } = req.body as {
+    name?: unknown; icon?: unknown; actions?: unknown; voiceMayPause?: unknown; alarm?: unknown;
   };
-  if (name === undefined && icon === undefined && actions === undefined && voiceMayPause === undefined) {
+  if (name === undefined && icon === undefined && actions === undefined && voiceMayPause === undefined && alarm === undefined) {
     return res.status(400).json({ error: 'Nothing to change', code: 'VALIDATION_ERROR' });
+  }
+  if (alarm !== undefined && alarm !== null && !isSceneAlarm(alarm)) {
+    return res.status(400).json({ error: ALARM_ERROR, code: 'VALIDATION_ERROR' });
   }
   if (voiceMayPause !== undefined && typeof voiceMayPause !== 'boolean') {
     return res.status(400).json({ error: '`voiceMayPause` must be true or false', code: 'VALIDATION_ERROR' });
@@ -108,7 +121,7 @@ scenesRouter.patch('/:id', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   let list: { deviceId: number; state: boolean; play?: unknown; volume?: unknown }[] | undefined;
   if (actions !== undefined) {
-    const ok = Array.isArray(actions) && actions.length > 0 && actions.every((a) =>
+    const ok = Array.isArray(actions) && actions.every((a) =>
       a && Number.isInteger(a.deviceId) && typeof a.state === 'boolean');
     if (!ok) return res.status(400).json({ error: 'A scene needs at least one device', code: 'VALIDATION_ERROR' });
     list = [...new Map((actions as { deviceId: number; state: boolean; play?: unknown; volume?: unknown }[]).map((a) => [a.deviceId, a])).values()];
@@ -122,6 +135,11 @@ scenesRouter.patch('/:id', requireAdmin, (req: Request, res: Response) => {
 
   const scene = db.prepare('SELECT * FROM scenes WHERE id = ?').get(req.params.id) as SceneRow | undefined;
   if (!scene) return res.status(404).json({ error: 'Scene not found', code: 'NOT_FOUND' });
+  // A scene switches at least one device, or arms the alarm.
+  const arms = alarm !== undefined ? isSceneAlarm(alarm) : isSceneAlarm(scene.alarm);
+  const deviceCount = list ? list.length
+    : (db.prepare('SELECT COUNT(*) AS n FROM scene_actions WHERE scene_id = ?').get(scene.id) as { n: number }).n;
+  if (!deviceCount && !arms) return res.status(400).json({ error: 'A scene needs at least one device', code: 'VALIDATION_ERROR' });
 
   try {
     db.transaction(() => {
@@ -133,6 +151,7 @@ scenesRouter.patch('/:id', requireAdmin, (req: Request, res: Response) => {
         for (const a of list) insert.run(scene.id, a.deviceId, a.state ? 1 : 0, actionPlay(a) ?? null, actionVolume(a) ?? null);
       }
       if (voiceMayPause !== undefined) db.prepare('UPDATE scenes SET voice_may_pause = ? WHERE id = ?').run(voiceMayPause ? 1 : 0, scene.id);
+      if (alarm !== undefined) db.prepare('UPDATE scenes SET alarm = ? WHERE id = ?').run(sceneAlarmOf(alarm), scene.id);
       // A scene that no longer pauses a camera has nothing for voice to pause. Clearing it means
       // adding a camera pause later asks again, instead of quietly allowing voice to pause it.
       const pauses = db.prepare(`SELECT 1 FROM scene_actions sa JOIN devices d ON d.id = sa.device_id
@@ -149,6 +168,9 @@ scenesRouter.patch('/:id', requireAdmin, (req: Request, res: Response) => {
   const updated = db.prepare('SELECT * FROM scenes WHERE id = ?').get(scene.id) as SceneRow;
   if (voiceMayPause !== undefined && (updated.voice_may_pause === 1) !== (scene.voice_may_pause === 1)) {
     logger.info({ sceneId: scene.id, voiceMayPause: updated.voice_may_pause === 1, by: req.user?.name }, 'Scene voice pause changed');
+  }
+  if (alarm !== undefined && sceneAlarmOf(updated.alarm) !== sceneAlarmOf(scene.alarm)) {
+    logger.info({ sceneId: scene.id, alarm: sceneAlarmOf(updated.alarm), by: req.user?.name }, 'Scene alarm changed');
   }
   if (name !== undefined || icon !== undefined || list) {
     logger.info({ sceneId: scene.id, name: updated.name, devices: list?.length, by: req.user?.name }, 'Scene edited');
@@ -175,6 +197,11 @@ scenesRouter.post('/:id/run', async (req: Request, res: Response) => {
     WHERE sa.scene_id = ?
   `).all(scene.id) as (ActionRow & DeviceRow & { alias: string })[];
 
+  // Tapped in the app by a person: never the AI assistant server, which may not arm the alarm.
+  const assistant = !!req.headers['x-homehub-client'];
+  const tapped = !assistant && !!req.user;
+  const armIt = () => armForScene(scene.name, sceneAlarmOf(scene.alarm), { tapped, userName: req.user?.name ?? null });
+  const arming = assistant ? withActivity({ source: 'assistant' }, armIt) : armIt();
   const results = await Promise.allSettled(
     actions.map(async (a) => {
       // A Sonos Play action may start its chosen favorite.
@@ -191,6 +218,7 @@ scenesRouter.post('/:id/run', async (req: Request, res: Response) => {
   const succeeded = results.filter((r) => r.status === 'fulfilled').map((r) => (r as PromiseFulfilledResult<any>).value);
   const failed    = results.filter((r) => r.status === 'rejected').length;
 
-  logger.info({ scene: scene.name, succeeded: succeeded.length, failed }, 'Scene run');
-  res.json({ scene: scene.name, actions: succeeded, failed });
+  const alarmResult = await arming;
+  logger.info({ scene: scene.name, succeeded: succeeded.length, failed, alarm: alarmResult?.armed }, 'Scene run');
+  res.json({ scene: scene.name, actions: succeeded, failed, ...(alarmResult ? { alarm: alarmResult } : {}) });
 });

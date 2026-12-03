@@ -69,6 +69,7 @@ Responsibilities:
 - WebSocket via Socket.io for real-time plug state push
 - REST API consumed by frontend, scheduler, and MCP server
 - Ollama HTTP client for natural language processing with tool calling
+- Alarm.com (`alarmcom/`): arm state and sensors; arming and disarming from the app only (`/api/alarm`, refused for the AI assistant server). The one exception: a scene an admin set to arm (`alarmcom/scene-alarm.ts`) arms Stay however it's run, and Away only when tapped in the app; never disarms, never bypasses an open door or window, and never for the AI assistant server (`fromAssistant` in the Activity context, kept through nesting)
 - Matter controller (`matter/controller.ts`): uses Matter devices shared with HomeHub
 - Matter bridge (`matter/bridge/`): shares chosen lights and plugs with Apple Home, Google Home and Alexa. A separate matter.js `ServerNode` (storage namespace `homehub-bridge`, port 5541), started only when turned on in Settings. Commands from those apps run `applyPower` with Activity source `linked`; the OnOff cluster has the Lighting feature, and its OnWithTimedOff ("on for 35 minutes") becomes a HomeHub timer (`applyPower(device, true, minutes)`), not matter.js's in-memory countdown; HomeHub's `device:state` and `device:online` changes are mirrored back through `onDeviceChange` in `socket/index.ts`. Garage doors, cameras and protected devices are never shared, and are checked again on every command. Loading matter.js costs about 210 MB of memory, and the bridge about 20 MB more with 30 devices (measured on the Pi 5)
 

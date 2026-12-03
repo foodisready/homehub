@@ -388,8 +388,8 @@ export function inLanguage(result: Handled, command: NativeCommand): Handled {
     const ok = actions.filter(succeeded), failed = actions.filter((a) => !succeeded(a));
     if (!failed.length) {
       if (/^Closing /.test(response)) return { response: say.closing(command.name), actions };
-      // A run of protected devices left alone is explained only in English.
-      if (/protected/.test(response)) return result;
+      // A run of protected devices left alone, or a scene's alarm, is explained only in English.
+      if (/protected|\barm(ing)? the alarm\b|^The alarm is\b| The alarm is\b/.test(response)) return result;
       return { response: command.minutes ? say.timer(command, command.name, command.minutes) : say.done(command, command.name), actions };
     }
     const parts = [

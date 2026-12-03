@@ -177,6 +177,8 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE scenes ADD COLUMN nicknames TEXT'); } catch {}
   // An admin's choice: this scene may pause cameras when run by voice or Chat.
   try { db.exec('ALTER TABLE scenes ADD COLUMN voice_may_pause INTEGER NOT NULL DEFAULT 0'); } catch {}
+  // A scene may arm the alarm: 'stay' (however it's run) or 'away' (only when tapped in the app). Never disarm.
+  try { db.exec("ALTER TABLE scenes ADD COLUMN alarm TEXT CHECK (alarm IN ('stay', 'away'))"); } catch {}
   // A scene's Sonos action: the favorite or Sonos playlist it starts, as JSON { id, title }. Null: Play carries on.
   try { db.exec('ALTER TABLE scene_actions ADD COLUMN play TEXT'); } catch {}
   // A scene's Sonos Play action: the volume it sets on that speaker first. Null: left as it is.

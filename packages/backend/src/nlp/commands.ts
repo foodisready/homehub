@@ -7,6 +7,7 @@ import { currentActivity, withActivity } from '../activity/activity';
 import { sendPushToAll } from '../push/push.service';
 import { logger } from '../logger';
 import { configWithPlay, playChoiceOf, sceneVolumeOf } from '../drivers/SonosDriver';
+import { armForScene, sceneAlarmOf } from '../alarmcom/scene-alarm';
 
 export interface PowerCommand {
   name:     string;
@@ -288,10 +289,14 @@ async function runScene(scene: NamedScene): Promise<{ response: string; actions:
     FROM scene_actions sa JOIN devices d ON d.id = sa.device_id
     WHERE sa.scene_id = ?
   `).all(scene.id) as SceneAction[];
-  if (!devices.length) return { response: `${scene.name} has no devices in it.`, actions: [] };
+  const row = getDb().prepare('SELECT voice_may_pause, alarm FROM scenes WHERE id = ?')
+    .get(scene.id) as { voice_may_pause: number; alarm: string | null } | undefined;
+  const alarm = sceneAlarmOf(row?.alarm);
+  if (!devices.length && !alarm) return { response: `${scene.name} has no devices in it.`, actions: [] };
 
-  const mayPause = (getDb().prepare('SELECT voice_may_pause FROM scenes WHERE id = ?')
-    .get(scene.id) as { voice_may_pause: number } | undefined)?.voice_may_pause === 1;
+  const mayPause = row?.voice_may_pause === 1;
+  // Chat, voice and Siri never count as a tap: the alarm is armed Stay, never Away.
+  const arming = armForScene(scene.name, alarm, { tapped: false, userName: currentActivity().userName ?? null });
   const allowed = devices.filter((d) => sceneMaySwitch(d, mayPause));
   const protectedNames = devices.filter((d) => !sceneMaySwitch(d, mayPause)).map((d) => d.alias);
 
@@ -307,14 +312,17 @@ async function runScene(scene: NamedScene): Promise<{ response: string; actions:
   const failed = allowed.filter((_, i) => results[i].status === 'rejected').map((d) => d.alias);
   notifyCamerasPaused(scene.name, allowed.filter((d, i) =>
     isCamera(d) && d.scene_state !== 1 && results[i].status === 'fulfilled').map((d) => d.alias));
-  if (!failed.length && !protectedNames.length) return { response: reply('scene', { scene: scene.name }), actions };
+  const armed = await arming;
+  const withAlarm = (text: string) => (armed ? `${text} ${armed.said}` : text);
+  if (!devices.length) return { response: armed!.said, actions };
+  if (!failed.length && !protectedNames.length) return { response: withAlarm(reply('scene', { scene: scene.name })), actions };
   const ran = `Ran part of ${scene.name}.`;
   const response = [
     ran,
     failed.length ? `I couldn't reach ${joinNames(failed)}.` : '',
     protectedNames.length ? leftAlone(protectedNames) : '',
   ].filter(Boolean).join(' ');
-  return { response, actions };
+  return { response: withAlarm(response), actions };
 }
 
 /** Reads "run goodnight", "activate the movie scene" or just "goodnight". Exported so "I'm home" leaves a scene of that name to run. */

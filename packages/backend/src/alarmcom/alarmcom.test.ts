@@ -149,6 +149,8 @@ describe('Alarm.com', () => {
       next();
     });
     server.use('/api/alarm', alarmRouter);
+    const { scenesRouter } = await import('../routes/scenes');
+    server.use('/api/scenes', scenesRouter);
     await new Promise<void>((ok) => { app = server.listen(0, '127.0.0.1', () => ok()); });
     base = `http://127.0.0.1:${(app.address() as { port: number }).port}`;
   });
@@ -691,6 +693,105 @@ describe('Alarm.com', () => {
       const entry = backup.createBackup('test');
       assert.doesNotMatch(backup.readMasked(entry.name), /"right"/);
       backup.deleteBackup(entry.name);
+    });
+  });
+
+  describe('a scene that arms the alarm', () => {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let sceneAlarm: typeof import('./scene-alarm');
+    let activity: typeof import('../activity/activity');
+    let commands: typeof import('../nlp/commands');
+    before(async () => {
+      process.env.SCENE_ALARM_WAIT_MS = '200';
+      sceneAlarm = await import('./scene-alarm');
+      activity = await import('../activity/activity');
+      commands = await import('../nlp/commands');
+    });
+    beforeEach(() => { db.prepare('DELETE FROM scenes').run(); });
+
+    const makeScene = async (alarmMode: 'stay' | 'away' | null, name = 'Good night') =>
+      (await api('POST', '/api/scenes', { name, icon: '🌙', actions: [], alarm: alarmMode })).body;
+
+    it('arms Stay when tapped, saying so, and logs who', async () => {
+      closeAllSensors();
+      await signIn();
+      const scene = await makeScene('stay');
+      assert.equal(scene.alarm, 'stay');
+      const r = await api('POST', `/api/scenes/${scene.id}/run`, undefined, 'member');
+      assert.equal(r.status, 200);
+      assert.deepEqual(r.body.alarm, { armed: true, said: 'Arming the alarm: Stay.' });
+      assert.deepEqual(fake.commands, [{ id: 'p1', command: 'armStay', bypass: false }]);
+      await wait(60);
+      assert.equal(alarm.alarmView().recent[0].userName, 'Anna (scene Good night)');
+    });
+
+    it('arms Stay when run by voice or Chat', async () => {
+      closeAllSensors();
+      await signIn();
+      await makeScene('stay');
+      const said = await activity.withActivity({ source: 'voice' }, () => commands.runPowerCommand('good night'));
+      assert.equal(said?.response, 'Arming the alarm: Stay.');
+      assert.deepEqual(fake.commands.map((c) => c.command), ['armStay']);
+    });
+
+    it('arms Away only when tapped: never by voice, Chat or Siri', async () => {
+      closeAllSensors();
+      await signIn();
+      const scene = await makeScene('away', 'Leaving');
+      for (const source of ['voice', 'chat'] as const) {
+        const said = await activity.withActivity({ source, userName: 'Anna' }, () => commands.runPowerCommand('leaving'));
+        assert.match(said!.response, /didn't arm the alarm: Leaving arms Away only when it's tapped in the app/);
+      }
+      assert.equal(fake.commands.length, 0);
+      const r = await api('POST', `/api/scenes/${scene.id}/run`);
+      assert.equal(r.body.alarm.armed, true);
+      assert.deepEqual(fake.commands.map((c) => c.command), ['armAway']);
+    });
+
+    it('never arms for the AI assistant server, by the scene or through Chat', async () => {
+      closeAllSensors();
+      await signIn();
+      const scene = await makeScene('stay');
+      const r = await api('POST', `/api/scenes/${scene.id}/run`, undefined, 'admin', { 'x-homehub-client': 'mcp' });
+      assert.equal(r.body.alarm.armed, false);
+      const viaChat = await activity.withActivity({ source: 'assistant' }, () =>
+        activity.withActivity({ source: 'chat' }, () => commands.runPowerCommand('good night')));
+      assert.match(viaChat!.response, /not the assistant/);
+      assert.equal(fake.commands.length, 0);
+    });
+
+    it('names what is open and leaves the alarm disarmed, never bypassing', async () => {
+      await signIn();   // Back Dr is open
+      const scene = await makeScene('stay');
+      const r = await api('POST', `/api/scenes/${scene.id}/run`);
+      assert.deepEqual(r.body.alarm, { armed: false, said: "I didn't arm the alarm: Back Dr is open." });
+      assert.equal(fake.commands.length, 0);
+    });
+
+    it('leaves an armed alarm as it is: never disarms or changes the mode', async () => {
+      closeAllSensors();
+      fake.snapshot.partitions[0].state = 'armed-away';
+      await signIn();
+      const scene = await makeScene('stay');
+      const r = await api('POST', `/api/scenes/${scene.id}/run`);
+      assert.deepEqual(r.body.alarm, { armed: true, said: 'The alarm is already armed Away.' });
+      assert.equal(fake.commands.length, 0);
+    });
+
+    it('says so when HomeHub isn’t signed in to Alarm.com', async () => {
+      const r = await sceneAlarm.armForScene('Good night', 'stay', { tapped: true, userName: 'Anna' });
+      assert.deepEqual(r, { armed: false, said: "I didn't arm the alarm: HomeHub isn't signed in to Alarm.com." });
+    });
+
+    it('is set by admins only, and checks the mode', async () => {
+      const scene = await makeScene(null);
+      assert.equal(scene.id, undefined);   // no devices and no alarm: not a scene
+      const ok = await makeScene('stay');
+      assert.equal((await api('PATCH', `/api/scenes/${ok.id}`, { alarm: 'away' }, 'member')).status, 403);
+      assert.equal((await api('PATCH', `/api/scenes/${ok.id}`, { alarm: 'night' })).status, 400);
+      assert.equal((await api('PATCH', `/api/scenes/${ok.id}`, { alarm: 'disarm' })).status, 400);
+      assert.equal((await api('PATCH', `/api/scenes/${ok.id}`, { alarm: null })).status, 400);   // nothing left in it
+      assert.equal((await api('PATCH', `/api/scenes/${ok.id}`, { alarm: 'away' })).body.alarm, 'away');
     });
   });
 });

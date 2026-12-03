@@ -123,7 +123,8 @@ const METHOD_WORDS: Record<CodeMethod, string> = { sms: 'Text me a code', email:
           Alarm.com asks for the password again now and then, so HomeHub keeps it on this HomeHub and never shows it again.
         </p>
         <p class="note wide">
-          Arming and disarming are only in the app, never by Chat, voice, scenes or schedules. Each arm and disarm shows on the
+          Arming and disarming are only in the app, never by Chat, voice or schedules. The one exception is a scene set to
+          arm it: Stay however it's run, Away only when tapped. Nothing but the app disarms. Each arm and disarm shows on the
           alarm card with who did it. The keypad and the Alarm.com app work as before.
         </p>
         <p class="note wide">
