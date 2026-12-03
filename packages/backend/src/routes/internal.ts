@@ -28,7 +28,7 @@ import { notify } from '../notifications/router';
 import { maybeFireShutoff } from '../sensors/shutoff';
 import { realInvoker, realNotifier } from '../sensors/shutoff-runtime';
 import { notifyStaleRecovery } from '../sensors/stale-check';
-import { runPowerCommand } from '../nlp/commands';
+import { runPowerCommand, runScheduledScene } from '../nlp/commands';
 import { answerVoiceAsk, askForVoice, thermostatProposal } from '../nlp/nlp.service';
 import { askText, onOrOffProposal, setPending } from '../nlp/confirm';
 import { randomUUID } from 'crypto';
@@ -378,6 +378,30 @@ internalRouter.post('/devices/:id/execute', async (req: Request, res: Response) 
   } catch (err) {
     logger.error(err, 'Scheduled execute failed');
     res.status(503).json({ error: 'Device unreachable', code: 'DEVICE_UNREACHABLE' });
+  }
+});
+
+// POST /internal/scenes/:id/run  { label? }
+// Called by the scheduler when a schedule that runs a scene fires. The scene runs as the voice
+// speaker would run it, with nobody there: protected devices and held devices are left alone, and
+// the alarm is never armed. Nothing runs while automations are paused.
+internalRouter.post('/scenes/:id/run', async (req: Request, res: Response) => {
+  const label = typeof req.body?.label === 'string' && req.body.label ? req.body.label : null;
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(404).json({ error: 'Scene not found', code: 'NOT_FOUND' });
+  if (automationsPaused()) {
+    logger.info({ sceneId: id, schedule: label }, 'Scheduled scene skipped — automations paused');
+    return res.json({ skipped: true, paused: true });
+  }
+  try {
+    const done = await withActivity({ source: 'schedule', detail: label }, () => runScheduledScene(id));
+    if (!done) return res.status(404).json({ error: 'Scene not found', code: 'NOT_FOUND' });
+    const failed = done.actions.filter((a) => a.result && 'error' in (a.result as object)).length;
+    logger.info({ sceneId: id, scene: done.scene, schedule: label, switched: done.actions.length - failed, failed, said: done.response }, 'Scheduled scene run');
+    res.json({ scene: done.scene, response: done.response, failed });
+  } catch (err) {
+    logger.error({ err, sceneId: id }, 'Scheduled scene failed');
+    res.status(500).json({ error: 'The scene couldn’t run', code: 'SCENE_FAILED' });
   }
 });
 

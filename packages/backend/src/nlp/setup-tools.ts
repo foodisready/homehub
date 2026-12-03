@@ -444,13 +444,16 @@ const SOLAR = ['sunrise', 'sunset', 'dawn', 'dusk', 'goldenHour', 'solarNoon'];
 interface ScheduleRow {
   id: number; device_id: number; label: string; trigger_type: string; cron_expression: string | null; solar_event: string | null;
   solar_offset_minutes: number; state: number; enabled: number; alias: string; driver_type: string; is_protected: number;
+  /** Set when it runs a scene; alias is then the scene's name. */
+  scene_id: number | null;
 }
 
 function updateSchedule(args: Record<string, unknown>, ctx: SetupContext): SetupResult {
   if (!ctx.admin) return { result: { error: 'Only an admin can change schedules, as on the Schedules page. Tell the user to ask an admin. Nothing was changed.' } };
   const lang = asLang(args['lang']);
   const db = getDb();
-  const row = db.prepare(`SELECT s.*, d.alias, d.driver_type, d.is_protected FROM schedules s JOIN devices d ON d.id = s.device_id WHERE s.id = ?`)
+  const row = db.prepare(`SELECT s.*, COALESCE(d.alias, sc.name) AS alias, d.driver_type, d.is_protected FROM schedules s
+    LEFT JOIN devices d ON d.id = s.device_id LEFT JOIN scenes sc ON sc.id = s.scene_id WHERE s.id = ?`)
     .get(Number(args['schedule_id'])) as ScheduleRow | undefined;
   if (!row) return { result: { error: 'No schedule has that id. Use list_schedules.' } };
   if (row.trigger_type === 'auto_off') return { result: { error: 'That one turns a device off after it comes on: change it on the Schedules page.' } };
@@ -478,7 +481,7 @@ function updateSchedule(args: Record<string, unknown>, ctx: SetupContext): Setup
   const moved = next.trigger_type !== row.trigger_type || next.cron !== row.cron_expression || next.solar !== row.solar_event || next.offset !== row.solar_offset_minutes;
   if (!moved && next.enabled === (row.enabled === 1)) return { result: { error: 'Nothing to change: it already is like that.' } };
   // Resuming or moving one that opens a garage door is still opening it: the page's to do, not Chat's.
-  if ((moved || next.enabled) && !assistantMaySwitch(row as unknown as PowerDevice, row.state === 1) && row.state === 1) {
+  if (!row.scene_id && (moved || next.enabled) && !assistantMaySwitch(row as unknown as PowerDevice, row.state === 1) && row.state === 1) {
     return { result: { error: `For safety, Chat doesn’t resume or move a schedule that opens ${row.alias}. An admin can on the Schedules page.` } };
   }
 
@@ -491,7 +494,7 @@ function updateSchedule(args: Record<string, unknown>, ctx: SetupContext): Setup
   const what = !moved ? (next.enabled ? 'resume' : 'pause') : 'move';
   const q: Record<Lang, string> = {
     en: what === 'move'
-      ? `Should I change ${row.alias}’s “${row.label}” schedule to ${door ? (row.state === 1 ? 'open' : 'close') + ' it' : `turn it ${verb}`} ${timeText}${next.enabled ? '' : ', paused'}?`
+      ? `Should I change ${row.alias}’s “${row.label}” schedule to ${row.scene_id ? 'run it' : door ? (row.state === 1 ? 'open' : 'close') + ' it' : `turn it ${verb}`} ${timeText}${next.enabled ? '' : ', paused'}?`
       : `Should I ${what} ${row.alias}’s “${row.label}” schedule?`,
     vi: `Có phải bạn muốn ${what === 'pause' ? 'tạm dừng' : what === 'resume' ? 'tiếp tục' : 'đổi giờ'} lịch “${row.label}” của ${row.alias} không?`,
     yue: `要唔要${what === 'pause' ? '暫停' : what === 'resume' ? '恢復' : '改'}${row.alias}嘅「${row.label}」時間表？`,

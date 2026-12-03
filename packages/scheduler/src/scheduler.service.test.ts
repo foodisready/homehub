@@ -77,6 +77,13 @@ describe('Running a schedule', () => {
     }
   });
 
+  it('asks the backend to run a scene for a schedule that runs one', async () => {
+    db.exec('ALTER TABLE schedules ADD COLUMN scene_id INTEGER');
+    db.prepare("INSERT INTO schedules (id, device_id, scene_id, label, trigger_type, cron_expression, stay_on_minutes, state) VALUES (8, NULL, 6, 'Kitchen good morning', 'cron', '0 7 * * 1-5', 30, 1)").run();
+    await run(8);
+    assert.deepEqual(received.pop(), { path: '/internal/scenes/6/run', key: 'test-key', label: 'Kitchen good morning' });
+  });
+
   it('skips a schedule turned off since it was loaded', async () => {
     db.prepare('UPDATE schedules SET enabled = 0 WHERE id = 1').run();
     await run(1);

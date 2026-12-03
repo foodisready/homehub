@@ -86,7 +86,7 @@ Responsibilities:
   - **Cron**: `node-cron` for fixed time schedules
   - **Solar**: `suncalc` computes sunrise/sunset/dusk/dawn from lat/lon, re-scheduled daily at midnight
 - Persists all schedules to SQLite
-- Posts to backend REST API to execute plug actions at trigger time
+- Posts to backend REST API to execute plug actions at trigger time (`/internal/devices/:id/execute`), or to run a scene (`/internal/scenes/:id/run`) for a schedule that runs one. A schedule has a `device_id` or a `scene_id`, never both; the backend runs a scheduled scene with the voice speaker's rules, leaves held devices alone and never arms the alarm
 
 ### `ollama` — Local LLM
 

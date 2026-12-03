@@ -194,7 +194,8 @@ export function registerHomeHubTools(server: McpServer): void {
           const trigger = s.triggerType === 'cron'
             ? s.cronExpression
             : `${s.solarEvent}${s.solarOffsetMinutes ? ` ${s.solarOffsetMinutes > 0 ? '+' : ''}${s.solarOffsetMinutes}min` : ''}`;
-          return `• [${s.id}] "${s.label}" — ${s.deviceAlias} ${s.state ? 'ON' : 'OFF'} @ ${trigger} (${s.enabled ? 'enabled' : 'disabled'})`;
+          const what = s.sceneId ? `runs scene ${s.sceneName}` : `${s.deviceAlias} ${s.state ? 'ON' : 'OFF'}`;
+          return `• [${s.id}] "${s.label}" — ${what} @ ${trigger} (${s.enabled ? 'enabled' : 'disabled'})`;
         });
         return ok(`Schedules (${schedules.length}):\n${lines.join('\n')}`);
       } catch (e) { return safeErr(e); }

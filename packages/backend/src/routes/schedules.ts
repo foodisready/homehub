@@ -15,7 +15,10 @@ type SolarEvent = typeof SOLAR_EVENTS[number];
 
 export interface ScheduleRow {
   id: number;
-  device_id: number;
+  /** The device it switches; null when it runs a scene. */
+  device_id: number | null;
+  /** The scene it runs, instead of switching a device. */
+  scene_id?: number | null;
   label: string;
   trigger_type: 'cron' | 'solar' | 'auto_off';
   cron_expression: string | null;
@@ -34,7 +37,7 @@ export interface ScheduleRow {
 }
 
 /** A schedule's row with its device's name and kind. */
-type Listed = ScheduleRow & { device_alias?: string; driver_type?: string | null; driver_config?: string | null };
+type Listed = ScheduleRow & { device_alias?: string | null; driver_type?: string | null; driver_config?: string | null; scene_name?: string | null };
 
 /** A robot's schedule's rooms, by key, with each one's name now (null when forgotten); null for the whole house. */
 function roomsOf(row: Listed): { keys: string[]; names: (string | null)[] } | null {
@@ -53,6 +56,9 @@ function toPublic(row: Listed) {
     id:                 row.id,
     deviceId:           row.device_id,
     deviceAlias:        row.device_alias ?? null,
+    /** A schedule that runs a scene: its id and name. Null for a device's schedule. */
+    sceneId:            row.scene_id ?? null,
+    sceneName:          row.scene_name ?? null,
     label:              row.label,
     triggerType:        row.trigger_type,
     cronExpression:     row.cron_expression,
@@ -90,7 +96,8 @@ function stayOnMinutes(body: { stayOnMinutes?: unknown; state?: unknown; trigger
   return v;
 }
 
-const SELECT = 'SELECT s.*, d.alias AS device_alias, d.driver_type, d.driver_config FROM schedules s JOIN devices d ON d.id = s.device_id';
+const SELECT = `SELECT s.*, d.alias AS device_alias, d.driver_type, d.driver_config, sc.name AS scene_name FROM schedules s
+  LEFT JOIN devices d ON d.id = s.device_id LEFT JOIN scenes sc ON sc.id = s.scene_id`;
 const LIST_SQL = `${SELECT} ORDER BY s.created_at DESC`;
 const ONE_SQL = `${SELECT} WHERE s.id = ?`;
 
@@ -129,6 +136,67 @@ function schedulePlay(body: { play?: unknown; state?: unknown; triggerType?: unk
   return JSON.stringify({ id: v.id, title: v.title.trim() });
 }
 
+/**
+ * A schedule that runs a scene ("Kitchen good morning" at 7 AM on weekdays): a clock or sun time
+ * only, since there's nothing to turn off after. Saved with state 1 and no device extras. The
+ * scene runs as the voice speaker runs it, and never arms the alarm (see runScheduledScene).
+ */
+function saveSceneSchedule(req: Request, res: Response, id: number | null): void {
+  const { sceneId, triggerType, cronExpression, solarEvent, solarOffsetMinutes = 0 } = req.body as {
+    sceneId: unknown; triggerType?: string; cronExpression?: string; solarEvent?: SolarEvent; solarOffsetMinutes?: number;
+  };
+  const label = typeof req.body.label === 'string' ? req.body.label.trim() : '';
+  if (!label || (triggerType !== 'cron' && triggerType !== 'solar')) {
+    res.status(400).json({ error: 'A scene’s schedule needs a label and a clock or sun time (triggerType cron or solar)', code: 'VALIDATION_ERROR' });
+    return;
+  }
+  if (req.body.deviceId !== undefined && req.body.deviceId !== null && req.body.deviceId !== '') {
+    res.status(400).json({ error: 'Give a deviceId or a sceneId, not both', code: 'VALIDATION_ERROR' });
+    return;
+  }
+  if (triggerType === 'cron') {
+    const bad = cronExpression ? cronProblem(cronExpression) : 'cronExpression required for cron trigger';
+    if (bad) { res.status(400).json({ error: bad, code: cronExpression ? 'INVALID_CRON' : 'VALIDATION_ERROR' }); return; }
+  }
+  if (triggerType === 'solar' && (!solarEvent || !SOLAR_EVENTS.includes(solarEvent))) {
+    res.status(400).json({ error: `solarEvent must be one of: ${SOLAR_EVENTS.join(', ')}`, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  const offset = Number(solarOffsetMinutes);
+  if (triggerType === 'solar' && (!Number.isInteger(offset) || Math.abs(offset) > 720)) {
+    res.status(400).json({ error: 'solarOffsetMinutes must be a whole number of minutes, up to 720 either way', code: 'VALIDATION_ERROR' });
+    return;
+  }
+  const db = getDb();
+  if (!db.prepare('SELECT 1 FROM scenes WHERE id = ?').get(Number(sceneId))) {
+    res.status(404).json({ error: 'Scene not found', code: 'SCENE_NOT_FOUND' });
+    return;
+  }
+  const values = [Number(sceneId), label, triggerType, triggerType === 'cron' ? cronExpression! : null,
+    triggerType === 'solar' ? solarEvent! : null, triggerType === 'solar' ? offset : 0];
+  let rowId = id;
+  if (id === null) {
+    rowId = Number(db.prepare(`
+      INSERT INTO schedules (device_id, scene_id, label, trigger_type, cron_expression, solar_event, solar_offset_minutes, state)
+      VALUES (NULL, ?, ?, ?, ?, ?, ?, 1)
+    `).run(...values).lastInsertRowid);
+  } else {
+    const changed = db.prepare(`
+      UPDATE schedules
+      SET device_id = NULL, scene_id = ?, label = ?, trigger_type = ?, cron_expression = ?, solar_event = ?, solar_offset_minutes = ?,
+          duration_minutes = NULL, stay_on_minutes = NULL, rooms = NULL, play = NULL, state = 1
+      WHERE id = ?
+    `).run(...values, id).changes;
+    if (!changed) { res.status(404).json({ error: 'Schedule not found', code: 'NOT_FOUND' }); return; }
+  }
+  const saved = db.prepare(ONE_SQL).get(rowId) as Listed;
+  notifyScheduler();
+  logger.info({ scheduleId: saved.id, label, triggerType, sceneId: saved.scene_id }, id === null ? 'Scene schedule created' : 'Scene schedule updated');
+  res.status(id === null ? 201 : 200).json(toPublic(saved));
+}
+
+const runsScene = (body: { sceneId?: unknown }) => body?.sceneId !== undefined && body.sceneId !== null && body.sceneId !== '';
+
 // GET /api/schedules
 schedulesRouter.get('/', (_req: Request, res: Response) => {
   const rows = getDb().prepare(LIST_SQL).all() as Listed[];
@@ -148,6 +216,7 @@ schedulesRouter.get('/:id', (req: Request, res: Response) => {
 
 // POST /api/schedules — admin only
 schedulesRouter.post('/', requireAdmin, (req: Request, res: Response) => {
+  if (runsScene(req.body)) return saveSceneSchedule(req, res, null);
   const {
     deviceId, label, triggerType,
     cronExpression, solarEvent, solarOffsetMinutes = 0, durationMinutes, state,
@@ -200,6 +269,7 @@ schedulesRouter.post('/', requireAdmin, (req: Request, res: Response) => {
 
 // PUT /api/schedules/:id — admin only
 schedulesRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
+  if (runsScene(req.body)) return saveSceneSchedule(req, res, Number(req.params.id));
   const {
     deviceId, label, triggerType,
     cronExpression, solarEvent, solarOffsetMinutes = 0, durationMinutes, state,
@@ -236,7 +306,7 @@ schedulesRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
 
   const result = db.prepare(`
     UPDATE schedules
-    SET device_id = ?, label = ?, trigger_type = ?, cron_expression = ?,
+    SET device_id = ?, scene_id = NULL, label = ?, trigger_type = ?, cron_expression = ?,
         solar_event = ?, solar_offset_minutes = ?, duration_minutes = ?, stay_on_minutes = ?, rooms = ?, play = ?, state = ?
     WHERE id = ?
   `).run(deviceId, label, triggerType, cronExpression ?? null, solarEvent ?? null, solarOffsetMinutes, durationMinutes ?? null, stayOn, rooms, play, state ? 1 : 0, req.params.id);

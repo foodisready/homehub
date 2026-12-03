@@ -274,6 +274,50 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE schedules ADD COLUMN rooms TEXT'); } catch {}
   // A Sonos Play schedule: the favorite or Sonos playlist it starts, as JSON { id, title }. Null: carry on with what was playing.
   try { db.exec('ALTER TABLE schedules ADD COLUMN play TEXT'); } catch {}
+  // A schedule may run a scene instead of switching a device ("Kitchen good morning" at 7 AM on
+  // weekdays): device_id becomes optional and scene_id is added, exactly one of the two set. SQLite
+  // can't change a column's NOT NULL, so the table is rebuilt once, keeping every row and id.
+  // Foreign keys are off for the copy, so an old row whose device is gone can't stop HomeHub starting.
+  const schedCols2 = db.prepare('PRAGMA table_info(schedules)').all() as { name: string }[];
+  if (!schedCols2.some((c) => c.name === 'scene_id')) {
+    const keep = ['id', 'device_id', 'label', 'trigger_type', 'cron_expression', 'solar_event', 'solar_offset_minutes',
+      'duration_minutes', 'state', 'enabled', 'created_at', 'stay_on_minutes', 'rooms', 'play']
+      .filter((c) => schedCols2.some((x) => x.name === c)).join(', ');
+    db.pragma('foreign_keys = OFF');
+    try {
+      db.exec(`
+        BEGIN;
+        CREATE TABLE schedules_v3 (
+          id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+          device_id            INTEGER REFERENCES devices(id) ON DELETE CASCADE,
+          scene_id             INTEGER REFERENCES scenes(id) ON DELETE CASCADE,
+          label                TEXT    NOT NULL,
+          trigger_type         TEXT    NOT NULL CHECK(trigger_type IN ('cron', 'solar', 'auto_off')),
+          cron_expression      TEXT,
+          solar_event          TEXT,
+          solar_offset_minutes INTEGER NOT NULL DEFAULT 0,
+          duration_minutes     INTEGER,
+          state                INTEGER NOT NULL CHECK(state IN (0, 1)),
+          enabled              INTEGER NOT NULL DEFAULT 1,
+          created_at           TEXT    NOT NULL DEFAULT (datetime('now')),
+          stay_on_minutes      INTEGER,
+          rooms                TEXT,
+          play                 TEXT,
+          CHECK ((device_id IS NULL) <> (scene_id IS NULL)),
+          CHECK (scene_id IS NULL OR trigger_type IN ('cron', 'solar'))
+        );
+        INSERT INTO schedules_v3 (${keep}) SELECT ${keep} FROM schedules;
+        DROP TABLE schedules;
+        ALTER TABLE schedules_v3 RENAME TO schedules;
+        COMMIT;
+      `);
+    } catch (err) {
+      if (db.inTransaction) db.exec('ROLLBACK');
+      throw err;
+    } finally {
+      db.pragma('foreign_keys = ON');
+    }
+  }
 
   // ── AuraFlow / sensor subsystem ────────────────────────────────
   db.exec(`

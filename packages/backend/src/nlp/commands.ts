@@ -286,8 +286,12 @@ function notifyCamerasPaused(sceneName: string, cameras: string[]): void {
 /**
  * Runs a scene for Chat or voice, which must leave protected devices alone. Someone HomeHub knows
  * (their Siri, their Chat login) gets their own version of it, if an admin gave them one.
+ *
+ * `schedule`: run by a schedule, with nobody there. The same rules as the voice speaker, and also:
+ * the alarm is never armed (schedules don't arm it), and a device someone is holding on or off
+ * (a manual override) is left alone, as a device's own schedule leaves it.
  */
-async function runScene(asked: NamedScene): Promise<{ response: string; actions: ActionTaken[] }> {
+async function runScene(asked: NamedScene, opts: { schedule?: boolean } = {}): Promise<{ response: string; actions: ActionTaken[] }> {
   const scene = personalSceneFor(currentActivity().userId, asked.id) ?? asked;
   const devices = getDb().prepare(`
     SELECT d.*, sa.state AS scene_state, sa.play AS scene_play, sa.volume AS scene_volume, sa.off_after AS scene_off_after
@@ -297,13 +301,17 @@ async function runScene(asked: NamedScene): Promise<{ response: string; actions:
   const row = getDb().prepare('SELECT voice_may_pause, alarm FROM scenes WHERE id = ?')
     .get(scene.id) as { voice_may_pause: number; alarm: string | null } | undefined;
   const alarm = sceneAlarmOf(row?.alarm);
-  if (!devices.length && !alarm) return { response: `${scene.name} has no devices in it.`, actions: [] };
+  if (!devices.length && (!alarm || opts.schedule)) return { response: `${scene.name} has no devices in it.`, actions: [] };
 
   const mayPause = row?.voice_may_pause === 1;
-  // Chat, voice and Siri never count as a tap: the alarm is armed Stay, never Away.
-  const arming = armForScene(scene.name, alarm, { tapped: false, userName: currentActivity().userName ?? null });
-  const allowed = devices.filter((d) => sceneMaySwitch(d, mayPause));
+  // Chat, voice and Siri never count as a tap: the alarm is armed Stay, never Away. A schedule never arms it.
+  const arming = opts.schedule
+    ? Promise.resolve(alarm ? { armed: false, said: 'The alarm was left as it is: schedules never arm it.' } : null)
+    : armForScene(scene.name, alarm, { tapped: false, userName: currentActivity().userName ?? null });
+  const held = (d: SceneAction) => !!opts.schedule && isHeld(d.id);
+  const allowed = devices.filter((d) => sceneMaySwitch(d, mayPause) && !held(d));
   const protectedNames = devices.filter((d) => !sceneMaySwitch(d, mayPause)).map((d) => d.alias);
+  const heldNames = devices.filter((d) => sceneMaySwitch(d, mayPause) && held(d)).map((d) => d.alias);
 
   const results = await withActivity({ source: 'scene', detail: scene.name }, () =>
     Promise.allSettled(allowed.map(async (d) => {
@@ -324,14 +332,30 @@ async function runScene(asked: NamedScene): Promise<{ response: string; actions:
   const armed = await arming;
   const withAlarm = (text: string) => (armed ? `${text} ${armed.said}` : text);
   if (!devices.length) return { response: armed!.said, actions };
-  if (!failed.length && !protectedNames.length) return { response: withAlarm(reply('scene', { scene: scene.name })), actions };
+  if (!failed.length && !protectedNames.length && !heldNames.length) return { response: withAlarm(reply('scene', { scene: scene.name })), actions };
   const ran = `Ran part of ${scene.name}.`;
   const response = [
     ran,
     failed.length ? `I couldn't reach ${joinNames(failed)}.` : '',
     protectedNames.length ? leftAlone(protectedNames) : '',
+    heldNames.length ? `${joinNames(heldNames)} ${heldNames.length === 1 ? 'is' : 'are'} being held, so I left ${heldNames.length === 1 ? 'it' : 'them'} as is.` : '',
   ].filter(Boolean).join(' ');
   return { response: withAlarm(response), actions };
+}
+
+/** A device someone is holding on or off for a while (a manual override), which schedules leave alone. */
+function isHeld(deviceId: number): boolean {
+  return !!getDb().prepare("SELECT 1 FROM devices WHERE id = ? AND override_until > datetime('now')").get(deviceId);
+}
+
+/**
+ * Runs a scene for a schedule (POST /internal/scenes/:id/run from the scheduler), with the rules
+ * on runScene. Null when the scene is gone.
+ */
+export async function runScheduledScene(sceneId: number): Promise<{ scene: string; response: string; actions: ActionTaken[] } | null> {
+  const scene = getDb().prepare('SELECT id, name FROM scenes WHERE id = ?').get(sceneId) as NamedScene | undefined;
+  if (!scene) return null;
+  return { scene: scene.name, ...(await runScene(scene, { schedule: true })) };
 }
 
 /** Reads "run goodnight", "activate the movie scene" or just "goodnight". Exported so "I'm home" leaves a scene of that name to run. */

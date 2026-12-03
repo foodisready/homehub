@@ -16,7 +16,10 @@ const logger = pino(
 
 interface ScheduleRow {
   id: number;
-  device_id: number;
+  /** The device it switches; null when it runs a scene. */
+  device_id: number | null;
+  /** The scene it runs instead. Older databases lack it. */
+  scene_id?: number | null;
   label: string;
   trigger_type: 'cron' | 'solar' | 'auto_off';
   cron_expression: string | null;
@@ -274,6 +277,18 @@ export class SchedulerService {
 
     if (!latest || latest.enabled === 0) {
       logger.debug({ id: row.id }, 'Schedule disabled at execution time, skipping');
+      return;
+    }
+
+    if (row.scene_id) {
+      // The backend runs the scene, with a schedule's rules (it never arms the alarm).
+      const res = await fetch(`${this.backendUrl}/internal/scenes/${row.scene_id}/run`, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json', 'x-internal-key': this.internalKey },
+        body:    JSON.stringify({ label: row.label }),
+      });
+      if (!res.ok) throw new Error(`Backend returned ${res.status}: ${await res.text()}`);
+      logger.info({ id: row.id, label: row.label, sceneId: row.scene_id }, 'Schedule fired');
       return;
     }
 

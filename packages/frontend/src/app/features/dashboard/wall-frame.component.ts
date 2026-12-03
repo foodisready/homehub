@@ -12,8 +12,8 @@ import { ChatHistory } from '../chat/chat-history';
 
 interface Weather { unit: 'C' | 'F'; temperature: number; summary: string; today: { high: number; low: number; rain: number } }
 interface Scene { id: number; name: string; icon: string | null; voiceMayPause?: boolean; personal?: boolean }
-interface Schedule { id: number; deviceAlias: string; state: boolean; enabled: boolean; next?: string | null; problem?: string | null; stayOnMinutes?: number | null }
-interface Coming { key: string; at: number; names: string; state: boolean }
+interface Schedule { id: number; deviceAlias: string | null; sceneName?: string | null; state: boolean; enabled: boolean; next?: string | null; problem?: string | null; stayOnMinutes?: number | null }
+interface Coming { key: string; at: number; names: string; verb: string }
 
 const WINDOWED_KEY = 'homehub.wall.windowed';
 /**
@@ -143,7 +143,7 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
                     style="all:unset;cursor:pointer;display:flex;gap:0.4rem;align-items:baseline;width:100%">
               <span>Coming up</span>
               @if (!comingOpen() && coming()[0]; as c) {
-                <span style="text-transform:none;letter-spacing:0;font-size:0.9rem;font-weight:500;color:var(--text);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ clock(c.at) }} · {{ c.names }} {{ c.state ? 'on' : 'off' }}</span>
+                <span style="text-transform:none;letter-spacing:0;font-size:0.9rem;font-weight:500;color:var(--text);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ clock(c.at) }} · {{ c.names }} {{ c.verb }}</span>
                 @if (coming().length > 1) { <span style="text-transform:none;letter-spacing:0;font-size:0.85rem">+{{ coming().length - 1 }}</span> }
               } @else { <span style="flex:1"></span> }
               <span aria-hidden="true" style="font-size:0.85rem">{{ comingOpen() ? '▴' : '▾' }}</span>
@@ -156,7 +156,7 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
           @if (!coming().length) { <p class="none" style="margin-top:0.3rem">Nothing scheduled in the next 12 hours.</p> }
         } @else if (coming().length) {
           <ol>
-            @for (c of coming(); track c.key) { <li><b>{{ clock(c.at) }}</b><span>{{ c.names }} {{ c.state ? 'on' : 'off' }}</span></li> }
+            @for (c of coming(); track c.key) { <li><b>{{ clock(c.at) }}</b><span>{{ c.names }} {{ c.verb }}</span></li> }
           </ol>
         } @else { <p class="none">Nothing scheduled in the next 12 hours.</p> }
       </section>
@@ -200,7 +200,7 @@ const joinNames = (n: string[]) => (n.length <= 1 ? n.join('') : n.length > 3
       <div class="night" (click)="wake()" role="button" aria-label="Wake the screen">
         <div class="face" [style.left.%]="drift().x" [style.top.%]="drift().y" [style.transform]="'translate(-50%, -50%)'">
           <b>{{ time().hm }}</b>
-          @if (coming()[0]; as c) { <span>{{ clock(c.at) }} · {{ c.names }} {{ c.state ? 'on' : 'off' }}</span> }
+          @if (coming()[0]; as c) { <span>{{ clock(c.at) }} · {{ c.names }} {{ c.verb }}</span> }
         </div>
       </div>
     }
@@ -394,22 +394,25 @@ export class WallFrameComponent implements OnInit, OnDestroy {
   /** The next 12 hours of schedules, devices switching at the same moment on one line, at most 4 lines. */
   readonly coming = computed<Coming[]>(() => {
     const now = this.now(), until = now + 12 * 3_600_000;
-    const lines = new Map<string, { at: number; names: string[]; state: boolean }>();
-    const add = (at: number, name: string, state: boolean) => {
+    const lines = new Map<string, { at: number; names: string[]; verb: string }>();
+    // "on", "off", or "runs" for a schedule that runs a scene.
+    const add = (at: number, name: string, verb: string) => {
       if (at <= now || at > until) return;
-      const key = `${Math.floor(at / 60_000)}-${state}`;
-      const l = lines.get(key) ?? { at, names: [], state };
+      const key = `${Math.floor(at / 60_000)}-${verb}`;
+      const l = lines.get(key) ?? { at, names: [], verb };
       if (!l.names.includes(name)) l.names.push(name);
       lines.set(key, l);
     };
     for (const s of this.schedules()) {
       if (!s.enabled || !s.next || s.problem) continue;
       const at = Date.parse(s.next);
-      add(at, s.deviceAlias, s.state);
-      if (s.state && s.stayOnMinutes) add(at + s.stayOnMinutes * 60_000, s.deviceAlias, false);
+      if (s.sceneName) { add(at, s.sceneName, 'runs'); continue; }
+      if (!s.deviceAlias) continue;
+      add(at, s.deviceAlias, s.state ? 'on' : 'off');
+      if (s.state && s.stayOnMinutes) add(at + s.stayOnMinutes * 60_000, s.deviceAlias, 'off');
     }
     return [...lines.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, 4)
-      .map(([key, l]) => ({ key, at: l.at, names: joinNames(l.names), state: l.state }));
+      .map(([key, l]) => ({ key, at: l.at, names: joinNames(l.names), verb: l.verb }));
   });
 
   /** Minutes since midnight on the home's clock. */

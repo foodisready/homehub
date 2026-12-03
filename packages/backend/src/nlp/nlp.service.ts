@@ -422,15 +422,17 @@ async function executeTool(name: string, args: Record<string, unknown>, userMess
 
     case 'list_schedules': {
       const rows = db.prepare(`
-        SELECT s.*, d.alias AS device_alias
+        SELECT s.*, d.alias AS device_alias, sc.name AS scene_name
         FROM schedules s
-        JOIN devices d ON d.id = s.device_id
+        LEFT JOIN devices d ON d.id = s.device_id
+        LEFT JOIN scenes sc ON sc.id = s.scene_id
         ORDER BY s.created_at DESC
       `).all() as any[];
       return rows.map((r) => ({
         id:                 r.id,
         label:              r.label,
-        device:             r.device_alias,
+        // A schedule runs a scene or switches a device.
+        ...(r.scene_id ? { scene: r.scene_name } : { device: r.device_alias }),
         triggerType:        r.trigger_type,
         cronExpression:     r.cron_expression,
         solarEvent:         r.solar_event,

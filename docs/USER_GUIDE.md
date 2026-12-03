@@ -38,6 +38,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Teach HomeHub what you meant](#teach-homehub-what-you-meant)
   - [Choose what HomeHub says back](#choose-what-homehub-says-back)
 - [Schedules](#schedules)
+  - [Run a scene on a schedule](#run-a-scene-on-a-schedule)
 - [Away mode](#away-mode)
 - [Daily check-in](#daily-check-in)
   - [Ask at home first](#ask-at-home-first)
@@ -687,7 +688,7 @@ Your own replies can use `{device}`, `{minutes}` and `{scene}`, and must include
 
 ## Schedules
 
-Open **Schedules** to see what happens next and to add a time for a device.
+Open **Schedules** to see what happens next and to add a time for a device or a scene.
 
 - **Coming up,** at the top, lists the next day's runs in time order, with devices switching at the same moment on one line: "6:32 PM · hallway lamp and Living room lamps on, 60 min after sunset". The first shows how long until it runs. Sun times are worked out for your home's location, the same way the scheduler does. A schedule that can never run is named under it, with **Fix it**.
 - **A tile for each device** with schedules, and each thermostat, says what it does: "On 6:32 PM · Off midnight", or **Paused** when all its schedules are paused. A red **Fix** badge means one can never run. With more than six tiles, a search box finds a device, room or time.
@@ -705,6 +706,27 @@ Editing a schedule that runs at one time on some days opens it as days and a tim
 Sun schedules use your home's location, from **Settings → Home**.
 
 A schedule that turns a device **on** can also turn it off again: fill in **Turn off after**, in minutes or hours (up to 24 hours), and the schedule's card reads, for example, "Sunset ON for 3 h". Leave it empty and the device stays on. While it's on, the dashboard shows when it will turn off, and **Activity** names the schedule that did it. If someone switches the device in the meantime, by hand, in Chat or by voice, the turn-off is cancelled, so a lamp you turned off early doesn't come back and one you turned back on stays on. It's kept through a restart, and a device whose time ran out while HomeHub was off turns off when it starts.
+
+### Run a scene on a schedule
+
+A schedule can run a scene instead of switching one device, so **Kitchen good morning** plays coffee music at 7 AM on weekdays without anyone asking.
+
+1. Open **Schedules** and select **+ New schedule**.
+2. Under **Device or scene**, choose the scene from **Scenes**.
+3. Choose the days and a time, a sun event (such as 30 minutes before sunset) or a cron time, and **Save**.
+
+The scene gets its own tile, under **Scenes** at the top, and **Coming up** reads "7 AM · Kitchen good morning runs". The wall display shows it too. Pause, edit or delete it as any other schedule. Deleting the scene deletes its schedules.
+
+It runs the scene with no one there, the way the voice speaker does:
+
+- The scene's settings apply, such as its music, volume and **Turn off after**.
+- It runs the house's scene, not anyone's own version ([Each person's own scene](#each-persons-own-scene)).
+- Protected devices are left alone, as they are by voice.
+- A device someone is holding on or off for a while is left as it is, as a device's own schedule leaves it.
+- It never arms the alarm: schedules don't. A scene set to arm it still runs its devices, and the form says the alarm part is skipped.
+- Nothing runs while automations are paused.
+
+**Activity** shows each device it switched as "by scene Kitchen good morning, on a schedule".
 
 ## Away mode
 

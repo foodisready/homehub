@@ -31,7 +31,7 @@ export function actionWord(driverType: string | null, state: boolean): string {
   return state ? 'turned on' : 'turned off';
 }
 
-const VIA: Partial<Record<ActivitySource, string>> = { chat: 'from Chat', voice: 'by voice', app: 'in the app', assistant: 'by the AI assistant' };
+const VIA: Partial<Record<ActivitySource, string>> = { chat: 'from Chat', voice: 'by voice', app: 'in the app', assistant: 'by the AI assistant', schedule: 'on a schedule' };
 
 /** What caused it, e.g. "by schedule Evening", "outside HomeHub", "by alice". */
 export function causeText(c: Pick<LastChange, 'source' | 'detail' | 'via' | 'userName'>): string {

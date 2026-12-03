@@ -444,6 +444,8 @@ Called by the sensor. The token is the auth, so these need no login. Returns `20
 
 `problem` is set, in words, on a cron schedule the scheduler can't read, such as `0 30 * * *` (hour 30). Such a schedule never runs.
 
+A schedule that runs a scene has `sceneId` and `sceneName` set, and `deviceId` and `deviceAlias` `null`; a device's schedule has `sceneId: null`.
+
 ---
 
 ### `POST /api/schedules` — `admin` only
@@ -475,6 +477,20 @@ The minute comes first. An expression the scheduler can't run is refused with `4
 Valid `solarEvent` values: `sunrise` · `sunset` · `dawn` · `dusk` · `goldenHour` · `solarNoon`
 
 `stayOnMinutes` (optional, on a cron or solar schedule with `state: true`): a whole number of minutes from 1 to 1440. When the schedule runs, the device's timer is set to turn it off that much later, named after the schedule, so `GET /api/devices/auto-off` reports it with `cause: "schedule"` and Activity records the turn-off as the schedule. It doesn't hold off the device's other schedules. Switching the device by hand, in Chat or by voice cancels it, and a Turn OFF schedule clears it. `null` or left out: the device stays on. It's ignored on Turn OFF and `auto_off` schedules, and anything else is refused with `400`.
+
+**Body (a scene)**
+```json
+{
+  "sceneId": 6,
+  "label": "Weekday mornings",
+  "triggerType": "cron",
+  "cronExpression": "0 7 * * 1-5"
+}
+```
+
+Runs scene 6 at that time, instead of switching a device. `triggerType` is `cron` or `solar` (with `solarEvent` and `solarOffsetMinutes`, up to 720 either way); `auto_off` is refused with `400`, and so is a body with both `deviceId` and `sceneId`. `state`, `stayOnMinutes`, `rooms` and `play` are ignored. An unknown scene is `404` with code `SCENE_NOT_FOUND`. `PUT /api/schedules/:id` with `sceneId` turns a device's schedule into a scene's, and with `deviceId` back. Deleting the scene deletes its schedules.
+
+When it runs, the scheduler calls `POST /internal/scenes/:id/run` (`{ label }`, with the internal key). The scene runs as the voice speaker runs it: the house scene (no one's own version), protected devices left alone, and also devices with a manual override, and the alarm never armed. It answers `{ scene, response, failed }`, or `{ skipped: true, paused: true }` while automations are paused. Activity records each device as source `scene` with `via: "schedule"`.
 
 **Response 201** — created schedule object
 
@@ -884,7 +900,7 @@ Names must match `^[A-Za-z0-9][A-Za-z0-9._-]*\.json$`. A restore removes history
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | `GET` | `/api/system/automations` | any | `{ paused }` |
-| `PUT` | `/api/system/automations` | admin | Body: `{ paused }`. While paused, this HomeHub runs no schedules (`/internal/devices/:id/execute` answers `{ skipped: true, paused: true }`), motion rules, timers, camera motion snapshots or automatic water shutoff. Resuming drops timers that ran out while paused, without switching anything. The setting is left out of backups, and a restore keeps this HomeHub's value. |
+| `PUT` | `/api/system/automations` | admin | Body: `{ paused }`. While paused, this HomeHub runs no schedules (`/internal/devices/:id/execute` and `/internal/scenes/:id/run` answer `{ skipped: true, paused: true }`), motion rules, timers, camera motion snapshots or automatic water shutoff. Resuming drops timers that ran out while paused, without switching anything. The setting is left out of backups, and a restore keeps this HomeHub's value. |
 
 ## Health and versions
 

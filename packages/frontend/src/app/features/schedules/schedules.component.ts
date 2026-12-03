@@ -14,8 +14,12 @@ import { type PlayChoice, type SonosChoice, loadSonosLibrary } from '../../share
 
 interface Schedule {
   id: number;
-  deviceId: number;
-  deviceAlias: string;
+  /** The device it switches; null when it runs a scene. */
+  deviceId: number | null;
+  deviceAlias: string | null;
+  /** The scene it runs, instead of switching a device. */
+  sceneId?: number | null;
+  sceneName?: string | null;
   label: string;
   triggerType: 'cron' | 'solar' | 'auto_off';
   cronExpression: string | null;
@@ -37,11 +41,23 @@ interface Schedule {
   next?: string | null;
 }
 
+/** A device's schedules, or a scene's. */
 interface ScheduleGroup {
-  deviceId: number;
-  deviceAlias: string;
+  /** "12" for device 12, "scene-4" for scene 4: the page's address. */
+  key: string;
+  deviceId: number | null;
+  sceneId: number | null;
+  name: string;
   schedules: Schedule[];
 }
+
+/** A scene to run, from /api/scenes. */
+interface SceneChoice { id: number; name: string; alarm: 'stay' | 'away' | null }
+
+/** The page a schedule is on: its device's, or its scene's. */
+const groupKey = (s: Pick<Schedule, 'deviceId' | 'sceneId'>) => (s.sceneId ? `scene-${s.sceneId}` : String(s.deviceId));
+/** What a schedule switches or runs, by name. */
+const nameOf = (s: Schedule) => (s.sceneId ? s.sceneName ?? 'A scene' : s.deviceAlias ?? 'A device');
 
 /** One line of "Coming up": what happens at one time. */
 interface Coming { key: string; at: number; time: string; day: string; names: string; state: boolean; verb: string; why: string }
@@ -197,17 +213,17 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, short: ['Sun', 'Mon', 'Tue',
   `],
   template: `
     <div class="page">
-      @if (pageId(); as id) {
+      @if (pageKey(); as key) {
         <div class="hh-pagebar">
           <button type="button" class="hh-back" (click)="closePage()" aria-label="Back to Schedules">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
           <h2>{{ pageName() }}</h2>
-          @if (canEdit() && !pageThermostat()) { <button type="button" class="group-add" (click)="openCreate(id)">+ Add</button> }
+          @if (canEdit() && !pageThermostat()) { <button type="button" class="group-add" (click)="openCreate(key)">+ Add</button> }
         </div>
         <div class="paged">
           @if (pageThermostat()) {
-            <app-thermostat-schedule [deviceId]="id" [canEdit]="canEdit()" />
+            <app-thermostat-schedule [deviceId]="pageId()!" [canEdit]="canEdit()" />
           } @else {
             @for (s of pageSchedules(); track s.id) {
               <div class="card rule" [class.paused]="!s.enabled">
@@ -261,15 +277,15 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, short: ['Sun', 'Mon', 'Tue',
               <button type="button" class="link" (click)="allComing.set(!allComing())">{{ allComing() ? 'Show fewer' : 'Show all ' + coming().length }}</button>
             }
             @for (p of problems(); track p.id) {
-              <p class="schedule-problem">{{ p.deviceAlias }}: a schedule never runs. <button type="button" class="link" (click)="openPage(p.deviceId)">Fix it</button></p>
+              <p class="schedule-problem">{{ nameOf(p) }}: a schedule never runs. <button type="button" class="link" (click)="openPage(groupKey(p))">Fix it</button></p>
             }
           </section>
         }
 
         @if (tiles().length) {
-          <app-settings-tiles [tiles]="tiles()" [searchable]="tiles().length > 6" placeholder="Search schedules: a device or room…" (open)="openPage(+$event)" />
+          <app-settings-tiles [tiles]="tiles()" [searchable]="tiles().length > 6" placeholder="Search schedules: a device, scene or room…" (open)="openPage($event)" />
         } @else {
-          <div class="empty">No schedules yet. Create one to switch a device at a time of day, or at sunset.</div>
+          <div class="empty">No schedules yet. Create one to switch a device or run a scene at a time of day, or at sunset.</div>
         }
       }
     </div>
@@ -279,7 +295,7 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, short: ['Sun', 'Mon', 'Tue',
         <div class="hh-sheet" role="dialog" aria-modal="true" aria-labelledby="del-title" (click)="$event.stopPropagation()">
           <div class="hh-grab"></div>
           <h3 id="del-title">Delete this schedule?</h3>
-          <p>{{ s.deviceAlias }}: {{ timing(s) }}, {{ actionWord(s).toLowerCase() }}. To stop it for a while instead, pause it with its switch.</p>
+          <p>{{ nameOf(s) }}: {{ timing(s) }}, {{ actionWord(s).toLowerCase() }}. To stop it for a while instead, pause it with its switch.</p>
           <div class="hh-acts"><button type="button" (click)="deleting.set(null)">Cancel</button><button type="button" class="danger" (click)="deleteSchedule(s)">Delete</button></div>
         </div>
       </div>
@@ -293,18 +309,33 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, short: ['Sun', 'Mon', 'Tue',
           <h2 id="form-title">{{ editingId() ? 'Edit schedule' : 'New schedule' }}</h2>
 
           <div class="field">
-            <label>Device</label>
-            <select [(ngModel)]="form.deviceId" (ngModelChange)="deviceChanged()">
-              <option value="">Select a device…</option>
-              @for (d of devices(); track d.id) {
-                <option [value]="d.id">{{ d.alias }}</option>
+            <label for="sched-what">Device or scene</label>
+            <select id="sched-what" [ngModel]="formTarget()" (ngModelChange)="setTarget($event)">
+              <option value="">Select a device or scene…</option>
+              <optgroup label="Devices">
+                @for (d of devices(); track d.id) {
+                  <option [value]="'d:' + d.id">{{ d.alias }}</option>
+                }
+              </optgroup>
+              @if (scenes().length) {
+                <optgroup label="Scenes">
+                  @for (sc of scenes(); track sc.id) {
+                    <option [value]="'s:' + sc.id">{{ sc.name }}</option>
+                  }
+                </optgroup>
               }
             </select>
+            @if (formScene(); as sc) {
+              <p class="field-help">
+                Runs the scene the way the voice speaker does: protected devices, and any device someone is holding on or off, are left as they are.
+                @if (sc.alarm) { It never arms the alarm: schedules don’t, so {{ sc.name }}’s alarm part is skipped. }
+              </p>
+            }
           </div>
 
           <div class="field">
             <label>Label (optional)</label>
-            <input type="text" [(ngModel)]="form.label" [placeholder]="formVacuum() ? 'e.g. Vacuum the house' : 'e.g. Porch on at sunset'" />
+            <input type="text" [(ngModel)]="form.label" [placeholder]="formScene() ? 'e.g. Weekday mornings' : formVacuum() ? 'e.g. Vacuum the house' : 'e.g. Porch on at sunset'" />
           </div>
 
           <div class="row-2">
@@ -314,10 +345,10 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, short: ['Sun', 'Mon', 'Tue',
                 <option value="days">Days and time</option>
                 <option value="solar">Solar event</option>
                 <option value="cron">Cron (advanced)</option>
-                @if (!formVacuum()) { <option value="auto_off">Auto-off timer</option> }
+                @if (!formVacuum() && !formScene()) { <option value="auto_off">Auto-off timer</option> }
               </select>
             </div>
-            @if (form.triggerType !== 'auto_off') {
+            @if (form.triggerType !== 'auto_off' && !formScene()) {
               <div class="field">
                 <label>Action</label>
                 <select [(ngModel)]="form.state">
@@ -403,7 +434,7 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, short: ['Sun', 'Mon', 'Tue',
             </div>
           }
 
-          @if (form.triggerType !== 'auto_off' && form.state && !formVacuum()) {
+          @if (form.triggerType !== 'auto_off' && form.state && !formVacuum() && !formScene()) {
             <div class="field">
               <label for="stay-on">{{ formSpeaker() ? 'Pause after' : 'Turn off after' }} (optional)</label>
               <div class="stay-row">
@@ -499,6 +530,10 @@ export class SchedulesComponent implements OnInit, OnDestroy {
 
   private readonly _schedules = signal<Schedule[]>([]);
   private readonly _devices   = signal<Device[]>([]);
+  /** Scenes a schedule can run. */
+  readonly scenes = signal<SceneChoice[]>([]);
+  readonly groupKey = groupKey;
+  readonly nameOf = nameOf;
 
   readonly devices    = this._devices.asReadonly();
   /** Matter thermostats, each with its temperature schedule. */
@@ -507,15 +542,16 @@ export class SchedulesComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   readonly groups     = computed<ScheduleGroup[]>(() => {
-    const byDevice = new Map<number, ScheduleGroup>();
+    const byKey = new Map<string, ScheduleGroup>();
     for (const s of this._schedules()) {
-      const group = byDevice.get(s.deviceId)
-        ?? { deviceId: s.deviceId, deviceAlias: s.deviceAlias, schedules: [] };
+      const key = groupKey(s);
+      const group = byKey.get(key)
+        ?? { key, deviceId: s.sceneId ? null : s.deviceId, sceneId: s.sceneId ?? null, name: nameOf(s), schedules: [] };
       group.schedules.push(s);
-      byDevice.set(s.deviceId, group);
+      byKey.set(key, group);
     }
-    const groups = [...byDevice.values()];
-    groups.sort((a, b) => a.deviceAlias.localeCompare(b.deviceAlias));
+    const groups = [...byKey.values()];
+    groups.sort((a, b) => a.name.localeCompare(b.name));
     groups.forEach((g) => g.schedules.sort((a, b) => timingOrder(a) - timingOrder(b)));
     return groups;
   });
@@ -535,14 +571,17 @@ export class SchedulesComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((q) => {
-      // ?device=<id>, or ?thermostat=<id> from a thermostat card's link.
+      // ?device=<id>, ?scene=<id>, or ?thermostat=<id> from a thermostat card's link.
       const id = Number(q.get('device') ?? q.get('thermostat')) || null;
-      if (!id) this.openedHere = false;
-      if (id !== this.pageId()) window.scrollTo({ top: 0 });
-      this.pageId.set(id);
+      const scene = Number(q.get('scene')) || null;
+      const key = scene ? `scene-${scene}` : id ? String(id) : null;
+      if (!key) this.openedHere = false;
+      if (key !== this.pageKey()) window.scrollTo({ top: 0 });
+      this.pageKey.set(key);
     });
     this.loadSchedules();
     this.http.get<Device[]>('/api/devices').subscribe((d) => this._devices.set(d));
+    this.http.get<SceneChoice[]>('/api/scenes').subscribe({ next: (sc) => this.scenes.set(sc.map(({ id, name, alarm }) => ({ id, name, alarm: alarm ?? null }))), error: () => undefined });
     this.http.get<{ timezone?: string }>('/api/home-settings').subscribe({ next: (h) => this.timeZone.set(h.timezone), error: () => undefined });
     // The clock moves on: "in 2 h" counts down, and once something has run, its next time is fetched.
     this.timer = setInterval(() => {
@@ -559,22 +598,31 @@ export class SchedulesComponent implements OnInit, OnDestroy {
 
   // ── Pages ──────────────────────────────────────────────────────
 
-  /** The open device's page, from the address; null shows the tiles. */
-  readonly pageId = signal<number | null>(null);
+  /** The open page, from the address: "12" for a device, "scene-4" for a scene; null shows the tiles. */
+  readonly pageKey = signal<string | null>(null);
+  /** The open device's page's device id; null on a scene's page. */
+  readonly pageId = computed(() => { const k = this.pageKey(); return k && !k.startsWith('scene-') ? Number(k) : null; });
+  private readonly pageSceneId = computed(() => { const k = this.pageKey(); return k?.startsWith('scene-') ? Number(k.slice(6)) : null; });
   private openedHere = false;
   readonly pageThermostat = computed(() => this.thermostats().some((t) => t.id === this.pageId()));
-  readonly pageName = computed(() => this._devices().find((d) => d.id === this.pageId())?.alias
-    ?? this._schedules().find((s) => s.deviceId === this.pageId())?.deviceAlias ?? 'Schedules');
-  readonly pageSchedules = computed(() => this.groups().find((g) => g.deviceId === this.pageId())?.schedules ?? []);
+  readonly pageName = computed(() => {
+    const scene = this.pageSceneId();
+    if (scene) return this.scenes().find((sc) => sc.id === scene)?.name ?? this._schedules().find((s) => s.sceneId === scene)?.sceneName ?? 'Schedules';
+    return this._devices().find((d) => d.id === this.pageId())?.alias
+      ?? this._schedules().find((s) => !s.sceneId && s.deviceId === this.pageId())?.deviceAlias ?? 'Schedules';
+  });
+  readonly pageSchedules = computed(() => this.groups().find((g) => g.key === this.pageKey())?.schedules ?? []);
 
-  openPage(deviceId: number): void {
+  /** Opens a device's page ("12") or a scene's ("scene-4"). */
+  openPage(key: string): void {
     this.openedHere = true;
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { device: deviceId } });
+    const scene = key.startsWith('scene-') ? Number(key.slice(6)) : null;
+    void this.router.navigate([], { relativeTo: this.route, queryParams: scene ? { scene, device: null } : { device: Number(key), scene: null } });
   }
 
   closePage(): void {
     if (this.openedHere) { this.openedHere = false; history.back(); return; }
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { device: null, thermostat: null }, replaceUrl: true });
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { device: null, thermostat: null, scene: null }, replaceUrl: true });
   }
 
   // ── Times ──────────────────────────────────────────────────────
@@ -635,10 +683,10 @@ export class SchedulesComponent implements OnInit, OnDestroy {
       const at = Date.parse(s.next);
       const rooms = this.roomsText(s);
       const plays = s.state && s.play ? s.play.title : null;
-      if (at <= until) runs.push({ at, name: s.deviceAlias, state: s.state, verb: this.comingVerb(s), why: this.timing(s) + (rooms ? ` · ${rooms}` : '') + (plays ? ` · ${plays}` : '') });
-      if (s.state && s.stayOnMinutes) {
+      if (at <= until) runs.push({ at, name: nameOf(s), state: s.state, verb: this.comingVerb(s), why: this.timing(s) + (rooms ? ` · ${rooms}` : '') + (plays ? ` · ${plays}` : '') });
+      if (s.state && s.stayOnMinutes && !s.sceneId) {
         const off = at + s.stayOnMinutes * 60_000;
-        if (off <= until) runs.push({ at: off, name: s.deviceAlias, state: false, verb: 'off', why: `${describeDuration(s.stayOnMinutes)} after it came on` });
+        if (off <= until) runs.push({ at: off, name: nameOf(s), state: false, verb: 'off', why: `${describeDuration(s.stayOnMinutes)} after it came on` });
       }
     }
     const lines = new Map<string, { at: number; names: string[]; state: boolean; verb: string; whys: string[] }>();
@@ -665,7 +713,7 @@ export class SchedulesComponent implements OnInit, OnDestroy {
   readonly tiles = computed<SettingsTile[]>(() => {
     const devices = new Map(this._devices().map((d) => [d.id, d]));
     const out: SettingsTile[] = this.groups().filter((g) => !this.thermostats().some((t) => t.id === g.deviceId)).map((g) => {
-      const d = devices.get(g.deviceId);
+      const d = g.deviceId === null ? undefined : devices.get(g.deviceId);
       const on = g.schedules.filter((s) => s.enabled);
       const paused = g.schedules.length - on.length;
       const parts = on.slice(0, 2).map((s) => `${this.actionWord(s)} ${s.next && s.triggerType !== 'auto_off' ? this.clock(Date.parse(s.next)).replace('Midnight', 'midnight').replace('Noon', 'noon') : this.timing(s).replace(/^Every day at /, '')}`);
@@ -674,27 +722,32 @@ export class SchedulesComponent implements OnInit, OnDestroy {
         : parts.join(' · ') + (paused ? ` · ${paused} paused` : '');
       const kind = d?.power?.excluded;
       const look = g.schedules.some((s) => s.problem) ? 'problem' as const : false;
+      if (g.sceneId) {
+        return { key: g.key, name: g.name, group: 'Scenes', status, look, icon: 'brain', hue: on.length ? '#fbbf24' : '#8e9ab4',
+          words: `scene ${g.schedules.map((s) => `${s.label} ${this.timing(s)}`).join(' ')}` } satisfies SettingsTile;
+      }
       if (d && isVacuum(d)) {
-        return { key: String(g.deviceId), name: g.deviceAlias, group: 'Robot vacuum', status, look, icon: 'vacuum', hue: on.length ? '#7aa2ff' : '#8e9ab4',
+        return { key: g.key, name: g.name, group: 'Robot vacuum', status, look, icon: 'vacuum', hue: on.length ? '#7aa2ff' : '#8e9ab4',
           words: `vacuum robot clean ${d.room ?? ''} ${d.nicknames?.join(' ') ?? ''} ${g.schedules.map((s) => `${s.label} ${this.timing(s)} ${this.roomsText(s) ?? ''}`).join(' ')}` } satisfies SettingsTile;
       }
       if (d?.driverType === 'sonos') {
-        return { key: String(g.deviceId), name: g.deviceAlias, group: 'Entertainment', status, look, icon: 'speaker', hue: on.length ? '#c084fc' : '#8e9ab4',
+        return { key: g.key, name: g.name, group: 'Entertainment', status, look, icon: 'speaker', hue: on.length ? '#c084fc' : '#8e9ab4',
           words: `sonos speaker music ${d.room ?? ''} ${d.nicknames?.join(' ') ?? ''} ${g.schedules.map((s) => `${s.label} ${this.timing(s)}`).join(' ')}` } satisfies SettingsTile;
       }
       if (d?.driverType === 'lgtv') {
-        return { key: String(g.deviceId), name: g.deviceAlias, group: 'Entertainment', status, look, icon: 'tv', hue: on.length ? '#c084fc' : '#8e9ab4',
+        return { key: g.key, name: g.name, group: 'Entertainment', status, look, icon: 'tv', hue: on.length ? '#c084fc' : '#8e9ab4',
           words: `tv television ${d.room ?? ''} ${d.nicknames?.join(' ') ?? ''} ${g.schedules.map((s) => `${s.label} ${this.timing(s)}`).join(' ')}` } satisfies SettingsTile;
       }
       return {
-        key: String(g.deviceId), name: g.deviceAlias, group: kind === 'garage door' || kind === 'valve' ? 'Doors and water' : 'Lights and plugs', status, look,
+        key: g.key, name: g.name, group: kind === 'garage door' || kind === 'valve' ? 'Doors and water' : 'Lights and plugs', status, look,
         icon: kind === 'garage door' ? 'house' : kind === 'valve' ? 'drop' : 'devices',
         hue: kind === 'garage door' ? '#ff8a3d' : kind === 'valve' ? '#5ad1e6' : on.length ? '#3ddc97' : '#8e9ab4',
         words: `${d?.room ?? ''} ${d?.nicknames?.join(' ') ?? ''} ${g.schedules.map((s) => `${s.label} ${this.timing(s)}`).join(' ')}`,
       } satisfies SettingsTile;
     });
-    // Lights and plugs first; by name within each. A room is found by searching for it.
-    out.sort((a, b) => b.group.localeCompare(a.group) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+    // Scenes first, then lights and plugs; by name within each. A room is found by searching for it.
+    const first = (g: string) => (g === 'Scenes' ? 0 : 1);
+    out.sort((a, b) => first(a.group) - first(b.group) || b.group.localeCompare(a.group) || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
     for (const t of this.thermostats()) {
       out.unshift({ key: String(t.id), name: t.alias, group: 'Temperatures', icon: 'flame', hue: '#ff8a3d', status: 'Weekly temperatures', words: 'thermostat heat cool temperature' });
     }
@@ -706,6 +759,8 @@ export class SchedulesComponent implements OnInit, OnDestroy {
   private blankForm() {
     return {
       deviceId:           '' as number | '',
+      /** Set instead of deviceId for a schedule that runs a scene. */
+      sceneId:            '' as number | '',
       label:              '',
       triggerType:        'solar' as 'days' | 'solar' | 'cron' | 'auto_off',
       state:              true,
@@ -731,9 +786,11 @@ export class SchedulesComponent implements OnInit, OnDestroy {
     this.showCronHelp.update((v) => !v);
   }
 
-  openCreate(deviceId?: number): void {
-    this.form = { ...this.blankForm(), deviceId: deviceId ?? '' };
-    if (this.formVacuum()) this.form.triggerType = 'days';
+  /** A new schedule, for the device or scene whose page it's on ("12" or "scene-4"), or for either. */
+  openCreate(key?: string): void {
+    const scene = key?.startsWith('scene-') ? Number(key.slice(6)) : '';
+    this.form = { ...this.blankForm(), deviceId: key && !scene ? Number(key) : '', sceneId: scene };
+    if (this.formVacuum() || scene) this.form.triggerType = 'days';
     this.savedPlay.set(null);
     this.loadChoices();
     this.showForm.set(true);
@@ -746,7 +803,8 @@ export class SchedulesComponent implements OnInit, OnDestroy {
     // A time on some days opens as days and a time; anything else stays as its cron expression.
     const simple = s.triggerType === 'cron' ? readDaysTime(expr) : null;
     this.form = {
-      deviceId:           s.deviceId,
+      deviceId:           s.sceneId ? '' : s.deviceId ?? '',
+      sceneId:            s.sceneId ?? '',
       // An automatic label is left blank so it follows any change to the time.
       label:              s.label === this.timing(s) ? '' : s.label,
       triggerType:        simple ? 'days' : s.triggerType,
@@ -771,6 +829,29 @@ export class SchedulesComponent implements OnInit, OnDestroy {
     this.showForm.set(true);
   }
 
+  // ── Device or scene ────────────────────────────────────────────
+
+  /** The form's choice as the select's value: "d:12" or "s:4". */
+  formTarget(): string {
+    return this.form.sceneId ? `s:${this.form.sceneId}` : this.form.deviceId ? `d:${this.form.deviceId}` : '';
+  }
+
+  setTarget(v: string): void {
+    const id = Number(v.slice(2)) || '';
+    this.form.deviceId = v.startsWith('d:') ? id : '';
+    this.form.sceneId = v.startsWith('s:') ? id : '';
+    // A scene runs at a time: no auto-off, nothing to turn off after.
+    if (this.form.sceneId && this.form.triggerType === 'auto_off') this.form.triggerType = 'days';
+    this.deviceChanged();
+  }
+
+  /** The scene the form runs, if it runs one. */
+  formScene(): SceneChoice | null {
+    const id = Number(this.form.sceneId);
+    if (!id) return null;
+    return this.scenes().find((sc) => sc.id === id) ?? { id, name: this._schedules().find((s) => s.sceneId === id)?.sceneName ?? 'This scene', alarm: null };
+  }
+
   // ── Robot vacuums ──────────────────────────────────────────────
 
   /** The device the form is for, when it's a robot vacuum. */
@@ -784,7 +865,7 @@ export class SchedulesComponent implements OnInit, OnDestroy {
     return this._devices().find((x) => x.id === Number(this.form.deviceId))?.driverType === 'sonos';
   }
 
-  private isSpeakerId(id: number): boolean {
+  private isSpeakerId(id: number | null): boolean {
     return this._devices().find((x) => x.id === id)?.driverType === 'sonos';
   }
 
@@ -852,18 +933,20 @@ export class SchedulesComponent implements OnInit, OnDestroy {
     return saved?.id === id ? saved : null;
   }
 
-  private isVacuumId(id: number): boolean {
+  private isVacuumId(id: number | null): boolean {
     const d = this._devices().find((x) => x.id === id);
     return !!d && isVacuum(d);
   }
 
   /** "On" and "Off", or for a robot vacuum "Clean" and "Home", and for a Sonos "Play" and "Pause". */
   actionWord(s: Schedule): string {
+    if (s.sceneId) return 'Run';
     if (this.isSpeakerId(s.deviceId)) return s.state ? 'Play' : 'Pause';
     return this.isVacuumId(s.deviceId) ? (s.state ? 'Clean' : 'Home') : (s.state ? 'On' : 'Off');
   }
 
   private comingVerb(s: Schedule): string {
+    if (s.sceneId) return 'runs';
     if (this.isSpeakerId(s.deviceId)) return s.state ? 'plays' : 'pauses';
     return this.isVacuumId(s.deviceId) ? (s.state ? 'cleans' : 'goes home') : (s.state ? 'on' : 'off');
   }
@@ -930,8 +1013,8 @@ export class SchedulesComponent implements OnInit, OnDestroy {
   }
 
   save(): void {
-    const { deviceId, state, solarEvent, solarOffsetMinutes, durationMinutes } = this.form;
-    if (!deviceId) { this.formError.set('Device is required.'); return; }
+    const { deviceId, sceneId, state, solarEvent, solarOffsetMinutes, durationMinutes } = this.form;
+    if (!deviceId && !sceneId) { this.formError.set('Choose a device or scene.'); return; }
     // Days and a time are saved as the cron expression they make.
     if (this.form.triggerType === 'days' && this.daysCheck().problem) { this.formError.set(this.daysCheck().problem!); return; }
     const triggerType = this.form.triggerType === 'days' ? 'cron' : this.form.triggerType;
@@ -953,7 +1036,11 @@ export class SchedulesComponent implements OnInit, OnDestroy {
       durationMinutes: Number(durationMinutes),
     });
 
-    const payload = {
+    const payload = sceneId ? {
+      sceneId: Number(sceneId), label, triggerType,
+      ...(triggerType === 'solar' ? { solarEvent, solarOffsetMinutes: Number(solarOffsetMinutes) } : {}),
+      ...(triggerType === 'cron'  ? { cronExpression } : {}),
+    } : {
       deviceId: Number(deviceId), label, triggerType,
       state: triggerType === 'auto_off' ? false : state,
       ...(triggerType === 'solar'    ? { solarEvent, solarOffsetMinutes: Number(solarOffsetMinutes) } : {}),
@@ -979,7 +1066,7 @@ export class SchedulesComponent implements OnInit, OnDestroy {
         this.closeForm();
         this.loadSchedules(); // for its next run time
         // Show what was just saved, on its device's page.
-        if (this.pageId() !== result.deviceId) this.openPage(result.deviceId);
+        if (this.pageKey() !== groupKey(result)) this.openPage(groupKey(result));
         this.saving.set(false);
       },
       error: (err) => {
