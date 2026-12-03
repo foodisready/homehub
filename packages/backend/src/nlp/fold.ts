@@ -7,9 +7,12 @@
 export const normalize = (name: string) =>
   name.toLowerCase().replace(/['’]s\b/g, '').replace(/[_-]+/g, ' ').trim().replace(/^(my|the)\s+/, '');
 
-/** Simplified characters that appear in home names, as the traditional ones nicknames are written in. */
+/**
+ * Simplified characters that appear in home names, as the traditional ones nicknames are written in.
+ * And 妳 (a feminine "you" in song titles) as 你: Spotify has Beyond's 真的愛妳, said as 真的愛你 (2026-12-03).
+ */
 const S2T: Record<string, string> = Object.fromEntries(
-  [...'开開关關灯燈厅廳门門厨廚书書边邊头頭楼樓区區细細写寫办辦闭閉灭滅闩閂个個后後车車库庫阳陽卧臥风風电電视視机機热熱气氣饭飯园園帘簾间間儿兒画畫龙龍盏盞乐樂欢歡时時'.matchAll(/(.)(.)/g)]
+  [...'开開关關灯燈厅廳门門厨廚书書边邊头頭楼樓区區细細写寫办辦闭閉灭滅闩閂个個后後车車库庫阳陽卧臥风風电電视視机機热熱气氣饭飯园園帘簾间間儿兒画畫龙龍盏盞乐樂欢歡时時妳你'.matchAll(/(.)(.)/g)]
     .map(([, s, t]) => [s, t]),
 );
 

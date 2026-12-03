@@ -202,6 +202,14 @@ describe('The intercom', () => {
     const y = (await runPageCommand('叫卓羲落嚟食飯快啲落嚟', `user:${jeff}`))!;
     assert.match(y.response, /落嚟食飯快啲落嚟/);
     assert.equal(pendingAnnouncements()[0].text, '卓羲，Jeff話：落嚟食飯快啲落嚟');
+    // In the language the voice speaker heard: 跟Ethan说下来吃饭 reads as Mandarin, but a speaker that heard
+    // Cantonese is answered in Cantonese (2026-12-03). Without a heard language, the characters decide.
+    clearQueueForTests();
+    assert.match((await runPageCommand('跟Ethan说下来吃饭', 'voice', 'yue'))!.response, /^通知緊/);
+    clearQueueForTests();
+    assert.match((await runPageCommand('跟Ethan说下来吃饭', 'voice'))!.response, /^正在通知/);
+    clearQueueForTests();
+    assert.match((await runPageCommand('跟Ethan说下来吃饭', 'voice', 'en'))!.response, /^正在通知/, 'only Cantonese and Mandarin swap');
     // The AI's page tool: the same, for a way of asking the rules don't read.
     clearQueueForTests();
     const t = await runPageTool({ to: '卓羲', message: '快啲落嚟食飯' }, `user:${jeff}`, 'yue');

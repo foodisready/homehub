@@ -23,6 +23,23 @@ docker run --rm -v "$PWD/src":/app/src -v "$PWD/test-fixtures":/app/test-fixture
   sh -c 'node_modules/.bin/tsc && node --test --test-concurrency=1 --test-timeout=150000 dist/matter/*.test.js'
 ```
 
+## Before a release: replay real commands
+
+Changes to how Chat or voice read commands (`packages/backend/src/nlp`, `family/page.ts`) are checked against what people really said, so nothing that worked breaks:
+
+```bash
+cd packages/backend
+# 1. Export the last 60 days of commands from the HomeHub box (read-only; no passwords, keys or device settings).
+scp scripts/replay-commands.js homehub@homehubrpi:/tmp/ && ssh homehub@homehubrpi \
+  'docker cp /tmp/replay-commands.js homehub-backend-1:/tmp/ && docker exec homehub-backend-1 node /tmp/replay-commands.js export /data/db.sqlite 60' > /tmp/commands.json
+# 2. Read them with the released build (a worktree at its tag, built) and with this one, then compare.
+node scripts/replay-commands.js read /tmp/commands.json <released>/packages/backend/dist > old.jsonl
+node scripts/replay-commands.js read /tmp/commands.json dist > new.jsonl
+node scripts/replay-commands.js compare old.jsonl new.jsonl
+```
+
+"No longer understood" must be empty, and each "Read differently" checked. Delete the exported file afterwards: it holds what the family said.
+
 ## Frontend tests
 
 Plain logic with no Angular (such as `features/chat/chat-suggest.ts`) is tested with `*.spec.ts` files that Node runs directly: `npm run test:unit` in `packages/frontend`. Import with the `.ts` extension in those files.

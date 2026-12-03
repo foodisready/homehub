@@ -13,7 +13,7 @@ import { answerStatusQuestion } from '../nlp/status';
 import { answerStateQuestion } from '../nlp/state-question';
 import { answerIndoorQuestion } from '../nlp/indoor';
 import { spokenDegrees } from '../nlp/questions';
-import { saidOnce, spokenAnswer, writtenDegrees } from '../nlp/spoken';
+import { spokenAnswer, writtenDegrees } from '../nlp/spoken';
 import { doubtfulWeather } from '../nlp/doubt';
 import { answerAsked, answerMissed, FOLLOW_UP_MS, type Answered } from '../nlp/question-reader';
 import { requireInternalKey } from '../middleware/internal';
@@ -29,6 +29,7 @@ import { maybeFireShutoff } from '../sensors/shutoff';
 import { realInvoker, realNotifier } from '../sensors/shutoff-runtime';
 import { notifyStaleRecovery } from '../sensors/stale-check';
 import { runPowerCommand, runScheduledScene } from '../nlp/commands';
+import { commandIn } from '../nlp/voice-clean';
 import { answerVoiceAsk, askForVoice, thermostatProposal } from '../nlp/nlp.service';
 import { askText, onOrOffProposal, setPending } from '../nlp/confirm';
 import { randomUUID } from 'crypto';
@@ -141,9 +142,11 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // nameAlone: `text` is a device's name the bridge heard with no on or off word (bridges from v0.3.40).
   const { text: sent, retry, ask, lang, heard: sentHeard, questions, wake, nameAlone } = req.body as
     { text?: unknown; retry?: unknown; ask?: unknown; lang?: unknown; heard?: unknown; questions?: unknown; wake?: unknown; nameAlone?: unknown };
-  // Speech recognition can write a short command twice or more: "Good night. Good night."
-  const text = typeof sent === 'string' ? saidOnce(sent) : sent;
-  const heard = typeof sentHeard === 'string' ? saidOnce(sentHeard) : sentHeard;
+  // Speech recognition can write a short command twice or more ("Good night. Good night."), catch a sound
+  // or the wake word first (呃開廚房燈, 位老友熄油畫燈), or talk before it ("Mm-hmm. Turn on living room
+  // lights."): the command in it (voice-clean.ts).
+  const text = typeof sent === 'string' ? commandIn(sent) : sent;
+  const heard = typeof sentHeard === 'string' ? commandIn(sentHeard) : sentHeard;
   if (typeof text !== 'string' || !text.trim()) {
     return res.status(400).json({ error: '`text` is required', code: 'VALIDATION_ERROR' });
   }
@@ -197,21 +200,21 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // "Play Good Riddance in the kitchen", 喺廚房播陳奕迅嘅歌, 下一首: the Sonos speakers. What was heard, when
   // the bridge sent its own English for it.
   // "Tell the kitchen dinner is ready", 廣播食飯喇, "reply I'm coming": the intercom.
-  const paged = await runPageCommand(said ?? spoken, 'voice');
+  // Each in the language the speaker heard: Cantonese or Mandarin can't be told apart by the characters alone.
+  const paged = await runPageCommand(said ?? spoken, 'voice', language);
   if (paged) {
     recordVoiceCommand(said ?? text.trim(), true);
     if (canSay || paged.lang === 'en') return res.json(sayIt(paged, paged.lang as VoiceLanguage));
     return res.json({ handled: true, response: paged.response, actions: paged.actions });
   }
   // "I'm home", 我返嚟喇, "Tôi về rồi": ends Away mode (never disarms).
-  const home = await runHomeAgainCommand(said ?? spoken, 'voice');
+  const home = await runHomeAgainCommand(said ?? spoken, 'voice', language);
   if (home) {
     recordVoiceCommand(said ?? text.trim(), true);
     if (canSay || home.lang === 'en') return res.json(sayIt(home, home.lang as VoiceLanguage));
     return res.json({ handled: true, response: home.response, actions: home.actions });
   }
   // "Kitchen", 廚房, answering "Which speaker?": the song asked for plays there.
-  // In the language the speaker heard: Cantonese or Mandarin can't be told apart by the characters alone.
   const music = await runMusicRoomAnswer(said ?? spoken, 'voice', language) ?? await runMusicCommand(said ?? spoken, 'voice', undefined, language);
   if (music) {
     recordVoiceCommand(said ?? text.trim(), true);

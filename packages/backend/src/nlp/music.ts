@@ -14,6 +14,7 @@
 import { getDb } from '../db';
 import { logger } from '../logger';
 import { fold, hasChinese, MANDARIN } from './native-commands';
+import { asHeard } from './heard';
 import { userIdOf } from './help';
 import type { Lang } from './confirm';
 import type { ActionTaken } from './nlp.service';
@@ -663,15 +664,7 @@ export async function runMusicRoomAnswer(text: string, who: string, heard?: Lang
   return runMusicCommand(waiting.text, who, room, heard);
 }
 
-/**
- * Cantonese or Mandarin, as the voice speaker heard it, over a guess from the characters: 唱真的愛你 has
- * 的 and no Cantonese word, so it read as Mandarin, and "Which speaker?" was asked and listened for in
- * Mandarin to a Cantonese speaker (2026-12-03). Only between those two, which the words can't tell apart.
- */
-function inHeardLanguage(ask: MusicAsk, heard?: Lang | null): MusicAsk {
-  const chinese = (l?: Lang | null) => l === 'yue' || l === 'zh';
-  return heard && chinese(heard) && chinese(ask.lang) && heard !== ask.lang ? { ...ask, lang: heard } : ask;
-}
+
 
 /**
  * A music command, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice").
@@ -680,7 +673,8 @@ function inHeardLanguage(ask: MusicAsk, heard?: Lang | null): MusicAsk {
 export async function runMusicCommand(text: string, who: string, inRoom?: string, heard?: Lang | null): Promise<MusicAnswer | null> {
   let ask = readMusic(text);
   if (!ask) return null;
-  ask = inHeardLanguage(ask, heard);
+  // Cantonese or Mandarin as the voice speaker heard it (heard.ts).
+  ask = { ...ask, lang: asHeard(ask.lang, heard) };
   if (inRoom) ask = { ...ask, room: inRoom };
   return runMusicAsk(ask, who, text);
 }

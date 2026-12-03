@@ -3,6 +3,7 @@ import type { ActionTaken } from './nlp.service';
 import { awayView, endAway } from '../home/away';
 import { isActiveServer } from '../system/role';
 import { sceneFromText } from './commands';
+import { asHeard } from './heard';
 
 /**
  * "I'm home", 我返嚟喇, 我回来了, "Tôi về rồi": to Chat or the voice speaker, ends Away mode, as "I'm back"
@@ -40,10 +41,12 @@ const SAY = {
  * could turn "on my way home" into "I'm home"). Otherwise null, so a scene or anything else named so
  * runs as before. A scene named "I'm home" still runs: Away mode ends, then the scene has it (null).
  */
-export async function runHomeAgainCommand(text: string, who: string): Promise<{ response: string; actions: ActionTaken[]; lang: Lang } | null> {
+/** heard: the language the voice speaker heard, which decides between Cantonese and Mandarin (heard.ts). */
+export async function runHomeAgainCommand(text: string, who: string, heard?: Lang | null): Promise<{ response: string; actions: ActionTaken[]; lang: Lang } | null> {
   if (who === 'rewrite') return null;
-  const lang = readImHome(text);
-  if (!lang || !isActiveServer() || !awayView().active) return null;
+  const read = readImHome(text);
+  if (!read || !isActiveServer() || !awayView().active) return null;
+  const lang = asHeard(read, heard);
   const v = await endAway('voice', new Date(), who === 'voice' ? 'a voice speaker' : 'Chat');
   if (sceneFromText(text)) return null;
   const armed = !!v.alarm?.armed;

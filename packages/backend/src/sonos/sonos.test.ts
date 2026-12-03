@@ -823,6 +823,8 @@ describe('Sonos speakers', () => {
         ['hotel california play', null], ['garage play', null], ['in the kitchen', null], ['ở bếp tắt đèn', null], ['ở bếp bật đèn', null],
         ['喺廚房開燈', null], ['廚房熄燈', null],
       ];
+      // 妳 in a title is 你 (Spotify's 真的愛妳, said 真的愛你): the original over the live version.
+      assert.ok(nlp.fit('真的愛妳', '真的愛你beyond') > nlp.fit('真的愛你 - Live', '真的愛你beyond'), '真的愛妳 over the live version');
       for (const [text, want] of cases) {
         const got = nlp.readMusic(text) as Record<string, unknown> | null;
         if (!want) { assert.equal(got, null, text); continue; }

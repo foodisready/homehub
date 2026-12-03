@@ -20,6 +20,7 @@ import { playClip, speechFor } from '../sonos/clip';
 import { fold, hasChinese, MANDARIN } from '../nlp/native-commands';
 import { speakerForRoom, speakerRows, type Speaker } from '../nlp/music';
 import { userIdOf } from '../nlp/help';
+import { asHeard } from '../nlp/heard';
 import type { Lang } from '../nlp/confirm';
 import type { ActionTaken } from '../nlp/nlp.service';
 
@@ -327,9 +328,10 @@ function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | n
 }
 
 /** A page or a reply, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice"). */
-export async function runPageCommand(text: string, who: string): Promise<PageAnswer | null> {
+/** heard: the language the voice speaker heard, which decides between Cantonese and Mandarin (heard.ts). */
+export async function runPageCommand(text: string, who: string, heard?: Lang | null): Promise<PageAnswer | null> {
   const ask = readPage(text);
-  return ask ? runPageAsk(ask, who) : null;
+  return ask ? runPageAsk({ ...ask, lang: asHeard(ask.lang, heard) }, who) : null;
 }
 
 /**
