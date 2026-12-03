@@ -158,8 +158,14 @@ export async function handleMotion(token: string, occupied: boolean, now = new D
   lights.splice(0, lights.length, ...powered);
   if (lights.length === 0) return true;
 
-  // Daylight, by the sensor's light reading, the sun or the clock, as the rule chose.
-  const decision = await decideTurnOn(rule, now);
+  // Daylight, by the sensor's light reading, the sun or the clock, as the rule chose. But not the light
+  // reading just after this rule's own timer turned its lights off: the sensor still reports the lights'
+  // own light for a while (577 lux two seconds after the kitchen went dark, 2026-12-02), and someone
+  // moving then wants them back.
+  const timedOut = rule.turn_on_when === 'dark' ? lightsTimedOutAt(lights.map((l) => l.device_id)) : null;
+  const decision = timedOut !== null && now.getTime() - timedOut < LUX_AFTER_LIGHTS_MS && now.getTime() >= timedOut
+    ? { on: true as const }
+    : await decideTurnOn(rule, now);
   // With the lights already on, a reading is mostly their own light: it isn't kept as the room's
   // light level, and "left off" isn't said of lights that are on.
   const lit = lights.every((light) => getCachedState(light.device_id)?.state === true);
@@ -187,6 +193,18 @@ export async function handleMotion(token: string, occupied: boolean, now = new D
     }
   }));
   return true;
+}
+
+/** How long after its lights went off by its own timer a sensor's light reading isn't trusted. */
+export const LUX_AFTER_LIGHTS_MS = 5 * 60_000;
+
+/** When motion's own timer last turned one of these lights off, in ms; null if it hasn't. */
+function lightsTimedOutAt(deviceIds: number[]): number | null {
+  if (!deviceIds.length) return null;
+  const row = getDb().prepare(
+    `SELECT MAX(at) AS at FROM device_events WHERE kind = 'power' AND state = 0 AND source = 'motion' AND device_id IN (${deviceIds.map(() => '?').join(',')})`,
+  ).get(...deviceIds) as { at: string | null } | undefined;
+  return row?.at ? Date.parse(row.at) : null;
 }
 
 /** On, but drawing no power: cut past its switch, such as by the wall switch. */

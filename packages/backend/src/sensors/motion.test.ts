@@ -232,6 +232,27 @@ describe('motion rules', () => {
         assert.equal(rule().skipped_at, null);
       });
 
+      it('just after its own timer turned the lights off, the reading is the lights\' own: on again (2026-12-02)', async () => {
+        useSensor();
+        sensorLux = 577;
+        const off = new Date(Date.now() - 2_000);
+        db.prepare("INSERT INTO device_events (device_id, device_alias, kind, state, at, source) VALUES (?, 'Lamp', 'power', 0, ?, 'motion')").run(lightId, off.toISOString());
+        try {
+          await motion.handleMotion(token, true);
+          assert.deepEqual(calls, [{ ip: '10.0.0.1', state: true }], 'back on');
+          assert.equal(rule().skipped_at, null);
+          assert.notEqual(rule().last_lux, 577, 'not kept as the room\'s light');
+          // Later on, the reading counts again.
+          calls = [];
+          await motion.handleMotion(token, true, new Date(off.getTime() + motion.LUX_AFTER_LIGHTS_MS + 1_000));
+          assert.deepEqual(calls, [], 'bright: left off');
+          // Turned off by someone, not the timer: the reading counts.
+          db.prepare("UPDATE device_events SET source = 'app' WHERE device_id = ? AND at = ?").run(lightId, off.toISOString());
+          await motion.handleMotion(token, true);
+          assert.deepEqual(calls, []);
+        } finally { db.prepare('DELETE FROM device_events WHERE device_id = ?').run(lightId); }
+      });
+
       it('uses the rule\'s own threshold', async () => {
         useSensor();
         db.prepare('UPDATE motion_rules SET dark_below_lux = 300').run();
