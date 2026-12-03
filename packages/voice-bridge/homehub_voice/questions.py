@@ -169,10 +169,10 @@ YUE_TOMORROW = [('ting', 'jat'), ('ming', 'tin'), ('ting', 'ji'), ('ting', 'dit'
 # 把厨房温度调到21度. Its 溫度 or 度 made it a weather question, and the weather was read out (2026-12-02).
 # Only the words that set something: not 升到 or 降到, which a forecast question has (聽日溫度會降到幾多度), and
 # in Vietnamese only with nhiệt độ, a heater or the AC (not "để xem thời tiết", "đặt câu hỏi thời tiết").
-SETTING_ZH = re.compile(r'(?:調|调|較|校|設|设|轉|转|改|set)\s*(?:高|低|到|去|做|成|為|为|返|番|至)'
+SETTING_ZH = re.compile(r'(?:調|调|較|校|教|攪|搅|設|设|轉|转|改|set)\s*(?:高|低|到|去|做|成|為|为|返|番|至)'
                         r'|(?:暖|熱|热|凍|冻|冷|涼|凉|高|低)一?(?:啲|點|点|少少|些)'
                         # 調整主人房溫度68度, 主人房溫度68度: a setting, not the weather (2026-12-02).
-                        r'|^(?:調整|调整|調較|调校|調校|設定|设定)'
+                        r'|^(?:調整|调整|調較|调校|調校|設定|设定|教|攪|搅)'
                         r'|(?:溫度|温度)\s*(?:\d+|[一二兩两三四五六七八九十]+)\s*度', re.I)
 SETTING_VI = re.compile(r'^(?:chinh|dat|cai|dieu chinh|tang|giam)\b(?=.*\b(?:nhiet do|may suoi|may lanh|dieu hoa|\d+ do)\b)'
                         r'|^(?:lam am|lam mat|lam lanh)\b')

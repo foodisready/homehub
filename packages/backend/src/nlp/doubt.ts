@@ -19,8 +19,15 @@ export function namesHomeAndNumber(text: string): boolean {
   try { return placesSaid(said, thermostatPlaces(), lang).ids.length > 0; } catch { return false; }
 }
 
-/** A weather answer to what looks like a thermostat setting, with an AI to ask instead. */
+/** Answers that only read: the weather, or a room's temperature now. */
+const ONLY_READ = new Set(['get_weather', 'get_indoor_temperature']);
+
+/**
+ * The weather, or a room's temperature now, for what looks like a thermostat setting (a room with a
+ * thermostat and a number), with an AI to ask instead: 教主人房溫度到68度華氏 was answered with the
+ * bedroom's temperature (2026-12-02).
+ */
 export function doubtfulWeather(text: string, answer: { actions: { tool: string }[] } | null, aiAvailable = !!claudeInUse()): boolean {
   if (!answer || !aiAvailable) return false;
-  return answer.actions.some((a) => a.tool === 'get_weather') && namesHomeAndNumber(text);
+  return answer.actions.some((a) => ONLY_READ.has(a.tool)) && namesHomeAndNumber(text);
 }

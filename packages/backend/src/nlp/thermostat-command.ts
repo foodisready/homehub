@@ -196,6 +196,8 @@ function readChinese(text: string, places: Place[], heardAs?: string | null): Te
   let m: RegExpExecArray | null;
   // Said in any order, read in one (2026-12-02): 調整 and 設定 are 調; 主人房較溫度68度 is 主人房溫度較68度;
   // 較高主人房溫度 is 主人房溫度較高. Only for reading: lang is from what was said.
+  // 教 and 攪 sound like 較 (gaau) and keyboards pick them: 教主人房溫度到68度華氏 (2026-12-02).
+  if (/溫度|温度|度/.test(t)) t = t.replace(/[教攪搅]/g, '較');
   t = t.replace(/調整|调整|調較|调校|調校|設定|设定/g, (w) => (/[设调]/.test(w) ? '调' : '調'))
     .replace(/^(.+?)(調|调|較|校|設|设|改)(溫度|温度)/, '$1$3$2')
     .replace(/^((?:調|调|較|校)(?:高|低))(.+?(?:溫度|温度))(.*)$/, '$2$1$3');

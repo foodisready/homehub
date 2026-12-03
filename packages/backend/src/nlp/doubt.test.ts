@@ -32,6 +32,8 @@ describe('a doubtful weather answer', () => {
     assert.equal(doubtfulWeather('調整主人房溫度68度華氏', weather, true), true);
     assert.equal(doubtfulWeather('調整主人房溫度68度華氏', weather, false), false, 'no AI: the answer stands');
     assert.equal(doubtfulWeather('調整主人房溫度68度華氏', { actions: [{ tool: 'set_thermostat' }] }, true), false, 'not the weather');
+    assert.equal(doubtfulWeather('啊主人房溫度到68度華氏', { actions: [{ tool: 'get_indoor_temperature' }] }, true), true, 'a room\'s temperature now, for a setting');
+    assert.equal(doubtfulWeather('主人房溫度幾多度', { actions: [{ tool: 'get_indoor_temperature' }] }, true), false, 'asked: no number');
     assert.equal(doubtfulWeather('而家幾多度', weather, true), false);
     assert.equal(doubtfulWeather('anything', null, true), false);
   });

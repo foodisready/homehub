@@ -67,7 +67,7 @@ class KindTest(unittest.TestCase):
     def test_setting_a_thermostat_is_a_command_not_the_weather(self):
         # 溫度 and 度 made these weather questions, and the weather was read out (2026-12-02).
         for text in ['樓上溫度調高兩度', '廚房調到六十九度', '主人房溫度較到七十度', '主人房暖啲', '廚房凍一啲',
-                     '調整主人房溫度68度華氏', '主人房溫度六十八度']:
+                     '調整主人房溫度68度華氏', '主人房溫度六十八度', '教主人房溫度到68度華氏']:
             self.assertIsNone(q.yue_kind(text), text)
         for text in ['把厨房温度调到21度', '主卧冷一点', '温度调低一点', '设定厨房温度21度']:
             self.assertIsNone(q.zh_kind(text), text)
