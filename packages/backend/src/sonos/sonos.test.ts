@@ -783,6 +783,9 @@ describe('Sonos speakers', () => {
         ['唱沉默是金許冠傑張國榮喺廚房喇叭', { op: 'play', what: '沉默是金許冠傑張國榮', room: '廚房喇叭', lang: 'yue' }],
         ['枪沉默是金许冠杰张国荣喺厨房喇叭。', { op: 'play', what: '沉默是金许冠杰张国荣', room: '厨房喇叭', lang: 'yue' }],
         ['喺廚房唱首十年', { op: 'play', what: '十年', room: '廚房' }], ['唱片', null],
+        // 的 inside a title isn't "by" (2026-12-03): 真的愛你 is one song, not 愛你 by 真.
+        ['唱真的愛你beyond喺廚房', { op: 'play', what: '真的愛你beyond', by: undefined, room: '廚房' }],
+        ['播陳奕迅的十年', { op: 'play', what: '十年', by: '陳奕迅' }],
         // The room first, with no 喺 (from Chat, 2026-12-02): a speaker word or a room with a speaker.
         ['廚房喇叭唱沉默是金許冠傑', { op: 'play', what: '沉默是金許冠傑', room: '廚房喇叭', lang: 'yue' }],
         ['廚房喇叭播沉默是金許冠傑張國榮', { op: 'play', what: '沉默是金許冠傑張國榮', room: '廚房喇叭' }],
@@ -896,6 +899,15 @@ describe('Sonos speakers', () => {
         await nlp.runMusicCommand('播陳奕迅嘅歌', 'voice');
         assert.equal((await nlp.runMusicRoomAnswer(said, 'voice'))?.response, '喺 Kitchen Sonos 播緊歌單「陳奕迅 精選」。', said);
       }
+      // 唱真的愛你beyond, heard by a speaker listening for Cantonese (2026-12-03): 的 made it read as
+      // Mandarin, so it asked in Mandarin. Asked in the language the speaker heard; Chat still guesses.
+      sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
+      assert.equal((await nlp.runMusicCommand('唱真的愛你beyond', 'voice', undefined, 'yue'))!.response, '邊間房嘅喇叭？例如廚房。');
+      // Answered in Cantonese too (this test's Spotify doesn't have the song).
+      assert.equal((await nlp.runMusicRoomAnswer('廚房', 'voice', 'yue'))!.response, '喺 Sonos 最愛同 Spotify 都搵唔到「真的愛你beyond」。');
+      sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
+      assert.equal((await nlp.runMusicCommand('唱真的愛你beyond', 'voice'))!.response, '哪个房间的音箱？比如厨房。', 'no language heard: the characters decide');
+      await nlp.runMusicRoomAnswer('厨房', 'voice');
       sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
       await nlp.runMusicCommand('播陳奕迅嘅歌', 'voice');
       assert.equal(await nlp.runMusicRoomAnswer('開廚房燈', 'voice'), null, 'a command naming the room is still that command');

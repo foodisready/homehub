@@ -211,7 +211,8 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     return res.json({ handled: true, response: home.response, actions: home.actions });
   }
   // "Kitchen", 廚房, answering "Which speaker?": the song asked for plays there.
-  const music = await runMusicRoomAnswer(said ?? spoken, 'voice') ?? await runMusicCommand(said ?? spoken, 'voice');
+  // In the language the speaker heard: Cantonese or Mandarin can't be told apart by the characters alone.
+  const music = await runMusicRoomAnswer(said ?? spoken, 'voice', language) ?? await runMusicCommand(said ?? spoken, 'voice', undefined, language);
   if (music) {
     recordVoiceCommand(said ?? text.trim(), true);
     // listen: the speaker listens for the room without the wake word (bridges from v0.3.83; others ignore it).

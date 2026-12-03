@@ -126,7 +126,8 @@ function chineseWhat(raw: string): { what: string; kind?: MusicKind; by?: string
   w = w.replace(/\s+/g, ' ').trim();
   let m: RegExpExecArray | null;
   if (!kind && (m = /^(.+?)(?:嘅|的)(?:歌|音樂|音乐|嘢)$/.exec(w))) return { what: m[1].trim(), kind: 'artist' };
-  if ((m = /^(.+?)(?:唱)?(?:嘅|的)(.+)$/.exec(w))) return { what: m[2].trim(), by: m[1].trim(), ...(kind ? { kind } : {}) };
+  // An artist is two characters or more: 真的愛你 is one title, not 愛你 by 真 (2026-12-03).
+  if ((m = /^(.{2,}?)(?:唱)?(?:嘅|的)(.+)$/.exec(w))) return { what: m[2].trim(), by: m[1].trim(), ...(kind ? { kind } : {}) };
   if (!w || /^(?:歌|音樂|音乐)$/.test(w)) return null;
   return { what: w, ...(kind ? { kind } : { kind: /^(?:首|一首)/.test(raw) ? 'track' : undefined }) };
 }
@@ -647,7 +648,7 @@ function onlyARoom(room: string): boolean {
  * The answer to "Which speaker?", within a minute of it: the song asked for, played in the room said.
  * Null for anything that isn't one of the speakers, which is then taken as usual.
  */
-export async function runMusicRoomAnswer(text: string, who: string): Promise<MusicAnswer | null> {
+export async function runMusicRoomAnswer(text: string, who: string, heard?: Lang | null): Promise<MusicAnswer | null> {
   const waiting = awaitingRoom.get(who);
   if (!waiting) return null;
   if (Date.now() - waiting.at > WHICH_MS) { awaitingRoom.delete(who); return null; }
@@ -659,16 +660,27 @@ export async function runMusicRoomAnswer(text: string, who: string): Promise<Mus
   const sonos = speakerForRoom(room, allSpeakers(), true) ?? (loose ? speakerForRoom(room, allSpeakers()) : null);
   if (!sonos && !(onlyARoom(room) && await connectFor(room, who))) return null;
   awaitingRoom.delete(who);
-  return runMusicCommand(waiting.text, who, room);
+  return runMusicCommand(waiting.text, who, room, heard);
+}
+
+/**
+ * Cantonese or Mandarin, as the voice speaker heard it, over a guess from the characters: 唱真的愛你 has
+ * 的 and no Cantonese word, so it read as Mandarin, and "Which speaker?" was asked and listened for in
+ * Mandarin to a Cantonese speaker (2026-12-03). Only between those two, which the words can't tell apart.
+ */
+function inHeardLanguage(ask: MusicAsk, heard?: Lang | null): MusicAsk {
+  const chinese = (l?: Lang | null) => l === 'yue' || l === 'zh';
+  return heard && chinese(heard) && chinese(ask.lang) && heard !== ask.lang ? { ...ask, lang: heard } : ask;
 }
 
 /**
  * A music command, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice").
  * inRoom: the room, said in answer to "Which speaker?".
  */
-export async function runMusicCommand(text: string, who: string, inRoom?: string): Promise<MusicAnswer | null> {
+export async function runMusicCommand(text: string, who: string, inRoom?: string, heard?: Lang | null): Promise<MusicAnswer | null> {
   let ask = readMusic(text);
   if (!ask) return null;
+  ask = inHeardLanguage(ask, heard);
   if (inRoom) ask = { ...ask, room: inRoom };
   return runMusicAsk(ask, who, text);
 }
