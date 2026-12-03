@@ -72,12 +72,15 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
     .icon-btn.selected { border-color:var(--accent); background:rgba(59,130,246,0.15); }
     .device-action-row { display:flex; align-items:center; gap:0.75rem; padding:0.4rem 0; border-bottom:1px solid var(--border); }
     .device-action-row:last-child { border-bottom:none; }
-    .device-name { flex:1; font-size:0.88rem; }
+    .device-name { flex:1; font-size:0.88rem; font-weight:600; }
+    .device-action-row.skipped .device-name { font-weight:400; color:var(--text-muted); }
     .state-toggle { display:flex; gap:0.3rem; }
-    .state-btn { padding:0.2rem 0.6rem; font-size:0.8rem; background:var(--surface); border:1px solid var(--border); color:var(--text-muted); }
-    .state-btn.active-on  { background:#14532d; border-color:var(--green); color:var(--green); }
-    .state-btn.active-off { background:#1c1917; border-color:var(--border); color:var(--text-muted); }
-    .state-btn.skip { opacity:0.5; }
+    .state-btn { padding:0.2rem 0.6rem; font-size:0.8rem; background:transparent; border:1px solid var(--border); color:var(--text-muted); }
+    .state-btn.active-on  { background:#16a34a; border-color:#16a34a; color:#fff; font-weight:600; }
+    .state-btn.active-off { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+    .state-btn.skip { opacity:0.6; }
+    .state-btn.skip.active-skip { opacity:1; border-color:var(--text-muted); }
+    .in-scene { font-weight:400; }
     .play-pick { padding:0 0 0.5rem; border-bottom:1px solid var(--border); }
     .play-pick { display:flex; gap:0.4rem; flex-wrap:wrap; }
     .play-pick select { font-size:0.82rem; flex:1 1 12rem; width:auto; }
@@ -172,14 +175,14 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
           </div>
 
           <div class="field">
-            <label>Device actions</label>
+            <label>Device actions <span class="in-scene">· {{ inSceneCount() === 1 ? '1 device' : inSceneCount() + ' devices' }} in this scene</span></label>
             @for (d of formDevices(); track d.id) {
-              <div class="device-action-row">
+              <div class="device-action-row" [class.skipped]="actionState(d.id) === null">
                 <span class="device-name">{{ d.alias }}</span>
                 <div class="state-toggle">
-                  <button class="state-btn" [class.active-on]="actionState(d.id) === true" (click)="setAction(d.id, true)">{{ d.driverType === 'wyze' ? 'Resume' : d.driverType === 'roomba' ? 'Clean' : d.driverType === 'sonos' ? 'Play' : 'On' }}</button>
-                  <button class="state-btn" [class.active-off]="actionState(d.id) === false" (click)="setAction(d.id, false)">{{ d.driverType === 'wyze' || d.driverType === 'sonos' ? 'Pause' : d.driverType === 'roomba' ? 'Send home' : 'Off' }}</button>
-                  <button class="state-btn skip" [class.active-off]="actionState(d.id) === null" (click)="setAction(d.id, null)">Skip</button>
+                  <button class="state-btn" [class.active-on]="actionState(d.id) === true" [attr.aria-pressed]="actionState(d.id) === true" (click)="setAction(d.id, true)">{{ d.driverType === 'wyze' ? 'Resume' : d.driverType === 'roomba' ? 'Clean' : d.driverType === 'sonos' ? 'Play' : 'On' }}</button>
+                  <button class="state-btn" [class.active-off]="actionState(d.id) === false" [attr.aria-pressed]="actionState(d.id) === false" (click)="setAction(d.id, false)">{{ d.driverType === 'wyze' || d.driverType === 'sonos' ? 'Pause' : d.driverType === 'roomba' ? 'Send home' : 'Off' }}</button>
+                  <button class="state-btn skip" [class.active-skip]="actionState(d.id) === null" [attr.aria-pressed]="actionState(d.id) === null" (click)="setAction(d.id, null)">Skip</button>
                 </div>
               </div>
               @if (d.driverType === 'sonos' && actionState(d.id) === true) {
@@ -303,6 +306,12 @@ export class ScenesComponent implements OnInit {
 
   private _voiceErr(id: number, msg: string): void {
     this.voiceError.update((e) => ({ ...e, [id]: msg }));
+  }
+
+  /** How many devices the scene being edited switches (not skipped). */
+  inSceneCount(): number {
+    this.actionsChanged();
+    return this.actionMap.size;
   }
 
   actionState(deviceId: number): boolean | null {
