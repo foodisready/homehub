@@ -56,7 +56,7 @@ awayRouter.post('/end', async (req: Request, res: Response) => {
   } catch (err) { fail(res, err); }
 });
 
-// PUT /api/away/settings  { water?, cameras?, family?, lights?, warmUpMinutes?, thermostats? } — admin
+// PUT /api/away/settings  { water?, cameras?, family?, lights?, warmUpMinutes?, thermostats?, pauseCameras? } — admin
 awayRouter.put('/settings', requireAdmin, (req: Request, res: Response) => {
   try { saveAwaySettings(req.body); res.json(awayView()); } catch (err) { fail(res, err); }
 });

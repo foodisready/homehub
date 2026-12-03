@@ -12,6 +12,8 @@ interface AwaySettings {
   water: boolean; cameras: boolean; family: boolean;
   lights: number[];
   warmUpMinutes: number;
+  /** Cameras paused when you're home, however they were turned on. */
+  pauseCameras?: number[];
 }
 type AwayArm = 'none' | 'away' | 'stay';
 type ArmedAs = 'away' | 'stay' | 'night';
@@ -32,6 +34,7 @@ interface AwayView {
   thermostats: { id: number; alias: string; away: Targets; allowed: { low: number; high: number }; set: boolean; heats: boolean; cools: boolean }[];
   has: { water: boolean; cameras: boolean; family: boolean };
   lamps: { id: number; alias: string; room: string | null }[];
+  cameras?: { id: number; alias: string }[];
   /** Null when HomeHub isn't connected to Alarm.com. */
   alarm: { armed: ArmedAs | null; choice: AwayArm; canDisarm: boolean } | null;
   armNote?: string;
@@ -237,6 +240,15 @@ export function fromWallClock(value: string, tz: string): Date | null {
               }
               @if (view()!.has.cameras) {
                 <label class="check" style="margin-top:0.6rem"><input type="checkbox" [disabled]="!isAdmin()" [ngModel]="d.settings.cameras" (ngModelChange)="patchSettings({ cameras: $event })" /> Resume paused cameras</label>
+                @if (view()!.cameras?.length) {
+                  <div class="section-title" style="margin-top:0.8rem">When you’re home, pause</div>
+                  <div class="lamps">
+                    @for (c of view()!.cameras!; track c.id) {
+                      <button type="button" [disabled]="!isAdmin()" [attr.aria-pressed]="(d.settings.pauseCameras ?? []).includes(c.id)" (click)="togglePauseCamera(c.id)">{{ c.alias }}</button>
+                    }
+                  </div>
+                  <p class="help">@if (isAdmin()) { Tap a camera to choose it: it turns blue. }When the alarm is disarmed or you tap I’m back, these are paused, however they were turned on. Others are paused only if Away mode resumed them. “I’m home” said to a speaker pauses only the ones Away mode resumed, since anyone nearby could say it.</p>
+                }
               }
               @if (view()!.has.family) {
                 <label class="check" style="margin-top:0.6rem"><input type="checkbox" [disabled]="!isAdmin()" [ngModel]="d.settings.family" (ngModelChange)="patchSettings({ family: $event })" /> Pause check-ins and spoken reminders</label>
@@ -366,6 +378,13 @@ export class AwayComponent implements OnInit, OnDestroy {
     const d = this.dialog();
     if (d) this.dialog.set({ ...d, settings: { ...d.settings, ...change } });
   }
+  togglePauseCamera(id: number): void {
+    const d = this.dialog();
+    if (!d) return;
+    const now = d.settings.pauseCameras ?? [];
+    this.patchSettings({ pauseCameras: now.includes(id) ? now.filter((x) => x !== id) : [...now, id] });
+  }
+
   toggleLamp(id: number): void {
     const d = this.dialog();
     if (!d) return;

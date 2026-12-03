@@ -447,6 +447,33 @@ describe('Away mode', () => {
       }
     });
 
+    it('pauses the cameras chosen for when you’re home, however they were turned on; not when “I’m home” is only said (2026-12-02)', async () => {
+      const { noteState } = await import('../kasa/device.cache');
+      const add = db.prepare("INSERT INTO devices (alias, ip, room, driver_type) VALUES (?, ?, 'Inside', 'wyze')");
+      const living = Number(add.run('Living room camera', '10.0.0.21').lastInsertRowid);
+      const yoda = Number(add.run('Yoda Cam', '10.0.0.22').lastInsertRowid);
+      const ours = (x: { ip: string }) => x.ip === '10.0.0.21' || x.ip === '10.0.0.22';
+      try {
+        a.saveAwaySettings({ pauseCameras: [living] });
+        assert.throws(() => a.saveAwaySettings({ pauseCameras: [lampId] }), /isn’t a camera/);
+        // Both on before Away mode (a scene): it resumes neither.
+        noteState(living, true); noteState(yoda, true);
+        await a.startAway({}, null, at(16, 9));
+        switched.length = 0;
+        await a.endAway('disarm', at(17, 9));
+        assert.deepEqual(switched.filter(ours), [{ ip: '10.0.0.21', state: false }], 'the chosen one paused; Yoda Cam stays on');
+        // Said "I'm home": only what it resumed itself.
+        noteState(living, true);
+        await a.startAway({}, null, at(18, 9));
+        switched.length = 0;
+        await a.endAway('voice', at(19, 9), 'the kitchen speaker');
+        assert.deepEqual(switched.filter(ours), [], 'anyone near a speaker could say it');
+      } finally {
+        a.saveAwaySettings({ pauseCameras: [] });
+        db.prepare('DELETE FROM devices WHERE id IN (?, ?)').run(living, yoda);
+      }
+    });
+
     it('asks “Is that you?” when a garage door opens, at most every 15 minutes, and ends nothing', async () => {
       let doors = [{ key: 'garage:1', name: 'Garage door', open: false as boolean | null }];
       a.setAwayDeps({ read: async () => view, change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; }, doors: () => doors });

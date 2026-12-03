@@ -734,7 +734,7 @@ Away mode also ends when the alarm goes from armed to disarmed any other way (ke
 
 ### `PUT /api/away/settings` — `admin` only
 
-`{ water?, cameras?, family?, lights?, warmUpMinutes?, thermostats? }`.
+`{ water?, cameras?, family?, lights?, warmUpMinutes?, thermostats?, pauseCameras? }`. `pauseCameras`: Wyze camera ids paused when Away mode ends by a disarm or I'm back, however they were turned on (`400` for a device that isn't one); not when it ends by voice. `GET /api/away` lists them as `cameras: [{ id, alias }]`.
 
 ## First-run setup — `admin` only
 

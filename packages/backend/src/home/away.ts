@@ -60,9 +60,14 @@ export interface AwaySettings {
   lights: number[];
   /** How long before you're back it ends, to warm or cool the house. */
   warmUpMinutes: number;
+  /**
+   * Cameras paused when you're home, however they were turned on (a scene, the app). Others are paused
+   * only if Away mode resumed them. Not when "I'm home" is only said: anyone near a speaker could.
+   */
+  pauseCameras: number[];
 }
 
-export const DEFAULT_SETTINGS: AwaySettings = { thermostats: {}, water: true, cameras: true, family: true, lights: [], warmUpMinutes: 60 };
+export const DEFAULT_SETTINGS: AwaySettings = { thermostats: {}, water: true, cameras: true, family: true, lights: [], warmUpMinutes: 60, pauseCameras: [] };
 export const MAX_AWAY_DAYS = 90;
 export const MAX_WARM_UP = 240;
 const TICK_MS = 30_000;
@@ -128,7 +133,7 @@ const state = () => read<AwayState>(AWAY_STATE_KEY);
 
 export function getAwaySettings(): AwaySettings {
   const saved = read<Partial<AwaySettings>>(AWAY_SETTINGS_KEY) ?? {};
-  return { ...DEFAULT_SETTINGS, ...saved, thermostats: { ...(saved.thermostats ?? {}) }, lights: [...(saved.lights ?? [])] };
+  return { ...DEFAULT_SETTINGS, ...saved, thermostats: { ...(saved.thermostats ?? {}) }, lights: [...(saved.lights ?? [])], pauseCameras: [...(saved.pauseCameras ?? [])] };
 }
 
 // ── Devices ────────────────────────────────────────────────────────
@@ -202,6 +207,17 @@ export function saveAwaySettings(input: unknown): AwaySettings {
       if (!mayLight(d)) throw new AwayError(`${d.alias} can’t be used for lived-in lights: it’s protected or a thermostat.`);
     }
     out.lights = ids;
+  }
+  if (v.pauseCameras !== undefined) {
+    if (!Array.isArray(v.pauseCameras) || !v.pauseCameras.every((x) => Number.isInteger(x))) throw new AwayError('pauseCameras must be a list of device ids.');
+    const ids = [...new Set(v.pauseCameras as number[])];
+    const found = devices(ids);
+    for (const id of ids) {
+      const d = found.find((x) => x.id === id);
+      if (!d) throw new AwayError(`There’s no device ${id}.`);
+      if (d.driver_type !== 'wyze') throw new AwayError(`${d.alias} isn’t a camera HomeHub can pause.`);
+    }
+    out.pauseCameras = ids;
   }
   if (v.thermostats !== undefined) {
     if (typeof v.thermostats !== 'object' || v.thermostats === null || Array.isArray(v.thermostats)) throw new AwayError('thermostats must be an object.');
@@ -390,7 +406,7 @@ async function runRestore(now: Date): Promise<void> {
   for (const d of devices(r.lamps ?? [])) {
     try { await withActivity({ source: 'away', detail: 'Away mode ended' }, () => applyPower(d, false)); } catch { /* left as is */ }
   }
-  // Cameras it resumed, and still on, are paused again, once: someone is home. Ones already on before stay on.
+  // Cameras it resumed, and those chosen to pause when home, still on: paused, once. Others stay as they are.
   for (const d of devices(r.cameras ?? []).filter((x) => x.driver_type === 'wyze' && getCachedState(x.id)?.state !== false)) {
     try {
       await withActivity({ source: 'away', detail: 'paused again: home' }, () => applyPower(d, false));
@@ -608,7 +624,10 @@ async function end(why: AwayEnd, now: Date, said?: string): Promise<AwayView> {
   if (!s) return awayView();
   write(AWAY_STATE_KEY, null);
   const lamps = Object.keys(s.lights).filter((k) => s.lights[k]).map(Number);
-  queueRestore(s.applied, s.before, lamps, now, s.cameras ?? []);
+  // The cameras it resumed, and, unless "I'm home" was only said, the ones chosen to pause when home.
+  const chosen = why === 'voice' ? [] : getAwaySettings().pauseCameras;
+  const cameras = [...new Set([...(s.cameras ?? []), ...chosen])];
+  queueRestore(s.applied, s.before, lamps, now, cameras);
   logger.info({ why }, 'Away mode off: someone is home');
 
   // Paused automations leave devices alone; it's all put back once they resume.
@@ -733,6 +752,8 @@ export interface AwayView {
   has: { water: boolean; cameras: boolean; family: boolean };
   /** Devices that may be lived-in lights. */
   lamps: { id: number; alias: string; room: string | null }[];
+  /** Cameras HomeHub can pause, for "When you're home, pause". */
+  cameras: { id: number; alias: string }[];
   /**
    * The alarm, when HomeHub is connected to Alarm.com (else null): how it's armed now, and the choice
    * last made when starting Away mode, offered again.
@@ -784,6 +805,7 @@ export function awayView(): AwayView {
       away: awayTargets(id, settings), allowed: rangesOf(id).allowed, set: !!s?.applied.includes(id),
       ...capabilities(id),
     })),
+    cameras: devices().filter((d) => d.driver_type === 'wyze').map((d) => ({ id: d.id, alias: d.alias })),
     has: {
       water: count("SELECT COUNT(*) n FROM sensors WHERE type = 'flow'") > 0,
       cameras: count("SELECT COUNT(*) n FROM devices WHERE driver_type = 'wyze'") > 0,
