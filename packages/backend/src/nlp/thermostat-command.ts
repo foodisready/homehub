@@ -205,6 +205,18 @@ function readChinese(text: string, places: Place[], heardAs?: string | null): Te
     const side = /暖氣|暖气/.test(what) ? 'heat' : /冷氣|冷气|空調|空调/.test(what) ? 'cool' : null;
     return { lang, ask: { kind: 'set', value, unit: unitOf(scale1 ?? scale2 ?? letter?.toUpperCase()), side }, ids: where.ids, ...(where.all ? { all: true } : {}), ...(where.nowhere ? { nowhere: where.nowhere } : {}) };
   }
+  // 調整主人房溫度68度華氏, 设定厨房温度到21度: the verb first (missed in Chat, 2026-12-02, and taken for the
+  // weather). And 主人房溫度68度 with no verb, only with a temperature word, so a room and a number alone isn't one.
+  m = new RegExp(`^(?:(調整|调整|調較|调校|調校|設定|设定|調|调|設|设|較|校|改|set))?(.*?)${ZH_TO}?${ZH_SCALE}?${ZH_NUM}度${ZH_SCALE}?([FfCc])?$`).exec(t);
+  if (m && (m[1] || new RegExp(ZH_TEMP.source, 'i').test(m[2]))) {
+    const [, , what, scale1, n, scale2, letter] = m;
+    const value = chineseNumber(n);
+    const where = what ? zhWhere(what, places) : null;
+    if (value !== null && where && (where.ids.length || where.all || where.temp)) {
+      const side = /暖氣|暖气/.test(what) ? 'heat' : /冷氣|冷气|空調|空调/.test(what) ? 'cool' : null;
+      return { lang, ask: { kind: 'set', value, unit: unitOf(scale1 ?? scale2 ?? letter?.toUpperCase()), side }, ids: where.ids, ...(where.all ? { all: true } : {}), ...(where.nowhere ? { nowhere: where.nowhere } : {}) };
+    }
+  }
 
   // 主人房暖啲, 廚房凍一啲, 卧室冷一点, 樓上溫度調高兩度, 把温度调低一点.
   m = /^(.*?)((?:調|调|較|校|再)?(?:暖和|暖|熱|热|高|升高|升|加高|凍|冻|冷|涼快|凉快|涼|凉|低|降低|降|減|减))(?:多|返|番)?(?:一|少少|少许|少許)?(?:啲|點|点|些)?(?:(\d{1,2}|[一二兩两三四五])度)?$/.exec(t);

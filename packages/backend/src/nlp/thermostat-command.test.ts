@@ -93,6 +93,14 @@ describe('setting a thermostat by Chat or voice', () => {
     assert.deepEqual(read('tăng nhiệt độ phòng ngủ 2 độ'), { lang: 'vi', ask: { kind: 'step', up: true, by: 2, unit: null }, ids: [39] });
   });
 
+  it('the verb first, or no verb with 溫度 (from Chat, 2026-12-02: taken for the weather)', () => {
+    assert.deepEqual(read('調整主人房溫度68度華氏'), { lang: 'yue', ask: { kind: 'set', value: 68, unit: 'F', side: null }, ids: [39] });
+    assert.deepEqual(read('设定厨房温度到21度'), { lang: 'zh', ask: { kind: 'set', value: 21, unit: null, side: null }, ids: [38] });
+    assert.deepEqual(read('調主人房去七十度'), { lang: 'yue', ask: { kind: 'set', value: 70, unit: null, side: null }, ids: [39] });
+    assert.deepEqual(read('主人房溫度68度'), { lang: 'yue', ask: { kind: 'set', value: 68, unit: null, side: null }, ids: [39] });
+    for (const t of ['主人房68度', '主人房而家溫度68度', '而家幾多度', '今日最高68度', '主人房溫度幾多度']) assert.equal(read(t), null, t);
+  });
+
   it('Vietnamese down is down, and a light is never a thermostat (review, 2026-12-02)', async () => {
     for (const [t, up] of [['giảm nhiệt độ bếp', false], ['làm mát bếp', false], ['làm lạnh bếp', false], ['chỉnh xuống nhiệt độ bếp', false],
       ['tăng nhiệt độ bếp', true], ['làm ấm bếp', true], ['chỉnh lên nhiệt độ bếp', true]] as const) {
