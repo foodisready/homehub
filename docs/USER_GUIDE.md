@@ -46,6 +46,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 - [Call for help (SOS)](#call-for-help-sos)
 - [Scenes](#scenes)
   - [Arm the alarm with a scene](#arm-the-alarm-with-a-scene)
+  - [Each person's own scene](#each-persons-own-scene)
   - [Pause cameras by voice](#pause-cameras-by-voice)
 - [Motion lights](#motion-lights)
   - [Several lights from one sensor](#several-lights-from-one-sensor)
@@ -821,6 +822,15 @@ Whichever you choose:
 - AI assistants can't arm it through a scene.
 
 The answer, on the Scenes page, the wall display, in Chat or by voice, ends with what the alarm did, such as "Arming the alarm: Stay." The alarm's history names the person and the scene, such as "Anna (scene Good night)". Arming Away from a scene doesn't start HomeHub's [Away mode](#away-mode).
+
+### Each person's own scene
+
+The same words can do something different for each person. When Brenden says "good night", it can turn off only his lamps, while yours turns off the bedroom lamps, plays sleep music and arms the alarm.
+
+1. Make a scene for that person, such as **Brenden good night**, with their devices.
+2. In **Settings → People** (administrators only), under that person, select **+ Their own scene**. Choose **When they say Good night, run Brenden good night**. It's saved straight away.
+
+This works when HomeHub knows who's asking: through **Siri on their own iPhone or iPad** (their own Siri key, see [Siri on iPhone and iPad](#siri-on-iphone-and-ipad)), or in **Chat** signed in as themselves. A voice speaker can't tell voices apart, so it runs the house's Good night, and so does anyone without their own. Tapping a scene runs the scene you tapped. The answer names the scene that ran, such as "Ran Brenden good night", and their scene keeps its own settings: it arms the alarm only if it's set to.
 
 ### Pause cameras by voice
 

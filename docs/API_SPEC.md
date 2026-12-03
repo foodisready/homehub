@@ -626,7 +626,7 @@ Total live wattage across all online devices.
   { "id": 2, "name": "jeff", "role": "member", "created_at": "2026-03-10 00:00:00", "home_only": true, "last_seen_at": null, "last_seen_where": null, "nicknames": ["卓羲"] }
 ]
 ```
-`last_seen_where`: `home` (the home network), `tailscale` (through Tailscale), `internet`, or `local` (HomeHub itself). Written at most once a minute per person, and at once when the place changes. Worked out from the connection and the headers HomeHub's nginx and `tailscale serve` add (backend `auth/where.ts`), never from what the browser sends.
+Each person also has `personal_scenes`: `[{ sceneId, runSceneId }]` (see `PUT /api/users/:id/personal-scenes`). `last_seen_where`: `home` (the home network), `tailscale` (through Tailscale), `internet`, or `local` (HomeHub itself). Written at most once a minute per person, and at once when the place changes. Worked out from the connection and the headers HomeHub's nginx and `tailscale serve` add (backend `auth/where.ts`), never from what the browser sends.
 
 ### `PATCH /api/users/:id/home-only` — `admin` only
 **Body** `{ "homeOnly": true }` — **Response 200** `{ "id": 2, "homeOnly": true }`. `400` for an admin (they can't be limited) or a value that isn't true or false; `404` for no such person.
@@ -635,6 +635,9 @@ With it on, that person's requests from anywhere but home (`/api/*`, sign-in, re
 
 ### `PUT /api/users/:id/nicknames` — own account or `admin`
 **Body** `{ "nicknames": ["卓羲", "Little E"] }` — **Response 200** `{ "id": 2, "nicknames": ["卓羲", "Little E"] }`, trimmed and each once. What the family calls them: the intercom pages them by these too (`叫卓羲落嚟食飯`, on the speakers and their phone), said back by the nickname used. `400` for more than 10, one over 30 characters, one under 2 letters, one that's a room or speaker, everyone (大家, everyone) or a word like "me", or one that's another person's name or nickname, compared as the intercom compares names (`"“卓羲” is already Ethan’s."`); `403` for someone else's, not as an admin; `404` for no such person. An empty list removes them all.
+
+### `PUT /api/users/:id/personal-scenes` — `admin` only
+**Body** `{ "personalScenes": [{ "sceneId": 4, "runSceneId": 9 }] }` — **Response 200** `{ "id": 2, "personalScenes": [...] }`, replacing what they had. When this person asks for scene 4 through their own Siri (their Siri key) or in Chat signed in as themselves, scene 9 runs instead, by its own rules (its alarm setting, its protections); the answer names it. The voice speakers, which can't tell voices apart, and everyone else run scene 4; a tap runs the scene tapped; a person's scene is never swapped again. A swap to a scene since deleted is ignored. `400` for a scene that doesn't exist, a scene swapped for itself, the same scene twice, or more than 10; `403` for a member; `404` for no such person. Kept in JSON backups with the person (`users.personal_scenes`), and copied for accounts that already exist, like nicknames.
 
 ---
 

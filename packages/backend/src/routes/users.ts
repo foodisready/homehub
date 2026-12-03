@@ -13,6 +13,7 @@ import { requireAdmin } from '../middleware/auth';
 import { logger } from '../logger';
 import { setHomeOnly } from '../auth/home-only';
 import { disconnectAway } from '../socket';
+import { PersonalSceneError, setPersonalScenes } from '../nlp/personal-scenes';
 import { nicknameProblem } from '../family/page';
 
 export const usersRouter = Router();
@@ -86,6 +87,22 @@ usersRouter.patch('/:id/home-only', requireAdmin, (req: Request, res: Response) 
   const closed = on ? disconnectAway(target.id) : 0;
   logger.info({ changedBy: req.user?.name, targetUser: target.name, homeOnly: on, closed }, 'Home Wi-Fi only changed');
   res.json({ id: target.id, homeOnly: on });
+});
+
+// PUT /api/users/:id/personal-scenes { personalScenes: [{ sceneId, runSceneId }] } — admin only: when this person
+// asks for a scene through their Siri or Chat, the other scene runs (Brenden's "good night" turns off his lamps only).
+usersRouter.put('/:id/personal-scenes', (req: Request, res: Response) => {
+  if (req.user?.role !== 'admin') return res.status(403).json({ error: 'Only an admin can change this.', code: 'FORBIDDEN' });
+  const target = findUserById(Number(req.params.id));
+  if (!target) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
+  try {
+    const personalScenes = setPersonalScenes(target.id, (req.body as { personalScenes?: unknown })?.personalScenes);
+    logger.info({ changedBy: req.user?.name, targetUser: target.id, swaps: personalScenes }, 'Personal scenes changed');
+    res.json({ id: target.id, personalScenes });
+  } catch (err) {
+    if (err instanceof PersonalSceneError) return res.status(400).json({ error: err.message, code: 'VALIDATION_ERROR' });
+    throw err;
+  }
 });
 
 // PUT /api/users/:id/nicknames { nicknames: string[] } — own account or admin: what the family calls them

@@ -32,6 +32,7 @@ import { SettingsTilesComponent, type SettingsTile } from './settings-tiles.comp
 import { AutomationsService } from '../../core/services/automations.service';
 import { SecretInputDirective } from '../../shared/secret-input/secret-input.directive';
 import { NicknameChipsComponent, type NicknameSuggestion } from '../../shared/nickname-chips/nickname-chips.component';
+import { PersonalScenesComponent, type PersonalScene } from './personal-scenes.component';
 import { ThermostatRangesComponent } from '../../shared/thermostat/thermostat-ranges.component';
 import { DeviceLockComponent } from '../../shared/lock/device-lock.component';
 import { SpotifyConnectComponent } from '../../shared/spotify/spotify-connect.component';
@@ -79,6 +80,8 @@ interface UserRow {
   last_seen_where?: 'home' | 'tailscale' | 'internet' | 'local' | null;
   /** What the family calls them (卓羲, Grandma), for the intercom. */
   nicknames?: string[];
+  /** Their own versions of house scenes, used through their Siri or Chat. */
+  personal_scenes?: PersonalScene[];
 }
 
 const SEEN_WHERE: Record<string, string> = {
@@ -126,7 +129,7 @@ const DRIVER_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [SecretInputDirective, NicknameChipsComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
+  imports: [SecretInputDirective, NicknameChipsComponent, PersonalScenesComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
   styles: [`
     .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; }
     .topbar h1 { font-size:1.4rem; font-weight:700; }
@@ -938,6 +941,10 @@ const DRIVER_LABEL: Record<string, string> = {
                     <div style="flex-basis:100%;margin-top:0.35rem">
                       <app-nickname-chips [nicknames]="u.nicknames ?? []" (nicknamesChange)="saveUserNicknames(u, $event)" />
                       @if (nickMsg()?.id === u.id) { <p class="msg err" role="alert">{{ nickMsg()!.text }}</p> }
+                      @if (sceneNames().length > 1) {
+                        <app-personal-scenes [userId]="u.id" [name]="u.name" [scenes]="sceneNames()" [value]="u.personal_scenes"
+                                             (saved)="setPersonalScenes(u.id, $event)" />
+                      }
                     </div>
                   }
                 </div>
@@ -1808,6 +1815,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     this.system.version().subscribe({ next: (v) => this.appVersion.set(v.running), error: () => undefined });
     if (this.isAdmin()) {
       this.http.get<UserRow[]>('/api/users').subscribe((u) => this._users.set(u));
+      this.http.get<{ id: number; name: string }[]>('/api/scenes').subscribe((list) => this.sceneNames.set(list.map(({ id, name }) => ({ id, name }))));
       this.http.get<{ accessId: string; region: string; hasSecret: boolean }>('/api/tuya/credentials').subscribe((c) => {
         this.tuyaAccessId  = c.accessId;
         this.tuyaRegion    = c.region;
@@ -2378,6 +2386,12 @@ export class SettingsComponent implements OnInit, OnDestroy {
   readonly homeOnlySaving = signal<number | null>(null);
   /** Why a person's nicknames weren't saved, under them. */
   readonly nickMsg = signal<{ id: number; text: string } | null>(null);
+
+  /** Scene names, for each person's own scenes. */
+  readonly sceneNames = signal<{ id: number; name: string }[]>([]);
+  setPersonalScenes(id: number, personal_scenes: PersonalScene[]): void {
+    this._users.update((list) => list.map((x) => (x.id === id ? { ...x, personal_scenes } : x)));
+  }
 
   saveUserNicknames(u: UserRow, nicknames: string[]): void {
     const was = u.nicknames ?? [];

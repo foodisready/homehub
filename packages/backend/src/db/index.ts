@@ -185,6 +185,8 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE scene_actions ADD COLUMN volume INTEGER'); } catch {}
   // A scene's On action may turn the device off again after this many minutes (Good night's sleep music).
   try { db.exec('ALTER TABLE scene_actions ADD COLUMN off_after INTEGER'); } catch {}
+  // A person's own version of a house scene, run when they ask through Siri or Chat (nlp/personal-scenes.ts).
+  try { db.exec('ALTER TABLE users ADD COLUMN personal_scenes TEXT'); } catch {}
   // Siri keys (siri/keys.ts): each lets one person's iPhone or iPad Shortcut talk to HomeHub. Only a hash
   // of the key is kept. Not in JSON backups.
   db.exec(`

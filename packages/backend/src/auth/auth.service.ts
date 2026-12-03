@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { getDb } from '../db';
+import { personalScenesOf, type PersonalScene } from '../nlp/personal-scenes';
 
 const BCRYPT_ROUNDS = 12;
 const ACCESS_TTL    = '8h';
@@ -51,6 +52,8 @@ export interface ListedUser extends Omit<UserRow, 'password_hash'> {
   last_seen_where: 'home' | 'tailscale' | 'internet' | 'local' | null;
   /** What the family calls them (卓羲, Grandma): the intercom pages them by these too. */
   nicknames: string[];
+  /** Their own versions of house scenes: { sceneId, runSceneId } (nlp/personal-scenes.ts). */
+  personal_scenes: PersonalScene[];
 }
 
 /** A person's nicknames, from the users table's JSON. */
@@ -59,9 +62,9 @@ export function nicknamesOf(raw: unknown): string[] {
 }
 
 export function listUsers(): ListedUser[] {
-  return (getDb().prepare('SELECT id, name, role, created_at, home_only, last_seen_at, last_seen_where, nicknames FROM users ORDER BY name').all() as
-    (Omit<ListedUser, 'home_only' | 'nicknames'> & { home_only: number; nicknames: string | null })[])
-    .map((u) => ({ ...u, home_only: !!u.home_only, nicknames: nicknamesOf(u.nicknames) }));
+  return (getDb().prepare('SELECT id, name, role, created_at, home_only, last_seen_at, last_seen_where, nicknames, personal_scenes FROM users ORDER BY name').all() as
+    (Omit<ListedUser, 'home_only' | 'nicknames' | 'personal_scenes'> & { home_only: number; nicknames: string | null; personal_scenes: string | null })[])
+    .map((u) => ({ ...u, home_only: !!u.home_only, nicknames: nicknamesOf(u.nicknames), personal_scenes: personalScenesOf(u.personal_scenes) }));
 }
 
 export class NicknameError extends Error {}

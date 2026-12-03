@@ -441,6 +441,8 @@ export function applyBackup(data: BackupFile, opts: { dryRun?: boolean } = {}): 
             if (here.has(row.name)) {
               // Kept as it is here, but what the family calls them comes across (to the backup HomeHub too).
               if (typeof row.nicknames === 'string' || row.nicknames === null) db.prepare('UPDATE users SET nicknames = ? WHERE name = ?').run(row.nicknames ?? null, row.name);
+              // Their own scenes too (scenes keep their ids in a restore); one that's gone is ignored when asked.
+              if (typeof row.personal_scenes === 'string' || row.personal_scenes === null) db.prepare('UPDATE users SET personal_scenes = ? WHERE name = ?').run(row.personal_scenes ?? null, row.name);
               result.accounts.kept.push(row.name);
               return;
             }

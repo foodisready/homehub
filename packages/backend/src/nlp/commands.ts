@@ -8,6 +8,7 @@ import { sendPushToAll } from '../push/push.service';
 import { logger } from '../logger';
 import { configWithPlay, playChoiceOf, sceneVolumeOf } from '../drivers/SonosDriver';
 import { armForScene, sceneAlarmOf } from '../alarmcom/scene-alarm';
+import { personalSceneFor } from './personal-scenes';
 
 export interface PowerCommand {
   name:     string;
@@ -282,8 +283,12 @@ function notifyCamerasPaused(sceneName: string, cameras: string[]): void {
   }
 }
 
-/** Runs a scene for Chat or voice, which must leave protected devices alone. */
-async function runScene(scene: NamedScene): Promise<{ response: string; actions: ActionTaken[] }> {
+/**
+ * Runs a scene for Chat or voice, which must leave protected devices alone. Someone HomeHub knows
+ * (their Siri, their Chat login) gets their own version of it, if an admin gave them one.
+ */
+async function runScene(asked: NamedScene): Promise<{ response: string; actions: ActionTaken[] }> {
+  const scene = personalSceneFor(currentActivity().userId, asked.id) ?? asked;
   const devices = getDb().prepare(`
     SELECT d.*, sa.state AS scene_state, sa.play AS scene_play, sa.volume AS scene_volume, sa.off_after AS scene_off_after
     FROM scene_actions sa JOIN devices d ON d.id = sa.device_id
