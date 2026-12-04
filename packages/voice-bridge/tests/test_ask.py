@@ -197,7 +197,7 @@ class CheckinPipelineTest(unittest.TestCase):
             def transcribe(self, audio, names):
                 return 'Mosey.'
         hub = Hub(asking=[{'id': 9, 'lang': 'yue', 'kind': 'checkin'}])
-        hub.command = lambda text, **_: CommandResult(False, '')
+        hub.command = lambda text, *_, **__: CommandResult(False, '')
         a = answer(AUDIO, True, Whisper(), hub, Labelled('en', 'We see.'), asked='ask:9', prefer='yue')
         self.assertEqual(hub.answers, [])
         self.assertFalse(a.handled)
