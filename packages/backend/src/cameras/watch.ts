@@ -37,7 +37,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const SOUND_EVENT = '2';
 const TAGS: Record<number, string> = { 101: 'a person', 102: 'a vehicle', 103: 'a pet', 104: 'a package' };
 
-interface CameraDevice { id: number; alias: string; cam: string; mac: string | null }
+export interface CameraDevice { id: number; alias: string; cam: string; mac: string | null }
 
 /** Event ids already handled, so the overlapping look-back doesn't repeat them. */
 const seen = new Set<string>();
@@ -212,13 +212,25 @@ export async function repairIfStuck(device: CameraDevice, ip: string | null, now
   if (device.mac && (await onLocalNetwork(device.mac, ip)) === false) return false;
   lastRepair.set(device.cam, now);
   try {
-    if (device.mac) await followMove(device, device.mac).catch((err) => bridge.logBridgeError(err, `Couldn't check ${device.alias}'s address`));
-    await bridge.restartStream(device.cam);
+    await reconnect(device);
     return true;
   } catch (err) {
     bridge.logBridgeError(err, `Couldn't restart ${device.alias}'s stream`);
     return false;
   }
+}
+
+/**
+ * Has the bridge connect to a camera afresh: at its new address when it
+ * moved, which the bridge learns from Wyze if Wyze lists it, and otherwise
+ * go2rtc dials directly (see bridge.dialAt).
+ */
+export async function reconnect(device: CameraDevice): Promise<void> {
+  const at = device.mac
+    ? await followMove(device, device.mac).catch((err) => { bridge.logBridgeError(err, `Couldn't check ${device.alias}'s address`); return null; })
+    : null;
+  if (at) await bridge.dialAt(device.cam, at);
+  else await bridge.restartStream(device.cam);
 }
 
 /** How long to wait for the bridge to hear a moved camera's new address from Wyze, and how often to look. */
@@ -230,15 +242,18 @@ const MOVE_LOOK_MS = Math.min(1000, MOVE_WAIT_MS);
  * answers at an address the bridge doesn't know yet: the bridge learns it
  * from Wyze only every 30 minutes, and restarting the stream would dial the
  * old one. So when the camera answers somewhere else, the bridge asks Wyze
- * now, and HomeHub notes the new address. Wyze may not know it yet either;
- * then the restart goes ahead as before and the next repair tries again.
+ * now, and HomeHub notes the new address. Wyze may not know it yet either
+ * (two Pans that swapped addresses on 2026-12-04 still weren't listed at
+ * their new ones half an hour on): then the address is returned, for go2rtc
+ * to dial directly. Null when the bridge has the address (now) or HomeHub
+ * doesn't know where the camera answers.
  */
-async function followMove(device: CameraDevice, mac: string): Promise<void> {
+async function followMove(device: CameraDevice, mac: string): Promise<string | null> {
   const at = localAddress(mac);
-  if (!at) return;
+  if (!at) return null;
   const known = async () => (await bridge.listCameras()).find((c) => c.id === device.cam)?.ip ?? null;
   const before = await known();
-  if (!before || before === at) return;
+  if (!before || before === at) return null;
 
   await bridge.rediscover();
   let now: string | null = before;
@@ -247,12 +262,13 @@ async function followMove(device: CameraDevice, mac: string): Promise<void> {
     now = await known();
   }
   if (now !== at) {
-    logger.warn({ cam: device.cam, bridgeIp: now, answersAt: at }, `${device.alias} answers at a new address that Wyze doesn't list yet`);
-    return;
+    logger.warn({ cam: device.cam, bridgeIp: now, answersAt: at }, `${device.alias} answers at a new address that Wyze doesn't list yet, so it's dialled there directly`);
+    return at;
   }
   // The device list shows the new address too, unless another device has it.
   getDb().prepare('UPDATE devices SET ip = ? WHERE id = ? AND NOT EXISTS (SELECT 1 FROM devices WHERE ip = ?)').run(at, device.id, at);
   logger.info({ cam: device.cam, from: before, to: at }, `${device.alias} moved to a new address; the bridge has it now`);
+  return null;
 }
 
 /**

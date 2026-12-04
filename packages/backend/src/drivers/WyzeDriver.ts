@@ -1,7 +1,7 @@
 import type { DeviceDriver, DiscoveredDevice, EnergyMetrics } from './DeviceDriver';
 import * as bridge from '../cameras/bridge';
 import * as cloud from '../cameras/wyze-cloud';
-import { liveCameras } from '../cameras/watch';
+import { cameraDevices, liveCameras, reconnect, type CameraDevice } from '../cameras/watch';
 import { logger } from '../logger';
 
 /**
@@ -76,7 +76,7 @@ export class WyzeDriver implements DeviceDriver {
     await cloud.setCameraPower(cam, on);
     powerCache.set(name, { on, at: Date.now() });
     // go2rtc can stay stuck on the connection that died when the camera went off.
-    if (on) void bringBack(name, cam.name);
+    if (on) void bringBack(cameraDevices().find((d) => d.cam === name) ?? { id: 0, alias: cam.name, cam: name, mac: cam.mac });
     else reconnecting.delete(name);
   }
 
@@ -118,7 +118,8 @@ export class WyzeDriver implements DeviceDriver {
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref());
 
 /** Reconnects a resumed camera on the bridge until it sends a picture. See RECONNECT_AFTER_RESUME_MS. */
-async function bringBack(name: string, label: string): Promise<void> {
+async function bringBack(device: CameraDevice): Promise<void> {
+  const { cam: name, alias: label } = device;
   const mine = Symbol(name);
   reconnecting.set(name, mine);
   const still = () => reconnecting.get(name) === mine;
@@ -137,7 +138,7 @@ async function bringBack(name: string, label: string): Promise<void> {
         return;
       }
       try {
-        await bridge.restartStream(name);
+        await reconnect(device);
       } catch (err) {
         bridge.logBridgeError(err, `Couldn't reconnect ${label} after resuming it`);
       }

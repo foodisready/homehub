@@ -308,6 +308,28 @@ export async function restartStream(cam: string): Promise<void> {
 }
 
 /**
+ * Has go2rtc dial the camera at `ip` instead of the address the bridge has.
+ * For a camera that moved (two cameras can swap addresses when they rejoin
+ * the Wi-Fi) before Wyze lists its new address: the bridge's own restart
+ * would dial the old one, perhaps another camera. go2rtc keeps the rest of
+ * the bridge's link to the camera; the bridge puts its own back when it
+ * restarts the stream or itself, by which time Wyze usually has the address.
+ */
+export async function dialAt(cam: string, ip: string): Promise<void> {
+  if (!/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) throw new BridgeError(`Not an address: ${ip}`);
+  const streams = `${go2rtcUrl()}/api/streams`;
+  const got = await fetchImpl(`${streams}?src=${enc(cam)}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!got.ok) throw new BridgeError(`go2rtc doesn't have ${cam} (HTTP ${got.status})`);
+  const body = await got.json().catch(() => null) as { producers?: { url?: unknown }[] } | null;
+  const url = body?.producers?.map((p) => p.url).find((u): u is string => typeof u === 'string' && u.startsWith('wyze://'));
+  if (!url) throw new BridgeError(`go2rtc has no Wyze link for ${cam}`);
+  const moved = url.replace(/^wyze:\/\/[^/?#]+/, `wyze://${ip}`);
+  const put = await fetchImpl(`${streams}?name=${enc(cam)}&src=${encodeURIComponent(moved)}`, { method: 'PUT', signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (!put.ok) throw new BridgeError(`go2rtc couldn't dial ${cam} at ${ip} (HTTP ${put.status})`);
+  logger.info({ cam, ip }, 'Camera dialled at its new address');
+}
+
+/**
  * Live video from go2rtc's HLS server, for relaying. `index.m3u8` starts a
  * session for the camera; the playlist and segments that follow name the
  * session, under `hls/`.

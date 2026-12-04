@@ -50,6 +50,8 @@ const fake = {
   /** Camera addresses Wyze lists, which the bridge takes on a rediscovery. */
   wyzeIps: {} as Record<string, string>,
   discovers: 0,
+  /** Streams go2rtc was told to dial at another address, as "<cam> <link>". */
+  dialed: [] as string[],
 };
 
 function restartIfNeeded(): void {
@@ -82,6 +84,13 @@ const bridgeServer = http.createServer((req, res) => {
   if (url.pathname === '/api/stream.m3u8' || url.pathname.startsWith('/api/hls/')) {
     res.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl' });
     return res.end(`#EXTM3U\n#path=${url.pathname}${url.search}\n`);
+  }
+  if (url.pathname === '/api/streams') {
+    if (req.method === 'PUT') { fake.dialed.push(`${url.searchParams.get('name')} ${url.searchParams.get('src')}`); return json(200, {}); }
+    const src = url.searchParams.get('src') ?? '';
+    const cam = cameras().find((c) => c.name === src);
+    if (!cam) { res.writeHead(404); return res.end(); }
+    return json(200, { producers: [{ url: `wyze://${cam.ip}?uid=UID&enr=KEY&mac=${cam.mac}&model=${cam.model}&dtls=true` }] });
   }
   if (url.pathname === '/api/wyze/ptz' && req.method === 'POST') {
     if (fake.noPtz) { res.writeHead(404); return res.end('404 page not found'); }
@@ -281,7 +290,7 @@ describe('Wyze cameras', () => {
     db.pragma('foreign_keys = ON');
     fs.rmSync(snaps.snapshotDir(), { recursive: true, force: true });
     fs.rmSync(SIGNIN, { recursive: true, force: true });
-    Object.assign(fake, { up: true, frozen: false, version: '', signedIn: false, emptyShots: 0, calls: [], restarts: [], ptz: [], noPtz: false, ptzSilent: false, ips: {}, wyzeIps: {}, discovers: 0 });
+    Object.assign(fake, { up: true, frozen: false, version: '', signedIn: false, emptyShots: 0, calls: [], restarts: [], dialed: [], ptz: [], noPtz: false, ptzSilent: false, ips: {}, wyzeIps: {}, discovers: 0 });
     ptz.resetPtz();
     process.env.WYZE_BRIDGE_API_KEY = KEY;
     watch.resetMotionState();
@@ -761,7 +770,7 @@ describe('Wyze cameras', () => {
       assert.equal((db.prepare('SELECT ip FROM devices WHERE id = ?').get(id) as { ip: string }).ip, '192.168.86.59');
     });
 
-    it("restarts a moved camera anyway when Wyze doesn't list its new address yet, and keeps an address another device has", async () => {
+    it("dials a moved camera at its new address when Wyze doesn't list it yet, and keeps an address another device has", async () => {
       const id = addCamera('Front Door', 'front_door', '192.168.1.40', '2CAA8E000001');
       addCamera('Living Pan', 'living_pan', '192.168.86.59', '80482C000002');
       const front = { id, alias: 'Front Door', cam: 'front_door', mac: '2CAA8E000001' };
@@ -771,7 +780,9 @@ describe('Wyze cameras', () => {
       await assert.rejects(bridge.snapshot('front_door', 2));
       assert.equal(await watch.repairIfStuck(front, null), true);
       assert.equal(fake.discovers, 1);
-      assert.deepEqual(fake.restarts, ['front_door']);
+      assert.deepEqual(fake.restarts, [], "the bridge's restart would dial the old address");
+      assert.deepEqual(fake.dialed, ['front_door wyze://192.168.86.59?uid=UID&enr=KEY&mac=2CAA8E000001&model=WYZE_CAKP2JFUS&dtls=true'],
+        'go2rtc dials the new one, with the rest of the link as it was');
       assert.equal((db.prepare('SELECT ip FROM devices WHERE id = ?').get(id) as { ip: string }).ip, '192.168.1.40');
 
       fake.wyzeIps = { front_door: '192.168.86.59' };
@@ -798,6 +809,17 @@ describe('Wyze cameras', () => {
       assert.equal(fake.emptyShots, 0);
       await new Promise((r) => setTimeout(r, 100));
       assert.deepEqual(fake.restarts, ['living_pan', 'living_pan'], 'not once it sends a picture');
+    });
+
+    it('dials a resumed camera that moved at its new address, as two Pans that swapped addresses', async () => {
+      addCamera('Living Pan', 'living_pan', '192.168.0.32', '80482C000002');
+      arpTable([['192.168.0.31', '80:48:2c:00:00:02']]);
+      fake.emptyShots = 2;
+      await new WyzeDriver.WyzeDriver().setPower('ip', true, { cam: 'living_pan' });
+      await new Promise((r) => setTimeout(r, 400));
+      assert.deepEqual(fake.restarts, []);
+      assert.equal(fake.dialed.length, 1);
+      assert.match(fake.dialed[0], /^living_pan wyze:\/\/192\.168\.0\.31\?/);
     });
 
     it('leaves a resumed camera that already sends a picture alone, and stops reconnecting one paused again', async () => {
