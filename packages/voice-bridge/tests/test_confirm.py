@@ -366,7 +366,7 @@ class MusicHub(NameHub):
         if text.startswith('唱'):
             q = '邊個喇叭？講個房間，例如廚房。'
             return CommandResult(True, q, [], None, q, 'yue', None, True)
-        if text == '廚房':
+        if text in ('廚房', '厨房'):
             s = '喺 Kitchen Sonos 播緊沉默是金。'
             return CommandResult(True, s, [], None, s, 'yue')
         return CommandResult(False, "Sorry, I didn't understand.")
@@ -401,7 +401,30 @@ class ListenForAnswerTest(unittest.TestCase):
                 return '厨房' if lang == 'zh' else '球場'
         hub = MusicHub()
         answer(AUDIO, True, Whisper(''), hub, ZhEars('zh', '厨房', chinese=('yue', 'zh')), asked=LISTEN, prefer='zh')
-        self.assertEqual(hub.sent[-1][0], '厨房')
+        self.assertEqual([x[:3] for x in hub.sent], [('厨房', False, 'zh')], 'taken: the other language isn\'t tried')
+
+    def test_a_room_labelled_in_the_wrong_language_is_heard_in_the_other_too(self):
+        # Asked in Cantonese (邊間房嘅喇叭？), 廚房 was labelled Mandarin, heard as 解风, and the speaker said
+        # 抱歉，我没听懂 every time it was answered (2026-12-04). HomeHub didn't take 解风, so it's heard in
+        # Cantonese too, and plays.
+        class MisLabelled(Ears):
+            def transcribe(self, audio, lang=None):
+                return '解风' if lang == 'zh' else '廚房'
+        hub = MusicHub()
+        b = answer(AUDIO, True, Whisper(''), hub, MisLabelled('zh', '解风', chinese=('yue', 'zh')), asked=LISTEN, prefer='yue')
+        self.assertEqual([x[0] for x in hub.sent], ['解风', '廚房'])
+        self.assertEqual(hub.sent[-1][2], 'yue')
+        self.assertEqual((b.reply, b.lang), ('喺 Kitchen Sonos 播緊沉默是金。', 'yue'))
+
+    def test_an_answer_heard_in_neither_language_is_missed_in_the_questions(self):
+        class Neither(Ears):
+            def transcribe(self, audio, lang=None):
+                return '崔雨峰' if lang == 'zh' else '催雨風'
+        hub = MusicHub()
+        b = answer(AUDIO, True, Whisper(''), hub, Neither('zh', '崔雨峰', chinese=('yue', 'zh')), asked=LISTEN, prefer='yue')
+        self.assertEqual([x[0] for x in hub.sent], ['崔雨峰', '催雨風'])
+        self.assertFalse(b.handled)
+        self.assertEqual(b.lang, 'yue', 'asked in Cantonese, so missed in Cantonese, not 抱歉，我没听懂')
 
     def test_without_the_question_a_name_alone_is_still_asked_about(self):
         hub = MusicHub()

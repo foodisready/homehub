@@ -256,20 +256,23 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
     # Vietnamese letters ("CROUN CUTION"), goes on as English: "Xin chào" is said before English too.
     in_vietnamese = bool(prefer == 'vi' or which) and vi.has_vietnamese(heard_vi)
     quick = ''
+    asked_in = None   # the language of HomeHub's question, while its answer is heard
     if ears is not None:
         chinese = chinese_on(ears)
         if _listening.get() and not in_vietnamese and not en_which:
-            # An answer to HomeHub's own question ("Which speaker?"): read in the language it was said in,
-            # as SenseVoice tells it, not the question's. Asked in Mandarin, 廚房 said in Cantonese was heard
-            # as 请方爸爸 and nothing played (2026-12-03). The second pass waits for that, about a second
-            # more, only for these answers.
+            # An answer to HomeHub's own question ("Which speaker?"): read first in the language it was said
+            # in, as SenseVoice tells it, not the question's. Asked in Mandarin, 廚房 said in Cantonese was
+            # heard as 请方爸爸 and nothing played (2026-12-03). The label isn't final, though: asked in
+            # Cantonese, 廚房 was labelled Mandarin and heard as 解风 (2026-12-04), so the other language is
+            # tried too (answer_chinese). The second pass waits for the label, about a second more.
             lang, quick = hearing.result() if hearing is not None else ears.hear(audio)
             if lang in chinese:
-                prefer = lang
-            second = _second.submit(heard_again, ears, audio, prefer if prefer in chinese else chinese[0])
+                asked_in, prefer = (prefer if prefer in chinese else None), None
+            second_lang = lang if lang in chinese else prefer if prefer in chinese else chinese[0]
+            second = _second.submit(heard_again, ears, audio, second_lang)
         else:
             # The second pass starts straight away, set to the language a hint gives, or the first that's on.
-            first = prefer if prefer in chinese else chinese[0]
+            first = second_lang = prefer if prefer in chinese else chinese[0]
             second = _second.submit(heard_again, ears, audio, first) if not in_vietnamese and not en_which else None
             lang, quick = hearing.result() if hearing is not None else ears.hear(audio)
         if in_vietnamese and lang != 'en':
@@ -291,7 +294,7 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
             for l in order:
                 if a := special(quick, l, homehub, t0, where, just_asked):
                     return a
-            a = answer_chinese(audio, ears, homehub, t0, asked, quick, second, prefer, lang, where)
+            a = answer_chinese(audio, ears, homehub, t0, asked, quick, second, prefer, lang, where, second_lang, asked_in)
             a.label = lang
             return a
     elif in_vietnamese:
@@ -518,7 +521,10 @@ def read_chinese(way: Chinese, audio: bytes, ears: CantoneseEars, homehub: Comma
     return Reading(text, command, None, passes)
 
 
-def send_chinese(way: Chinese, r: Reading, homehub: Commander, t0: float, where: str = '') -> Answer:
+def send_chinese(way: Chinese, r: Reading, homehub: Commander, t0: float, where: str = '',
+                 only_if_taken: bool = False) -> Answer | None:
+    """only_if_taken: None instead of "didn't understand" when HomeHub didn't take it, so another
+    reading can be tried."""
     if r.kind in (sos.RAISE, sos.CANCEL, ask.YES, ask.NO, CONFIRMED):
         a = special(r.text, way.lang, homehub, t0, where)
         return a or Answer(r.text, way.not_understood, False, time.monotonic() - t0, lang=way.lang, passes=r.passes)
@@ -527,7 +533,7 @@ def send_chinese(way: Chinese, r: Reading, homehub: Commander, t0: float, where:
     text, command, passes = r.text, r.command, r.passes
     t1 = time.monotonic()
     if not text.strip(' 。，.,!?！？'):
-        return Answer('', way.not_understood, False, t1 - t0, lang=way.lang, passes=passes)
+        return None if only_if_taken else Answer('', way.not_understood, False, t1 - t0, lang=way.lang, passes=passes)
     # A name alone switches nothing: HomeHub can't know whether on or off was meant. Answering HomeHub's
     # question (廚房, to "邊個喇叭？"), it's sent as heard.
     if command is not None and command.action == 'ask' and _listening.get():
@@ -544,6 +550,8 @@ def send_chinese(way: Chinese, r: Reading, homehub: Commander, t0: float, where:
         return Answer(heard, way.no_homehub, False, t1 - t0, time.monotonic() - t1, lang=way.lang, passes=passes)
     if a := asked_back(heard, res, t0, t1, passes):
         return a
+    if only_if_taken and not res.handled:
+        return None
     reply = way.reply(command, res.handled, res.response, res.failed)
     short = way.short(act, res.handled, res.response, res.failed) if way.short and act else None
     return Answer(heard, reply, bool(act) and res.handled, t1 - t0, time.monotonic() - t1, lang=way.lang,
@@ -556,17 +564,36 @@ def answer_cantonese(audio: bytes, ears: CantoneseEars, homehub: Commander, t0: 
 
 
 def answer_chinese(audio: bytes, ears: CantoneseEars, homehub: Commander, t0: float, asked: str | None,
-                   quick: str, second: Future | None, prefer: str | None, label: str = '', where: str = '') -> Answer:
+                   quick: str, second: Future | None, prefer: str | None, label: str = '', where: str = '',
+                   second_lang: str | None = None, asked_in: str | None = None) -> Answer:
     """Cantonese or Mandarin. With one of them on, or a hint (the wake word, or the question being
     answered), that one. With both on and no hint, SenseVoice's label (`label`) and the words decide:
     a first pass that's clearly a command in one language, and not as clearly in the other, is that
     language. 打开厨房灯 reads as well in both, since 打开 is said in both, so then the label decides.
-    Otherwise the labelled language is read first, with a second pass, and the other if it misses."""
+    Otherwise the labelled language is read first, with a second pass, and the other if it misses.
+    second: the second pass already started, set to second_lang (the first language that's on if not
+    given). asked_in: the language of HomeHub's question, while its answer is heard."""
     chinese = chinese_on(ears)
+    # The early second pass, for the language it was set to; another is heard when it's read.
+    pass_for = lambda lang: second if lang == (second_lang or chinese[0]) else None  # noqa: E731
     if len(chinese) == 1 or prefer in chinese:
         way = WAYS[prefer if prefer in chinese else chinese[0]]
-        return send_chinese(way, read_chinese(way, audio, ears, homehub, asked, quick, second), homehub, t0, where)
+        return send_chinese(way, read_chinese(way, audio, ears, homehub, asked, quick, pass_for(way.lang)), homehub, t0, where)
     order = ['zh', 'yue'] if label == 'zh' else ['yue', 'zh']
+    if _listening.get():
+        # An answer to HomeHub's question, such as a room for "Which speaker?": HomeHub knows which words
+        # answer it, and keeps the question until one does. So the labelled language is sent first, and the
+        # other if HomeHub didn't take it. Neither: "didn't understand" in the question's language.
+        readings = []
+        for lang in order:
+            r = read_chinese(WAYS[lang], audio, ears, homehub, asked, quick, pass_for(lang))
+            readings.append((lang, r))
+            if any(r.text == seen.text for _, seen in readings[:-1]):
+                continue
+            if a := send_chinese(WAYS[lang], r, homehub, t0, where, only_if_taken=True):
+                return a
+        lang, r = next(((l, x) for l, x in readings if l == asked_in), readings[0])
+        return Answer(r.text, WAYS[lang].not_understood, False, time.monotonic() - t0, lang=lang, passes=r.passes)
     if quick:
         scenes = getattr(homehub, 'scenes', homehub.names)
         sure = [(c.score, -order.index(lang), lang, c) for lang in order
@@ -574,8 +601,6 @@ def answer_chinese(audio: bytes, ears: CantoneseEars, homehub: Commander, t0: fl
         if sure:
             _, _, lang, command = max(sure, key=lambda x: (x[0], x[1]))
             return send_chinese(WAYS[lang], Reading(quick, command, None, 1), homehub, t0, where)
-    # The early second pass was set to the first language that's on; another is heard here.
-    pass_for = lambda lang: second if lang == chinese[0] else None  # noqa: E731
     first = read_chinese(WAYS[order[0]], audio, ears, homehub, asked, quick, pass_for(order[0]))
     if first.understood or (first.command is not None and first.command.action == 'ask'):
         return send_chinese(WAYS[order[0]], first, homehub, t0, where)
