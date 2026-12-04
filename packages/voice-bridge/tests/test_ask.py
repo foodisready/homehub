@@ -155,6 +155,11 @@ class CheckinKindTest(unittest.TestCase):
     def test_loose_straight_after(self):
         self.assertEqual(ask.loose_kind('佢冇事喎', 'yue', ask.CHECKIN), ask.YES)
         self.assertEqual(ask.loose_kind('有啲唔舒服', 'yue', ask.CHECKIN), ask.NO)
+        self.assertIsNone(ask.loose_kind('唔好事。', 'yue', ask.CHECKIN), '冇事 misheard, as on 2026-12-04: asked again, no alert')
+        self.assertIsNone(ask.loose_kind('不好事', 'zh', ask.CHECKIN))
+        self.assertEqual(ask.loose_kind('唔好', 'yue', ask.CHECKIN), ask.NO)
+        self.assertEqual(ask.loose_kind('唔好，有事', 'yue', ask.CHECKIN), ask.NO)
+        self.assertEqual(ask.loose_kind('我唔舒服，唔好事', 'yue', ask.CHECKIN), ask.NO)
         self.assertEqual(ask.loose_kind("I'm not okay really", 'en', ask.CHECKIN), ask.NO, '"not OK" has an OK in it')
         self.assertEqual(ask.loose_kind("yeah I'm doing okay", 'en', ask.CHECKIN), ask.YES)
         self.assertIsNone(ask.loose_kind('今日天氣好好，我哋出去行吓街啦', 'yue', ask.CHECKIN), 'a long sentence is talk, not an answer')
@@ -203,6 +208,22 @@ class CheckinPipelineTest(unittest.TestCase):
         self.assertFalse(a.handled)
         self.assertEqual(a.lang, 'yue')
         self.assertNotRegex(a.reply, '[A-Za-z]', 'not "I heard words, just not ones I know"')
+
+    def test_fine_misheard_as_not_good_is_asked_again(self):
+        """冇事 heard as 唔好事 (labelled Japanese), as on 2026-12-04: the family isn't told."""
+        class Labelled(Ears):
+            def transcribe(self, audio, lang=None):
+                return '唔好事。'
+        class Whisper:
+            def transcribe(self, audio, names):
+                return '唔好事。'
+        hub = Hub(asking=[{'id': 9, 'lang': 'yue', 'kind': 'checkin'}])
+        hub.command = lambda text, *_, **__: CommandResult(False, '')
+        a = answer(AUDIO, True, Whisper(), hub, Labelled('ja', '唔好事。'), asked='ask:9', prefer='yue')
+        self.assertEqual(hub.answers, [])
+        self.assertFalse(a.handled, 'so the speaker listens again')
+        self.assertNotIn('屋企人', a.reply)
+        self.assertNotRegex(a.reply, '[A-Za-z]')
 
     def test_not_fine_later_with_the_wake_word(self):
         hub = Hub(asking=[{'id': 9, 'lang': 'yue', 'kind': 'checkin'}])

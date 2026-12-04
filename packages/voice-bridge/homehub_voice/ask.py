@@ -106,7 +106,11 @@ def _checkin_loose(text: str, lang: str) -> str | None:
         t = text.strip(' 。，.,!?！？')
         if not yue.has_chinese(t) or len(t) > 8:
             return None
-        if any(w in t for w in ('唔舒服', '不舒服', '有事', '唔好', '不好', '唔得')):
+        if any(w in t for w in ('唔舒服', '不舒服', '有事')):
+            return NO
+        if '好事' in t:
+            return None  # 唔好事 / 不好事 isn't how anyone says unwell: it's 冇事 misheard, so ask again
+        if any(w in t for w in ('唔好', '不好', '唔得')):
             return NO
         return YES if any(w in t for w in ('冇事', '没事', '無事', '好好', '幾好', '很好', '冇問題', '没问题')) else None
     if lang == 'vi':
