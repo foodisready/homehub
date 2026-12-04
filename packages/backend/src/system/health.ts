@@ -12,6 +12,7 @@ import { FAILING_FOR_MS, watchdogStatus } from './watchdog';
 import { pictureHealth } from '../cameras/picture-status';
 import { cameraDevices } from '../cameras/watch';
 import { addedCameras as ringCameras, ringState } from '../ring/ring';
+import { readDiskWear, wearText } from './disk-wear';
 import { HOT_C, HWMON_ROOT, THERMAL_ROOT, lowPowerSeen, readLowPower, readTemperature, recentPeak } from './computer-watch';
 import { bridgeLastState, bridgeRestartState, bridgeSeenAt, getVoiceSettings, languagesPending, lastBridgeReport, recentBridges } from './voice-bridge';
 
@@ -308,6 +309,13 @@ function disk(dataDir: string): HealthItem[] {
   }
 }
 
+/** How much is written to the disk a day and, on an SD card, about how long it lasts at that rate. */
+function diskWear(dataDir: string, procRoot?: string, sysRoot?: string): HealthItem[] {
+  const w = readDiskWear(dataDir, procRoot, sysRoot);
+  if (!w) return [];
+  return [{ id: 'disk-wear', group: 'Computer', label: w.sd ? 'SD card wear' : 'Disk writes', ...wearText(w) }];
+}
+
 /**
  * The hottest sensor the computer reports, if it reports any (Linux only), and
  * the hottest it got in the last day when that was hotter.
@@ -395,7 +403,7 @@ async function sharing(): Promise<HealthItem[]> {
   return [{ ...base, level: 'ok', detail: `Shared with ${s.apps.map((a) => a.name).join(', ')}` }];
 }
 
-export async function checkHealth(opts: { probe?: Probe; now?: number; dataDir?: string; thermalRoot?: string; hwmonRoot?: string } = {}): Promise<HealthReport> {
+export async function checkHealth(opts: { probe?: Probe; now?: number; dataDir?: string; thermalRoot?: string; hwmonRoot?: string; procRoot?: string; sysRoot?: string } = {}): Promise<HealthReport> {
   const now = opts.now ?? Date.now();
   const dataDir = opts.dataDir ?? path.dirname(process.env.DB_PATH || path.join(process.cwd(), 'data', 'db.sqlite'));
   const items = [
@@ -409,6 +417,7 @@ export async function checkHealth(opts: { probe?: Probe; now?: number; dataDir?:
     ...voice(now),
     ...backups(dataDir, now),
     ...disk(dataDir),
+    ...diskWear(dataDir, opts.procRoot, opts.sysRoot),
     ...temperature(opts.thermalRoot, now),
     ...power(opts.hwmonRoot, now),
     ...settingsChecks(),
