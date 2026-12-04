@@ -349,6 +349,56 @@ describe('/internal/voice', () => {
     }
   });
 
+  it('a scene that arms the alarm, picked out of other talk, is asked about first ("Good night. Thank you.")', async () => {
+    const db = getDb();
+    const scene = Number(db.prepare("INSERT INTO scenes (name, nicknames, alarm) VALUES ('Bedtime', '[]', 'stay')").run().lastInsertRowid);
+    const lamp = (db.prepare("SELECT id FROM devices WHERE alias = 'My office lamp'").get() as { id: number }).id;
+    db.prepare('INSERT INTO scene_actions (scene_id, device_id, state) VALUES (?, ?, 0)').run(scene, lamp);
+    const voice = async (body: Record<string, unknown>) => (await fetch(`${baseUrl}/internal/voice/command`, {
+      method: 'POST', headers: key, body: JSON.stringify(body) })).json() as Promise<any>;
+    try {
+      const asked = await voice({ text: 'Bedtime. Thank you.', questions: true });
+      assert.equal(asked.say, 'Should I run Bedtime? It arms the alarm.');
+      assert.equal(typeof asked.confirmId, 'string');
+      assert.deepEqual(calls, [], 'nothing run before the yes');
+      const no = await fetch(`${baseUrl}/internal/voice/confirm/${asked.confirmId}`, { method: 'POST', headers: key, body: JSON.stringify({ answer: 'no' }) });
+      assert.equal(no.status, 200);
+      assert.deepEqual(calls, []);
+
+      const again = await voice({ text: 'Bedtime. Thank you.', questions: true });
+      const yes = await fetch(`${baseUrl}/internal/voice/confirm/${again.confirmId}`, { method: 'POST', headers: key, body: JSON.stringify({ answer: 'yes' }) });
+      assert.equal((await yes.json() as any).handled, true);
+      assert.deepEqual(calls, [{ ip: '10.9.0.1', state: false }], 'run on the yes');
+
+      calls.length = 0;
+      const yue = await voice({ text: 'Bedtime. Thank you.', questions: true, lang: 'yue' });
+      assert.equal(yue.say, '係咪要行Bedtime？會開埋警報。');
+
+      // Said on its own, it runs at once, as before.
+      calls.length = 0;
+      const alone = await voice({ text: 'Bedtime', questions: true });
+      assert.equal(alone.handled, true);
+      assert.equal(alone.confirmId, undefined);
+      assert.deepEqual(calls, [{ ip: '10.9.0.1', state: false }]);
+
+      // A bridge that can't ask isn't run from talk.
+      calls.length = 0;
+      const old = await voice({ text: 'Bedtime. Thank you.' });
+      assert.equal(old.handled, false);
+      assert.match(old.response, /Say just “Bedtime”/);
+      assert.deepEqual(calls, []);
+
+      // A scene that doesn't arm the alarm runs from talk without asking.
+      db.prepare('UPDATE scenes SET alarm = NULL WHERE id = ?').run(scene);
+      const plain = await voice({ text: 'Bedtime. Thank you.', questions: true });
+      assert.equal(plain.confirmId, undefined);
+      assert.deepEqual(calls, [{ ip: '10.9.0.1', state: false }]);
+    } finally {
+      db.prepare('DELETE FROM scene_actions WHERE scene_id = ?').run(scene);
+      db.prepare('DELETE FROM scenes WHERE id = ?').run(scene);
+    }
+  });
+
   it('accepts a command whose first word was cut off', async () => {
     const { body } = await say('off my office lamp.');
     assert.equal(body.response, 'Turned off My office lamp.');

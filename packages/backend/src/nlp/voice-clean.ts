@@ -59,14 +59,26 @@ function plainlyCommand(text: string): boolean {
  * question or anything else goes on as before.
  */
 export function commandIn(heard: string): string {
+  return readHeard(heard).text;
+}
+
+/**
+ * Whether the command was picked out of other talk ("Good night. Thank you."), not said on its own: then
+ * something that can't be undone, such as a scene that arms the alarm, is asked about first.
+ */
+export function pickedFromTalk(heard: string): boolean {
+  return readHeard(heard).picked;
+}
+
+function readHeard(heard: string): { text: string; picked: boolean } {
   const once = saidOnce(heard.trim());
   const whole = withoutLead(once);
-  if (rulesRead(whole)) return whole;
+  if (rulesRead(whole)) return { text: whole, picked: false };
   const parts = once.split(/(?<=[.!?。！？])\s*/).map((p) => p.trim()).filter(Boolean);
-  if (parts.length < 2) return whole;
+  if (parts.length < 2) return { text: whole, picked: false };
   for (const part of [...parts].reverse()) {
     const one = withoutLead(part).replace(/[.!?。！？]+$/, '');
-    if (one && plainlyCommand(one)) return one;
+    if (one && plainlyCommand(one)) return { text: one, picked: true };
   }
-  return whole;
+  return { text: whole, picked: false };
 }

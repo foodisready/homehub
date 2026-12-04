@@ -28,10 +28,10 @@ import { notify } from '../notifications/router';
 import { maybeFireShutoff } from '../sensors/shutoff';
 import { realInvoker, realNotifier } from '../sensors/shutoff-runtime';
 import { notifyStaleRecovery } from '../sensors/stale-check';
-import { runPowerCommand, runScheduledScene } from '../nlp/commands';
-import { commandIn } from '../nlp/voice-clean';
+import { runPowerCommand, runScheduledScene, sceneArmsAlarm, sceneFromText } from '../nlp/commands';
+import { commandIn, pickedFromTalk } from '../nlp/voice-clean';
 import { answerVoiceAsk, askForVoice, musicOrPageForVoice, thermostatProposal } from '../nlp/nlp.service';
-import { askText, onOrOffProposal, setPending } from '../nlp/confirm';
+import { askText, onOrOffProposal, sceneProposal, setPending } from '../nlp/confirm';
 import { randomUUID } from 'crypto';
 import { recordVoiceCommand } from '../nlp/command-log';
 import { withActivity } from '../activity/activity';
@@ -231,6 +231,20 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     return res.json({ handled: true, response: writtenDegrees(temp.response, temp.lang), actions: temp.actions });
   }
 
+  // A scene that arms the alarm, picked out of other talk ("Good night. Thank you."): it may not have been
+  // meant, so the speaker asks first. Said on its own, "Good night" runs at once, as before.
+  const armingScene = typeof sent === 'string' && pickedFromTalk(sent) ? sceneFromText(spoken) : null;
+  if (armingScene && sceneArmsAlarm(armingScene.id)) {
+    recordVoiceCommand(said ?? text.trim(), true);
+    if (ask !== true && questions !== true) {
+      return res.json({ handled: false, response: `Say just “${armingScene.name}” to run it: it arms the alarm.`, actions: [] });
+    }
+    const proposal = sceneProposal(armingScene, language ?? 'en', spoken);
+    const confirmId = randomUUID();
+    setPending(`voice:${confirmId}`, proposal);
+    const say = askText(proposal);
+    return res.json({ handled: true, response: say, say, lang: proposal.lang, actions: [], confirmId });
+  }
   const ruled = await withActivity({ source: 'voice' }, async () => await runVacuumCommand(spoken) ?? runPowerCommand(spoken));
   if (ruled?.ask) {
     // Turning a thermostat off: the speaker asks first and listens for the yes, on the bridge's

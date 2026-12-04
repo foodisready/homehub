@@ -358,6 +358,18 @@ export async function runScheduledScene(sceneId: number): Promise<{ scene: strin
   return { scene: scene.name, ...(await runScene(scene, { schedule: true })) };
 }
 
+/** Whether running this scene from Chat or voice would arm the alarm (the scene has an alarm setting). */
+export function sceneArmsAlarm(sceneId: number): boolean {
+  const row = getDb().prepare('SELECT alarm FROM scenes WHERE id = ?').get(sceneId) as { alarm: string | null } | undefined;
+  return !!sceneAlarmOf(row?.alarm);
+}
+
+/** Runs a scene someone said yes to running ("Should I run Good night?"), as a command would. Null when it's gone. */
+export async function runConfirmedScene(sceneId: number): Promise<CommandResult | null> {
+  const scene = getDb().prepare('SELECT id, name FROM scenes WHERE id = ?').get(sceneId) as NamedScene | undefined;
+  return scene ? runScene(scene) : null;
+}
+
 /** Reads "run goodnight", "activate the movie scene" or just "goodnight". Exported so "I'm home" leaves a scene of that name to run. */
 export function sceneFromText(text: string): NamedScene | null {
   const match = cleanUp(text).match(

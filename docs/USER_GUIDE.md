@@ -843,6 +843,7 @@ A scene can arm the alarm with no devices in it. Its card shows **🔒 Arms Stay
 Whichever you choose:
 
 - A scene never disarms. That's only done in the app, with the alarm PIN.
+- A voice speaker that hears the scene's name among other words, such as "Good night. Thank you.", asks first: "Should I run Good night? It arms the alarm." (係咪要行Good night？會開埋警報。). Say yes and it runs; no, and nothing happens. Said on its own, "Good night" runs straight away.
 - It doesn't arm while a door or window is open. It says which ("I didn't arm the alarm: Back door is open.") and leaves the alarm disarmed; it never bypasses them.
 - An alarm that's already armed is left as it is: "The alarm is already armed Away."
 - AI assistants can't arm it through a scene.

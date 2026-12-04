@@ -44,6 +44,13 @@ export interface Proposal {
   text:      string;
   /** Set the thermostats to this, rather than switch them (Claude's set_thermostat, thermostat-command.ts). */
   temperature?: { value: number; unit: 'F' | 'C'; side: 'heat' | 'cool' | null };
+  /** Run this scene, which arms the alarm, rather than switch devices: picked out of other talk, so asked first. */
+  scene?: { id: number; name: string };
+}
+
+/** "Should I run Good night? It arms the alarm.": a scene that arms the alarm, heard among other words. */
+export function sceneProposal(scene: { id: number; name: string }, lang: Lang, text: string): Proposal {
+  return { deviceIds: [], aliases: [scene.name], state: true, minutes: null, door: false, lang, phrase: null, text, scene };
 }
 
 export type Reading =
@@ -214,6 +221,14 @@ function listNames(all: string[], lang: Lang): string {
 /** "Should I turn off My office lamp?", in the language the command was given in. */
 export function askText(p: Proposal): string {
   const names = listNames(p.names ?? p.aliases, p.lang);
+  if (p.scene) {
+    switch (p.lang) {
+      case 'vi': return `Có phải bạn muốn chạy ${names} không? Nó sẽ bật báo động.`;
+      case 'yue': return `係咪要行${names}？會開埋警報。`;
+      case 'zh': return `要运行${names}吗？会同时打开警报。`;
+      default: return `Should I run ${names}? It arms the alarm.`;
+    }
+  }
   if (p.temperature) {
     // In words, as a speaker would say it: "69°F" is read "69 F".
     const { value: n, unit } = p.temperature;
@@ -335,6 +350,16 @@ export interface Confirmed { response: string; actions: ActionTaken[]; learned: 
  * keeping and HomeHub would then read them as exactly these devices.
  */
 export async function confirm(p: Proposal): Promise<Confirmed> {
+  if (p.scene) {
+    const { runConfirmedScene } = await import('./commands');
+    const ran = await runConfirmedScene(p.scene.id);
+    if (!ran) return { response: { en: `${p.scene.name} isn't there any more.`, yue: `搵唔到${p.scene.name}。`, zh: `找不到${p.scene.name}。`, vi: `Không tìm thấy ${p.scene.name}.` }[p.lang], actions: [], learned: null };
+    resolveMiss(p.text);
+    // HomeHub's reply is in English; in another language, what was done, briefly.
+    const response = p.lang === 'en' ? ran.response
+      : { yue: `已經行咗${p.scene.name}。`, zh: `已经运行${p.scene.name}。`, vi: `Đã chạy ${p.scene.name}.` }[p.lang];
+    return { response, actions: ran.actions, learned: null };
+  }
   if (p.temperature) {
     const { setThermostats } = await import('./thermostat-command');
     const { writtenDegrees } = await import('./spoken');
