@@ -476,7 +476,9 @@ describe('Away mode', () => {
 
     it('asks “Is that you?” when a garage door opens, at most every 15 minutes, and ends nothing', async () => {
       let doors = [{ key: 'garage:1', name: 'Garage door', open: false as boolean | null }];
-      a.setAwayDeps({ read: async () => view, change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; }, doors: () => doors });
+      const told: { title: string; data: Record<string, unknown> }[] = [];
+      a.setAwayDeps({ read: async () => view, change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; }, doors: () => doors,
+        push: (title, _body, data) => { told.push({ title, data }); } });
       try {
         await a.startAway({}, null, at(16, 9));
         await a.tick(at(16, 9, 1));
@@ -485,6 +487,8 @@ describe('Away mode', () => {
         await a.tick(at(16, 10));
         assert.equal(awayState().askedAt, at(16, 10).toISOString());
         assert.equal(a.awayView().active, true, 'still away');
+        assert.deepEqual(told, [{ title: 'Garage door opened', data: { url: '/dashboard', urgent: true, tag: 'homehub-away-door' } }],
+          'urgent, so an idle phone shows it at once');
         doors = [{ key: 'garage:1', name: 'Garage door', open: false }];
         await a.tick(at(16, 10, 1));
         doors = [{ key: 'garage:1', name: 'Garage door', open: true }];
@@ -495,6 +499,7 @@ describe('Away mode', () => {
         doors = [{ key: 'garage:1', name: 'Garage door', open: true }];
         await a.tick(at(16, 12));
         assert.equal(awayState().askedAt, at(16, 10).toISOString(), 'unknown in between isn’t a change');
+        assert.equal(told.length, 1, 'told once');
       } finally {
         a.setAwayDeps({ read: async () => view, change: async (_id, c) => { sent.push(c); view = { ...view, ...c }; } });
       }

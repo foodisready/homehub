@@ -755,7 +755,7 @@ Everything else stays on until someone is home, so a late flight leaves the hous
 
 Then lamps it turned on go off, and cameras it resumed are paused again (ones that were already on stay on). To pause cameras whenever you're home, however they were turned on (by a scene, say), tap them under **When you're home, pause** in Away mode's settings: they turn blue. That happens when the alarm is disarmed or someone taps **I'm back**, but not when "I'm home" is only said to a speaker, since anyone nearby could say it. Thermostats still at their away temperatures go back to normal.
 
-A garage door or a door opening while Away mode is on doesn't end it: it could be a house sitter, a neighbor or a break-in. Everyone with notifications on is asked "Is that you?", at most every 15 minutes, though not in the first 10 minutes after Away mode starts, while you're leaving: tap **I'm back** if it is, or check the cameras if it isn't. Garage doors are the openers HomeHub controls; doors are the alarm's door sensors.
+A garage door or a door opening while Away mode is on doesn't end it: it could be a house sitter, a neighbor or a break-in. Everyone with notifications on is asked "Is that you?", at most every 15 minutes, though not in the first 10 minutes after Away mode starts, while you're leaving: tap **I'm back** if it is, or check the cameras if it isn't. It's sent as urgent, like a call for help, so it shows at once on a phone that's been idle and stays on screen until you tap it. Garage doors are the openers HomeHub controls; doors are the alarm's door sensors.
 
 The day back is in your home's time zone, even when you set it from a phone somewhere else. While automations are paused (**Pause automations**), Away mode changes no devices.
 

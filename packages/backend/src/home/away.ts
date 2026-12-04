@@ -301,6 +301,8 @@ export interface AwayDeps {
   alarm?: AlarmLink;
   /** Garage doors (openers HomeHub controls) and the alarm's doors, each open or not; null when not known. */
   doors?: () => { key: string; name: string; open: boolean | null }[];
+  /** Tells everyone with notifications on; sendPushToAll unless a test swaps it. */
+  push?: (title: string, body: string, data: Record<string, unknown>) => void;
 }
 
 export interface AlarmLink {
@@ -664,9 +666,11 @@ function watchDoors(s: AwayState, now: Date): boolean {
   if (opened.length && !leaving && (!s.askedAt || now.getTime() - Date.parse(s.askedAt) >= ASK_EVERY_MS)) {
     s.askedAt = now.toISOString();
     logger.info({ opened }, 'Away mode: a door opened; asking if it’s someone home');
-    sendPushToAll(`${opened.join(', ')} opened`,
+    // Urgent: a door opening in an empty house can't wait for an idle phone to wake (a normal push
+    // didn't show when Garage Left opened, 2026-12-03). It stays on screen until it's seen.
+    (deps.push ?? sendPushToAll)(`${opened.join(', ')} opened`,
       'Away mode is on. Is that you? If so, tap I’m back in HomeHub or disarm the alarm. If not, check the cameras.',
-      { url: '/dashboard' });
+      { url: '/dashboard', urgent: true, tag: 'homehub-away-door' });
     return true;
   }
   return changed;
