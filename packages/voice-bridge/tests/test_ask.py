@@ -189,6 +189,21 @@ class CheckinPipelineTest(unittest.TestCase):
         self.assertEqual(hub.answers, [(9, 'yes', 'checkin')], "said in English, it's read in English")
         self.assertEqual(a.lang, 'en')
 
+    def test_not_understood_after_a_cantonese_question_is_said_in_cantonese(self):
+        class Labelled(Ears):
+            def transcribe(self, audio, lang=None):
+                return '嗯。'
+        class Whisper:
+            def transcribe(self, audio, names):
+                return 'Mosey.'
+        hub = Hub(asking=[{'id': 9, 'lang': 'yue', 'kind': 'checkin'}])
+        hub.command = lambda text, **_: CommandResult(False, '')
+        a = answer(AUDIO, True, Whisper(), hub, Labelled('en', 'We see.'), asked='ask:9', prefer='yue')
+        self.assertEqual(hub.answers, [])
+        self.assertFalse(a.handled)
+        self.assertEqual(a.lang, 'yue')
+        self.assertNotRegex(a.reply, '[A-Za-z]', 'not "I heard words, just not ones I know"')
+
     def test_not_fine_later_with_the_wake_word(self):
         hub = Hub(asking=[{'id': 9, 'lang': 'yue', 'kind': 'checkin'}])
         a = answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '唔舒服'))

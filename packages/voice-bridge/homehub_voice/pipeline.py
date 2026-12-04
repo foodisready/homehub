@@ -202,6 +202,11 @@ def answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander,
         _woken.reset(woken)
         _confirm_verb.reset(verb_token)
         _confirming.reset(token)
+    # Not understood straight after a reminder or check-in asked in Cantonese or Mandarin: said in that
+    # language, not in the English the answer was taken for ("I heard words, just not ones I know", 2026-12-04).
+    if (not a.handled and asked and asked.startswith(ask.PREFIX) and prefer in WAYS and prefer in ('yue', 'zh')
+            and getattr(a, 'lang', 'en') == 'en' and a.asked is None):
+        a.reply, a.lang = WAYS[prefer].not_understood, prefer
     names = list(getattr(homehub, 'names', []))
     if not a.handled and a.asked is None and not asked and looks_like_chatter(a.heard, names):
         a.chatter = True
