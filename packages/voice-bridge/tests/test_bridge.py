@@ -445,7 +445,7 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dict(c.events)['VOICE_ASSISTANT_TTS_END'], {'url': 'http://me/18.wav'})
         self.assertEqual(heard[0][1], True)
         self.assertAlmostEqual(heard[0][0] / BYTES_PER_SECOND, 0.4 + 1 + 0.3, delta=0.1, msg='only the speech')
-        self.assertNotIn('continue_conversation', dict(c.events)['VOICE_ASSISTANT_INTENT_END'])
+        self.assertEqual(dict(c.events)['VOICE_ASSISTANT_INTENT_END'].get('continue_conversation'), '0')
         link.task.cancel()
 
     async def test_a_speaker_that_plays_only_flac_gets_flac(self):
@@ -745,7 +745,7 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         second = await self.say(c, 2)
         self.assertEqual(given, [None, '廚房燈'])   # the follow-up knows what was asked
         self.assertEqual(langs, [None, 'yue'], 'and in which language')
-        self.assertNotIn('continue_conversation', second['VOICE_ASSISTANT_INTENT_END'])
+        self.assertEqual(second['VOICE_ASSISTANT_INTENT_END'].get('continue_conversation'), '0')
         await self.say(c, 3)   # so it asks again
         self.assertEqual(given[-1], None, 'answered once, then forgotten')
 
@@ -771,13 +771,13 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first['VOICE_ASSISTANT_INTENT_END'].get('continue_conversation'), '1')
         second = await self.say(c, 2)   # no wake word
         self.assertEqual(langs, [None, 'yue'], 'the second try is in the first one\'s language')
-        self.assertNotIn('continue_conversation', second['VOICE_ASSISTANT_INTENT_END'], 'only one more try')
+        self.assertEqual(second['VOICE_ASSISTANT_INTENT_END'].get('continue_conversation'), '0', 'only one more try')
 
         # Understood on the second try: done, nothing more.
         await self.say(c, 3, '老友')
         handled[0] = True
         done = await self.say(c, 4)
-        self.assertNotIn('continue_conversation', done['VOICE_ASSISTANT_INTENT_END'])
+        self.assertEqual(done['VOICE_ASSISTANT_INTENT_END'].get('continue_conversation'), '0')
 
         # A new wake word picks its own language, and a late second try is a fresh start.
         handled[0] = False

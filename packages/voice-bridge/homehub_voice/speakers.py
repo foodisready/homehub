@@ -584,9 +584,11 @@ class SpeakerLink:
                 try_again = not a.handled and not follow_up and not again
                 event(E.VOICE_ASSISTANT_STT_END, {'text': a.heard or ' '})
                 event(E.VOICE_ASSISTANT_INTENT_START)
-                # A question: the speaker listens again after the reply, with no wake word.
+                # A question: the speaker listens again after the reply, with no wake word. Always said, "0"
+                # too: ESPHome keeps the last "1" through the run it started for the answer, so a reply to
+                # that answer would have it listen once more for nothing (2026-12-04).
                 event(E.VOICE_ASSISTANT_INTENT_END, {'conversation_id': run.conversation,
-                                                     **({'continue_conversation': '1'} if follow_up or try_again else {})})
+                                                     'continue_conversation': '1' if follow_up or try_again else '0'})
                 lang = a.lang if isinstance(getattr(a, 'lang', None), str) else 'en'
                 short = a.short if isinstance(getattr(a, 'short', None), str) else None
                 # More sentences are said after the run, as announcements: not after a question, which the
