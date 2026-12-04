@@ -502,8 +502,16 @@ class SpeakerLink:
                 pass
             if self.run is not run:
                 run.dropped = True
-                log.info('%s #%d (%s) was stopped by the speaker or woken again before it was answered',
-                         self.who, run.n, run.wake or 'no wake word')
+                if self.run is not None:
+                    log.info('%s #%d (%s) was woken again before it was answered', self.who, run.n, run.wake or 'no wake word')
+                    return
+                # Stopped by the speaker, such as by a second wake word while it listened: it still shows
+                # the blue thinking light, spinning for ever, until it's told the run is over (2026-12-04).
+                # After its microphone has stopped, or it ignores that, and not if it has woken again since.
+                log.info('%s #%d (%s) was stopped by the speaker before it was answered', self.who, run.n, run.wake or 'no wake word')
+                await asyncio.sleep(MIC_STOP_S)
+                if self.run is None:
+                    event(E.VOICE_ASSISTANT_RUN_END)
                 return
             t_end = time.monotonic()
             if run.echo:

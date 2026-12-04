@@ -973,6 +973,38 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(kinds[-1], 'VOICE_ASSISTANT_RUN_END')
         link.task.cancel()
 
+    async def test_a_run_the_speaker_stops_is_ended_so_it_stops_spinning(self):
+        from homehub_voice import speakers
+
+        answered = []
+        with mock.patch.object(speakers, 'MIC_STOP_S', 0.05):
+            link, c = await self.connected_link(lambda *a, **k: answered.append(a))
+            with self.assertLogs('homehub-voice', 'INFO') as logs:
+                await c.handlers['handle_start']('conv1', 0, None, 'Xin Chào')
+                await c.handlers['handle_stop'](True)
+                for _ in range(100):
+                    await asyncio.sleep(0.01)
+                    if c.events and c.events[-1][0] == 'VOICE_ASSISTANT_RUN_END':
+                        break
+        link.task.cancel()
+        kinds = [k for k, _ in c.events]
+        self.assertEqual(kinds[-1], 'VOICE_ASSISTANT_RUN_END', 'the speaker is told the run is over')
+        self.assertEqual(answered, [], 'nothing is answered')
+        self.assertIn('was stopped by the speaker before it was answered', '\n'.join(logs.output))
+
+    async def test_a_run_woken_again_leaves_the_new_one_going(self):
+        from homehub_voice import speakers
+
+        with mock.patch.object(speakers, 'MIC_STOP_S', 0.05):
+            link, c = await self.connected_link(lambda *a, **k: None)
+            with self.assertLogs('homehub-voice', 'INFO') as logs:
+                await c.handlers['handle_start']('conv1', 0, None, 'Xin Chào')
+                await c.handlers['handle_start']('conv2', 0, None, '老友')
+                await asyncio.sleep(0.2)
+        link.task.cancel()
+        self.assertNotIn('VOICE_ASSISTANT_RUN_END', [k for k, _ in c.events], 'the second wake is still listening')
+        self.assertIn('#1 (Xin Chào) was woken again before it was answered', '\n'.join(logs.output))
+
     async def stuck_run(self, answer_fn, speak=None):
         """A run whose answer or reply never comes in time: the events the speaker hears, and the log."""
         from homehub_voice import speakers
