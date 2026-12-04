@@ -169,6 +169,26 @@ class CheckinPipelineTest(unittest.TestCase):
         self.assertEqual((a.reply, a.handled), ('好，多謝你。', True))
         self.assertEqual(hub.sent, [])
 
+    def test_fine_labelled_english_straight_after_the_question(self):
+        class Labelled(Ears):
+            """冇事 labelled English, as on 2026-12-04; the second pass, set to Cantonese, hears it."""
+            def transcribe(self, audio, lang=None):
+                return '冇事。'
+        hub = Hub(asking=[{'id': 9, 'lang': 'yue', 'kind': 'checkin'}])
+        a = answer(AUDIO, True, NoWhisper(), hub, Labelled('en', 'We see.'), asked='ask:9', prefer='yue')
+        self.assertEqual(hub.answers, [(9, 'yes', 'checkin')])
+        self.assertEqual((a.reply, a.handled, a.lang), ('好，多謝你。', True, 'yue'))
+        self.assertEqual(hub.sent, [])
+
+    def test_english_straight_after_a_cantonese_question_is_still_english(self):
+        class Labelled(Ears):
+            def transcribe(self, audio, lang=None):
+                return '唉，m 返。'
+        hub = Hub(asking=[{'id': 9, 'lang': 'yue', 'kind': 'checkin'}])
+        a = answer(AUDIO, True, NoWhisper(), hub, Labelled('en', "I'm fine."), asked='ask:9', prefer='yue')
+        self.assertEqual(hub.answers, [(9, 'yes', 'checkin')], "said in English, it's read in English")
+        self.assertEqual(a.lang, 'en')
+
     def test_not_fine_later_with_the_wake_word(self):
         hub = Hub(asking=[{'id': 9, 'lang': 'yue', 'kind': 'checkin'}])
         a = answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '唔舒服'))

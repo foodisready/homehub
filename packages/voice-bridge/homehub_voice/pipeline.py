@@ -297,6 +297,15 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
             a = answer_chinese(audio, ears, homehub, t0, asked, quick, second, prefer, lang, where, second_lang, asked_in)
             a.label = lang
             return a
+        if just_asked and second is not None and prefer in chinese:
+            # Straight after a reminder or check-in asked in Cantonese or Mandarin, a short answer can be
+            # labelled English: 冇事 to "你冇事吖嘛？" was heard as "We see.", then Whisper's "Bon tì!", and
+            # answered in English (2026-12-04). The second pass, already set to the question's language,
+            # is read for the answer first. Anything else goes on as English.
+            again = second.result()
+            if a := special(again, prefer, homehub, t0, where, just_asked):
+                a.label = lang
+                return a
     elif in_vietnamese:
         return answer_vietnamese(heard_vi, homehub, t0, asked)
     # English. SenseVoice has already heard the words, in about a second; Whisper takes about ten
