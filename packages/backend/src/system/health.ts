@@ -9,7 +9,7 @@ import { bridgeStandby, bridgeUrl, signInSavedAt } from '../cameras/bridge';
 import { roleStatus } from './role';
 import { sharingOn } from '../matter/bridge/shared';
 import { FAILING_FOR_MS, watchdogStatus } from './watchdog';
-import { pictureHealth } from '../cameras/picture-status';
+import { localAddress, pictureHealth } from '../cameras/picture-status';
 import { cameraDevices } from '../cameras/watch';
 import { addedCameras as ringCameras, ringState } from '../ring/ring';
 import { readDiskWear, wearText } from './disk-wear';
@@ -134,16 +134,42 @@ async function updates(probe: Probe): Promise<HealthItem> {
   return { ...base, level: 'warn', detail: "The update service isn't answering, so the Update button won't work. Run the installer on the HomeHub computer to update." };
 }
 
-function devices(): HealthItem[] {
-  const rows = getDb().prepare('SELECT id, alias FROM devices ORDER BY alias COLLATE NOCASE').all() as { id: number; alias: string }[];
+/** When a device stopped answering: its first "offline" since it last answered, through restarts. */
+function offlineSince(id: number): number | null {
+  const row = getDb().prepare(`SELECT MIN(at) AS at FROM device_events WHERE device_id = ? AND kind = 'online' AND state = 0
+    AND id > COALESCE((SELECT MAX(id) FROM device_events WHERE device_id = ? AND kind = 'online' AND state = 1), 0)`).get(id, id) as { at: string | null };
+  const t = row.at ? Date.parse(row.at) : NaN;
+  return Number.isFinite(t) ? t : null;
+}
+
+/** For how long, said briefly: "5 hours", "2 days". */
+const forHowLong = (ms: number) => ago(ms).replace(/ ago$/, '').replace(/^just now$/, 'a minute');
+
+function devices(now = Date.now()): HealthItem[] {
+  const rows = getDb().prepare('SELECT id, alias, ip, mac, net_mac FROM devices ORDER BY alias COLLATE NOCASE').all() as
+    { id: number; alias: string; ip: string; mac: string | null; net_mac: string | null }[];
   if (!rows.length) return [{ id: 'devices', group: 'Devices', label: 'Devices', level: 'info', detail: 'No devices yet.', link: '/settings' }];
   const states = getAllCachedStates();
-  const offline = rows.filter((r) => states.get(r.id)?.online === false).map((r) => r.alias);
+  const offline = rows.filter((r) => states.get(r.id)?.online === false)
+    .map((r) => ({ ...r, since: offlineSince(r.id) }))
+    // Longest silent first: those most likely need a hand.
+    .sort((a, b) => (a.since ?? now) - (b.since ?? now));
   const checked = rows.filter((r) => states.has(r.id)).length;
   if (offline.length) {
+    const named = offline.map((d) => (d.since !== null && now - d.since >= HOUR ? `${d.alias} (${forHowLong(now - d.since)})` : d.alias));
+    // One that answers somewhere else now got a new address from the router: Discover offers to update it.
+    const moved = offline.flatMap((d) => {
+      const mac = d.net_mac ?? d.mac;
+      const at = mac ? localAddress(mac) : null;
+      return at && at !== d.ip ? [`${d.alias} now answers at ${at}`] : [];
+    });
+    const fix = moved.length
+      ? ` ${moved.join('; ')}: in Settings → Devices, run Discover on network and choose Update address.`
+      : '';
+    const rest = moved.length === offline.length ? '' : " Check they're plugged in and on Wi-Fi.";
     return [{
-      id: 'devices', group: 'Devices', label: 'Devices', level: 'warn', link: '/dashboard',
-      detail: `${offline.length} of ${rows.length} aren't responding: ${list(offline)}. Check they're plugged in and on Wi-Fi.`,
+      id: 'devices', group: 'Devices', label: 'Devices', level: 'warn', link: moved.length ? '/settings' : '/dashboard',
+      detail: `${offline.length} of ${rows.length} aren't responding: ${list(named)}.${fix}${rest}`,
     }];
   }
   if (checked < rows.length) {
@@ -408,7 +434,7 @@ export async function checkHealth(opts: { probe?: Probe; now?: number; dataDir?:
   const dataDir = opts.dataDir ?? path.dirname(process.env.DB_PATH || path.join(process.cwd(), 'data', 'db.sqlite'));
   const items = [
     ...(await services(opts.probe ?? httpProbe)),
-    ...devices(),
+    ...devices(now),
     ...cameraPictures(now),
     ...ring(),
     ...sensors(),

@@ -83,6 +83,14 @@ function arpTable(file = process.env.HOMEHUB_ARP_FILE || '/proc/net/arp'): Map<s
   return table;
 }
 
+/** The hardware address answering at `ip` on this computer's network, as 12 upper-case hex digits; null if not in the table. */
+export function macAt(ip: string): string | null {
+  const table = arpTable();
+  if (!table) return null;
+  for (const [mac, at] of table) if (at === ip) return mac;
+  return null;
+}
+
 /** Sends one harmless packet to `ip` (the discard port), so the computer looks up who has that address. */
 function nudge(ip: string): Promise<void> {
   return new Promise((resolve) => {

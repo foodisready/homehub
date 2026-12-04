@@ -1,3 +1,4 @@
+import { macAt } from '../cameras/picture-status';
 import { getDb } from '../db';
 import { getDriver } from '../drivers/registry';
 import { emitDeviceState, emitDeviceOnline, emitDeviceEnergy, emitDeviceNoPower } from '../socket';
@@ -199,6 +200,7 @@ async function readDevice(
       if (!state) cancelPowerTimer(id);
     }
     if (prev && !prev.online) recordOnline(id, true);
+    if (!prev?.online) noteNetMac(id, ip);
     offlineAlerts.reached(id);
 
     // Track when device was turned on/off (for auto-off schedules)
@@ -232,6 +234,18 @@ async function readDevice(
     offlineAlerts.missed(id, alias, prev?.online);
     logger.warn({ id, ip }, 'Device unreachable during poll');
   }
+}
+
+/**
+ * Notes the hardware address answering at the device's address, once it's answering (at start, and
+ * after it was offline): so if it stops answering there, Health can say where it is now (health.ts).
+ */
+function noteNetMac(id: number, ip: string): void {
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return;
+  try {
+    const mac = macAt(ip);
+    if (mac) getDb().prepare('UPDATE devices SET net_mac = ? WHERE id = ? AND net_mac IS NOT ?').run(mac, id, mac);
+  } catch { /* the table can't be read: nothing to note */ }
 }
 
 /** Poll all devices in the DB. */

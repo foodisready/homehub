@@ -233,6 +233,10 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE devices ADD COLUMN watts REAL'); } catch {}
   try { db.exec('ALTER TABLE devices ADD COLUMN driver_config TEXT'); } catch {}
   try { db.exec('ALTER TABLE devices ADD COLUMN mac TEXT'); } catch {}
+  // Its hardware address as this computer last saw it answer, for any kind of device: so Health can say a
+  // device that stopped answering is at another address now. Apart from `mac`, which each kind's discovery
+  // writes in its own format and matches on.
+  try { db.exec('ALTER TABLE devices ADD COLUMN net_mac TEXT'); } catch {}
   // Shared with Apple Home, Google Home and Alexa (the Matter bridge), and what it shows as there: 'light' or 'plug'.
   try { db.exec('ALTER TABLE devices ADD COLUMN matter_share INTEGER NOT NULL DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE devices ADD COLUMN matter_kind TEXT'); } catch {}

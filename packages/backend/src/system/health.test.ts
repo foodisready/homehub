@@ -83,6 +83,39 @@ describe('checkHealth', () => {
     assert.equal(r.status, 'problem', 'no backup is the worse problem');
   });
 
+  it('says how long a device has been silent, and where one that moved answers now', async () => {
+    // Ethan's lamp stopped answering all evening and only the logs said so (2026-12-03).
+    allOnline();
+    getAllCachedStates().get(2)!.online = false;
+    const db = getDb();
+    const event = db.prepare("INSERT INTO device_events (device_id, device_alias, kind, state, source, at) VALUES (2, 'Porch', 'online', ?, 'homehub', ?)");
+    const iso = (hoursAgo: number) => new Date(NOW - hoursAgo * 3_600_000).toISOString();
+    event.run(1, iso(30));
+    event.run(0, iso(5));
+    event.run(0, iso(1));   // HomeHub restarted: noted offline again, but it's been 5 hours
+    const arp = path.join(TMP, 'arp');
+    process.env.HOMEHUB_ARP_FILE = arp;
+    try {
+      let r = await checkHealth({ probe: up, now: NOW, dataDir: TMP });
+      assert.match(item(r, 'devices')!.detail, /^1 of 2 aren't responding: Porch \(5 hours\)\. Check they're plugged in and on Wi-Fi\.$/);
+
+      db.prepare("UPDATE devices SET net_mac = 'A1B2C3D4E5F6' WHERE id = 2").run();
+      fs.writeFileSync(arp, 'IP address       HW type     Flags       HW address            Mask     Device\n'
+        + '10.0.0.61        0x1         0x2         a1:b2:c3:d4:e5:f6     *        wlan0\n');
+      r = await checkHealth({ probe: up, now: NOW, dataDir: TMP });
+      assert.equal(item(r, 'devices')!.detail,
+        "1 of 2 aren't responding: Porch (5 hours). Porch now answers at 10.0.0.61: in Settings → Devices, run Discover on network and choose Update address.");
+      assert.equal(item(r, 'devices')!.link, '/settings');
+      const { macAt } = await import('../cameras/picture-status');
+      assert.equal(macAt('10.0.0.61'), 'A1B2C3D4E5F6', 'the address learned as a device answers');
+      assert.equal(macAt('10.0.0.99'), null);
+    } finally {
+      delete process.env.HOMEHUB_ARP_FILE;
+      db.prepare("UPDATE devices SET net_mac = NULL WHERE id = 2").run();
+      db.prepare('DELETE FROM device_events WHERE device_id = 2').run();
+    }
+  });
+
   it('says devices are still being checked before the first poll', async () => {
     const r = await checkHealth({ probe: up, now: NOW, dataDir: TMP });
     assert.equal(item(r, 'devices')?.level, 'info');
