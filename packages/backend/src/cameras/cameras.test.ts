@@ -234,6 +234,7 @@ describe('Wyze cameras', () => {
     process.env.WYZE_BRIDGE_API_KEY = KEY;
     process.env.WYZE_SIGNIN_DIR = SIGNIN;
     process.env.WYZE_RECONNECT_AFTER_MS = '30';
+    process.env.WYZE_RECONNECT_EVERY_MS = '20';
     process.env.WYZE_MOVE_WAIT_MS = '50';
 
     db = (await import('../db')).getDb();
@@ -789,13 +790,30 @@ describe('Wyze cameras', () => {
       assert.deepEqual(fake.restarts, []);
     });
 
-    it('reconnects a camera on the bridge after resuming it', async () => {
+    it('reconnects a resumed camera on the bridge until it sends a picture', async () => {
+      fake.emptyShots = 4;   // two checks without a picture, as while a Pan starts up again
       await new WyzeDriver.WyzeDriver().setPower('ip', true, { cam: 'living_pan' });
+      await new Promise((r) => setTimeout(r, 300));
+      assert.deepEqual(fake.restarts, ['living_pan', 'living_pan']);
+      assert.equal(fake.emptyShots, 0);
       await new Promise((r) => setTimeout(r, 100));
-      assert.deepEqual(fake.restarts, ['living_pan']);
+      assert.deepEqual(fake.restarts, ['living_pan', 'living_pan'], 'not once it sends a picture');
+    });
+
+    it('leaves a resumed camera that already sends a picture alone, and stops reconnecting one paused again', async () => {
+      await new WyzeDriver.WyzeDriver().setPower('ip', true, { cam: 'living_pan' });
+      await new Promise((r) => setTimeout(r, 150));
+      assert.deepEqual(fake.restarts, [], 'one that was already on keeps its connection');
+
+      fake.emptyShots = 1000;
+      await new WyzeDriver.WyzeDriver().setPower('ip', true, { cam: 'living_pan' });
+      await new Promise((r) => setTimeout(r, 120));
       await new WyzeDriver.WyzeDriver().setPower('ip', false, { cam: 'living_pan' });
-      await new Promise((r) => setTimeout(r, 100));
-      assert.deepEqual(fake.restarts, ['living_pan'], 'not after pausing');
+      const after = fake.restarts.length;
+      assert.ok(after >= 1);
+      await new Promise((r) => setTimeout(r, 150));
+      assert.equal(fake.restarts.length, after, 'not after pausing');
+      fake.emptyShots = 0;
     });
 
     it("shows each camera's picture status, with a hint when there is none", async () => {

@@ -2,6 +2,7 @@ import type { DeviceDriver, DiscoveredDevice, EnergyMetrics } from './DeviceDriv
 import * as bridge from '../cameras/bridge';
 import * as cloud from '../cameras/wyze-cloud';
 import { liveCameras } from '../cameras/watch';
+import { logger } from '../logger';
 
 /**
  * Wyze cameras: video through the camera bridge, on/off through the Wyze
@@ -17,8 +18,21 @@ import { liveCameras } from '../cameras/watch';
  */
 
 const LIST_CACHE_MS = 10_000;
-/** A resumed camera takes a few seconds to come back; then the bridge connects to it afresh. */
-const RECONNECT_AFTER_RESUME_MS = Number(process.env.WYZE_RECONNECT_AFTER_MS) || 15_000;
+/**
+ * A resumed camera takes a while to come back: about 10 seconds for a fixed
+ * camera, up to a minute or more for a Pan, which unfolds its lens and starts
+ * up again. The bridge's connection to it died when it was paused, so after
+ * the first wait HomeHub asks for a picture, and has the bridge connect
+ * afresh whenever none comes, every few seconds for up to two minutes. A
+ * camera that sends a picture (one that was already on, say) is left alone.
+ * Before, a camera that wasn't ready at a single reconnect stayed without a
+ * picture until the camera watch's next repair.
+ */
+const RECONNECT_AFTER_RESUME_MS = Number(process.env.WYZE_RECONNECT_AFTER_MS) || 8_000;
+const RECONNECT_EVERY_MS = Number(process.env.WYZE_RECONNECT_EVERY_MS) || 6_000;
+const RECONNECT_FOR_MS = Number(process.env.WYZE_RECONNECT_FOR_MS) || 120_000;
+/** The reconnect running for each camera; a newer resume or a pause replaces or ends it. */
+const reconnecting = new Map<string, symbol>();
 const POWER_CACHE_MS = 5 * 60 * 1000;
 let listCache: { at: number; cameras: Promise<bridge.BridgeCamera[]> } | null = null;
 const powerCache = new Map<string, { on: boolean; at: number }>();
@@ -62,11 +76,8 @@ export class WyzeDriver implements DeviceDriver {
     await cloud.setCameraPower(cam, on);
     powerCache.set(name, { on, at: Date.now() });
     // go2rtc can stay stuck on the connection that died when the camera went off.
-    if (on) {
-      setTimeout(() => {
-        bridge.restartStream(name).catch((err) => bridge.logBridgeError(err, `Couldn't reconnect ${cam.name} after resuming it`));
-      }, RECONNECT_AFTER_RESUME_MS).unref();
-    }
+    if (on) void bringBack(name, cam.name);
+    else reconnecting.delete(name);
   }
 
   async getPower(_ip: string, config?: Record<string, unknown>): Promise<boolean> {
@@ -101,6 +112,39 @@ export class WyzeDriver implements DeviceDriver {
   async discover(): Promise<DiscoveredDevice[]> {
     if ((await bridge.getState()).state !== 'ready') return [];
     return (await bridge.listCameras()).map((c) => ({ ...toDiscovered(c), driverType: this.type }));
+  }
+}
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref());
+
+/** Reconnects a resumed camera on the bridge until it sends a picture. See RECONNECT_AFTER_RESUME_MS. */
+async function bringBack(name: string, label: string): Promise<void> {
+  const mine = Symbol(name);
+  reconnecting.set(name, mine);
+  const still = () => reconnecting.get(name) === mine;
+  const until = Date.now() + RECONNECT_FOR_MS;
+  await wait(RECONNECT_AFTER_RESUME_MS);
+  try {
+    for (let restarts = 0; still(); restarts++) {
+      // A picture means it's back (or never went away, if it was already on): leave the connection be.
+      if (await bridge.snapshot(name, 2).then(() => true, () => false)) {
+        if (restarts > 0) logger.info({ cam: name, restarts }, `${label} is back after resuming`);
+        return;
+      }
+      if (!still()) return;
+      if (Date.now() >= until) {
+        logger.warn({ cam: name, restarts }, `${label} sent no picture within ${Math.round(RECONNECT_FOR_MS / 1000)} s of resuming`);
+        return;
+      }
+      try {
+        await bridge.restartStream(name);
+      } catch (err) {
+        bridge.logBridgeError(err, `Couldn't reconnect ${label} after resuming it`);
+      }
+      await wait(RECONNECT_EVERY_MS);
+    }
+  } finally {
+    if (still()) reconnecting.delete(name);
   }
 }
 
