@@ -1,6 +1,13 @@
 # Plan: one catalog for everything HomeHub says
 
-Plan, 2026-12-05. Nothing built yet. Goal: every sentence HomeHub says, in Chat, by voice, through
+Plan, 2026-12-05. **Stages 0 and 1 done (2026-12-05), not yet released:**
+- The answer replay (`replay-commands.js answers` / `compare-answers`).
+- `language/lang.ts`.
+- `messages/catalog.ts` and `messages/say.ts`, used by switching, garage, camera, "off for a while" and
+  confirmations.
+
+Each showed the same 978 replies word for word. Waiting on the user: adopting `detectLang` for questions,
+which changes 13 answers from Mandarin to Cantonese. Goal: every sentence HomeHub says, in Chat, by voice, through
 Siri and in the app, comes from one catalog, in English, Cantonese, Mandarin and Vietnamese. How
 devices behave (what a garage door may do by voice, what a paused camera is called) comes from one
 table of device kinds. Code decides *what* happened; configuration decides *how it's said* and
