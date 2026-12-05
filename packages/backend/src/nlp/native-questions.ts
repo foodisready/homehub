@@ -6,6 +6,7 @@
  * voice bridge already answers them spoken (voice-bridge/homehub_voice/questions.py). Without this,
  * the chat model answered them, and a small one makes the weather up.
  */
+import { MANDARIN_QUESTION, VIETNAMESE_LETTERS } from '../language/lang';
 import { describeWeather, type DayForecast, type Weather } from '../home/weather';
 import { answerClock, answerWeather, clothing, degrees, type Warmth, type Wear, type WeatherAsked } from './questions';
 import { fold, hasChinese, MANDARIN, parseChinese, parseVietnamese } from './native-commands';
@@ -25,8 +26,8 @@ const ZH_RAIN = /落雨|下雨|帶遮|帶傘|带伞/;
 const ZH_TOMORROW = /聽日|听日|明天|明日/;
 // "著咩衫", "我應該着啲咩", "使唔使著褸", "穿什么", "要不要穿外套". 褸 is a coat; 樓 (floor) is another character.
 const ZH_WEAR = /[著着](?:啲|D|些)?(?:咩|乜|什麼|什么|啥)|[著着](?:幾多|几多|多啲|多D|褸)|[穿帶带]褸|外套|穿(?:咩|乜|什麼|什么|甚麼|啥|多少|幾件|几件|幾多|几多)|咩衫|乜嘢衫|衣服|羽絨|羽绒/;
-// Written only in Mandarin, or in simplified characters, beyond those the commands know.
-const ZH_ONLY = /[几现吗说钟温号礼听带伞]|今天|明天|下雨|什么|甚麼/;
+// Written only in Mandarin, or in simplified characters, beyond those the commands know (language/lang.ts).
+const ZH_ONLY = MANDARIN_QUESTION;
 
 const VI_TIME = ['may gio'];
 const VI_DATE = ['thu may', 'ngay may', 'ngay bao nhieu', 'mung may', 'hom nay la ngay'];
@@ -62,7 +63,7 @@ export function nativeQuestion(text: string): { lang: QuestionLang; asked: Asked
   return asked ? { lang: 'vi', asked } : null;
 }
 
-const VI_LETTERS = /[ăâđêôơưàáạảãầấậẩẫằắặẳẵèẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/i;
+const VI_LETTERS = VIETNAMESE_LETTERS;
 
 /** The language a question was typed in, for its answer: Cantonese, Mandarin, Vietnamese or English. */
 export function questionLang(text: string): QuestionLang | 'en' {

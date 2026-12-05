@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { CHINESE, VIETNAMESE_LETTERS } from '../language/lang';
 import { getDb } from '../db';
 import { logger } from '../logger';
 import { isActiveServer } from '../system/role';
@@ -79,9 +80,8 @@ export function getReminder(id: number): Reminder | null {
   return r ? toReminder(r) : null;
 }
 
-/** Vietnamese letters with their marks, which English doesn't have. */
-const VIETNAMESE = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
-const CHINESE = /[㐀-鿿]/;
+/** Vietnamese letters with their marks, which English doesn't have, and Chinese characters (language/lang.ts). */
+const VIETNAMESE = VIETNAMESE_LETTERS;
 
 /**
  * The voice a reminder is said in. Chinese is Cantonese unless only Mandarin is on; written in

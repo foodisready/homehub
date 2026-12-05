@@ -7,6 +7,7 @@
  * Matter gives each device one name, so the other apps never see HomeHub's nicknames: this is how to
  * find out what to say to them.
  */
+import { VIETNAMESE_ONLY } from '../language/lang';
 import { getDb } from '../db';
 import { appLabelOf, sharedDevices, sharingOn } from '../matter/bridge/shared';
 import { findDeviceByName } from './find-device';
@@ -21,7 +22,7 @@ const EN_ASKS = /^(?:(?:hey|ok|okay|so|please)\s+)?(?:what|which|list|show|tell|
 const SHORT_NAMES = /\bshort\s+names?\b/i;
 const ZH_NAME = /名|叫/;
 const VI_NAME = /\b(?:tên|gọi)\b/i;
-const VI_LETTERS = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]/i;
+const VI_LETTERS = VIETNAMESE_ONLY;
 const YUE_WORDS = /[咩乜嘅啲喺咗冇係唔]|點叫|点叫|叫做/;
 // "What does Alexa call the kitchen counter lights?", "what's the porch light called in Google Home?"
 const EN_ONE = [

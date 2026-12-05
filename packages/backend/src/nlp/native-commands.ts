@@ -206,10 +206,9 @@ const ZH_OFF_LAST = ['關掉', '关掉', '關閉', '关闭', '關上', '关上',
 const ZH_BEFORE = /^(?:(?:唔該|唔该|請|请|麻煩|麻烦|幫我|帮我|幫手|帮手|你|可唔可以|可不可以|可以|能不能|同我|給我|给我)\s*)+/;
 const ZH_AFTER = /(?:\s*(?:啦|喇|吧|呀|啊|吖|了|一下|下|先|喎|嘞|唔該|唔该|謝謝|谢谢|得唔得|好嗎|好吗|好唔好|嗎|吗))+$/;
 const ZH_BA = /^(?:把|將|将)/;
-// Characters only written in simplified Chinese, or in Mandarin: then the reply is Mandarin.
-export const MANDARIN = /[开关灯厅门帮请这吧么们厨书边头楼区细写办闭灭闩个后车库卧风电视机热气饭园帘间儿把]/;
-
-export const hasChinese = (text: string) => /[㐀-鿿]/.test(text);
+// Characters only written in simplified Chinese, or in Mandarin: then the reply is Mandarin (language/lang.ts).
+import { MANDARIN, hasChinese } from '../language/lang';
+export { MANDARIN, hasChinese };
 
 const CN_DIGIT: Record<string, number> = { 一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 /** 十 → 10, 十五 → 15, 二十 → 20, 三十五 → 35, 2 → 2. */
