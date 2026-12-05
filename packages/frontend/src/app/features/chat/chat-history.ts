@@ -9,6 +9,8 @@ export interface ActionTaken {
 export interface ChatEntry {
   role: 'user' | 'assistant';
   content: string;
+  /** The answer's language, from HomeHub (backend nlp/tag-words.ts): its tags are in it. */
+  lang?: 'en' | 'yue' | 'zh' | 'vi';
   actions?: ActionTaken[];
   error?: boolean;
   /** Who answered: HomeHub's own rules, or the AI model, and how long it took. */

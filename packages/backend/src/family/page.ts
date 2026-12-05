@@ -23,7 +23,7 @@ import { fold, hasChinese } from '../nlp/native-commands';
 import { speakerForRoom, speakerRows, type Speaker } from '../nlp/music';
 import { userIdOf } from '../nlp/help';
 import { asHeard } from '../nlp/heard';
-import type { Lang } from '../nlp/confirm';
+import { nameIn, type Lang } from '../nlp/confirm';
 import type { ActionTaken } from '../nlp/nlp.service';
 
 /** Everyone; with `name`, someone without a HomeHub account, called by name on every speaker. */
@@ -309,7 +309,8 @@ function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | n
     announce(text, lang as VoiceLanguage, null, Date.now(), null, undefined, voice ?? undefined);
     where.push(...voiceNames);
   }
-  if (sonos.length) { sayOnSonos(sonos, text, lang); where.push(...sonos.map((s) => s.alias)); }
+  // Named as the message's language calls each one, when it has a nickname in it (廚房聲樂, not Kitchen & Patio Sonos).
+  if (sonos.length) { sayOnSonos(sonos, text, lang); where.push(...sonos.map((s) => nameIn(s, lang, ''))); }
   return where;
 }
 

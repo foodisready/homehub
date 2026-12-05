@@ -855,6 +855,8 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     let model: string | undefined;
     let help: { links?: HelpLink[]; suggestions?: string[]; hint?: ChatEntry['hint'] } = {};
     let offers: ChatOffer[] = [];
+    // The tags' language and device names, from HomeHub (backend nlp/tag-words.ts).
+    let tags: { lang?: ChatEntry['lang']; names: Record<string, string> } = { names: {} };
     this.waitingFor.set(null);
     this.waitingModel.set('');
     this.elapsed.set(0);
@@ -895,6 +897,8 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
               } else if (event.type === 'offers') {
                 offers = Array.isArray(event.offers) ? event.offers.filter((o: ChatOffer) =>
                   (o?.kind === 'open-garage' && Number.isInteger(o.deviceId)) || (o?.kind === 'answer' && typeof o.yes === 'string' && typeof o.no === 'string')) : [];
+              } else if (event.type === 'tags') {
+                tags = { lang: ['en', 'yue', 'zh', 'vi'].includes(event.lang) ? event.lang : undefined, names: event.names && typeof event.names === 'object' ? event.names : {} };
               } else if (event.type === 'help') {
                 help = { links: event.links, suggestions: event.suggestions, hint: event.hint };
               } else if (event.type === 'token') {
@@ -907,7 +911,13 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
                 // States may have changed: the next suggestions read them again.
                 this.namesAt = 0;
                 this.history.add({
-                  role: 'assistant', content: finalText, actions: [...actions], by, model, seconds: seconds(),
+                  role: 'assistant', content: finalText, by, model, seconds: seconds(),
+                  actions: actions.map((a) => {
+                    const alias = (a.result as { alias?: unknown } | null)?.alias;
+                    const shown = typeof alias === 'string' ? tags.names[alias] : undefined;
+                    return typeof shown === 'string' ? { ...a, result: { ...(a.result as object), shown } } : a;
+                  }),
+                  ...(tags.lang ? { lang: tags.lang } : {}),
                   ...(help.links?.length ? { links: help.links } : {}),
                   ...(help.suggestions?.length ? { next: help.suggestions } : {}),
                   ...(help.hint === 'admin' || help.hint === 'member' ? { hint: help.hint } : {}),
@@ -978,7 +988,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
 
   /** The green tag, in the reply's language. */
   actionLabel(action: ActionTaken, entry: ChatEntry): string {
-    return actionLabel(action, replyLang(entry.content));
+    return actionLabel(action, entry.lang ?? replyLang(entry.content));
   }
 }
 

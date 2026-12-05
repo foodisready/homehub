@@ -29,6 +29,8 @@ describe('Action tags', () => {
     assert.equal(actionLabel(door, 'yue'), '已閂：Garage Left');
     assert.equal(actionLabel(door, 'en'), 'Closed: Garage Left');
     assert.equal(actionLabel(door, 'vi'), 'Đã đóng: Garage Left');
+    // Named as the question's language calls it, when HomeHub sends that name (2026-12-05).
+    assert.equal(actionLabel({ ...door, result: { ...door.result, shown: '左邊車房門' } }, 'yue'), '已閂：左邊車房門');
     assert.equal(actionLabel({ tool: 'set_power_state', result: { success: true, alias: 'Foyer camera', state: 'off', kind: 'camera' } }, 'zh'), '已暂停：Foyer camera');
     assert.equal(actionLabel({ tool: 'set_power_state', result: { success: true, alias: 'Roomba i8', state: 'off', kind: 'vacuum' } }, 'en'), 'Sent home: Roomba i8');
     assert.equal(actionLabel(off, 'zh'), '已关闭：Kitchen ceiling lights');

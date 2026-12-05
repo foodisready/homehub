@@ -58,7 +58,7 @@ const quoted = (lang: ReplyLang, s: string) => (lang === 'yue' ? `「${s}」` : 
 
 export function actionLabel(action: TaggedAction, lang: ReplyLang = 'en'): string {
   const base = TOOLS[action.tool]?.[lang] ?? action.tool;
-  const r = action.result as { error?: unknown; alias?: string; state?: string; kind?: string; label?: string; deleted_id?: number; title?: string } | undefined;
+  const r = action.result as { error?: unknown; alias?: string; shown?: string; state?: string; kind?: string; label?: string; deleted_id?: number; title?: string } | undefined;
   // The tool refused or failed: say so, rather than claim it was done.
   if (r?.error) {
     if (action.tool === 'set_power_state') return NOT_SWITCHED[lang];
@@ -66,7 +66,8 @@ export function actionLabel(action: TaggedAction, lang: ReplyLang = 'en'): strin
   }
   if (action.tool === 'set_power_state' && r?.alias) {
     const words = (r.kind && BY_KIND[r.kind]) || { on: ON, off: OFF };
-    return `${(r.state === 'on' ? words.on : words.off)[lang]}${sep(lang)}${r.alias}`;
+    // `shown`: its name in the answer's language, from HomeHub (左邊車房門); else its own name.
+    return `${(r.state === 'on' ? words.on : words.off)[lang]}${sep(lang)}${r.shown ?? r.alias}`;
   }
   if (action.tool === 'play_music' && r?.title) return `${PLAYING[lang]}${sep(lang)}${r.title}`;
   if (action.tool === 'play_music' && r?.alias) return `${base}${sep(lang)}${r.alias}`;

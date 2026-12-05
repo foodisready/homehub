@@ -777,7 +777,8 @@ export async function resolveTools(
 
 // ── HomeHub's own rules, then a plain rewrite ───────────────────
 
-type Handled = { response: string; actions: ActionTaken[]; help?: HelpExtras };
+/** `lang`: the language the answer is in, when HomeHub knows it better than its letters do (Chat's tags, tag-words.ts). */
+type Handled = { response: string; actions: ActionTaken[]; help?: HelpExtras; lang?: Lang };
 
 const CHAT_QUESTION = { timeoutMs: 6_000, windowMs: FOLLOW_UP_MS.chat };
 
@@ -801,7 +802,7 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   if (appNames) return { response: appNames.response, actions: [] };
   // "Tell the kitchen dinner is ready", 叫Ethan落嚟食飯, "reply I'm coming": the intercom.
   const paged = await runPageCommand(text, who);
-  if (paged) return { response: paged.response, actions: paged.actions };
+  if (paged) return { response: paged.response, actions: paged.actions, lang: paged.lang };
   // "I'm home", 我返嚟喇: ends Away mode.
   const home = await runHomeAgainCommand(text, who);
   if (home) return { response: home.response, actions: home.actions };
@@ -1235,7 +1236,8 @@ export type StreamEvent =
   /** Under the answer: buttons to screens, questions to tap next, and whether to mention Claude (help.ts). */
   | ({ type: 'help' } & HelpExtras)
   | { type: 'token';  content: string }
-  | { type: 'done' }
+  /** `lang`: the answer's language, when HomeHub knows it (for the tags under it). */
+  | { type: 'done'; lang?: Lang }
   | { type: 'error';  message: string };
 
 export async function* processMessageStream(
@@ -1269,7 +1271,7 @@ export async function* processMessageStream(
     yield { type: 'meta', by: 'rules' };
     for (const action of handled.actions) yield { type: 'action', action };
     yield { type: 'token', content: handled.response };
-    yield { type: 'done' };
+    yield handled.lang ? { type: 'done', lang: handled.lang } : { type: 'done' };
     return;
   }
 

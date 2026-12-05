@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
+import { tagWords, withTagWords } from '../nlp/tag-words';
 import { collectingOffers, type ChatOffer } from '../nlp/offers';
 import { wordOffers } from '../nlp/offer-words';
-import { chatModelDown, processMessage, processMessageStream, READ_TOOLS, runReadTool, type ChatMessage } from '../nlp/nlp.service';
+import { chatModelDown, processMessage, processMessageStream, READ_TOOLS, runReadTool, type ActionTaken, type ChatMessage } from '../nlp/nlp.service';
 import { getCommandStats } from '../nlp/command-log';
 import { chatNames } from '../nlp/chat-names';
 import { dismissMiss, listMisses, teach, TeachError, type MissSource } from '../nlp/teach';
@@ -285,7 +286,9 @@ nlpRouter.post('/', async (req: Request, res: Response) => {
   try {
     // Buttons it offers under the answer, such as opening a garage door with a tap (nlp/offers.ts).
     const offers: ChatOffer[] = [];
-    const result = await collectingOffers(offers, () => processMessage(message.trim(), history, who(req), req.user?.role));
+    const answer = await collectingOffers(offers, () => processMessage(message.trim(), history, who(req), req.user?.role));
+    // The tags under it in the answer's language, with devices named as that language calls them (tag-words.ts).
+    const result = withTagWords(answer, message);
     res.json(offers.length ? { ...result, offers: wordOffers(offers, message) } : result);
   } catch (err: any) {
     logger.error(err, 'NLP processing failed');
@@ -315,8 +318,12 @@ nlpRouter.post('/stream', async (req: Request, res: Response) => {
   try {
     // Buttons it offers under the answer (nlp/offers.ts), sent just before it's done.
     const offers: ChatOffer[] = [];
+    // What the tags under the answer need (tag-words.ts), sent just before it's done.
+    const actions: ActionTaken[] = [];
     await collectingOffers(offers, async () => {
       for await (const event of processMessageStream(message.trim(), history, who(req), req.user?.role)) {
+        if (event.type === 'action') actions.push(event.action);
+        if (event.type === 'done') send({ type: 'tags', ...tagWords(actions, message, event.lang) });
         if (event.type === 'done' && offers.length) send({ type: 'offers', offers: wordOffers(offers, message) });
         send(event);
         if (event.type === 'done' || event.type === 'error') break;
