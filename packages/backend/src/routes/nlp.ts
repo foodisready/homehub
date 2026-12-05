@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { collectingOffers, type ChatOffer } from '../nlp/offers';
 import { chatModelDown, processMessage, processMessageStream, READ_TOOLS, runReadTool, type ChatMessage } from '../nlp/nlp.service';
 import { getCommandStats } from '../nlp/command-log';
 import { chatNames } from '../nlp/chat-names';
@@ -250,8 +251,10 @@ nlpRouter.post('/', async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await processMessage(message.trim(), history, who(req), req.user?.role);
-    res.json(result);
+    // Buttons it offers under the answer, such as opening a garage door with a tap (nlp/offers.ts).
+    const offers: ChatOffer[] = [];
+    const result = await collectingOffers(offers, () => processMessage(message.trim(), history, who(req), req.user?.role));
+    res.json(offers.length ? { ...result, offers } : result);
   } catch (err: any) {
     logger.error(err, 'NLP processing failed');
     res.status(503).json({ error: chatModelDown(message), code: 'NLP_ERROR' });
@@ -278,10 +281,15 @@ nlpRouter.post('/stream', async (req: Request, res: Response) => {
   const heartbeat = setInterval(() => res.write(': waiting\n\n'), 15_000);
 
   try {
-    for await (const event of processMessageStream(message.trim(), history, who(req), req.user?.role)) {
-      send(event);
-      if (event.type === 'done' || event.type === 'error') break;
-    }
+    // Buttons it offers under the answer (nlp/offers.ts), sent just before it's done.
+    const offers: ChatOffer[] = [];
+    await collectingOffers(offers, async () => {
+      for await (const event of processMessageStream(message.trim(), history, who(req), req.user?.role)) {
+        if (event.type === 'done' && offers.length) send({ type: 'offers', offers });
+        send(event);
+        if (event.type === 'done' || event.type === 'error') break;
+      }
+    });
   } catch (err: any) {
     logger.error(err, 'NLP stream failed');
     send({ type: 'error', message: chatModelDown(message) });

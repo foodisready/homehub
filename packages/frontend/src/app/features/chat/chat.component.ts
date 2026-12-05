@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { AiWarmupService } from '../../core/services/ai-warmup.service';
-import { ChatHistory, type ActionTaken, type ChatEntry, type HelpLink } from './chat-history';
+import { ChatHistory, type ActionTaken, type ChatEntry, type ChatOffer, type HelpLink } from './chat-history';
 import { suggest, type ChatNames, type Chip } from './chat-suggest';
 import { actionLabel, replyLang } from './action-label';
 import { MIC_LABEL, MIC_ORDER, canListen, canSpeak, defaultMicLang, hasVoiceFor, listenOnce, primeSpeech, sayAloud, stopSpeaking, type MicLang } from './speech';
@@ -217,6 +217,10 @@ const PANEL_IDLE_MS = 2 * 60_000;
       padding: 0.3rem 0.8rem; font-size: 0.8rem; font-weight: 600; text-decoration: none;
     }
     .help-link:hover { background: var(--accent-hover); color: #fff; }
+    button.help-link { border: none; cursor: pointer; font-family: inherit; }
+    button.help-link:disabled { opacity: 0.6; cursor: default; }
+    .offer-note { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.3rem; }
+    .offer-note.err { color: var(--danger, #e5534b); }
     .next { margin-top: 0.45rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .next .suggestion-btn { font-size: 0.78rem; padding: 0.3rem 0.75rem; }
 
@@ -285,6 +289,14 @@ const PANEL_IDLE_MS = 2 * 60_000;
                       <a class="help-link" [routerLink]="l.path" [queryParams]="l.query ?? null">{{ l.label }} ›</a>
                     }
                   </div>
+                }
+                @if (entry.offers?.length) {
+                  <div class="help-links">
+                    @for (o of entry.offers!; track o.deviceId) {
+                      <button type="button" class="help-link" [disabled]="opening() === o.deviceId" (click)="openDoor(o)">🚗 Open {{ o.name }}</button>
+                    }
+                  </div>
+                  @if (noteFor(entry); as n) { <div class="offer-note" [class.err]="n.failed" role="status">{{ n.text }}</div> }
                 }
                 @if (entry.hint && !hintOff()) {
                   <div class="hint">
@@ -417,6 +429,30 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   readonly warmup = inject(AiWarmupService);
   /** For 👎 (the rest uses fetch, for the answer's stream). */
   private readonly http = inject(HttpClient);
+
+  /** The garage door being opened from a Chat button, and how it went. */
+  readonly opening = signal<number | null>(null);
+  readonly openNote = signal<{ deviceId: number; text: string; failed: boolean } | null>(null);
+
+  /** How opening went, under the answer whose button it was. */
+  noteFor(entry: ChatEntry): { text: string; failed: boolean } | null {
+    const n = this.openNote();
+    return n && entry.offers?.some((o) => o.deviceId === n.deviceId) ? n : null;
+  }
+
+  /** A garage door opened with a tap, as its tile does: asked once more first, so a stray tap can't. */
+  openDoor(o: ChatOffer): void {
+    if (this.opening() !== null || !confirm(`Open ${o.name}?`)) return;
+    this.opening.set(o.deviceId);
+    this.openNote.set(null);
+    this.http.post(`/api/devices/${o.deviceId}/on`, {}).subscribe({
+      next: () => { this.opening.set(null); this.openNote.set({ deviceId: o.deviceId, text: `Opening ${o.name}.`, failed: false }); },
+      error: (err) => {
+        this.opening.set(null);
+        this.openNote.set({ deviceId: o.deviceId, text: err?.status === 404 ? `${o.name} isn't in HomeHub any more.` : err?.error?.error ?? `Couldn't reach ${o.name}. Try its tile on the dashboard.`, failed: true });
+      },
+    });
+  }
 
   private readonly _loading      = signal(false);
   private readonly _streamingText = signal('');
@@ -768,6 +804,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     let by: ChatEntry['by'];
     let model: string | undefined;
     let help: { links?: HelpLink[]; suggestions?: string[]; hint?: ChatEntry['hint'] } = {};
+    let offers: ChatOffer[] = [];
     this.waitingFor.set(null);
     this.waitingModel.set('');
     this.elapsed.set(0);
@@ -805,6 +842,8 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
                 this.waitingModel.set(event.model ?? '');
               } else if (event.type === 'action') {
                 actions.push(event.action);
+              } else if (event.type === 'offers') {
+                offers = Array.isArray(event.offers) ? event.offers.filter((o: ChatOffer) => o?.kind === 'open-garage' && Number.isInteger(o.deviceId)) : [];
               } else if (event.type === 'help') {
                 help = { links: event.links, suggestions: event.suggestions, hint: event.hint };
               } else if (event.type === 'token') {
@@ -821,6 +860,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
                   ...(help.links?.length ? { links: help.links } : {}),
                   ...(help.suggestions?.length ? { next: help.suggestions } : {}),
                   ...(help.hint === 'admin' || help.hint === 'member' ? { hint: help.hint } : {}),
+                  ...(offers.length ? { offers } : {}),
                 });
                 this.finish();
                 this.shouldScroll = true;

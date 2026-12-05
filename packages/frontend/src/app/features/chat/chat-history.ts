@@ -21,7 +21,11 @@ export interface ChatEntry {
   next?: string[];
   /** Claude could have done more here: an admin sees how to turn it on, a member to ask one. */
   hint?: 'admin' | 'member';
+  /** Buttons for what Chat won't do from words alone: open a garage door with a tap (backend nlp/offers.ts). */
+  offers?: ChatOffer[];
 }
+
+export interface ChatOffer { kind: 'open-garage'; deviceId: number; name: string }
 
 export interface HelpLink { label: string; path: string; query?: Record<string, string> }
 

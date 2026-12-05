@@ -1,0 +1,92 @@
+/**
+ * Opening a garage door from Chat: never from the words, but in the app a button to tap (offers.ts).
+ * Temp DB; the garage door's driver is a stand-in, so nothing opens.
+ */
+import { describe, it, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'homehub-offers-'));
+process.env.DB_PATH = path.join(TMP, 'db.sqlite');
+process.env.OLLAMA_URL = 'http://127.0.0.1:1';
+
+import { getDb } from '../db';
+import { getDriver } from '../drivers/registry';
+import { collectingOffers, type ChatOffer } from './offers';
+import { processMessage, processMessageStream } from './nlp.service';
+import { DOOR_OPEN_REFUSED, DOOR_OPEN_TAP } from './commands';
+
+const calls: { ip: string; state: boolean }[] = [];
+let door = 0;
+
+before(() => {
+  for (const type of ['meross', 'kasa']) {
+    (getDriver(type) as unknown as { setPower: unknown }).setPower = async (ip: string, state: boolean) => { calls.push({ ip, state }); };
+  }
+  const add = getDb().prepare('INSERT INTO devices (alias, ip, driver_type, nicknames, room) VALUES (?, ?, ?, ?, ?)');
+  door = Number(add.run('Garage Left', '10.0.0.40', 'meross', JSON.stringify(['Garage door', '車房門', 'cửa gara']), 'Garage').lastInsertRowid);
+  add.run('Garage light', '10.0.0.41', 'kasa', null, 'Garage');
+});
+
+after(() => {
+  try { getDb().close(); } catch { /* closed */ }
+  fs.rmSync(TMP, { recursive: true, force: true });
+});
+
+beforeEach(() => { calls.length = 0; });
+
+async function chat(text: string): Promise<{ response: string; offers: ChatOffer[] }> {
+  const offers: ChatOffer[] = [];
+  const r = await collectingOffers(offers, () => processMessage(text, [], 'user:1', 'admin'));
+  return { response: r.response, offers };
+}
+
+describe('Opening a garage door from Chat', () => {
+  it('offers a button instead, and opens nothing', async () => {
+    for (const text of ['open the garage door', 'open garage left', 'turn on garage left']) {
+      const r = await chat(text);
+      assert.equal(r.response, DOOR_OPEN_TAP, text);
+      assert.deepEqual(r.offers, [{ kind: 'open-garage', deviceId: door, name: 'Garage Left' }], text);
+    }
+    assert.deepEqual(calls, []);
+  });
+
+  it('says so in the language asked', async () => {
+    const yue = await chat('開車房門');
+    assert.match(yue.response, /㩒下面個掣/);
+    assert.equal(yue.offers.length, 1);
+    const vi = await chat('mở cửa gara');
+    assert.match(vi.response, /Bấm nút bên dưới/);
+    assert.deepEqual(calls, []);
+  });
+
+  it('a room with a door in it: the light goes on, and the door is offered', async () => {
+    const r = await chat('turn on the garage');
+    assert.deepEqual(calls, [{ ip: '10.0.0.41', state: true }]);
+    assert.deepEqual(r.offers.map((o) => o.name), ['Garage Left']);
+  });
+
+  it('closing needs no button', async () => {
+    const r = await chat('close the garage door');
+    assert.equal(r.offers.length, 0);
+    assert.deepEqual(calls, [{ ip: '10.0.0.40', state: false }]);
+  });
+
+  it('nothing to tap outside the app: the voice speakers and Siri are refused as before', async () => {
+    const r = await processMessage('open the garage door', [], 'user:1', 'member');
+    assert.equal(r.response, DOOR_OPEN_REFUSED);
+  });
+
+  it('is collected while Chat streams its answer, before it says done', async () => {
+    const offers: ChatOffer[] = [];
+    let atDone = -1;
+    await collectingOffers(offers, async () => {
+      for await (const event of processMessageStream('open the garage door', [], 'user:1', 'admin')) {
+        if (event.type === 'done') { atDone = offers.length; break; }
+      }
+    });
+    assert.equal(atDone, 1);
+  });
+});

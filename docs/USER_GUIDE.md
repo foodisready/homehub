@@ -182,7 +182,7 @@ If Discover doesn't find it, HomeHub tells you which openers on your Meross acco
 
 HomeHub keeps only the key that Meross returns, not your password, plus a sign-in token it uses to read device names. The opener is then controlled over your home network, without the internet. The key works for every Meross device on that account.
 
-Garage doors are always protected. The dashboard shows **Open** or **Closed** and asks you to confirm. Chat and voice can close one ("close the garage door", "đóng cửa ga-ra") but never open it, since opening one by mistake leaves the house open. While the door is closing, it still shows **Open** until it's all the way down, which takes about 25 seconds to update.
+Garage doors are always protected. The dashboard shows **Open** or **Closed** and asks you to confirm. Chat and voice can close one ("close the garage door", "đóng cửa ga-ra") but never open it from words, since words can be misheard or misread, and opening one by mistake leaves the house open. In the app's Chat, asking to open one ("open the garage", 開車房門, "mở cửa gara") shows a **🚗 Open Garage Left** button under the answer instead, one for each door it could mean. Tapping it asks "Open Garage Left?" once more, then opens it as the door's tile does. The voice speakers and Siri have nothing to tap, so they only say to use the tile. While the door is closing, it still shows **Open** until it's all the way down, which takes about 25 seconds to update.
 
 ### Robot vacuums (Roomba)
 
@@ -1051,7 +1051,7 @@ When HomeHub's own rules don't understand a message typed in Chat, an AI model w
 - **This HomeHub (free):** the model runs on the HomeHub computer. It's private and works without the internet, but on a Pi 4 it's slow (about 15 seconds for a command, longer for a question) and less accurate. In a test of 166 real household commands in English, Cantonese and Vietnamese, it understood 121 and often asked about the wrong device.
 - **Claude Haiku (your own Anthropic key):** understood 156 of the same 166, rarely asks about the wrong device, and answers in a second or two. It also answers questions HomeHub can't answer itself, such as energy use or setting up a schedule.
 
-Either way, HomeHub answers what it can itself first, asks before switching anything the model picked ("Should I turn on Porch light?"), and never opens a garage door from Chat or voice.
+Either way, HomeHub answers what it can itself first, asks before switching anything the model picked ("Should I turn on Porch light?"), and never opens a garage door from words: in Chat, it shows a button to tap instead.
 
 **After an update or restart:** the model on this HomeHub takes a few minutes to load (about 4 on a Pi 4). Meanwhile a banner at the top of every page says **HomeHub is getting its AI ready**, with its step (of 4) and how long it's been. Lights, scenes and schedules work normally meanwhile, and voice as soon as its own banner says so (below); only Chat replies that need the model are slow. The banner says when the AI is ready, then goes away. If the model doesn't load, it says so; the **Chat model** line on the Health page has details. With Claude Haiku chosen, Chat doesn't wait for the model, so there's no banner. On a computer with less than 8 GB of memory, the model isn't loaded ahead of time, so there's no banner, and the first Chat message after a while is the slow one.
 

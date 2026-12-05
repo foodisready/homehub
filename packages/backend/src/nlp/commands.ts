@@ -1,4 +1,5 @@
 import { applyPower, assistantMaySwitch, isProtectedDevice, setSceneTimer, type PowerDevice } from '../devices/power';
+import { offerToOpen } from './offers';
 import { reply } from './replies';
 import { findDeviceByName, findDeviceGroup, findScene, normalize, type NamedScene } from './find-device';
 import { getDb } from '../db';
@@ -194,6 +195,8 @@ export async function runGroupCommand(
   const allowed   = devices.filter((d) => assistantMaySwitch(d, state));
   const protectedNames = devices.filter((d) => !assistantMaySwitch(d, state)).map((d) => d.alias);
   const action = state ? 'on' : 'off';
+  // Garage doors among them aren't opened from words: in the app's Chat, a button to tap (offers.ts).
+  if (state) offerToOpen(devices.filter((d) => isGarageDoor(d) && !assistantMaySwitch(d, true)));
 
   const results = await Promise.allSettled(allowed.map((d) => applyPower(d, state, minutes)));
   const actions: ActionTaken[] = results.map((result, i) => {
@@ -229,7 +232,9 @@ export async function runGroupCommand(
 async function runDoorCommand(command: PowerCommand): Promise<{ response: string; actions: ActionTaken[] } | null> {
   const group = (findDeviceGroup(command.name) as unknown as PowerDevice[]).filter(isGarageDoor);
   if (group.length) {
-    if (command.state && group.every((d) => !assistantMaySwitch(d, true))) return { response: DOOR_OPEN_REFUSED, actions: [] };
+    if (command.state && group.every((d) => !assistantMaySwitch(d, true))) {
+      return { response: offerToOpen(group) ? DOOR_OPEN_TAP : DOOR_OPEN_REFUSED, actions: [] };
+    }
     return doorReply(await runGroupCommand(group, command), command.state);
   }
   const match = findDeviceByName(command.name);
@@ -238,12 +243,17 @@ async function runDoorCommand(command: PowerCommand): Promise<{ response: string
   }
   const device = match.device as unknown as PowerDevice;
   if (!isGarageDoor(device)) return null;
-  if (command.state && !assistantMaySwitch(device, true)) return { response: DOOR_OPEN_REFUSED, actions: [] };
+  if (command.state && !assistantMaySwitch(device, true)) {
+    return { response: offerToOpen([device]) ? DOOR_OPEN_TAP : DOOR_OPEN_REFUSED, actions: [] };
+  }
   return doorReply(await runGroupCommand([device], command), command.state);
 }
 
-/** Why a garage door wasn't opened: closing is fine by voice or Chat, opening only from the dashboard. */
+/** Why a garage door wasn't opened: closing is fine by voice or Chat, opening only from the dashboard, or in
+ *  the app's Chat with the button it then offers (offers.ts). */
 export const DOOR_OPEN_REFUSED = "For safety, I won't open a garage door from here. Use its tile on the dashboard. I can close it.";
+/** The same in the app's Chat, where a button to open it is shown under the answer. */
+export const DOOR_OPEN_TAP = "For safety, I won't open a garage door from words alone. Tap the button below to open it, or use its tile on the dashboard.";
 
 type SceneAction = PowerDevice & { scene_state: number; scene_play?: string | null; scene_volume?: number | null; scene_off_after?: number | null };
 
@@ -432,6 +442,8 @@ export async function runPowerCommand(
     return { response: `${device.alias} doesn't take a timer: its end would turn it off, stopping the heating and cooling. Say “turn on ${device.alias}” without a time.`, actions: [] };
   }
   if (!assistantMaySwitch(device, command.state)) {
+    // "Turn on Garage Left" is opening it: in the app's Chat, a button to tap (offers.ts).
+    if (command.state && isGarageDoor(device) && offerToOpen([device])) return { response: DOOR_OPEN_TAP, actions: [] };
     return {
       response: `${device.alias} is protected, so Chat won't switch it. Use its tile on the dashboard.`,
       actions:  [],

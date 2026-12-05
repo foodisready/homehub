@@ -1,4 +1,5 @@
 import { answerAppNamesQuestion } from './app-names';
+import { offerToOpen } from './offers';
 import { runMusicCommand, runMusicRoomAnswer, runMusicTool } from './music';
 import { doubtfulWeather } from './doubt';
 import { fromWhatWasSaid } from './grounded';
@@ -353,6 +354,9 @@ async function executeTool(name: string, args: Record<string, unknown>, userMess
       if ('error' in match) return { error: match.error };
       const device = match.device as unknown as PowerDevice;
       if (!assistantMaySwitch(device, state)) {
+        if (state && isGarageDoor(device) && offerToOpen([device])) {
+          return { error: `For safety, ${device.alias} isn't opened from words. A button to open it is shown under your answer: tell the user to tap it, or use its tile on the dashboard.` };
+        }
         return { error: `${device.alias} is protected. Tell the user to use its tile on the dashboard.` };
       }
       await applyPower(device, state, minutes);

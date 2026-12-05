@@ -13,7 +13,7 @@
  * The switching itself is the English rules' (runPowerCommand), so protected devices, garage
  * doors (closed, never opened) and cameras behave exactly as when typed in English.
  */
-import { CAMERA_PAUSE_REFUSED, DOOR_OPEN_REFUSED, isGarageDoor, parseDuration, runPowerCommand, type ThermostatAsk } from './commands';
+import { CAMERA_PAUSE_REFUSED, DOOR_OPEN_REFUSED, DOOR_OPEN_TAP, isGarageDoor, parseDuration, runPowerCommand, type ThermostatAsk } from './commands';
 import { findDeviceByName, findDeviceGroup, listDeviceNames, listSceneNames, normalize } from './find-device';
 import type { ActionTaken } from './nlp.service';
 import { getDb } from '../db';
@@ -345,6 +345,7 @@ const SAY = {
     which:      (names: string) => `Ý bạn là cái nào: ${names}?`,
     protected:  (name: string) => `${name} được bảo vệ, nên tôi không bật tắt nó từ đây. Hãy dùng nút của nó trên trang chủ.`,
     doorOpen:   'Vì an toàn, tôi không mở cửa ga-ra từ đây. Hãy dùng nút của nó trên trang chủ. Tôi có thể đóng cửa.',
+    doorOpenTap: 'Vì an toàn, tôi không mở cửa ga-ra chỉ từ lời nói. Bấm nút bên dưới để mở, hoặc dùng nút của nó trên trang chủ.',
     cameraStop: 'Vì an toàn, tôi không thể tạm dừng camera theo cách này.',
   },
   yue: {
@@ -355,6 +356,7 @@ const SAY = {
     which:      (names: string) => `你指邊個：${names}？`,
     protected:  (name: string) => `${name}受保護，我唔會喺度開關佢。請用主頁上面個掣。`,
     doorOpen:   '為咗安全，我唔會喺度開車房門。請用主頁上面個掣。我可以幫你閂。',
+    doorOpenTap: '為咗安全，我唔會淨係聽講就開車房門。㩒下面個掣就開到，或者用主頁上面個掣。',
     cameraStop: '為咗安全，我唔可以咁樣暫停鏡頭。',
   },
   zh: {
@@ -365,6 +367,7 @@ const SAY = {
     which:      (names: string) => `你是指哪一个：${names}？`,
     protected:  (name: string) => `${name}受保护，我不会在这里开关它。请用主页上的按钮。`,
     doorOpen:   '为了安全，我不会在这里打开车库门。请用主页上的按钮。我可以帮你关上。',
+    doorOpenTap: '为了安全，我不会只凭一句话就打开车库门。点下面的按钮就能打开，或者用主页上的按钮。',
     cameraStop: '为了安全，我不能这样暂停摄像头。',
   },
 };
@@ -388,6 +391,7 @@ export function inLanguage(result: Handled, command: NativeCommand): Handled {
     return { response: parts.filter(Boolean).join(command.lang === 'vi' ? ' ' : ''), actions };
   }
   if (response === DOOR_OPEN_REFUSED) return { response: say.doorOpen, actions };
+  if (response === DOOR_OPEN_TAP) return { response: say.doorOpenTap, actions };
   if (response === CAMERA_PAUSE_REFUSED) return { response: say.cameraStop, actions };
   const which = response.match(/^Which one do you mean: (.*)\?$/);
   if (which) return { response: say.which(which[1]), actions };
