@@ -337,7 +337,7 @@ const aliasOf = (a: ActionTaken) => String(a.args.alias);
 const listOf = (names: string[], lang: NativeLang) => names.join(lang === 'vi' ? ', ' : '、');
 
 /**
- * The English rules' answer, said in the command's language, by which message it was (messages/catalog.ts),
+ * The English rules' answer, said in the command's language, by which message it was (messages/catalog/),
  * with the name as it was said (廚房燈) and the Vietnamese verb as said (mở, bật). Anything that isn't a
  * catalog message, or has no translation yet, stays as it was.
  */

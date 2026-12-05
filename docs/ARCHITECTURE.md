@@ -70,7 +70,7 @@ Responsibilities:
 - REST API consumed by frontend, scheduler, and MCP server
 - Ollama HTTP client for natural language processing with tool calling
 - What HomeHub says, and in which language (`docs/MESSAGE_CATALOG_PLAN.md`):
-  - `messages/catalog.ts`: every message once, in English, Cantonese, Mandarin and Vietnamese, with its declared values.
+  - `messages/catalog/`: every message once, one file per area (power, doors, music, weather, help…), in English, Cantonese, Mandarin and Vietnamese, with its declared values; `catalog.test.ts` checks every entry.
   - `messages/say.ts`: fills templates (`{devices:and}`, `{minutes:duration}`, `{minutes:until}`, `{x? …}` optional parts), with each language's grammar from its pack.
   - `language/packs/`: one pack per language (list and duration grammar, detection markers).
   - `language/lang.ts`: which language a text is in, scored among the household's languages, with one rule for Cantonese or Mandarin: a Cantonese word, then the speaker's label, then simplified characters (`language/simplified.ts`, from OpenCC) or Mandarin words.

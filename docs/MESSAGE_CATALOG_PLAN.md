@@ -6,7 +6,7 @@ Plan, 2026-12-05.
 - **Stages 0 and 1** (released in v0.4.13, with no reply changed):
   - the answer replay;
   - `language/lang.ts`;
-  - `messages/catalog.ts` and `say.ts`, used by switching, garage, camera, "off for a while" and
+  - `messages/catalog/` and `say.ts`, used by switching, garage, camera, "off for a while" and
     confirmations.
 - **Stage 2** (not yet released):
   - **Device kinds table** (`devices/kinds.ts`): protection, voice permissions, the Open button, Chat tags
@@ -16,8 +16,21 @@ Plan, 2026-12-05.
     now answered in Cantonese.
   - **The garage button's words** come from the catalog, in the message's language.
 
+- **Stage 3** (not yet released): the remaining modules, with no reply changed (980 real commands
+  compared word for word against v0.4.14). The catalog is now one file per area in `messages/catalog/`
+  (power, doors, confirm, music, intercom, thermostat, vacuum, status, family, weather, states, setup,
+  help, scenes): 455 messages, each in all four languages. Moved: music, intercom, thermostat, robot
+  vacuum, batteries, doors and windows, coming home, SOS, reminders, time, date, weather and what to wear,
+  device states and indoor temperatures, setup read-backs, the command list, help answers, scenes and
+  Chat's fallbacks. Language names come from the packs.
+  - **Left in code on purpose:** words used to *read* what people say (topic patterns, place words, the
+    command list's example commands), how each language writes a clock time (`timeWords`, to move into
+    the packs), and English instructions written for the AI model (tool notes, help instructions).
+  - **Known quirks kept as they were,** to change deliberately later: "It was already gone." is said in
+    English in every language; a schedule move's read-back exists only in English; several reminders
+    added at once use the singular wording in Cantonese, Mandarin and Vietnamese.
+
 **Next:**
-- Stage 3: the remaining modules.
 - Stage 4: the voice bridge reads the catalog.
 - Stage 5: the Settings editor.
 
@@ -158,7 +171,7 @@ existing languages stay `complete`: their tests fail on any gap, as now.
    `status: 'partial'`, list words, duration words with their plurals, and detection markers. Add it to
    `language/packs/index.ts`. `language/packs.test.ts` has a Spanish pack tried this way, told from
    Vietnamese though both write á and é.
-2. **Translate the catalog column** (`messages/catalog.ts`). While the pack is `partial`, a missing message
+2. **Translate the catalog column** (`messages/catalog/`). While the pack is `partial`, a missing message
    falls back to English. Marking it `complete` makes the tests fail on any gap.
 3. Add command words: HomeHub's own rules where they're data, the AI for the rest.
 4. Voice: a recognition model, a voice and a wake word (Oye Chispa exists for Spanish).

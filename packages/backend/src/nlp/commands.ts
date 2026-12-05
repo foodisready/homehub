@@ -139,7 +139,7 @@ export const isThermostat = (device: { driver_config?: string | null }) => isKin
  * thermostat on. The caller asks the question and keeps it for the yes (confirm.ts).
  */
 export interface ThermostatAsk { deviceIds: number[]; aliases: string[] }
-/** `message`: which message the response is (messages/catalog.ts), so it can be said in the command's language. */
+/** `message`: which message the response is (messages/catalog/), so it can be said in the command's language. */
 export type CommandResult = { response: string; actions: ActionTaken[]; ask?: ThermostatAsk; message?: SaidMessage };
 
 const askOff = (devices: PowerDevice[]): CommandResult => ({
