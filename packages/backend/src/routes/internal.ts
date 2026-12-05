@@ -1,6 +1,7 @@
 import { runMusicCommand, runMusicRoomAnswer } from '../nlp/music';
 import { runThermostatCommand } from '../nlp/thermostat-command';
 import { runBatteryQuestion } from '../nlp/battery-question';
+import { runVacuumQuestion } from '../nlp/vacuum-question';
 import { runHomeAgainCommand } from '../nlp/home-again';
 import { runPageCommand } from '../family/page';
 import { announcementDone, answerAsk, openAsks, pendingAnnouncements } from '../family/reminders';
@@ -182,6 +183,13 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     recordVoiceCommand(said ?? text.trim(), true);
     if (canSay || batteries.lang === 'en') return res.json(sayIt(batteries, batteries.lang as VoiceLanguage));
     return res.json({ handled: true, response: batteries.response, actions: batteries.actions });
+  }
+  // "What rooms does the vacuum know?", 掃地機做緊咩？: the robot vacuum's rooms and what it's doing.
+  const vacuumAsked = await runVacuumQuestion(said ?? spoken, 'voice', language);
+  if (vacuumAsked) {
+    recordVoiceCommand(said ?? text.trim(), true);
+    if (canSay || vacuumAsked.lang === 'en') return res.json(sayIt(vacuumAsked, vacuumAsked.lang as VoiceLanguage));
+    return res.json({ handled: true, response: vacuumAsked.response, actions: vacuumAsked.actions });
   }
   const stated = answerStateQuestion(said ?? spoken, language, listens, true);
   if (stated) {

@@ -19,6 +19,7 @@ function notSaid(name: string, args: Record<string, unknown>, said: string): str
 }
 import { runHomeAgainCommand } from './home-again';
 import { runBatteryQuestion } from './battery-question';
+import { runVacuumQuestion } from './vacuum-question';
 import { runThermostatCommand, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
 import { writtenDegrees } from './spoken';
 import { langOf, runPageCommand, runPageTool } from '../family/page';
@@ -785,6 +786,10 @@ const CHAT_QUESTION = { timeoutMs: 6_000, windowMs: FOLLOW_UP_MS.chat };
 const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // "Is the garage closed?", 車房門閂咗未？: before the commands, whose verbs are in it. A garage door
   // found open is offered to be closed, and a yes does it (byAnswer).
+  // "What rooms does the vacuum know?", "what's the vacuum doing?", 掃地機做緊咩？: only read, before the
+  // vacuum commands, whose verbs are in it.
+  const vacuum = await runVacuumQuestion(text, who);
+  if (vacuum) return { response: vacuum.response, actions: vacuum.actions };
   const stated = answerStateQuestion(text);
   if (stated) {
     if (stated.offer) setPending(who, stated.offer);

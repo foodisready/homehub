@@ -68,7 +68,7 @@ if (mode === 'read') {
   const music = need('nlp/music'), page = need('family/page'), home = need('nlp/home-again');
   const temp = need('nlp/thermostat-command'), indoor = need('nlp/indoor'), vacuum = need('nlp/vacuum-rooms');
   const commands = need('nlp/commands'), confirm = need('nlp/confirm'), find = need('nlp/find-device');
-  const battery = need('nlp/battery-question'), openings = need('nlp/openings-question');
+  const battery = need('nlp/battery-question'), vacuumAsked = need('nlp/vacuum-question'), openings = need('nlp/openings-question');
   const places = indoor.thermostatPlaces ? indoor.thermostatPlaces() : [];
   // What was heard, prepared as that build's voice route prepares it before reading.
   const spoken = need('nlp/spoken'), clean = need('nlp/voice-clean');
@@ -86,6 +86,7 @@ if (mode === 'read') {
   const readOne = (text) => {
     const tries = [
       ['battery', () => battery.readBatteryQuestion?.(text)],
+      ['vacuum-question', () => vacuumAsked.readVacuumQuestion?.(text)],
       ['openings', () => openings.readOpeningsQuestion?.(text)],
       ['page', () => page.readPage?.(text)],
       ['home', () => home.readImHome?.(text)],

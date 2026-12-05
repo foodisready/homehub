@@ -17,6 +17,8 @@ import { claudeInUse } from './ai-choice';
 import { spokenName } from '../family/page';
 import { connectedVoiceSpeakers, getVoiceSettings } from '../system/voice-bridge';
 import type { Lang } from './confirm';
+import { placeNames } from './nickname-suggest';
+import { roomsOf } from '../roomba/rooms';
 
 export type GroupId = 'lights' | 'scenes' | 'music' | 'intercom' | 'questions' | 'garage' | 'cameras' | 'vacuum' | 'family';
 
@@ -88,8 +90,21 @@ export interface Home {
   garageName: Record<Lang, string>;
   camera: Device | null;
   vacuum: string | null;
+  /** A room the robot vacuum knows, in each language: its English name where HomeHub has no words for it. */
+  vacuumRoom: Record<Lang, string> | null;
   thermostats: boolean;
   intercom: boolean;
+}
+
+/** A named room of the robot, one HomeHub has words for in the other languages if it can. */
+function vacuumRoomOf(id: number | undefined): Record<Lang, string> | null {
+  if (id === undefined) return null;
+  let names: string[] = [];
+  try { names = roomsOf(id).filter((r) => r.name).map((r) => r.name!); } catch { /* none */ }
+  const known = names.find((n) => { const p = placeNames(n); return p.yue && p.zh && p.vi.length; }) ?? names[0];
+  if (!known) return null;
+  const p = placeNames(known);
+  return { en: known.toLowerCase(), yue: p.yue ?? known, zh: p.zh ?? known, vi: p.vi[p.vi.length - 1] ?? known };
 }
 
 function home(who: string): Home {
@@ -135,6 +150,7 @@ function home(who: string): Home {
     garageName: { en: own('en', garage), yue: own('yue', garage), zh: own('zh', garage), vi: own('vi', garage) },
     camera: devices.find((d) => isCamera(d) && d.is_protected !== 1) ?? null,
     vacuum: devices.find((d) => d.driver_type === 'roomba' && !isProtectedDevice(d))?.alias ?? null,
+    vacuumRoom: vacuumRoomOf(devices.find((d) => d.driver_type === 'roomba' && !isProtectedDevice(d))?.id),
     thermostats: count('SELECT COUNT(*) n FROM thermostats') > 0,
     intercom: speakers.length > 0 || voice.length > 0,
   };
@@ -213,7 +229,14 @@ export function examples(g: GroupId, lang: Lang, h: Home): string[] {
       return h.camera ? L(['pause the cameras', 'resume the cameras'], [], [], []) : [];
     case 'vacuum':
       // On is cleaning, off is home to its dock.
-      return h.vacuum ? L(['vacuum the whole house', `turn off the ${h.vacuum}`], ['掃成間屋'], ['打扫全屋'], ['hút bụi cả nhà']) : [];
+      if (!h.vacuum) return [];
+      // Then a room it knows, and questions, which are safe to tap.
+      return L(
+        ['vacuum the whole house', `turn off the ${h.vacuum}`, ...(h.vacuumRoom ? [`vacuum the ${h.vacuumRoom.en}`] : []), 'what rooms does the vacuum know?', 'what’s the vacuum doing?'],
+        ['掃成間屋', ...(h.vacuumRoom ? [`掃${h.vacuumRoom.yue}`] : []), '吸塵機識邊啲房？', '掃地機做緊咩？'],
+        ['打扫全屋', ...(h.vacuumRoom ? [`打扫${h.vacuumRoom.zh}`] : []), '扫地机认识哪些房间？', '扫地机在做什么？'],
+        ['hút bụi cả nhà', ...(h.vacuumRoom ? [`hút bụi ${h.vacuumRoom.vi}`] : []), 'robot hút bụi biết những phòng nào?', 'robot hút bụi đang làm gì?'],
+      );
     case 'family':
       // Set up by Claude in Chat (setup-tools.ts).
       return claudeInUse() ? L(['remind me to take my pills at 9 PM'], ['今晚九點提我食藥'], ['今晚九点提醒我吃药'], ['nhắc tôi uống thuốc lúc 9 giờ tối']) : [];
