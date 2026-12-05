@@ -23,6 +23,8 @@ from functools import lru_cache
 
 import ToJyutping
 
+from . import messages as msg
+
 # Verbs, by sound. Each may be said alone or after 幫我 / 唔該 ("please").
 ON_VERBS = [('daa', 'hoi'), ('hoi',), ('zoek',)]                        # 打開, 開, 着
 OFF_VERBS = [('gwaan', 'bai'), ('gwaan',), ('sik',), ('saan',), ('so',)]   # 關閉, 關, 熄, 閂, 鎖
@@ -380,50 +382,55 @@ def traditional(text: str) -> str:
 
 # ── Replies ─────────────────────────────────────────────────────
 
-NOT_UNDERSTOOD = '唔好意思，我聽唔明。'
-NOTHING_HEARD = '唔好意思，我聽唔到。'
-NO_HOMEHUB = '而家連唔到HomeHub。'
-
+# Every sentence comes from HomeHub's message catalog (messages.py), in Cantonese.
+LANG = 'yue'
 
 # Said instead of the whole reply when that isn't ready: the Cantonese voice takes seconds to make
 # 開咗書房角落頭燈，十五分鐘後熄 (7 s on the Pi, 2026-11-28), and these are made when the bridge starts.
-SHORT = {'on': '好，開咗。', 'off': '好，熄咗。', 'scene': '搞掂。'}
+SHORT_IDS = {'on': 'voice.short.on', 'off': 'voice.short.off', 'scene': 'voice.short.scene'}
+
+
+def shorts() -> list[str]:
+    return [msg.say(i, LANG) for i in SHORT_IDS.values()]
 
 
 def replies_for(name: str) -> list[str]:
     """The replies said about a device or scene by its Cantonese name: made ahead of time, so they come
     at once (the Cantonese voice takes seconds a sentence). HomeHub's own questions are 係咪要開…？"""
-    return [f'開咗{name}。', f'熄咗{name}。', f'你想開定熄{name}？', f'係咪要開{name}？', f'係咪要熄{name}？']
+    return [msg.say('power.on', LANG, device=name), msg.say('power.off', LANG, device=name), msg.say('voice.ask_on_off', LANG, name=name),
+            msg.say('confirm.ask.on', LANG, names=name), msg.say('confirm.ask.off', LANG, names=name)]
 
 
 def short(command: Command | None, handled: bool, response: str, failed: list[str], full: str | None = None) -> str | None:
     """The short reply to a command that did what was asked, or None (a question, a miss, a device that failed).
     `full`: the whole reply, when HomeHub said it (else the bridge's own)."""
-    if command is None or command.action not in SHORT or not handled:
+    if command is None or command.action not in SHORT_IDS or not handled:
         return None
     full = full if full is not None else reply(command, handled, response, failed)
-    done = (f'開咗{command.name}', f'熄咗{command.name}', f'搞掂，{command.name}')
-    return SHORT[command.action] if full.startswith(done) else None
+    # Done as asked: the reply starts as the catalog's "turned on", "turned off" or "done" does.
+    done = tuple(msg.say(i, LANG, device=command.name, scene=command.name).rstrip('。.') for i in ('power.on', 'power.off', 'scene.done'))
+    return msg.say(SHORT_IDS[command.action], LANG) if full.startswith(done) else None
 
 
-def reply(command: Command | None, handled: bool, response: str, failed: list[str]) -> str:
-    """A short Cantonese reply from HomeHub's answer. HomeHub's own wording is English."""
+def reply(command: Command | None, handled: bool, response: str, failed: list[str], lang: str = LANG) -> str:
+    """The reply when HomeHub sent no words of its own in the language: from its English answer, which says
+    what happened, in words from its message catalog. Mandarin and Vietnamese use it too."""
+    name = command.name if command is not None else ''
     if command is not None and command.action == 'ask':
-        return f'你想開定熄{command.name}？'
+        return msg.say('voice.ask_on_off', lang, name=name)
     if command is None or not handled:
-        return NOT_UNDERSTOOD
+        return msg.say('voice.not_understood', lang)
+    verb = getattr(command, 'verb', '') or ('bật' if command.action == 'on' else 'tắt')
     if "can't pause cameras" in response:
-        return '為咗安全，我唔可以咁樣暫停鏡頭。'
+        return msg.say('camera.pause.refused', lang)
     if 'is protected' in response or 'are protected' in response:
-        return f'{command.name}受保護，我唔會郁佢。' if not failed else '有啲設備受保護，我冇郁佢哋。'
+        return msg.say('power.protected', lang, device=name)
     if failed or "couldn't reach" in response:
-        return f'連唔到{command.name}。'
+        return msg.say('power.unreached', lang, devices=[name])
     if response.startswith('Which one'):
-        return f'有幾個都叫{command.name}，請改個名。'
+        return msg.say('power.which.aloud', lang, name=name)
     if command.action == 'scene':
-        return f'搞掂，{command.name}。'
-    if command.action == 'on' and command.minutes:
-        return f'開咗{command.name}，{say_minutes(command.minutes)}後熄。'
-    if command.action == 'off' and command.minutes:
-        return f'熄咗{command.name}，{say_minutes(command.minutes)}內感應器都唔會再開。'
-    return f'開咗{command.name}。' if command.action == 'on' else f'熄咗{command.name}。'
+        return msg.say('scene.done', lang, scene=name)
+    if command.minutes:
+        return msg.say('power.timer' if command.action == 'on' else 'power.kept_off', lang, device=name, minutes=command.minutes, verb=verb)
+    return msg.say('power.on' if command.action == 'on' else 'power.off', lang, device=name, verb=verb)

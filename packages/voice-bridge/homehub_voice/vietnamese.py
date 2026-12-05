@@ -22,6 +22,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from . import messages as msg
+
 # The verbs, with their accents. "mở" and "đóng" are also how a garage door is opened and closed.
 ON_VERBS = {'bật': 'bật', 'mở': 'mở'}
 OFF_VERBS = {'tắt': 'tắt', 'đóng': 'đóng'}
@@ -401,31 +403,11 @@ def is_vietnamese(text: str, names: list[str], scenes: list[str] | None = None,
 
 # ── Replies ─────────────────────────────────────────────────────
 
-NOT_UNDERSTOOD = 'Xin lỗi, tôi không hiểu.'
-NO_HOMEHUB = 'Hiện không kết nối được với HomeHub.'
 
 
 def reply(command: Command | None, handled: bool, response: str, failed: list[str]) -> str:
-    """A short Vietnamese reply from HomeHub's answer. HomeHub's own wording is English."""
-    if command is not None and command.action == 'ask':
-        return f'Bật hay tắt {command.name}?'
+    """The reply when HomeHub sent no Vietnamese of its own, from the message catalog, with the verb as said."""
+    from . import cantonese
     if command is not None and command.action == 'which':
-        return f'{command.verb.capitalize()} {command.name} nào?'
-    if command is None or not handled:
-        return NOT_UNDERSTOOD
-    if "can't pause cameras" in response:
-        return 'Vì an toàn, tôi không thể tạm dừng camera như vậy.'
-    if 'is protected' in response or 'are protected' in response:
-        return f'{command.name} được bảo vệ, tôi không thay đổi.' if not failed else 'Có thiết bị được bảo vệ, tôi không thay đổi.'
-    if failed or "couldn't reach" in response:
-        return f'Không kết nối được với {command.name}.'
-    if response.startswith('Which one'):
-        return f'Có nhiều thiết bị cùng tên {command.name}, vui lòng đổi tên.'
-    if command.action == 'scene':
-        return f'Xong, {command.name}.'
-    verb = command.verb or ('bật' if command.action == 'on' else 'tắt')
-    if command.action == 'on' and command.minutes:
-        return f'Đã {verb} {command.name}, {say_minutes(command.minutes)} nữa sẽ tắt.'
-    if command.action == 'off' and command.minutes:
-        return f'Đã {verb} {command.name}. Trong {say_minutes(command.minutes)} tới, cảm biến sẽ không bật lại.'
-    return f'Đã {verb} {command.name}.'
+        return msg.say('voice.which', 'vi', name=command.name, verb=command.verb)
+    return cantonese.reply(command, handled, response, failed, 'vi')

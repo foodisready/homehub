@@ -28,12 +28,10 @@ from . import confirm
 from . import sos
 from . import vietnamese as vi
 from .homehub import CommandResult, HomeHubError
+from . import messages as msg
 
 log = logging.getLogger('homehub-voice')
 
-NOTHING_HEARD = "Sorry, I didn't hear anything."
-NOT_CAUGHT = "Sorry, I didn't catch that."
-NO_HOMEHUB = "I can't reach HomeHub right now."
 
 
 class Transcriber(Protocol):
@@ -254,7 +252,7 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
     prefer: the language the speaker was woken in ("Xin chào"), or the question being answered
     was asked in. Misheard Vietnamese is answered in Vietnamese, not taken for Cantonese."""
     if not spoke:
-        return Answer('', NOTHING_HEARD, False)
+        return Answer('', msg.say('voice.nothing_heard', 'en'), False)
     t0 = time.monotonic()
     # Straight after a reminder asked "done yet?": its answer is read more loosely.
     just_asked = bool(asked and asked.startswith(ask.PREFIX))
@@ -362,7 +360,7 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
         log.info('SenseVoice heard %r, which HomeHub didn\'t take, so Whisper listens too', quick)
     text = listener.transcribe(audio, homehub.names)
     if not text.strip(' .,!?'):
-        return Answer('', NOT_CAUGHT, False, time.monotonic() - t0)
+        return Answer('', msg.say('voice.not_understood', 'en'), False, time.monotonic() - t0)
     if quick.strip(' .,!?') and bare_name(text, homehub.names) and not same_talk(quick, text):
         # Whisper is given the home's names to spell them right, and over a TV or near silence it can
         # write one of them, alone, that nobody said: "Good night." for SenseVoice's "The first super computer
@@ -478,7 +476,7 @@ def english(text: str, homehub: Commander, asked: str | None, retry: bool = Fals
 def finish(sent: tuple[str, CommandResult | None, float], total_s: float) -> Answer:
     heard, res, homehub_s = sent
     if res is None:
-        return Answer(heard, NO_HOMEHUB, False, total_s - homehub_s, homehub_s)
+        return Answer(heard, msg.say('voice.no_homehub', 'en'), False, total_s - homehub_s, homehub_s)
     if res.say:
         return Answer(heard, res.say, res.confirm_id is None, total_s - homehub_s, homehub_s, lang=res.say_lang or 'en',
                       asked=asked_of(res))
@@ -486,7 +484,7 @@ def finish(sent: tuple[str, CommandResult | None, float], total_s: float) -> Ans
         # "Turn on the lights" fits several: ask which, rather than read out every light's name.
         question, follow_up = which_asked(heard.split(' → ')[-1])
         return Answer(heard, question, False, total_s - homehub_s, homehub_s, asked=follow_up)
-    return Answer(heard, res.response or NOT_CAUGHT, res.handled, total_s - homehub_s, homehub_s)
+    return Answer(heard, res.response or msg.say('voice.not_understood', 'en'), res.handled, total_s - homehub_s, homehub_s)
 
 
 # How sure a Cantonese command read from SenseVoice's first pass must be to skip the second, from 0 to 1.
@@ -505,16 +503,23 @@ class Chinese:
     verb_alone: Callable
     reply: Callable
     unread: Callable[[str], str]   # a command it couldn't read, as sent to HomeHub to be listed
-    not_understood: str
-    no_homehub: str
     short: Callable | None = None   # the short reply to a command done, if the voice is slow
+
+    # From HomeHub's message catalog (messages.py), which HomeHub can update.
+    @property
+    def not_understood(self) -> str:
+        return msg.say('voice.not_understood', self.lang)
+
+    @property
+    def no_homehub(self) -> str:
+        return msg.say('voice.no_homehub', self.lang)
 
 
 WAYS = {
     'yue': Chinese('yue', yue.parse, lambda t: yue.read_verb(yue.syllables(t))[0] is not None, questions.yue_kind, yue.verb_alone, yue.reply, yue.traditional,
-                   yue.NOT_UNDERSTOOD, yue.NO_HOMEHUB, yue.short),
+                   yue.short),
     'zh': Chinese('zh', zh.parse, lambda t: zh.read_verb(zh.syllables(t))[0] is not None, questions.zh_kind, zh.verb_alone, zh.reply, zh.plain,
-                  zh.NOT_UNDERSTOOD, zh.NO_HOMEHUB),
+                  ),
 }
 
 
@@ -701,7 +706,7 @@ def special(text: str, lang: str, homehub: Commander, t0: float, where: str, jus
         t1 = time.monotonic()
         r = confirm.run(k, confirming, lang, homehub, text)
         if r is None:
-            return Answer(f'{text} → {k}', NO_HOMEHUB if lang == 'en' else {'vi': vi.NO_HOMEHUB, 'yue': yue.NO_HOMEHUB, 'zh': zh.NO_HOMEHUB}.get(lang, NO_HOMEHUB),
+            return Answer(f'{text} → {k}', msg.say('voice.no_homehub', lang),
                           False, t1 - t0, time.monotonic() - t1, lang=lang)
         # Answered: a second pass of the same words mustn't answer it again.
         _confirming.set(None)
@@ -739,7 +744,7 @@ def answer_question(heard: str, kind: str, lang: str, homehub: Commander, t0: fl
         res = homehub.command(send, lang=lang, heard=heard) if getattr(homehub, 'can_ask', False) is True else homehub.command(send)
     except HomeHubError as e:
         log.warning('%s', e)
-        return Answer(heard, vi.NO_HOMEHUB if lang == 'vi' else WAYS[lang].no_homehub, False, t1 - t0,
+        return Answer(heard, msg.say('voice.no_homehub', lang), False, t1 - t0,
                       time.monotonic() - t1, lang=lang, passes=passes)
     if res.handled and res.say:
         return Answer(f'{heard} → {send}', res.say, True, t1 - t0, time.monotonic() - t1,
@@ -786,7 +791,7 @@ def send_vietnamese(text: str, command: vi.Command | None, homehub: Commander, t
                          spoken=spoken_of(act))
     except HomeHubError as e:
         log.warning('%s', e)
-        return Answer(heard, vi.NO_HOMEHUB, False, t1 - t0, time.monotonic() - t1, lang='vi')
+        return Answer(heard, msg.say('voice.no_homehub', 'vi'), False, t1 - t0, time.monotonic() - t1, lang='vi')
     if a := asked_back(heard, res, t0, t1):
         return a
     reply = vi.reply(command, res.handled, res.response, res.failed)

@@ -18,6 +18,7 @@ from . import cantonese as yue
 from . import mandarin as zh
 from . import vietnamese as vi
 from .sos import YUE_PARTICLES, ZH_PARTICLES
+from . import messages as msg
 
 YES, NO = 'yes', 'no'
 # Answer.asked after HomeHub asks: 'confirm:<id>'.
@@ -133,15 +134,6 @@ def parse(asked: str) -> tuple[str, str | None]:
     return (confirm_id, verb) if confirm_id and verb in ('on', 'off') else (rest, None)
 
 
-# When HomeHub says the question is no longer waiting (over two minutes, or answered on another speaker).
-GONE = {
-    'yue': '嗰個問題已經過咗時，請再講一次。',
-    'zh': '那个问题已经过时了，请再说一次。',
-    'vi': 'Câu hỏi đó đã hết hạn, vui lòng nói lại.',
-    'en': 'That question has timed out. Please say it again.',
-}
-
-
 @dataclass
 class ConfirmResult:
     reply: str
@@ -161,6 +153,7 @@ def run(k: str, confirm_id: str, lang: str, homehub, heard: str = '') -> Confirm
     except HomeHubError:
         return None
     if res is None:
-        return ConfirmResult(GONE.get(lang, GONE['en']), False, lang, time.monotonic() - t)
+        # No longer waiting (over two minutes, or answered on another speaker).
+        return ConfirmResult(msg.say('voice.question_gone', lang), False, lang, time.monotonic() - t)
     said_lang = str(res.get('lang') or lang)
     return ConfirmResult(str(res.get('response') or ''), bool(res.get('handled')), said_lang, time.monotonic() - t)

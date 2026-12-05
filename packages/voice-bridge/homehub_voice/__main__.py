@@ -12,7 +12,7 @@ import signal
 import sys
 import warnings
 
-from . import __version__, config as cfg
+from . import __version__, config as cfg, messages
 from .homehub import HomeHub, HomeHubError
 from .pipeline import answer
 from .false_wakes import FalseWakes
@@ -130,6 +130,12 @@ async def main() -> int:
             await asyncio.get_running_loop().run_in_executor(None, homehub.refresh_names)
             log.info('names changed in HomeHub: now %d (were %d)', len(homehub.names), count)
 
+    async def messages_changed(version: object) -> None:
+        # What the speakers say on their own, when HomeHub's differ from the ones here (HomeHub after v0.4.17).
+        if isinstance(version, str) and version and version != messages.version():
+            if await asyncio.get_running_loop().run_in_executor(None, homehub.refresh_messages):
+                log.info('messages from HomeHub: %s', messages.version())
+
     async def settings_changed() -> bool:
         """A quick look at the voice settings, between check-ins. A new nickname is fetched straight away."""
         if not config_version:
@@ -140,6 +146,7 @@ async def main() -> int:
             return False
         # HomeHub before v0.1.79 doesn't say, so names wait for the next check-in.
         await names_changed(res.get('namesVersion'))
+        await messages_changed(res.get('messagesVersion'))
         start_announcements(res.get('announcements'))
         await speakers.apply(res.get('speakers'))
         false_wakes.set_days(res.get('falseWakeDays'))
@@ -226,7 +233,7 @@ async def main() -> int:
             return
         while True:
             names = {n for n in homehub.names if cantonese.has_chinese(n)} - names_seen
-            texts = list(cantonese.SHORT.values()) if not names_seen else []
+            texts = cantonese.shorts() if not names_seen else []
             texts += [t for n in sorted(names) for t in cantonese.replies_for(n)]
             todo = [t for t in texts if not speak.ready(t, 'yue')]
             if todo:

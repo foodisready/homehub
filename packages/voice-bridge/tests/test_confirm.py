@@ -5,6 +5,7 @@ import json
 import threading
 import unittest
 
+from homehub_voice import messages as msg
 from homehub_voice import confirm
 from homehub_voice.homehub import CommandResult, HomeHub
 from homehub_voice.pipeline import LISTEN, answer, asked_of
@@ -236,7 +237,7 @@ class PipelineTest(unittest.TestCase):
     def test_question_gone(self):
         hub = Hub(gone=True)
         b = answer(AUDIO, True, Whisper('Yes.'), hub, asked='confirm:c1', prefer='en')
-        self.assertEqual(b.reply, confirm.GONE['en'])
+        self.assertEqual(b.reply, msg.say('voice.question_gone', 'en'))
         self.assertFalse(b.handled)
 
     def test_first_try_heard_again_isnt_asked(self):

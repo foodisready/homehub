@@ -1,0 +1,203 @@
+{
+  "version": "635df7b53736",
+  "messages": {
+    "voice.not_understood": {
+      "en": "Sorry, I didn't catch that.",
+      "yue": "唔好意思，我聽唔明。",
+      "zh": "抱歉，我没听懂。",
+      "vi": "Xin lỗi, tôi không hiểu."
+    },
+    "voice.nothing_heard": {
+      "en": "Sorry, I didn't hear anything.",
+      "yue": "唔好意思，我聽唔到。",
+      "zh": "抱歉，我没听到。",
+      "vi": "Xin lỗi, tôi không nghe thấy gì."
+    },
+    "voice.no_homehub": {
+      "en": "I can't reach HomeHub right now.",
+      "yue": "而家連唔到HomeHub。",
+      "zh": "现在连不上HomeHub。",
+      "vi": "Hiện không kết nối được với HomeHub."
+    },
+    "voice.ask_on_off": {
+      "en": "On or off: {name}?",
+      "yue": "你想開定熄{name}？",
+      "zh": "你要打开还是关掉{name}？",
+      "vi": "Bật hay tắt {name}?"
+    },
+    "voice.which": {
+      "en": "Which {name}?",
+      "yue": "邊個{name}？",
+      "zh": "哪个{name}？",
+      "vi": "{verb:cap} {name} nào?"
+    },
+    "voice.short.on": {
+      "en": "OK, on.",
+      "yue": "好，開咗。",
+      "zh": "好的，已打开。",
+      "vi": "Được, đã bật."
+    },
+    "voice.short.off": {
+      "en": "OK, off.",
+      "yue": "好，熄咗。",
+      "zh": "好的，已关掉。",
+      "vi": "Được, đã tắt."
+    },
+    "voice.short.scene": {
+      "en": "Done.",
+      "yue": "搞掂。",
+      "zh": "好的。",
+      "vi": "Xong."
+    },
+    "voice.question_gone": {
+      "en": "That question has timed out. Please say it again.",
+      "yue": "嗰個問題已經過咗時，請再講一次。",
+      "zh": "那个问题已经过时了，请再说一次。",
+      "vi": "Câu hỏi đó đã hết hạn, vui lòng nói lại."
+    },
+    "sos.raised": {
+      "en": "I've told the family. If you're OK, say cancel.",
+      "yue": "我已經話咗俾屋企人知。冇事嘅話，講「取消」。",
+      "zh": "我已经通知家人了。没事的话，说“取消”。",
+      "vi": "Tôi đã báo cho gia đình rồi. Nếu không sao, hãy nói “tôi không sao”."
+    },
+    "sos.nobody": {
+      "en": "I couldn't reach anyone. Please phone for help.",
+      "yue": "我搵唔到人通知，請打電話求助。",
+      "zh": "我找不到人通知，请打电话求助。",
+      "vi": "Tôi không báo được cho ai. Hãy gọi điện nhờ giúp đỡ."
+    },
+    "sos.already": {
+      "en": "The family knows, and someone is coming.",
+      "yue": "屋企人已經知道，正在搵人嚟幫你。",
+      "zh": "家人已经知道了，正在找人来帮你。",
+      "vi": "Gia đình đã biết rồi, đang tìm người đến giúp."
+    },
+    "sos.on_it": {
+      "en": "{by} knows, and help is on the way.",
+      "yue": "{by}已經知道，就嚟幫你。",
+      "zh": "{by}已经知道了，马上来帮你。",
+      "vi": "{by} đã biết rồi, đang đến giúp."
+    },
+    "sos.cancelled": {
+      "en": "OK, cancelled. I'll tell the family you're OK.",
+      "yue": "好，已經取消，我話返俾屋企人知你冇事。",
+      "zh": "好的，已经取消，我会告诉家人你没事。",
+      "vi": "Được rồi, đã hủy. Tôi sẽ báo cho gia đình là bạn không sao."
+    },
+    "sos.no_homehub": {
+      "en": "HomeHub isn't answering. Please phone for help.",
+      "yue": "HomeHub冇回應，請打電話求助。",
+      "zh": "HomeHub没有回应，请打电话求助。",
+      "vi": "HomeHub không trả lời. Hãy gọi điện nhờ giúp đỡ."
+    },
+    "reminder.answer.yes": {
+      "en": "OK, noted.",
+      "yue": "好，記低咗。",
+      "zh": "好的，记下了。",
+      "vi": "Được rồi, tôi ghi lại rồi."
+    },
+    "reminder.answer.no": {
+      "en": "OK, I'll ask again in 10 minutes.",
+      "yue": "好，我十分鐘之後再問你。",
+      "zh": "好的，我十分钟后再问你。",
+      "vi": "Được rồi, mười phút nữa tôi hỏi lại."
+    },
+    "checkin.answer.yes": {
+      "en": "Good, thank you.",
+      "yue": "好，多謝你。",
+      "zh": "好的，谢谢你。",
+      "vi": "Được rồi, cảm ơn."
+    },
+    "checkin.answer.no": {
+      "en": "I'm telling the family now.",
+      "yue": "我而家通知屋企人。",
+      "zh": "我现在通知家人。",
+      "vi": "Tôi báo cho gia đình ngay bây giờ."
+    },
+    "power.on": {
+      "en": "Turned on {device}.",
+      "yue": "開咗{device}。",
+      "zh": "已打开{device}。",
+      "vi": "Đã {verb} {device}."
+    },
+    "power.off": {
+      "en": "Turned off {device}.",
+      "yue": "熄咗{device}。",
+      "zh": "已关掉{device}。",
+      "vi": "Đã {verb} {device}."
+    },
+    "power.timer": {
+      "en": "Turned on {device} for {minutes:duration}.",
+      "yue": "開咗{device}，{minutes:duration}之後熄。",
+      "zh": "已打开{device}，{minutes:duration}后关掉。",
+      "vi": "Đã {verb} {device} trong {minutes:duration}."
+    },
+    "power.kept_off": {
+      "en": "Turned off {device} for {minutes:duration}. Motion and schedules won't turn {several:them} on before {minutes:until}.",
+      "yue": "熄咗{device}，{minutes:duration}內感應器同時間表都唔會再開。",
+      "zh": "已关掉{device}，{minutes:duration}内感应器和时间表都不会再打开。",
+      "vi": "Đã {verb} {device}. Trong {minutes:duration} tới, cảm biến và lịch sẽ không bật lại."
+    },
+    "power.protected": {
+      "en": "{device} is protected, so Chat won't switch it. Use its tile on the dashboard.",
+      "yue": "{device}受保護，我唔會喺度開關佢。請用主頁上面個掣。",
+      "zh": "{device}受保护，我不会在这里开关它。请用主页上的按钮。",
+      "vi": "{device} được bảo vệ, nên tôi không bật tắt nó từ đây. Hãy dùng nút của nó trên trang chủ."
+    },
+    "power.unreached": {
+      "en": "I couldn't reach {devices:and}.",
+      "yue": "連唔到{devices:list}。",
+      "zh": "连不上{devices:list}。",
+      "vi": "Không kết nối được {devices:list}."
+    },
+    "power.which.aloud": {
+      "en": "Several devices are called {name}: give one of them another name.",
+      "yue": "有幾個都叫{name}，請改個名。",
+      "zh": "有几个设备都叫{name}，请改个名字。",
+      "vi": "Có nhiều thiết bị cùng tên {name}, vui lòng đổi tên."
+    },
+    "scene.done": {
+      "en": "Done: {scene}.",
+      "yue": "搞掂，{scene}。",
+      "zh": "好的，{scene}。",
+      "vi": "Xong, {scene}."
+    },
+    "camera.pause.refused": {
+      "en": "For safety, I can't pause cameras that way.",
+      "yue": "為咗安全，我唔可以咁樣暫停鏡頭。",
+      "zh": "为了安全，我不能这样暂停摄像头。",
+      "vi": "Vì an toàn, tôi không thể tạm dừng camera theo cách này."
+    },
+    "confirm.ask.on": {
+      "en": "Should I turn on {names}{minutes? for {minutes} minutes}?",
+      "yue": "係咪要開{names}{minutes?{minutes}分鐘}？",
+      "zh": "要打开{names}{minutes?{minutes}分钟}吗？",
+      "vi": "Có phải bạn muốn bật {names}{minutes? trong {minutes} phút} không?"
+    },
+    "confirm.ask.off": {
+      "en": "Should I turn off {names}{minutes? for {minutes} minutes}?",
+      "yue": "係咪要熄{names}{minutes?{minutes}分鐘}？",
+      "zh": "要关掉{names}{minutes?{minutes}分钟}吗？",
+      "vi": "Có phải bạn muốn tắt {names}{minutes? trong {minutes} phút} không?"
+    }
+  },
+  "lists": {
+    "en": {
+      "sep": ", ",
+      "and": " and "
+    },
+    "yue": {
+      "sep": "、",
+      "and": "同"
+    },
+    "zh": {
+      "sep": "、",
+      "and": "和"
+    },
+    "vi": {
+      "sep": ", ",
+      "and": " và "
+    }
+  }
+}

@@ -182,9 +182,6 @@ def plain(text: str) -> str:
 
 # ── Replies ─────────────────────────────────────────────────────
 
-NOT_UNDERSTOOD = '抱歉，我没听懂。'
-NOTHING_HEARD = '抱歉，我没听到。'
-NO_HOMEHUB = '现在连不上HomeHub。'
 
 _DIGITS = '零一二三四五六七八九'
 
@@ -220,24 +217,8 @@ def say_minutes(minutes: int) -> str:
 
 
 def reply(command: Command | None, handled: bool, response: str, failed: list[str]) -> str:
-    """A short Mandarin reply from HomeHub's answer. HomeHub's own wording is English."""
-    name = simplified(command.name) if command is not None else ''
-    if command is not None and command.action == 'ask':
-        return f'你要打开还是关掉{name}？'
-    if command is None or not handled:
-        return NOT_UNDERSTOOD
-    if "can't pause cameras" in response:
-        return '为了安全，我不能这样暂停摄像头。'
-    if 'is protected' in response or 'are protected' in response:
-        return f'{name}受保护，我不会动它。' if not failed else '有些设备受保护，我没有动它们。'
-    if failed or "couldn't reach" in response:
-        return f'连不上{name}。'
-    if response.startswith('Which one'):
-        return f'有几个设备都叫{name}，请改个名字。'
-    if command.action == 'scene':
-        return f'好的，{name}。'
-    if command.action == 'on' and command.minutes:
-        return f'已打开{name}，{say_minutes(command.minutes)}后关掉。'
-    if command.action == 'off' and command.minutes:
-        return f'已关掉{name}，{say_minutes(command.minutes)}内感应器不会再打开。'
-    return f'已打开{name}。' if command.action == 'on' else f'已关掉{name}。'
+    """The reply when HomeHub sent no Mandarin of its own, from the message catalog, with the name in
+    simplified characters as it's said."""
+    if command is not None:
+        command = Command(command.action, simplified(command.name), command.score, command.minutes)
+    return yue.reply(command, handled, response, failed, 'zh')

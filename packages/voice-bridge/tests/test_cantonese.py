@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import unittest
 
+from homehub_voice import messages as msg
 from homehub_voice import cantonese as yue
 from homehub_voice import config as cfg
 from homehub_voice.homehub import CommandResult, HomeHubError
@@ -193,7 +194,7 @@ class DurationTest(unittest.TestCase):
         self.assertEqual(self.timed('熄文房燈十分鐘'), ('off', '文房燈', 10))
         c = yue.parse('熄文房燈十分鐘', NAMES, SCENES)
         self.assertEqual(c.homehub_text, 'turn off 文房燈 for 10 minutes')
-        self.assertEqual(yue.reply(c, True, 'Turned off 文房燈 for 10 minutes.', []), '熄咗文房燈，十分鐘內感應器都唔會再開。')
+        self.assertEqual(yue.reply(c, True, 'Turned off 文房燈 for 10 minutes.', []), '熄咗文房燈，十分鐘內感應器同時間表都唔會再開。')
 
     def test_what_homehub_is_sent(self):
         self.assertEqual(yue.parse('開文房燈十分鐘', NAMES).homehub_text, 'turn on 文房燈 for 10 minutes')
@@ -201,14 +202,14 @@ class DurationTest(unittest.TestCase):
 
     def test_the_reply_says_when_it_goes_off(self):
         on = lambda m: yue.Command('on', '文房燈', 1.0, m)
-        self.assertEqual(yue.reply(on(10), True, 'x', []), '開咗文房燈，十分鐘後熄。')
-        self.assertEqual(yue.reply(on(2), True, 'x', []), '開咗文房燈，兩分鐘後熄。')
-        self.assertEqual(yue.reply(on(25), True, 'x', []), '開咗文房燈，二十五分鐘後熄。')
-        self.assertEqual(yue.reply(on(30), True, 'x', []), '開咗文房燈，半個鐘後熄。')
-        self.assertEqual(yue.reply(on(60), True, 'x', []), '開咗文房燈，一個鐘後熄。')
-        self.assertEqual(yue.reply(on(90), True, 'x', []), '開咗文房燈，一個半鐘後熄。')
-        self.assertEqual(yue.reply(on(120), True, 'x', []), '開咗文房燈，兩個鐘後熄。')
-        self.assertEqual(yue.reply(on(75), True, 'x', []), '開咗文房燈，一個鐘十五分鐘後熄。')
+        self.assertEqual(yue.reply(on(10), True, 'x', []), '開咗文房燈，十分鐘之後熄。')
+        self.assertEqual(yue.reply(on(2), True, 'x', []), '開咗文房燈，兩分鐘之後熄。')
+        self.assertEqual(yue.reply(on(25), True, 'x', []), '開咗文房燈，二十五分鐘之後熄。')
+        self.assertEqual(yue.reply(on(30), True, 'x', []), '開咗文房燈，半個鐘之後熄。')
+        self.assertEqual(yue.reply(on(60), True, 'x', []), '開咗文房燈，一個鐘之後熄。')
+        self.assertEqual(yue.reply(on(90), True, 'x', []), '開咗文房燈，一個半鐘之後熄。')
+        self.assertEqual(yue.reply(on(120), True, 'x', []), '開咗文房燈，兩個鐘之後熄。')
+        self.assertEqual(yue.reply(on(75), True, 'x', []), '開咗文房燈，一個鐘十五分鐘之後熄。')
 
 
 class ReplyTest(unittest.TestCase):
@@ -223,7 +224,7 @@ class ReplyTest(unittest.TestCase):
         self.assertEqual(yue.reply(self.on, True, "I couldn't reach Kitchen lights.", ['Kitchen lights']), '連唔到廚房燈。')
         self.assertIn('受保護', yue.reply(yue.Command('off', '車房門', 1), True, 'Garage Left is protected, so Chat won\'t switch it.', []))
         self.assertIn('安全', yue.reply(yue.Command('off', '鏡頭', 1), True, "For safety, I can't pause cameras that way.", []))
-        self.assertEqual(yue.reply(None, False, '', []), yue.NOT_UNDERSTOOD)
+        self.assertEqual(yue.reply(None, False, '', []), msg.say('voice.not_understood', 'yue'))
 
 
 class VolumeTest(unittest.TestCase):
@@ -413,7 +414,7 @@ class PipelineTest(unittest.TestCase):
         h = FakeHomeHub(response="Sorry, I didn't understand that.", handled=False)
         a = answer(b'x', True, FakeListener(), h, FakeEars('yue', '開主人房燈'))
         self.assertEqual(h.sent, ['開主人房燈'])
-        self.assertEqual((a.reply, a.handled), (yue.NOT_UNDERSTOOD, False))
+        self.assertEqual((a.reply, a.handled), (msg.say('voice.not_understood', 'yue'), False))
 
     def test_unread_cantonese_is_sent_in_traditional_characters(self):
         h = FakeHomeHub(response="Sorry, I didn't understand that.", handled=False)
@@ -446,7 +447,7 @@ class PipelineTest(unittest.TestCase):
     def test_kai_alone_without_a_question_is_not_understood(self):
         h = FakeHomeHub(response="Sorry, I didn't understand that.", handled=False)
         a = answer(b'x', True, FakeListener(), h, FakeEars('yue', '開'))
-        self.assertEqual((a.reply, a.handled), (yue.NOT_UNDERSTOOD, False))
+        self.assertEqual((a.reply, a.handled), (msg.say('voice.not_understood', 'yue'), False))
 
     def test_on_in_english_answers_the_question(self):
         class Says:
@@ -471,7 +472,7 @@ class PipelineTest(unittest.TestCase):
 
     def test_homehub_down(self):
         a = answer(b'x', True, FakeListener(), FakeHomeHub(fail=True), FakeEars('yue', '開廚房燈'))
-        self.assertEqual((a.reply, a.lang), (yue.NO_HOMEHUB, 'yue'))
+        self.assertEqual((a.reply, a.lang), (msg.say('voice.no_homehub', 'yue'), 'yue'))
 
 
 class ConfigTest(unittest.TestCase):

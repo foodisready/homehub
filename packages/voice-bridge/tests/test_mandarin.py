@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import unittest
 
+from homehub_voice import messages as msg
 from homehub_voice import config as cfg
 from homehub_voice import mandarin as zh
 from homehub_voice import questions
@@ -90,9 +91,9 @@ class ReplyTest(unittest.TestCase):
         self.assertEqual(zh.reply(zh.Command('on', '書房燈', 1.0, 90), True, '', []), '已打开书房灯，一个半小时后关掉。')
         self.assertEqual(zh.reply(zh.Command('ask', '廚房燈', 1.0), False, '', []), '你要打开还是关掉厨房灯？')
         self.assertEqual(zh.reply(zh.Command('scene', '晚安', 1.0), True, '', []), '好的，晚安。')
-        self.assertEqual(zh.reply(None, False, '', []), zh.NOT_UNDERSTOOD)
+        self.assertEqual(zh.reply(None, False, '', []), msg.say('voice.not_understood', 'zh'))
         self.assertEqual(zh.reply(on, True, "I couldn't reach 廚房燈.", ['廚房燈']), '连不上厨房灯。')
-        self.assertEqual(zh.reply(zh.Command('off', '車房門', 1.0), True, '車房門 is protected.', []), '车房门受保护，我不会动它。')
+        self.assertEqual(zh.reply(zh.Command('off', '車房門', 1.0), True, '車房門 is protected.', []), '车房门受保护，我不会在这里开关它。请用主页上的按钮。')
 
     def test_numbers_and_minutes(self):
         self.assertEqual([zh.number(n) for n in (0, 2, 12, 20, 45, 105, 110, -3)],
@@ -179,7 +180,7 @@ class PipelineTest(unittest.TestCase):
         h = HomeHub()
         a = answer(b'x', True, Listener(), h, Ears('zh', '今天吃什么？'))
         self.assertEqual(h.sent, ['今天吃什么'])
-        self.assertEqual((a.reply, a.lang, a.handled), (zh.NOT_UNDERSTOOD, 'zh', False))
+        self.assertEqual((a.reply, a.lang, a.handled), (msg.say('voice.not_understood', 'zh'), 'zh', False))
 
     def test_a_question_asked_in_mandarin(self):
         h = HomeHub(info={'hour': 15, 'minute': 10})

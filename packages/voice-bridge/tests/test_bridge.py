@@ -17,11 +17,15 @@ from unittest import mock
 
 import numpy as np
 
+from homehub_voice import messages as msg
 from homehub_voice import config as cfg
 from homehub_voice.endpoint import BYTES_PER_SECOND, MAX_S, Endpointer, new_endpointer
 from homehub_voice.homehub import CommandResult, HomeHub, HomeHubError
 from homehub_voice.speakers import MIC_STOP_S
-from homehub_voice.pipeline import NO_HOMEHUB, NOT_CAUGHT, NOTHING_HEARD, answer
+from homehub_voice.pipeline import answer
+
+# What the bridge says on its own, from HomeHub's message catalog.
+NO_HOMEHUB, NOT_CAUGHT, NOTHING_HEARD = (msg.say(i, 'en') for i in ('voice.no_homehub', 'voice.not_understood', 'voice.nothing_heard'))
 
 
 def tone(seconds: float, loud: bool) -> bytes:

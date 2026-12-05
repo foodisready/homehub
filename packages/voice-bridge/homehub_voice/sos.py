@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from . import cantonese as yue
 from . import mandarin as zh
 from . import vietnamese as vi
+from . import messages as msg
 
 log = logging.getLogger('homehub-voice')
 
@@ -112,41 +113,6 @@ def chinese_kind(text: str, langs: tuple[str, ...]) -> tuple[str, str] | None:
     return None
 
 
-REPLIES = {
-    'yue': {
-        'raised': '我已經話咗俾屋企人知。冇事嘅話，講「取消」。',
-        'nobody': '我搵唔到人通知，請打電話求助。',
-        'already': '屋企人已經知道，正在搵人嚟幫你。',
-        'on_it': '{by}已經知道，就嚟幫你。',
-        'cancelled': '好，已經取消，我話返俾屋企人知你冇事。',
-        'no_homehub': 'HomeHub冇回應，請打電話求助。',
-    },
-    'zh': {
-        'raised': '我已经通知家人了。没事的话，说“取消”。',
-        'nobody': '我找不到人通知，请打电话求助。',
-        'already': '家人已经知道了，正在找人来帮你。',
-        'on_it': '{by}已经知道了，马上来帮你。',
-        'cancelled': '好的，已经取消，我会告诉家人你没事。',
-        'no_homehub': 'HomeHub没有回应，请打电话求助。',
-    },
-    'vi': {
-        'raised': 'Tôi đã báo cho gia đình rồi. Nếu không sao, hãy nói “tôi không sao”.',
-        'nobody': 'Tôi không báo được cho ai. Hãy gọi điện nhờ giúp đỡ.',
-        'already': 'Gia đình đã biết rồi, đang tìm người đến giúp.',
-        'on_it': '{by} đã biết rồi, đang đến giúp.',
-        'cancelled': 'Được rồi, đã hủy. Tôi sẽ báo cho gia đình là bạn không sao.',
-        'no_homehub': 'HomeHub không trả lời. Hãy gọi điện nhờ giúp đỡ.',
-    },
-    'en': {
-        'raised': "I've told the family. If you're OK, say cancel.",
-        'nobody': "I couldn't reach anyone. Please phone for help.",
-        'already': 'The family knows, and someone is coming.',
-        'on_it': '{by} knows, and help is on the way.',
-        'cancelled': "OK, cancelled. I'll tell the family you're OK.",
-        'no_homehub': "HomeHub isn't answering. Please phone for help.",
-    },
-}
-
 # Answer.asked after a call for help: the speaker listens again, with no wake word, for "cancel".
 ASKED = 'sos'
 
@@ -161,12 +127,12 @@ class SosResult:
 
 
 def reply_for(state: str, lang: str, res: dict) -> str:
-    words = REPLIES.get(lang, REPLIES['en'])
+    """What to say, from HomeHub's message catalog (messages.py)."""
     if state == 'raised':
-        return words['raised'] if res.get('reach', 1) else words['nobody']
+        return msg.say('sos.raised' if res.get('reach', 1) else 'sos.nobody', lang)
     if state == 'already':
-        return words['on_it'].format(by=res['ackedBy']) if res.get('ackedBy') else words['already']
-    return words['cancelled']
+        return msg.say('sos.on_it', lang, by=res['ackedBy']) if res.get('ackedBy') else msg.say('sos.already', lang)
+    return msg.say('sos.cancelled', lang)
 
 
 def run(k: str, heard: str, lang: str, homehub, where: str) -> SosResult | None:
@@ -181,7 +147,7 @@ def run(k: str, heard: str, lang: str, homehub, where: str) -> SosResult | None:
         if k == CANCEL:
             return None
         # Said whatever the speaker's filters think: someone may need to hear it.
-        return SosResult(REPLIES.get(lang, REPLIES['en'])['no_homehub'], True, False, time.monotonic() - t)
+        return SosResult(msg.say('sos.no_homehub', lang), True, False, time.monotonic() - t)
     state = str(res.get('state') or '')
     if state == 'nothing':
         return None

@@ -75,6 +75,10 @@ A plain `docker compose up` also applies `docker-compose.override.yml`, which ru
 - **Words:** a new reply or message goes in `packages/backend/src/messages/catalog/` (the file for its area), in all four
   languages, with its values declared, and is said with `say(id, lang, {…})` or `answered(id, {…})`. Don't
   write user-facing sentences inline. See `docs/MESSAGE_CATALOG_PLAN.md`.
+- **What a voice speaker says on its own** (can't reach HomeHub, didn't understand, SOS, reminder answers) is in
+  `messages/catalog/voice.ts`, listed in `messages/voice-messages.ts`. After changing one, run
+  `node_modules/.bin/tsc && node scripts/build-voice-messages.js` in `packages/backend` to rebuild the bridge's copy;
+  `voice-messages.test.ts` fails until you do.
 - **Which language:** use `language/lang.ts` (`detectLang`, `chineseLang`). Don't add another rule for
   Cantonese or Mandarin.
 - **Answer fields:** answers that say which message they are use `message: { id, params }`. `said: { lang }`

@@ -546,6 +546,13 @@ describe('/internal/voice', () => {
     assert.equal(lastBridgeReport()?.speakers[0].announce, true);
   });
 
+  it('gives the bridge what it says on its own, with a version in its config', async () => {
+    const config = await (await fetch(`${baseUrl}/internal/voice/config`, { headers: key })).json() as { messagesVersion: string };
+    const m = await (await fetch(`${baseUrl}/internal/voice/messages`, { headers: key })).json() as { version: string; messages: Record<string, Record<string, string>> };
+    assert.equal(m.version, config.messagesVersion);
+    assert.equal(m.messages['voice.no_homehub'].yue, '而家連唔到HomeHub。');
+  });
+
   it('hands the bridge reminders to say, and keeps how it went', async () => {
     const r = await import('../family/reminders');
     r.clearQueueForTests();

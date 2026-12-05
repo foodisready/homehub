@@ -12,6 +12,7 @@ import re
 from . import cantonese as yue
 from . import mandarin as zh
 from . import vietnamese as vi
+from . import messages as msg
 
 # What HomeHub is asked for each question.
 ENGLISH = {
@@ -126,7 +127,7 @@ def _wear_or_weather(kind: str, info: dict) -> tuple[str, dict | None]:
 
 def vi_reply(kind: str, info: dict | None) -> str:
     if not info:
-        return vi.NOT_UNDERSTOOD
+        return msg.say('voice.not_understood', 'vi')
     if kind == 'time':
         return f'Bây giờ là {_vi_hour(info["hour"], info["minute"])}.'
     if kind == 'date':
@@ -268,7 +269,7 @@ def _yue_wear(w: dict, unit: str) -> str:
 
 def yue_reply(kind: str, info: dict | None) -> str:
     if not info:
-        return yue.NOT_UNDERSTOOD
+        return msg.say('voice.not_understood', 'yue')
     if kind == 'time':
         return f'而家係{_yue_hour(info["hour"], info["minute"])}。'
     if kind == 'date':
@@ -372,7 +373,7 @@ def _zh_wear(w: dict, unit: str) -> str:
 
 def zh_reply(kind: str, info: dict | None) -> str:
     if not info:
-        return zh.NOT_UNDERSTOOD
+        return msg.say('voice.not_understood', 'zh')
     if kind == 'time':
         return f'现在是{_zh_hour(info["hour"], info["minute"])}。'
     if kind == 'date':

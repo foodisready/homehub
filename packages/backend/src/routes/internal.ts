@@ -1,4 +1,5 @@
 import { runMusicCommand, runMusicRoomAnswer } from '../nlp/music';
+import { voiceMessages } from '../messages/voice-messages';
 import { readSpoken, sayAsHeard } from '../nlp/voice-words';
 import { runThermostatCommand } from '../nlp/thermostat-command';
 import { runBatteryQuestion } from '../nlp/battery-question';
@@ -94,9 +95,16 @@ internalRouter.get('/voice/device-names', (_req: Request, res: Response) => {
 // for a yes or no; speakers: each speaker's wake words and sensitivity as chosen in Settings, by name,
 // which the bridge sets on the speaker; falseWakeDays: how long to keep wakes that came to nothing (0: off).
 // None is part of `version`, which the bridge restarts for.
+// messagesVersion: what the speakers say on their own (GET /voice/messages), fetched again when it changes.
 internalRouter.get('/voice/config', (_req: Request, res: Response) => {
   res.json({ ...voiceConfig(), namesVersion: voiceNames().version, announcements: withChime(pendingAnnouncements()), asking: [...openCheckinAsks(), ...openAsks()],
-    speakers: speakerChoices(), falseWakeDays: getFalseWakeDays() });
+    speakers: speakerChoices(), falseWakeDays: getFalseWakeDays(), messagesVersion: voiceMessages().version });
+});
+
+// GET /internal/voice/messages: what a voice speaker says on its own, from the message catalog, in each
+// language, with each language's list words (messages/voice-messages.ts). The bridge has a copy built in.
+internalRouter.get('/voice/messages', (_req: Request, res: Response) => {
+  res.json(voiceMessages());
 });
 
 // POST /internal/voice/asks/:id  { answer: 'yes' | 'no', kind? }: the answer to a reminder's "done yet?",

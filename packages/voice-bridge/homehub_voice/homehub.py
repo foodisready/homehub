@@ -70,6 +70,15 @@ class HomeHub:
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise HomeHubError(f'HomeHub can\'t be reached: {getattr(e, "reason", e)}') from None
 
+    def refresh_messages(self) -> bool:
+        """What a speaker says on its own, from HomeHub's message catalog (messages.py). Keeps the ones it has on failure."""
+        from . import messages
+        try:
+            return messages.update(self._call('/messages'))
+        except HomeHubError as e:
+            log.warning('%s; keeping the messages it has', e)
+            return False
+
     def refresh_names(self) -> list[str]:
         """Device and scene names, which help speech recognition spell them right. Keeps the old list on failure."""
         try:

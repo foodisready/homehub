@@ -40,9 +40,17 @@ Plan, 2026-12-05.
   or an answer with no words in that language. Two catalog entries for speech: `scene.done` (搞掂，{scene}。)
   and `power.which.aloud` (a list of English names can't be read aloud).
 
+- **Stage 4b** (not yet released): what the bridge says on its own (can't reach HomeHub, didn't understand,
+  on or off?, which light?, the short 好，開咗, SOS, reminder and check-in answers, a question timed out)
+  is in `messages/catalog/voice.ts`. The bridge has a copy built in (`homehub_voice/messages.json`, from
+  `scripts/build-voice-messages.js`; `voice-messages.test.ts` fails while it's out of date) and fetches
+  HomeHub's when `messagesVersion` in its config changes (`GET /internal/voice/messages`). `messages.py`
+  fills the same templates. Its reply tables are gone: its fallback replies use the catalog's `power.*`,
+  `scene.done` and `camera.pause.refused`, as HomeHub says them.
+  - **Left:** `questions.py`'s Cantonese, Mandarin and Vietnamese time and weather wording, used only when
+    HomeHub sends no words of its own (an older HomeHub): HomeHub answers those from the catalog.
+
 **Next:**
-- Stage 4b: the bridge's own few lines (HomeHub unreachable, not understood) from the catalog with its
-  config and a bundled copy; its reply tables go.
 - Stage 5: the Settings editor.
 
 ## Why

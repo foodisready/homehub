@@ -19,6 +19,7 @@ from . import cantonese as yue
 from . import mandarin as zh
 from . import vietnamese as vi
 from .sos import YUE_PARTICLES, ZH_PARTICLES, _bare
+from . import messages as msg
 
 YES, NO = 'yes', 'no'
 # Answer.asked straight after a reminder that asks: 'ask:<id>'.
@@ -159,20 +160,6 @@ def loose_kind(text: str, lang: str, what: str = REMINDER) -> str | None:
     return YES if {'yes', 'yeah', 'took', 'taken', 'did'} & set(ws) else None
 
 
-REPLIES = {
-    'yue': {YES: '好，記低咗。', NO: '好，我十分鐘之後再問你。'},
-    'zh': {YES: '好的，记下了。', NO: '好的，我十分钟后再问你。'},
-    'vi': {YES: 'Được rồi, tôi ghi lại rồi.', NO: 'Được rồi, mười phút nữa tôi hỏi lại.'},
-    'en': {YES: 'OK, noted.', NO: "OK, I'll ask again in 10 minutes."},
-}
-CHECKIN_REPLIES = {
-    'yue': {YES: '好，多謝你。', NO: '我而家通知屋企人。'},
-    'zh': {YES: '好的，谢谢你。', NO: '我现在通知家人。'},
-    'vi': {YES: 'Được rồi, cảm ơn.', NO: 'Tôi báo cho gia đình ngay bây giờ.'},
-    'en': {YES: 'Good, thank you.', NO: "I'm telling the family now."},
-}
-
-
 @dataclass
 class AskResult:
     reply: str
@@ -210,5 +197,5 @@ def run(k: str, lang: str, homehub, open_asks: list[tuple[int, str]], what: str 
             return None
     except HomeHubError:
         return None
-    replies = CHECKIN_REPLIES if what == CHECKIN else REPLIES
-    return AskResult(replies.get(lang, replies['en'])[k], time.monotonic() - t)
+    # From HomeHub's message catalog (messages.py): reminder.answer.yes, checkin.answer.no…
+    return AskResult(msg.say(f"{'checkin' if what == CHECKIN else 'reminder'}.answer.{k}", lang), time.monotonic() - t)

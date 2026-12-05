@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import unittest
 
+from homehub_voice import messages as msg
 from homehub_voice import config as cfg
 from homehub_voice import vietnamese as vi
 from homehub_voice.homehub import CommandResult, HomeHubError
@@ -169,7 +170,7 @@ class DurationTest(unittest.TestCase):
         c = vi.parse('tắt đèn bếp mười phút', NAMES, SCENES, GROUPS)
         self.assertEqual((c.action, c.name, c.minutes), ('off', 'đèn bếp', 10))
         self.assertEqual(c.homehub_text, 'turn off đèn bếp for 10 minutes')
-        self.assertIn('cảm biến sẽ không bật lại', vi.reply(c, True, 'Turned off đèn bếp for 10 minutes.', []))
+        self.assertIn('cảm biến và lịch sẽ không bật lại', vi.reply(c, True, 'Turned off đèn bếp for 10 minutes.', []))
 
     def test_say_minutes(self):
         self.assertEqual(vi.say_minutes(10), 'mười phút')
@@ -187,11 +188,11 @@ class ReplyTest(unittest.TestCase):
         door = vi.Command('on', 'cửa ga-ra', 1.0, verb='mở')
         self.assertEqual(vi.reply(door, True, 'Turned on Garage door.', []), 'Đã mở cửa ga-ra.')
         timed = vi.Command('on', 'đèn bếp', 1.0, 10, 'bật')
-        self.assertEqual(vi.reply(timed, True, '', []), 'Đã bật đèn bếp, mười phút nữa sẽ tắt.')
+        self.assertEqual(vi.reply(timed, True, '', []), 'Đã bật đèn bếp trong mười phút.')
         self.assertEqual(vi.reply(vi.Command('ask', 'đèn bếp', 1.0), False, '', []), 'Bật hay tắt đèn bếp?')
-        self.assertEqual(vi.reply(None, False, '', []), vi.NOT_UNDERSTOOD)
-        self.assertEqual(vi.reply(on, True, "Kitchen lights is protected.", []), 'đèn bếp được bảo vệ, tôi không thay đổi.')
-        self.assertEqual(vi.reply(on, True, "I couldn't reach Kitchen lights.", ['Kitchen lights']), 'Không kết nối được với đèn bếp.')
+        self.assertEqual(vi.reply(None, False, '', []), msg.say('voice.not_understood', 'vi'))
+        self.assertEqual(vi.reply(on, True, "Kitchen lights is protected.", []), 'đèn bếp được bảo vệ, nên tôi không bật tắt nó từ đây. Hãy dùng nút của nó trên trang chủ.')
+        self.assertEqual(vi.reply(on, True, "I couldn't reach Kitchen lights.", ['Kitchen lights']), 'Không kết nối được đèn bếp.')
 
 
 # ── Through the pipeline, with fakes for the models and HomeHub ──
@@ -303,7 +304,7 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(a.reply, 'Mở đèn nào?')
         b = answer(b'\0' * 32000, True, FakeWhisper(), hub, None, asked=a.asked, vi_ears=FakeVietnamese('NHÀ BẾP BA MƯƠI PHÚT'))
         self.assertEqual(hub.sent, ['turn on đèn nhà bếp for 30 minutes'])
-        self.assertEqual(b.reply, 'Đã mở đèn nhà bếp, nửa tiếng nữa sẽ tắt.')
+        self.assertEqual(b.reply, 'Đã mở đèn nhà bếp trong nửa tiếng.')
         # The name alone keeps the time said first.
         hub.sent.clear()
         c = answer(b'\0' * 32000, True, FakeWhisper(), hub, None, asked=a.asked, vi_ears=FakeVietnamese('NHÀ BẾP'))
@@ -324,7 +325,7 @@ class PipelineTest(unittest.TestCase):
         hub = FakeHomeHub(handled=False)
         yue = FakeCantonese('yue', '梅福。')
         a = answer(b'\0' * 32000, True, FakeWhisper(), hub, yue, vi_ears=FakeVietnamese('MỞ ĐÈN DÂN PHỤC'), prefer='vi')
-        self.assertEqual((a.lang, a.reply), ('vi', vi.NOT_UNDERSTOOD))
+        self.assertEqual((a.lang, a.reply), ('vi', msg.say('voice.not_understood', 'vi')))
         b = answer(b'\0' * 32000, True, FakeWhisper(), hub, yue, vi_ears=FakeVietnamese('DÂN PHỤC'), prefer='vi')
         self.assertEqual(b.lang, 'vi')
         # Without the Vietnamese wake word, it's Cantonese's to answer, as before.
@@ -403,11 +404,11 @@ class PipelineTest(unittest.TestCase):
     def test_unknown_name_is_listed_as_missed(self):
         hub = FakeHomeHub(handled=False)
         a = answer(b'\0' * 32000, True, FakeWhisper(), hub, None, vi_ears=FakeVietnamese('BẬT ĐÈN SÂN THƯỢNG'))
-        self.assertEqual((a.lang, a.reply, hub.sent), ('vi', vi.NOT_UNDERSTOOD, ['bật đèn sân thượng']))
+        self.assertEqual((a.lang, a.reply, hub.sent), ('vi', msg.say('voice.not_understood', 'vi'), ['bật đèn sân thượng']))
 
     def test_homehub_down(self):
         a = answer(b'\0' * 32000, True, FakeWhisper(), FakeHomeHub(fail=True), None, vi_ears=FakeVietnamese('BẬT ĐÈN BẾP'))
-        self.assertEqual((a.lang, a.reply), ('vi', vi.NO_HOMEHUB))
+        self.assertEqual((a.lang, a.reply), ('vi', msg.say('voice.no_homehub', 'vi')))
 
 
 class ConfigTest(unittest.TestCase):
