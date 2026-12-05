@@ -138,6 +138,35 @@ class FalseWakes:
                         pass
         return n
 
+    def recent(self, n: int = 50) -> list[dict]:
+        """The newest clips first, for Settings to list and play."""
+        out = []
+        for e in reversed(self._entries()[-n:]):
+            out.append({k: e.get(k) for k in ('file', 'at', 'wake', 'why', 'heard', 'seconds', 'speaker')})
+        return out
+
+    def _known(self, file: str) -> Path | None:
+        """The clip by its name in the index, or None: only clips kept here are ever read or deleted."""
+        if not isinstance(file, str) or not any(e['file'] == file for e in self._entries()):
+            return None
+        path = (self.folder / file).resolve()
+        return path if path.is_file() and self.folder.resolve() in path.parents else None
+
+    def read(self, file: str) -> bytes | None:
+        """One clip's WAV, or None."""
+        path = self._known(file)
+        return path.read_bytes() if path else None
+
+    def delete(self, file: str) -> bool:
+        """Deletes one clip, such as someone really calling the speaker. Whether it was there."""
+        with self.lock:
+            path = self._known(file)
+            if not path:
+                return False
+            path.unlink(missing_ok=True)
+            self._write([e for e in self._entries() if e['file'] != file])
+        return True
+
     def summary(self) -> dict:
         """For Settings: whether it's on, and how many clips per wake word, with the oldest and newest."""
         entries = self._entries()
@@ -145,7 +174,8 @@ class FalseWakes:
         for e in entries:
             per[str(e.get('wake') or '')] = per.get(str(e.get('wake') or ''), 0) + 1
         return {'days': self.days, 'count': len(entries), 'wakeWords': per,
-                'oldest': entries[0]['at'] if entries else None, 'newest': entries[-1]['at'] if entries else None}
+                'oldest': entries[0]['at'] if entries else None, 'newest': entries[-1]['at'] if entries else None,
+                'recent': self.recent()}
 
     def zip(self) -> bytes:
         """Every clip, a folder per wake word, with a list of what each one heard."""

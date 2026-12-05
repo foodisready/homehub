@@ -34,7 +34,8 @@ interface VoiceSettings {
   /** Days to keep wakes that came to nothing, for retraining the wake words (0: off), and the choices. After v0.4.9. */
   falseWakeDays?: number; falseWakeDaysOffered?: number[];
 }
-interface FalseWakeSummary { days: number; count: number; wakeWords: Record<string, number>; oldest: number | null; newest: number | null }
+interface FalseWakeClip { file: string; at: number; wake: string; why: string; heard: string; seconds: number }
+interface FalseWakeSummary { days: number; count: number; wakeWords: Record<string, number>; oldest: number | null; newest: number | null; recent?: FalseWakeClip[] }
 
 /** The chimes the voice bridge makes (homehub_voice/chimes.py), as offered here. */
 const CHIMES: { id: string; label: string; note: string }[] = [
@@ -99,6 +100,10 @@ const POLL_MS = 5_000;
     .chime .row { display:flex; align-items:center; gap:0.5rem; margin:0 0 0.35rem; }
     .chime .row .check { flex:1; margin:0; }
     .chime .play { flex:none; min-width:2.4rem; }
+    .clips { list-style:none; margin:0.2rem 0 0.5rem; padding:0; }
+    .clips li { display:flex; align-items:flex-start; gap:0.5rem; padding:0.35rem 0; border-top:1px solid var(--border); font-size:0.8rem; }
+    .clips .clip { flex:1; display:flex; flex-direction:column; gap:0.1rem; min-width:0; }
+    .clips .heard { color:var(--text-muted); overflow-wrap:anywhere; }
     .restart { display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin-top:0.7rem; }
     .restart .hint { font-size:0.78rem; color:var(--text-muted); flex:1 1 14rem; line-height:1.4; }
   `],
@@ -191,6 +196,23 @@ const POLL_MS = 5_000;
           </label>
           @if (fwSummary(); as fw) {
             <p class="hint">{{ fwText(fw) }}</p>
+            @if (fw.recent?.length) {
+              <ul class="clips" aria-label="The newest false wakes">
+                @for (c of fw.recent!.slice(0, clipsShown()); track c.file) {
+                  <li>
+                    <button class="btn-sm play" type="button" (click)="playClip(c)" [attr.aria-label]="(playingClip() === c.file ? 'Stop ' : 'Hear ') + c.wake + ' at ' + clipTime(c)">{{ playingClip() === c.file ? '■' : '▶' }}</button>
+                    <span class="clip">
+                      <span><span class="name">{{ c.wake }}</span> · {{ clipTime(c) }} · {{ whyText(c.why) }}</span>
+                      @if (c.heard) { <span class="heard">“{{ c.heard }}”</span> }
+                    </span>
+                    <button class="btn-sm" type="button" [disabled]="fwBusy()" (click)="deleteClip(c)" [attr.aria-label]="'Delete ' + c.wake + ' at ' + clipTime(c)">✕</button>
+                  </li>
+                }
+              </ul>
+              @if (fw.recent!.length > clipsShown()) {
+                <button class="btn-sm" type="button" (click)="clipsShown.set(clipsShown() + 10)">Show more</button>
+              }
+            }
             @if (fw.count) {
               <div class="row">
                 <button class="btn-sm" type="button" [disabled]="fwBusy()" (click)="downloadFalseWakes()">Download ({{ fw.count }})</button>
@@ -355,6 +377,7 @@ export class VoiceControlComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     if (this.timer) clearInterval(this.timer);
     this.stopPreview();
+    this.stopClip();
   }
 
   private load(first: boolean): void {
@@ -439,6 +462,67 @@ export class VoiceControlComponent implements OnInit, OnDestroy {
   readonly fwBusy = signal(false);
   readonly fwMessage = signal('');
   readonly fwFailed = signal(false);
+
+  readonly clipsShown = signal(10);
+  readonly playingClip = signal<string | null>(null);
+  private clipAudio?: HTMLAudioElement;
+  private clipUrl?: string;
+
+  clipTime(c: FalseWakeClip): string {
+    return new Date(c.at * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+
+  /** Why it came to nothing, in words. */
+  whyText(why: string): string {
+    return ({ 'talk': 'talk, nothing like a command', 'long-talk': 'talk that didn’t stop', 'english-talk': 'English talk', 'no-words': 'no words',
+      'near-silence': 'almost silent', 'not-understood': 'not understood' } as Record<string, string>)[why] ?? why;
+  }
+
+  /** Plays one here, on this phone or computer; tapping it again stops it. */
+  playClip(c: FalseWakeClip): void {
+    const again = this.playingClip() === c.file;
+    this.stopClip();
+    if (again) return;
+    this.playingClip.set(c.file);
+    this.http.get(`/api/nlp/voice/false-wakes/clip`, { params: { file: c.file }, responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        if (this.playingClip() !== c.file) return;
+        this.clipUrl = URL.createObjectURL(blob);
+        this.clipAudio = new Audio(this.clipUrl);
+        this.clipAudio.onended = () => this.stopClip();
+        this.clipAudio.play().catch(() => {
+          this.stopClip();
+          this.fwFailed.set(true);
+          this.fwMessage.set('This browser didn’t play it. Check it isn’t muted, then try again.');
+        });
+      },
+      error: async (err) => {
+        this.stopClip();
+        this.fwFailed.set(true);
+        let text = "Couldn't play it. Try again.";
+        try { const b = err?.error; if (b instanceof Blob) text = JSON.parse(await b.text()).error ?? text; } catch { /* keep the plain words */ }
+        this.fwMessage.set(text);
+        this.loadFalseWakes();
+      },
+    });
+  }
+
+  private stopClip(): void {
+    this.clipAudio?.pause();
+    if (this.clipUrl) URL.revokeObjectURL(this.clipUrl);
+    this.clipAudio = undefined;
+    this.clipUrl = undefined;
+    this.playingClip.set(null);
+  }
+
+  deleteClip(c: FalseWakeClip): void {
+    if (this.playingClip() === c.file) this.stopClip();
+    this.fwBusy.set(true);
+    this.http.delete(`/api/nlp/voice/false-wakes/clip`, { params: { file: c.file } }).subscribe({
+      next: () => { this.fwBusy.set(false); this.fwFailed.set(false); this.fwMessage.set('Deleted.'); this.loadFalseWakes(); },
+      error: (err) => { this.fwBusy.set(false); this.fwFailed.set(true); this.fwMessage.set(err?.error?.error ?? "Couldn't delete it. Try again."); this.loadFalseWakes(); },
+    });
+  }
 
   /** "12 kept: 老友 8, Xin Chào 4, the oldest from Dec 5." */
   fwText(fw: FalseWakeSummary): string {

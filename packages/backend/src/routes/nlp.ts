@@ -106,6 +106,37 @@ nlpRouter.get('/voice/false-wakes.zip', requireAdmin, async (req: Request, res: 
   }
 });
 
+// GET /api/nlp/voice/false-wakes/clip?file= — one clip as audio/wav, to hear it in Settings. `file` is as
+// listed in `recent`; the bridge plays only clips it kept.
+nlpRouter.get('/voice/false-wakes/clip', requireAdmin, async (req: Request, res: Response) => {
+  const file = typeof req.query.file === 'string' ? req.query.file : '';
+  if (!file || file.length > 200) return res.status(400).json({ error: 'file: as listed', code: 'VALIDATION_ERROR' });
+  try {
+    const r = await fetch(`${bridgeBase()}/false-wakes/clip?file=${encodeURIComponent(file)}`, { headers: bridgeKey(), signal: AbortSignal.timeout(10_000) });
+    if (r.status === 404) return res.status(404).json({ error: 'That clip is gone.', code: 'NOT_FOUND' });
+    if (!r.ok) return res.status(502).json(BRIDGE_OLD);
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(Buffer.from(await r.arrayBuffer()));
+  } catch {
+    return res.status(503).json(BRIDGE_DOWN);
+  }
+});
+
+// DELETE /api/nlp/voice/false-wakes/clip?file= — deletes one, such as someone really calling the speaker.
+nlpRouter.delete('/voice/false-wakes/clip', requireAdmin, async (req: Request, res: Response) => {
+  const file = typeof req.query.file === 'string' ? req.query.file : '';
+  if (!file || file.length > 200) return res.status(400).json({ error: 'file: as listed', code: 'VALIDATION_ERROR' });
+  try {
+    const r = await fetch(`${bridgeBase()}/false-wakes/delete?file=${encodeURIComponent(file)}`, { method: 'POST', headers: bridgeKey(), signal: AbortSignal.timeout(10_000) });
+    if (r.status === 404) return res.status(404).json({ error: 'That clip is gone.', code: 'NOT_FOUND' });
+    if (!r.ok) return res.status(502).json(BRIDGE_OLD);
+    return res.json({ deleted: 1 });
+  } catch {
+    return res.status(503).json(BRIDGE_DOWN);
+  }
+});
+
 // DELETE /api/nlp/voice/false-wakes — deletes every clip kept; keeping carries on if it's on.
 nlpRouter.delete('/voice/false-wakes', requireAdmin, async (req: Request, res: Response) => {
   try {

@@ -156,7 +156,8 @@ class RecordingServer:
     """POST /recording: a Siri recording, heard. POST /speech {text, lang, host, chime?}: the words made into
     speech, after the chime if one is named, as the URL `host` (a Sonos speaker) can play it from, and how many
     seconds it plays. GET /chime?name=: the chime alone as a WAV, to hear it in Settings. GET /false-wakes: how many
-    false wakes are kept (false_wakes.py); GET /false-wakes.zip: all of them; POST /false-wakes/clear: delete them."""
+    false wakes are kept (false_wakes.py), with the newest listed; GET /false-wakes.zip: all of them; GET /false-wakes/clip?file=:
+    one, to hear it; POST /false-wakes/clear: delete them all; POST /false-wakes/delete?file=: delete one."""
 
     def __init__(self, port: int, key: str, hear: Callable[[bytes, str], str], host: str = '127.0.0.1',
                  speak: Callable[..., str] | None = None, false_wakes=None) -> None:
@@ -177,16 +178,21 @@ class RecordingServer:
             def do_GET(self) -> None:  # noqa: N802
                 from .chimes import CHIMES, wav
                 url = urllib.parse.urlparse(self.path)
-                if url.path not in ('/chime', '/false-wakes', '/false-wakes.zip') or (url.path != '/chime' and false_wakes is None):
+                if url.path not in ('/chime', '/false-wakes', '/false-wakes.zip', '/false-wakes/clip') or (url.path != '/chime' and false_wakes is None):
                     return self._send(404, {'error': 'Not found', 'code': 'NOT_FOUND'})
                 if not hmac.compare_digest(self.headers.get('X-Internal-Key', '').encode('utf-8', 'replace'), key_bytes):
                     return self._send(401, {'error': 'Wrong key', 'code': 'UNAUTHORIZED'})
                 if url.path == '/false-wakes':
                     return self._send(200, false_wakes.summary())
-                if url.path == '/false-wakes.zip':
-                    data = false_wakes.zip()
+                if url.path in ('/false-wakes.zip', '/false-wakes/clip'):
+                    if url.path == '/false-wakes/clip':
+                        data = false_wakes.read((urllib.parse.parse_qs(url.query).get('file') or [''])[0])
+                        if data is None:
+                            return self._send(404, {'error': 'No such clip', 'code': 'NOT_FOUND'})
+                    else:
+                        data = false_wakes.zip()
                     self.send_response(200)
-                    self.send_header('Content-Type', 'application/zip')
+                    self.send_header('Content-Type', 'audio/wav' if url.path == '/false-wakes/clip' else 'application/zip')
                     self.send_header('Content-Length', str(len(data)))
                     self.end_headers()
                     self.wfile.write(data)
@@ -203,8 +209,8 @@ class RecordingServer:
 
             def do_POST(self) -> None:  # noqa: N802
                 url = urllib.parse.urlparse(self.path)
-                if (url.path not in ('/recording', '/speech', '/false-wakes/clear') or (url.path == '/speech' and speak is None)
-                        or (url.path == '/false-wakes/clear' and false_wakes is None)):
+                if (url.path not in ('/recording', '/speech', '/false-wakes/clear', '/false-wakes/delete') or (url.path == '/speech' and speak is None)
+                        or (url.path.startswith('/false-wakes/') and false_wakes is None)):
                     return self._send(404, {'error': 'Not found', 'code': 'NOT_FOUND'})
                 if not hmac.compare_digest(self.headers.get('X-Internal-Key', '').encode('utf-8', 'replace'), key_bytes):
                     return self._send(401, {'error': 'Wrong key', 'code': 'UNAUTHORIZED'})
@@ -212,6 +218,11 @@ class RecordingServer:
                     n = false_wakes.clear()
                     log.info('false wakes deleted from Settings: %d', n)
                     return self._send(200, {'deleted': n})
+                if url.path == '/false-wakes/delete':
+                    file = (urllib.parse.parse_qs(url.query).get('file') or [''])[0]
+                    if not false_wakes.delete(file):
+                        return self._send(404, {'error': 'No such clip', 'code': 'NOT_FOUND'})
+                    return self._send(200, {'deleted': 1})
                 if url.path == '/speech':
                     return self._speech()
                 lang = (urllib.parse.parse_qs(url.query).get('lang') or ['en'])[0]

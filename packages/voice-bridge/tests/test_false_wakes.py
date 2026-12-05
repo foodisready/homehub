@@ -4,6 +4,7 @@ import json
 import tempfile
 import time
 import unittest
+import urllib.parse
 import urllib.request
 import wave
 import zipfile
@@ -78,6 +79,21 @@ class FalseWakesServerTest(unittest.TestCase):
                 return r.status, r.read()
         except urllib.error.HTTPError as e:
             return e.code, e.read()
+
+    def test_a_clip_listed_played_and_deleted_and_nothing_outside(self):
+        status, body = self.get('/false-wakes')
+        recent = json.loads(body)['recent']
+        self.assertEqual([(r['wake'], r['why'], r['heard']) for r in recent], [('老友', 'talk', '啊')])
+        file = urllib.parse.quote(recent[0]['file'])
+        status, wav = self.get(f'/false-wakes/clip?file={file}')
+        self.assertEqual((status, wav[:4]), (200, b'RIFF'))
+        for bad in ('../index.jsonl', '%2Fetc%2Fpasswd', 'index.jsonl', ''):
+            self.assertEqual(self.get(f'/false-wakes/clip?file={bad}')[0], 404, bad)
+            self.assertEqual(self.get(f'/false-wakes/delete?file={bad}', method='POST')[0], 404, bad)
+        self.assertEqual(self.get(f'/false-wakes/clip?file={file}', 'wrong')[0], 401)
+        self.assertEqual(self.get(f'/false-wakes/delete?file={file}', method='POST')[0], 200)
+        self.assertEqual(self.get(f'/false-wakes/clip?file={file}')[0], 404)
+        self.assertEqual(json.loads(self.get('/false-wakes')[1])['count'], 0)
 
     def test_summary_zip_and_clear_with_the_key_only(self):
         self.assertEqual(self.get('/false-wakes', 'wrong')[0], 401)
