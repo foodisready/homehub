@@ -3,6 +3,7 @@
  * answered from the devices that report a battery (devices/batteries.ts), in the language asked.
  * Only questions about batteries in general: the robot vacuum's own battery is the vacuum's.
  */
+import { chineseLang } from '../language/lang';
 import type { Lang } from './confirm';
 import type { ActionTaken } from './nlp.service';
 import { fold, hasChinese } from './native-commands';
@@ -27,8 +28,7 @@ export function readBatteryQuestion(text: string, heardAs?: string | null): Lang
   if (!t || t.length > 80) return null;
   if (hasChinese(t)) {
     if (!ZH.test(t) || !ZH_ASK.test(t) || ZH_NOT.test(t)) return null;
-    if (heardAs === 'yue' || heardAs === 'zh') return heardAs;
-    return questionLang(t) === 'zh' || /哪|没|这|么|电|么/.test(t) ? 'zh' : 'yue';
+    return chineseLang(t, heardAs);
   }
   const v = fold(t).toLowerCase();
   if (VI.test(v) && questionLang(t) === 'vi') return VI_ASK.test(v) && !VI_NOT.test(v) ? 'vi' : null;

@@ -46,7 +46,9 @@ describe('Asking about the robot vacuum', () => {
       '扫地机可以打扫哪些房间', 'Robot hút bụi biết những phòng nào?']) assert.equal(readVacuumQuestion(t)?.asked, 'rooms', t);
     assert.equal(readVacuumQuestion('吸塵機識邊啲房？')?.lang, 'yue');
     assert.equal(readVacuumQuestion('扫地机认识哪些房间？')?.lang, 'zh');
-    assert.equal(readVacuumQuestion('掃地機識邊啲房', 'zh')?.lang, 'zh', 'the language the speaker heard');
+    assert.equal(readVacuumQuestion('吸尘机认识哪些房间', 'zh')?.lang, 'zh', 'the language the speaker heard');
+    // 識 and 啲 are Cantonese words: they win over a recogniser that labelled it Mandarin (language/lang.ts).
+    assert.equal(readVacuumQuestion('掃地機識邊啲房', 'zh')?.lang, 'yue');
     assert.equal(readVacuumQuestion('Robot hút bụi biết những phòng nào?')?.lang, 'vi');
   });
 

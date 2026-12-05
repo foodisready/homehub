@@ -15,13 +15,14 @@
  * A thermostat that's off is turned on, in the mode it was last in, as its switch on the card does.
  * The change holds until the next scheduled one, as a change on the card does.
  */
+import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import { logger } from '../logger';
 import { isProtectedDevice } from '../devices/power';
 import { cleanUp } from './commands';
-import { fold, hasChinese, MANDARIN } from './native-commands';
+import { fold, hasChinese } from './native-commands';
 import { questionLang } from './native-questions';
-import { CANTONESE, deg, nameIn, placesSaid, thermostatPlaces, type Place } from './indoor';
+import { deg, nameIn, placesSaid, thermostatPlaces, type Place } from './indoor';
 import type { ActionTaken } from './nlp.service';
 import type { Lang } from './confirm';
 import type { ThermostatView } from '../thermostat/thermostat';
@@ -191,8 +192,7 @@ function zhWhere(what: string, places: Place[]): { ids: number[]; all?: boolean;
 function readChinese(text: string, places: Place[], heardAs?: string | null): TempCommand | null {
   let t = text.replace(/[\s.,!?。，！？、：:；;「」"'°º]/g, '').replace(/(?:啦|呀|吖|喇|囉|啊|吧|唔該|唔该|謝謝|谢谢|一下)+$/, '');
   // As the speaker heard it; else Cantonese words, else simplified characters (空调调到26度) or Mandarin words.
-  const simplified = MANDARIN.test(t) || /[调设温凉冻点让给将为气热]/.test(t);
-  const lang: Lang = heardAs === 'yue' || heardAs === 'zh' ? heardAs : CANTONESE.test(t) ? 'yue' : simplified || questionLang(t) === 'zh' ? 'zh' : 'yue';
+  const lang: Lang = chineseLang(t, heardAs);
   let m: RegExpExecArray | null;
   // Said in any order, read in one (2026-12-02): 調整 and 設定 are 調; 主人房較溫度68度 is 主人房溫度較68度;
   // 較高主人房溫度 is 主人房溫度較高. Only for reading: lang is from what was said.

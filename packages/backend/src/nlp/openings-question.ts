@@ -3,9 +3,10 @@
  * the garage doors and the alarm's doors and windows (home/openings.ts), in the language asked. Answered
  * with the rest of the device questions (state-question.ts), which offers to close a garage door found open.
  */
+import { chineseLang } from '../language/lang';
 import type { Lang } from './confirm';
 import { cleanUp } from './commands';
-import { fold, hasChinese, MANDARIN } from './native-commands';
+import { fold, hasChinese } from './native-commands';
 import type { Opening, OpeningsView } from '../home/openings';
 
 // ── Which question ──────────────────────────────────────────────
@@ -26,7 +27,6 @@ const ZH_ALL = /^(?:啲|所有|全部|成間屋嘅?|屋企嘅?|家里的?|家裡
 const ZH_ANY = /^(?:有冇|有没有|有沒有)(?:嘢|乜嘢|門窗|门窗|門|门|窗|啲門窗|东西|東西)(?:開咗|開住|開著|開着|开着|未閂|未關|未关|冇閂|没关|沒關)/;
 // A door, a window or the garage must be named: 有冇嘢開咗 and 全部閂晒未 ask about lights and plugs too (review, 2026-12-02).
 const ZH_DOOR_WORDS = /門|门|窗|車房|车房|車庫|车库/;
-const YUE = /[咗冇係系緊嘅唔佢哋喺晒曬閂]|未$/;
 
 const VI = [
   /^(?:(?:tat ca|het|nha da)\s+)?(?:cac\s+)?(?:cua|cua so|cua ra vao|cua nha|cua va cua so)(?:\s+(?:va|voi)\s+cua so)?\s+(?:da\s+)?dong\s+(?:het|tat ca|lai het)(?:\s+(?:roi|chua|roi chua))?$/,
@@ -43,8 +43,7 @@ export function readOpeningsQuestion(text: string, heard: Lang | null = null): L
     if (!(ZH_ALL.test(t) || ZH_ANY.test(t)) || !ZH_DOOR_WORDS.test(t)) return null;
     // 啲燈閂晒未 is the lights (status.ts's), not the doors.
     if (/燈|灯|電|电|冷氣|冷气|暖氣|暖气|風扇|风扇/.test(t)) return null;
-    if (heard === 'yue' || heard === 'zh') return heard;
-    return YUE.test(t) ? 'yue' : MANDARIN.test(t) || /吗|没|了/.test(t) ? 'zh' : 'yue';
+    return chineseLang(t, heard);
   }
   const v = fold(raw).toLowerCase().replace(/[.!?,]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (VI.some((re) => re.test(v)) && /[àáảãạăâđèéêìíòóôơùúưỳ]/i.test(raw)) return 'vi';

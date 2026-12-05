@@ -51,8 +51,8 @@ if (mode === 'export') {
     scenes: db.prepare('SELECT id, name, nicknames FROM scenes').all(),
     users: db.prepare('SELECT id, name, nicknames FROM users').all().map((u) => ({ ...u, name: noEmail(u.name) })),
   };
-  process.stdout.write(JSON.stringify(out));
-  process.exit(0);
+  // Exit only once it's all written: through a pipe (ssh), exiting straight away cut it off at 64 KB (2026-12-05).
+  process.stdout.write(JSON.stringify(out), () => process.exit(0));
 }
 
 if (mode === 'read') {
@@ -251,8 +251,8 @@ if (mode === 'compare') {
   process.exit(0);
 }
 
-// answers carries on in its server's callback, and exits there.
-if (mode !== 'answers') {
+// export and answers carry on in a callback, and exit there.
+if (mode !== 'answers' && mode !== 'export') {
   console.error('Usage: replay-commands.js export <db> [days] | read <commands.json> <dist> | compare <old.jsonl> <new.jsonl> | answers <commands.json> <dist> | compare-answers <old.jsonl> <new.jsonl>');
   process.exit(2);
 }

@@ -6,11 +6,12 @@
  * A thermostat is found by its name and its room ("M. Bedroom Thermostat" in Master bedroom), with the
  * words people use for them: "master bedroom", "the bedroom"; "2nd floor", "upstairs", 樓上, trên lầu.
  */
+import { chineseLang } from '../language/lang';
 import { degrees } from './questions';
 import { writtenDegrees } from './spoken';
 import { cleanUp } from './commands';
 import { fold, hasChinese } from './native-commands';
-import { questionLang, type QuestionLang } from './native-questions';
+import { type QuestionLang } from './native-questions';
 import type { ActionTaken } from './nlp.service';
 import type { ThermostatView } from '../thermostat/thermostat';
 import { getDb } from '../db';
@@ -82,7 +83,7 @@ export function readIndoorQuestion(text: string, places: Place[], heardAs?: stri
   if (hasChinese(text)) {
     const t = fold(text);
     if (!ZH_TEMP.test(text) || ZH_NOT.test(text)) return null;
-    const lang = heardAs === 'yue' || heardAs === 'zh' ? heardAs : CANTONESE.test(text) || questionLang(text) !== 'zh' ? 'yue' : 'zh';
+    const lang = chineseLang(text, heardAs);
     const ids = known.filter((k) => k.word && [...k.word.yue, ...k.word.zh].some((w) => t.includes(fold(w)))).map((k) => k.p.id);
     // 主人房 is also a 房: only the bedroom asked about.
     if (ids.length) return { lang, ids: narrow(ids, known, (w) => [...w.yue, ...w.zh].some((x) => t.includes(fold(x)))), all: false };

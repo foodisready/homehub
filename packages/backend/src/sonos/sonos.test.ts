@@ -915,7 +915,10 @@ describe('Sonos speakers', () => {
       // Answered in Cantonese too (this test's Spotify doesn't have the song).
       assert.equal((await nlp.runMusicRoomAnswer('廚房', 'voice', 'yue'))!.response, '喺 Sonos 最愛同 Spotify 都搵唔到「真的愛你beyond」。');
       sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
-      assert.equal((await nlp.runMusicCommand('唱真的愛你beyond', 'voice'))!.response, '哪个房间的音箱？比如厨房。', 'no language heard: the characters decide');
+      // 的 is part of the title (真的愛你, by Beyond), and Cantonese is written with it too: with no language heard and no
+      // Mandarin sign, Cantonese (language/lang.ts). Simplified characters are Mandarin.
+      assert.equal((await nlp.runMusicCommand('唱真的愛你beyond', 'voice'))!.response, '邊間房嘅喇叭？例如廚房。', 'no language heard, no Mandarin sign: Cantonese');
+      assert.equal((await nlp.runMusicCommand('播放真的爱你beyond', 'voice'))!.response, '哪个房间的音箱？比如厨房。', 'simplified characters: Mandarin');
       await nlp.runMusicRoomAnswer('厨房', 'voice');
       sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
       await nlp.runMusicCommand('播陳奕迅嘅歌', 'voice');

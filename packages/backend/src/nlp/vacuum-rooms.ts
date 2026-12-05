@@ -9,6 +9,7 @@
  * knows the words, its name in the other languages. Every room said must be known, so "clean the
  * kitchen light" is left for the other rules. The whole house is the robot's plain start.
  */
+import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import { normalize } from './find-device';
 import { placeNames } from './nickname-suggest';
@@ -47,7 +48,7 @@ export function readVacuumCommand(text: string): Heard | null {
   // Cantonese and Mandarin: an optional "have the robot go", a verb, then the rooms.
   m = t.match(/^(?:(?:請|麻煩)?(?:你)?(?:叫|讓|让|請)?(?:個)?(?:掃地機(?:械人)?|機械人|吸塵機|扫地机器人|扫地机)?(?:去)?)?(?:掃|吸塵|打掃|清潔|清掃)(?:一下|下)?(.+?)(?:啦|吖|呀|喇|吧|啊|喔)?$/);
   if (m) {
-    const lang: VacuumLang = /[吖喇啦]|吸塵|掃地機/.test(text) && !/[吧让]/.test(text) ? 'yue' : /[们这吧让扫尘厨厅]/.test(text) ? 'zh' : 'yue';
+    const lang: VacuumLang = chineseLang(text);
     return { lang, rooms: m[1].split(/\s*(?:同|和|及|、|，|,|跟)\s*/).map((r) => r.replace(/^(?:個|間|那个|个)/, '').trim()).filter(Boolean) };
   }
 

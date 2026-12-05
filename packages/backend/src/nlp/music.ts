@@ -11,9 +11,10 @@
  * Only these words are taken: "turn on the kitchen Sonos" stays a device command (power.ts), which
  * carries on with what the speaker last played.
  */
+import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import { logger } from '../logger';
-import { fold, hasChinese, MANDARIN } from './native-commands';
+import { fold, hasChinese } from './native-commands';
 import { asHeard } from './heard';
 import { userIdOf } from './help';
 import type { Lang } from './confirm';
@@ -155,10 +156,8 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
   if (!t || t.length > 200) return null;
 
   if (hasChinese(t)) {
-    // Simplified characters (ones fold() changes) or Mandarin words: Mandarin. Else Cantonese.
-    const simplified = [...t].some((c) => /[㐀-鿿]/.test(c) && fold(c) !== c);
-    const cantonese = /[嘅啲喺咗吓唔冇返咩乜]|大聲|細聲/.test(t);
-    const lang: Lang = !cantonese && (simplified || MANDARIN.test(t) || /[的在了吧些点继续乐声这们么个调换转头开关听说过灯]|什么|一下/.test(t)) ? 'zh' : 'yue';
+    // Cantonese or Mandarin: one rule everywhere (language/lang.ts).
+    const lang: Lang = chineseLang(t);
     let s = t.replace(/^(?:唔該|唔该|請|请|幫我|帮我|麻煩你?|麻烦你?)/, '').replace(/(?:吖|啦|呀|吧|唔該|唔该|謝謝|谢谢)$/, '').trim();
     let room: string | undefined;
     let m = !rooms ? null : /^(?:喺|在|去)(.+?)(?:度|那里|那裡|這裡|这里|呢度)?(?=播|放|唱|槍|枪|下一首|上一首|大|細|细|小|暫停|暂停|停|繼續|继续|音量)/.exec(s);

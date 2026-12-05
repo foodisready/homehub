@@ -18,7 +18,7 @@
  * Settings → Replies instead of the catalog's English, so a household's own wording still applies.
  */
 import { CATALOG, type MessageId, type ParamsOf } from './catalog';
-import type { Lang } from '../language/lang';
+import { packOf, type Lang } from '../language/lang';
 import { reply, type ReplyMoment } from '../nlp/replies';
 import { getHomeSettings } from '../home/home-settings';
 
@@ -33,30 +33,26 @@ export interface SaidMessage<Id extends MessageId = MessageId> { id: Id; params?
 
 // ── Formats, per language ───────────────────────────────────────
 
-const AND: Record<Lang, string> = { en: ' and ', yue: '同', zh: '和', vi: ' và ' };
-const SEP: Record<Lang, string> = { en: ', ', yue: '、', zh: '、', vi: ', ' };
+// Each language's grammar is its pack's (language/packs): nothing here is per language.
+const SEP = (lang: Lang) => packOf(lang).list.sep;
 
 const asList = (v: ParamValue): string[] => (Array.isArray(v) ? [...v] : v === null || v === undefined || v === '' ? [] : [String(v)]);
 const many = (v: ParamValue): boolean => (Array.isArray(v) ? v.length > 1 : typeof v === 'number' ? v > 1 : v === true);
 
 export function joinAnd(names: readonly string[], lang: Lang): string {
   if (names.length < 2) return names.join('');
-  return names.slice(0, -1).join(SEP[lang]) + AND[lang] + names[names.length - 1];
+  const { sep, and } = packOf(lang).list;
+  return names.slice(0, -1).join(sep) + and + names[names.length - 1];
 }
 
-/** Minutes as each language says a while: "1 hour 30 minutes", 1個鐘30分鐘, 1小时30分钟, 1 tiếng 30 phút. */
+/** Minutes as each language says a while, from its pack: "1 hour 30 minutes", 1個鐘30分鐘, 1小时30分钟, 1 tiếng 30 phút. */
 export function duration(minutes: number, lang: Lang): string {
+  const { hour, minute, join } = packOf(lang).duration;
   const h = Math.floor(minutes / 60), m = minutes - h * 60;
-  switch (lang) {
-    case 'yue': return h ? `${h}個鐘${m ? `${m}分鐘` : ''}` : `${m}分鐘`;
-    case 'zh': return h ? `${h}小时${m ? `${m}分钟` : ''}` : `${m}分钟`;
-    case 'vi': return [h && `${h} tiếng`, m && `${m} phút`].filter(Boolean).join(' ');
-    default: {
-      const unit = (n: number, name: string) => `${n} ${name}${n === 1 ? '' : 's'}`;
-      if (!h) return unit(m, 'minute');
-      return m ? `${unit(h, 'hour')} ${unit(m, 'minute')}` : unit(h, 'hour');
-    }
-  }
+  const unit = (n: number, forms: { one: string; other: string }) => (n === 1 ? forms.one : forms.other).replace('{n}', String(n));
+  const parts = h ? [unit(h, hour)] : [];
+  if (m || !h) parts.push(unit(m, minute));
+  return parts.join(join);
 }
 
 /** "10:45 AM": the clock `minutes` from now, in the home's time zone. */
@@ -73,7 +69,7 @@ function format(value: ParamValue, how: string | undefined, lang: Lang): string 
   switch (how) {
     case undefined:
     case 'and': return Array.isArray(value) ? joinAnd(value, lang) : value === null || value === undefined ? '' : String(value);
-    case 'list': return asList(value).join(SEP[lang]);
+    case 'list': return asList(value).join(SEP(lang));
     case 'comma': return asList(value).join(', ');
     case 'duration': return duration(Number(value), lang);
     case 'until': return clockAfter(Number(value));

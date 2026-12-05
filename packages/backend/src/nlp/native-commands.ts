@@ -208,7 +208,7 @@ const ZH_BEFORE = /^(?:(?:唔該|唔该|請|请|麻煩|麻烦|幫我|帮我|幫�
 const ZH_AFTER = /(?:\s*(?:啦|喇|吧|呀|啊|吖|了|一下|下|先|喎|嘞|唔該|唔该|謝謝|谢谢|得唔得|好嗎|好吗|好唔好|嗎|吗))+$/;
 const ZH_BA = /^(?:把|將|将)/;
 // Characters only written in simplified Chinese, or in Mandarin: then the reply is Mandarin (language/lang.ts).
-import { MANDARIN, hasChinese } from '../language/lang';
+import { MANDARIN, chineseLang, hasChinese } from '../language/lang';
 export { MANDARIN, hasChinese };
 
 const CN_DIGIT: Record<string, number> = { 一: 1, 二: 2, 兩: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
@@ -300,7 +300,8 @@ export function asksWhether(text: string): boolean {
 
 export function parseChinese(text: string): NativeCommand | null {
   if (!hasChinese(text) || asksWhether(text)) return null;
-  const lang: NativeLang = MANDARIN.test(text) ? 'zh' : 'yue';
+  // A Cantonese word beats simplified characters: 开咗Kayvon灯 is Cantonese (language/lang.ts).
+  const lang: NativeLang = chineseLang(text);
   let t = text.replace(/[\s.!?,;:。！？，、～~]+/g, '').replace(ZH_BEFORE, '').replace(ZH_AFTER, '');
   if (!t) return null;
   let minutes: number | undefined;

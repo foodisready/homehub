@@ -9,12 +9,13 @@
  * and every question in Cantonese, Mandarin and Vietnamese. Without it, a question was read as a
  * command (厨房灯开了吗 turned the light on), or not understood by voice.
  */
+import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import { getCachedState } from '../kasa/device.cache';
 import { cleanUp, isCamera, isGarageDoor } from './commands';
 import { askText, nameIn, type Lang, type Proposal } from './confirm';
 import { findDeviceByName, findDeviceGroup } from './find-device';
-import { asksWhether, fold, hasChinese, MANDARIN, viRoomWays } from './native-commands';
+import { asksWhether, fold, hasChinese, viRoomWays } from './native-commands';
 import type { ActionTaken } from './nlp.service';
 import { readOpeningsQuestion, sayOpenings } from './openings-question';
 import { openingsView, type Opening } from '../home/openings';
@@ -39,17 +40,13 @@ const EN_IS = new RegExp(String.raw`^(?:(?:hey|ok|okay|so)\s+)?(?:is|are)\s+(?:t
 const EN_DID = /^(?:(?:hey|ok|okay|so)\s+)?(?:did|have|has)\s+(?:i|we|you|someone|somebody|anyone|anybody)\s+(?:close|closed|shut|leave|left)\s+(?:the\s+|my\s+|our\s+)?(.+?)(?:\s+open)?$/;
 
 // Cantonese words: speech recognition writes them in simplified characters too (系咪).
-const YUE_WORDS = /[咗冇係系緊嘅唔佢哋喺]|未$/;
-const ZH_WORDS = /[吗嗎没沒了着]|是不是|是否|还是|還是/;
 
 const GARAGE = { zh: /車房|车房|車庫|车库|閘|闸|garage/i, vi: /\b(?:ga ra|gara|nha xe|garage)\b/ };
 
 function languageOf(text: string, heard: Lang | null): Lang {
   if (hasChinese(text)) {
     const t = text.replace(/[\s.!?,;:。！？，、～~]+/g, '').replace(/[呀啊啦喇呢吖喎嘛先]+$/, '');
-    if (YUE_WORDS.test(t)) return 'yue';
-    if (ZH_WORDS.test(t) || MANDARIN.test(t)) return 'zh';
-    return heard === 'zh' ? 'zh' : 'yue';
+    return chineseLang(t, heard);
   }
   return 'vi';
 }

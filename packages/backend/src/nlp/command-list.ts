@@ -7,6 +7,7 @@
  * Every example here is run through Chat in command-list.test.ts, so one HomeHub doesn't understand
  * fails the tests.
  */
+import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import { isProtectedDevice } from '../devices/power';
 import { fold, hasChinese } from './native-commands';
@@ -64,9 +65,7 @@ export function commandsQuestion(text: string): CommandsAsked | null {
   return { lang, groups: /\ball\b|\bevery\b|\bfull\b|所有|全部|晒|tất cả|hết/.test(t) ? 'all' : 'sample' };
 }
 
-function chineseLang(t: string): Lang {
-  return /[嘅啲喺咗咩乜唔冇]|講/.test(t) ? 'yue' : /[么们这说吗个]|什么/.test(t) ? 'zh' : 'yue';
-}
+// Cantonese or Mandarin: one rule everywhere (language/lang.ts).
 
 // ── This home's names ───────────────────────────────────────────
 

@@ -11,6 +11,7 @@
  * Only read: nothing is started or sent home. Commands ("vacuum the kitchen", "send the vacuum home")
  * aren't questions and are left to vacuum-rooms.ts and the power commands.
  */
+import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import type { Lang } from './confirm';
 import type { ActionTaken } from './nlp.service';
@@ -55,7 +56,7 @@ export function readVacuumQuestion(text: string, heardAs?: string | null): { lan
 
   if (hasChinese(t)) {
     if (!ZH_VACUUM.test(t)) return null;
-    const lang: Lang = heardAs === 'yue' || heardAs === 'zh' ? heardAs : questionLang(t) === 'zh' ? 'zh' : 'yue';
+    const lang: Lang = chineseLang(t, heardAs);
     if (ZH_ROOMS.test(t) && ZH_ROOMS_ASK.test(t) && !ZH_NOW.test(t)) return { lang, asked: 'rooms' };
     if (ZH_STATUS.test(t) && ZH_ASK.test(t)) return { lang, asked: 'status' };
     if (ZH_ROOMS.test(t) && ZH_NOW.test(t) && ZH_ASK.test(t)) return { lang, asked: 'status' };

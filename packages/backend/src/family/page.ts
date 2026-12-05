@@ -10,6 +10,7 @@
  * speakers, which then go back to what they were playing (sonos/clip.ts). A page to a family member also
  * goes to their phone, since HomeHub doesn't know which room they're in, and is said everywhere.
  */
+import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import { nicknamesOf } from '../auth/auth.service';
 import { logger } from '../logger';
@@ -17,7 +18,7 @@ import { announce } from './reminders';
 import { connectedVoiceSpeakers, getVoiceSettings, type VoiceLanguage } from '../system/voice-bridge';
 import { sendPushToUsers } from '../push/push.service';
 import { playClip, speechFor } from '../sonos/clip';
-import { fold, hasChinese, MANDARIN } from '../nlp/native-commands';
+import { fold, hasChinese } from '../nlp/native-commands';
 import { speakerForRoom, speakerRows, type Speaker } from '../nlp/music';
 import { userIdOf } from '../nlp/help';
 import { asHeard } from '../nlp/heard';
@@ -153,8 +154,7 @@ function messageOf(after: string, ask = false): string {
 
 export function langOf(t: string): Lang {
   if (hasChinese(t)) {
-    const simplified = [...t].some((c) => /[㐀-鿿]/.test(c) && fold(c) !== c);
-    return !/[嘅啲喺咗吓唔冇返咩乜]|講|話/.test(t) && (simplified || MANDARIN.test(t) || /[说跟对复马来这们么]/.test(t)) ? 'zh' : 'yue';
+    return chineseLang(t);
   }
   return /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]/i.test(t) ? 'vi' : 'en';
 }

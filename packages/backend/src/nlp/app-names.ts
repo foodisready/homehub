@@ -7,11 +7,12 @@
  * Matter gives each device one name, so the other apps never see HomeHub's nicknames: this is how to
  * find out what to say to them.
  */
+import { chineseLang } from '../language/lang';
 import { VIETNAMESE_ONLY } from '../language/lang';
 import { getDb } from '../db';
 import { appLabelOf, sharedDevices, sharingOn } from '../matter/bridge/shared';
 import { findDeviceByName } from './find-device';
-import { fold, hasChinese, MANDARIN } from './native-commands';
+import { fold, hasChinese } from './native-commands';
 import type { Lang } from './confirm';
 
 export interface AppNamesAnswer { response: string; lang: Lang }
@@ -23,7 +24,6 @@ const SHORT_NAMES = /\bshort\s+names?\b/i;
 const ZH_NAME = /名|叫/;
 const VI_NAME = /\b(?:tên|gọi)\b/i;
 const VI_LETTERS = VIETNAMESE_ONLY;
-const YUE_WORDS = /[咩乜嘅啲喺咗冇係唔]|點叫|点叫|叫做/;
 // "What does Alexa call the kitchen counter lights?", "what's the porch light called in Google Home?"
 const EN_ONE = [
   /what\s+(?:does|do|would|will)\s+(?:google(?:\s+home)?|alexa|apple\s+home|the\s+home\s+app|siri|the\s+other\s+apps?)\s+call\s+(?:the\s+|my\s+|our\s+)?(.+?)[?.!]*$/i,
@@ -31,7 +31,7 @@ const EN_ONE = [
 ];
 
 function languageOf(text: string): Lang | null {
-  if (hasChinese(text)) return YUE_WORDS.test(text) ? 'yue' : MANDARIN.test(text) || /什么|啥|名字/.test(text) ? 'zh' : 'yue';
+  if (hasChinese(text)) return chineseLang(text);
   if (VI_LETTERS.test(text) && VI_NAME.test(text)) return 'vi';
   return null;
 }
