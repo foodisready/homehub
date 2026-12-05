@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from . import cantonese as yue
-from .chatter import looks_like_chatter, says_a_name
+from .chatter import lone_filler, looks_like_chatter, says_a_name
 from . import mandarin as zh
 from . import questions
 from . import ask
@@ -134,6 +134,8 @@ class Answer:
     # Not understood, but a few words with one of the home's names in them: someone speaking to the
     # speaker over a noisy room, answered even after eight seconds of sound (chatter.says_a_name).
     named: bool = False
+    # Not the answer to the reminder just asked: the speaker says nothing, and the reminder asks again later.
+    quiet: bool = False
     # A shorter reply that says the same, for when `reply` would take seconds to make: 好，開咗。
     short: str | None = None
 
@@ -185,6 +187,18 @@ EN_WHICH_PREFIX = 'en-which:'
 FOR_HOW_LONG = re.compile(r'\s+for\s+\S.*$', re.I)
 
 
+def reminder_only(asked: str | None, homehub) -> bool:
+    """Whether `asked` is a reminder's question ('ask:<id>'), and no check-in waits with the same id."""
+    if not asked or not asked.startswith(ask.PREFIX):
+        return False
+    try:
+        n = int(asked[len(ask.PREFIX):])
+    except ValueError:
+        return False
+    kinds = {(w.get('kind') or ask.REMINDER) for w in getattr(homehub, 'asking', None) or [] if isinstance(w, dict) and w.get('id') == n}
+    return kinds == {ask.REMINDER}
+
+
 def answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander,
            ears: CantoneseEars | None = None, asked: str | None = None,
            vi_ears: VietnameseEars | None = None, prefer: str | None = None, where: str = '', wake: str = '') -> Answer:
@@ -208,8 +222,13 @@ def answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander,
             and getattr(a, 'lang', 'en') == 'en' and a.asked is None):
         a.reply, a.lang = WAYS[prefer].not_understood, prefer
     names = list(getattr(homehub, 'names', []))
-    if not a.handled and a.asked is None and not asked and looks_like_chatter(a.heard, names):
+    if not a.handled and a.asked is None and not asked and (looks_like_chatter(a.heard, names) or lone_filler(a.heard)):
         a.chatter = True
+    # Straight after a reminder's "done yet?", words that aren't the answer: the room talking, or near
+    # silence. Nothing is said, and the reminder asks again in 10 minutes ("Xin lỗi, tôi không hiểu" to a
+    # conversation three times, 2026-12-05). A check-in still answers, as it asks after someone's safety.
+    if not a.handled and a.asked is None and reminder_only(asked, homehub):
+        a.quiet = True
     if not a.handled and says_a_name(a.heard, names):
         a.named = True
     return a

@@ -146,6 +146,9 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // Speech recognition can write a short command twice or more ("Good night. Good night."), catch a sound
   // or the wake word first (呃開廚房燈, 位老友熄油畫燈), or talk before it ("Mm-hmm. Turn on living room
   // lights."): the command in it (voice-clean.ts).
+  // The wake word it was woken with, kept with the command so false wakes can be counted per word;
+  // none when the speaker listened again after a question (bridges after HomeHub v0.4.9 say so).
+  const woken = typeof wake === 'string' && wake.trim() ? wake.trim().slice(0, 40) : null;
   const text = typeof sent === 'string' ? commandIn(sent) : sent;
   const heard = typeof sentHeard === 'string' ? commandIn(sentHeard) : sentHeard;
   if (typeof text !== 'string' || !text.trim()) {
@@ -157,7 +160,7 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     const nameLang = (VOICE_LANGUAGES as readonly string[]).includes(String(lang)) ? (lang as VoiceLanguage) : 'en';
     const proposal = onOrOffProposal(text.trim(), nameLang);
     if (!proposal) return res.json({ handled: false, response: reply('not_understood', {}), actions: [] });
-    recordVoiceCommand(text.trim(), true);
+    recordVoiceCommand(text.trim(), true, woken);
     const confirmId = randomUUID();
     setPending(`voice:${confirmId}`, proposal);
     const say = askText(proposal);
@@ -180,20 +183,20 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // "Which batteries are low?", 邊啲電池就嚟冇電？: from the alarm's sensors and Ring's cameras.
   const batteries = await runBatteryQuestion(said ?? spoken, 'voice', language);
   if (batteries) {
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     if (canSay || batteries.lang === 'en') return res.json(sayIt(batteries, batteries.lang as VoiceLanguage));
     return res.json({ handled: true, response: batteries.response, actions: batteries.actions });
   }
   // "What rooms does the vacuum know?", 掃地機做緊咩？: the robot vacuum's rooms and what it's doing.
   const vacuumAsked = await runVacuumQuestion(said ?? spoken, 'voice', language);
   if (vacuumAsked) {
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     if (canSay || vacuumAsked.lang === 'en') return res.json(sayIt(vacuumAsked, vacuumAsked.lang as VoiceLanguage));
     return res.json({ handled: true, response: vacuumAsked.response, actions: vacuumAsked.actions });
   }
   const stated = answerStateQuestion(said ?? spoken, language, listens, true);
   if (stated) {
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     const lang = stated.said.lang;
     if (stated.offer) {
       const confirmId = randomUUID();
@@ -211,21 +214,21 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // Each in the language the speaker heard: Cantonese or Mandarin can't be told apart by the characters alone.
   const paged = await runPageCommand(said ?? spoken, 'voice', language);
   if (paged) {
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     if (canSay || paged.lang === 'en') return res.json(sayIt(paged, paged.lang as VoiceLanguage));
     return res.json({ handled: true, response: paged.response, actions: paged.actions });
   }
   // "I'm home", 我返嚟喇, "Tôi về rồi": ends Away mode (never disarms).
   const home = await runHomeAgainCommand(said ?? spoken, 'voice', language);
   if (home) {
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     if (canSay || home.lang === 'en') return res.json(sayIt(home, home.lang as VoiceLanguage));
     return res.json({ handled: true, response: home.response, actions: home.actions });
   }
   // "Kitchen", 廚房, answering "Which speaker?": the song asked for plays there.
   const music = await runMusicRoomAnswer(said ?? spoken, 'voice', language) ?? await runMusicCommand(said ?? spoken, 'voice', undefined, language);
   if (music) {
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     // listen: the speaker listens for the room without the wake word (bridges from v0.3.83; others ignore it).
     if (canSay || music.lang === 'en') return res.json({ ...sayIt(music, music.lang as VoiceLanguage), ...(music.listen ? { listen: true } : {}) });
     return res.json({ handled: true, response: music.response, actions: music.actions });
@@ -234,7 +237,7 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // "Set the kitchen to 69", 廚房調到69度, 主人房暖啲: a thermostat's temperature, before the power commands.
   const temp = await runThermostatCommand(said ?? spoken, 'voice', language);
   if (temp) {
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     if (canSay || temp.lang === 'en') return res.json(sayIt(temp, temp.lang as VoiceLanguage));
     return res.json({ handled: true, response: writtenDegrees(temp.response, temp.lang), actions: temp.actions });
   }
@@ -243,7 +246,7 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // meant, so the speaker asks first. Said on its own, "Good night" runs at once, as before.
   const armingScene = typeof sent === 'string' && pickedFromTalk(sent) ? sceneFromText(spoken) : null;
   if (armingScene && sceneArmsAlarm(armingScene.id)) {
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     if (ask !== true && questions !== true) {
       return res.json({ handled: false, response: `Say just “${armingScene.name}” to run it: it arms the alarm.`, actions: [] });
     }
@@ -258,7 +261,7 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     // Turning a thermostat off: the speaker asks first and listens for the yes, on the bridge's
     // quick first hearing too (it sends ask only on its careful second one, but listens for a
     // question on both). A bridge that can't ask is told to use the card.
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     if (ask !== true && questions !== true) return res.json({ handled: false, response: 'Turning off a thermostat needs a yes, so use its card on the dashboard.', actions: [] });
     const proposal = thermostatProposal(ruled.ask, language ?? 'en', spoken);
     const confirmId = randomUUID();
@@ -275,7 +278,7 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // The weather for what names a room with a thermostat and a number: a setting misread, not said (doubt.ts).
   const handled = doubtfulWeather(said ?? spoken, first) ? null : first;
   if (handled) {
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     const own = (handled as Answered).said;
     if (own && canSay) return res.json(sayIt(handled, own.lang));
     return res.json({ handled: true, ...handled, response: spokenDegrees(handled.response) });
@@ -294,19 +297,19 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     careful && canSay ? musicOrPageForVoice(said ?? spoken, language, wakeWord) : null,
   ]);
   if (played) {
-    recordVoiceCommand(said ?? text.trim(), true);
+    recordVoiceCommand(said ?? text.trim(), true, woken);
     return res.json({ ...sayIt({ response: played.say, actions: played.actions }, played.lang as VoiceLanguage), ...(played.listen ? { listen: true } : {}) });
   }
   if (asked) {
-    if (retry !== true) recordVoiceCommand(text.trim(), false);
+    if (retry !== true) recordVoiceCommand(text.trim(), false, woken);
     return res.json({ handled: false, response: asked.say, say: asked.say, lang: asked.lang, actions: [],
       ...(asked.confirmId ? { confirmId: asked.confirmId } : {}) });
   }
   if (answer) {
-    recordVoiceCommand(text.trim(), true);
+    recordVoiceCommand(text.trim(), true, woken);
     return res.json(sayIt(answer, answer.said!.lang));
   }
-  if (retry !== true) recordVoiceCommand(text.trim(), false);
+  if (retry !== true) recordVoiceCommand(text.trim(), false, woken);
   return res.json({ handled: false, response: reply('not_understood', {}), actions: [] });
 });
 

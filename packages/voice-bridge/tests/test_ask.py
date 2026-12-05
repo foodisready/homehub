@@ -132,6 +132,66 @@ class PipelineTest(unittest.TestCase):
 
 
 
+class NotUnderstood(Hub):
+    def command(self, text, retry=False, **kw):
+        self.sent.append(text)
+        return CommandResult(False, "Sorry, I didn't understand that.")
+
+
+class Says:
+    """Whisper, hearing these words."""
+    def __init__(self, text):
+        self.text = text
+
+    def transcribe(self, audio, names):
+        return self.text
+
+
+class QuietAfterAReminderTest(unittest.TestCase):
+    """2026-12-05: "Đã uống thuốc chưa?" was followed by a conversation, and "Xin lỗi, tôi không hiểu" three times."""
+
+    def test_words_that_arent_the_answer_get_no_reply(self):
+        hub = NotUnderstood(asking=[{'id': 6, 'lang': 'vi'}])
+        talk = 'Thank you so much for your big medicine.'
+        a = answer(AUDIO, True, Says(talk), hub, Ears('en', talk), asked='ask:6', prefer='vi')
+        self.assertFalse(a.handled)
+        self.assertTrue(a.quiet)
+        self.assertEqual(hub.answers, [])
+
+    def test_the_answer_is_still_taken(self):
+        hub = NotUnderstood(asking=[{'id': 3, 'lang': 'yue'}])
+        a = answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '食咗喇'), asked='ask:3', prefer='yue')
+        self.assertTrue(a.handled)
+        self.assertFalse(a.quiet)
+        self.assertEqual(hub.answers, [(3, 'yes')])
+
+    def test_a_checkin_still_answers(self):
+        hub = NotUnderstood(asking=[{'id': 3, 'lang': 'en', 'kind': 'checkin'}])
+        talk = 'Thank you so much for your big medicine.'
+        a = answer(AUDIO, True, Says(talk), hub, Ears('en', talk), asked='ask:3', prefer='en')
+        self.assertFalse(a.quiet, "a check-in asks after someone's safety: it says it didn't understand")
+
+    def test_a_reminder_no_longer_open_or_no_question_asked(self):
+        talk = 'Thank you so much for your big medicine.'
+        for hub, asked in ((NotUnderstood(asking=[]), 'ask:6'), (NotUnderstood(asking=[{'id': 6, 'lang': 'vi'}]), None)):
+            with self.subTest(asked=asked):
+                a = answer(AUDIO, True, Says(talk), hub, Ears('en', talk), asked=asked, prefer='en')
+                self.assertFalse(a.quiet)
+
+
+class FillerAfterAWakeWordTest(unittest.TestCase):
+    def test_a_lone_filler_sound_is_talk(self):
+        hub = NotUnderstood(asking=[])
+        a = answer(AUDIO, True, Says('啊。'), hub, Ears('zh', '啊。'), prefer='yue')
+        self.assertFalse(a.handled)
+        self.assertTrue(a.chatter)
+
+    def test_a_short_word_still_gets_its_reply(self):
+        hub = NotUnderstood(asking=[])
+        a = answer(AUDIO, True, Says('销。'), hub, Ears('zh', '销。'), prefer='yue')
+        self.assertFalse(a.chatter, 'it may be 熄 cut short')
+
+
 class CheckinKindTest(unittest.TestCase):
     """"亞娘，你冇事吖嘛？": I'm fine, or I'm not."""
 

@@ -19,12 +19,21 @@ export interface BridgeSpeaker {
   /** How readily its wake words wake it, and the choices: "Slightly sensitive" …; null if it can't say. */
   sensitivity: string | null;
   sensitivities: string[];
+  /** Its own volume, 0 to 100: a Voice PE says, Ava doesn't (null). From bridges after HomeHub v0.4.9. */
+  volume: number | null;
 }
 
 export interface SpeakerWakeWord { id: string; name: string; on: boolean }
 
-/** What an admin chose for a speaker in Settings → Voice control, by its name. The bridge applies it. */
-export interface SpeakerChoice { wakeWords?: string[]; sensitivity?: string }
+/**
+ * What an admin chose for a speaker in Settings → Voice control, by its name. The bridge applies it.
+ * announceVolume: reminders, check-ins and pages are said at this volume (0 to 100) when it's louder than
+ * the speaker's own, which comes back afterwards; null or left out, at the speaker's own volume.
+ */
+export interface SpeakerChoice { wakeWords?: string[]; sensitivity?: string; announceVolume?: number | null }
+
+/** The quietest volume that can be chosen for reminders and pages: anything lower wouldn't be louder. */
+export const ANNOUNCE_VOLUME_MIN = 30;
 
 export interface BridgeReport {
   at: number;
@@ -169,6 +178,9 @@ export interface SettingsSpeaker {
   wakeWords?: SpeakerWakeWord[];
   sensitivity?: string;
   sensitivities?: string[];
+  /** Its own volume (0 to 100), and the volume chosen for reminders and pages, or null for its own. */
+  volume?: number;
+  announceVolume?: number | null;
   /** What was chosen in Settings isn't on the speaker yet: the bridge applies it within about 10 seconds. */
   applying?: boolean;
 }
@@ -236,6 +248,17 @@ export function chooseForSpeaker(name: unknown, body: unknown): SpeakerChoice {
     }
     choice.sensitivity = b['sensitivity'];
   }
+  if (b['announceVolume'] !== undefined) {
+    const v = b['announceVolume'];
+    if (v === null) choice.announceVolume = null;
+    else {
+      if (speaker.volume === null || speaker.announce === false) throw new SpeakerChoiceError('This speaker can\'t say reminders louder.');
+      if (!Number.isInteger(v) || (v as number) < ANNOUNCE_VOLUME_MIN || (v as number) > 100) {
+        throw new SpeakerChoiceError(`announceVolume: a whole number from ${ANNOUNCE_VOLUME_MIN} to 100, or null`);
+      }
+      choice.announceVolume = v as number;
+    }
+  }
   const all = { ...speakerChoices(), [speaker.name]: choice };
   getDb().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
     .run(CHOICES_KEY, JSON.stringify(all));
@@ -244,8 +267,9 @@ export function chooseForSpeaker(name: unknown, body: unknown): SpeakerChoice {
 
 function settingsSpeaker(sp: BridgeSpeaker): SettingsSpeaker {
   const out: SettingsSpeaker = { name: sp.name, connected: sp.connected };
-  if (!sp.wakeWords && !sp.sensitivity) return out;
   const want = speakerChoices()[sp.name] ?? {};
+  if (sp.volume !== null && sp.announce !== false) { out.volume = sp.volume; out.announceVolume = want.announceVolume ?? null; }
+  if (!sp.wakeWords && !sp.sensitivity) return out;
   // As chosen, while the bridge is still setting it, so Settings doesn't flick back.
   if (sp.wakeWords) out.wakeWords = sp.wakeWords.map((w) => ({ ...w, on: want.wakeWords ? want.wakeWords.includes(w.id) : w.on }));
   if (sp.sensitivity) { out.sensitivity = want.sensitivity ?? sp.sensitivity; out.sensitivities = sp.sensitivities; }
@@ -279,10 +303,11 @@ export function recordBridgeReport(body: unknown, now = Date.now()): BridgeRepor
       ? (o['sensitivities'] as unknown[]).slice(0, 10).map((x) => str(x, 60)).filter(Boolean)
       : [];
     const sensitivity = sensitivities.includes(str(o['sensitivity'], 60)) ? str(o['sensitivity'], 60) : null;
+    const volume = Number.isInteger(o['volume']) && (o['volume'] as number) >= 0 && (o['volume'] as number) <= 100 ? o['volume'] as number : null;
     return [{
       name: str(o['name']) || address, address, connected: o['connected'] === true,
       announce: typeof o['announce'] === 'boolean' ? o['announce'] : null,
-      wakeWords: wakeWords?.length ? wakeWords : null, sensitivity, sensitivities: sensitivity ? sensitivities : [],
+      wakeWords: wakeWords?.length ? wakeWords : null, sensitivity, sensitivities: sensitivity ? sensitivities : [], volume,
     }];
   });
   const state = b['state'] === 'off' || b['state'] === 'starting' ? b['state'] : 'running';

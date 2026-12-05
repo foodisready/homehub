@@ -350,6 +350,11 @@ class FakeClient:
         self.events.append(('SET_WAKE_WORDS', list(active_wake_words)))
         FakeClient.voice_config.active_wake_words = list(active_wake_words)
 
+    def media_player_command(self, key, *, volume=None, **kw):
+        from aioesphomeapi import MediaPlayerEntityState
+        self.events.append(('VOLUME', (key, volume)))
+        self.on_state(MediaPlayerEntityState(key=key, volume=volume))
+
     def select_command(self, key, state, device_id=0):
         self.events.append(('SELECT', (key, state)))
         self.on_state(mock.Mock(key=key, state=state))
@@ -961,6 +966,123 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await link.apply({'wakeWords': ['lao_you'], 'sensitivity': 'Moderately sensitive'}))
         self.assertFalse(await link.apply({'wakeWords': [], 'sensitivity': 'Loud'}))
         self.assertEqual(len(c.events), n)
+        link.task.cancel()
+
+    async def player_link(self, volume=0.75):
+        """A connected speaker with a media player at this volume, as a Voice PE has."""
+        from aioesphomeapi import MediaPlayerEntityState, MediaPlayerInfo
+        FakeClient.voice_flags = 1 | 16 | 32
+        FakeClient.entities = [MediaPlayerInfo(key=9, object_id='media_player', name='Media Player')]
+        link, c = await self.connected_link(lambda *a, **k: None)
+        for _ in range(50):
+            await asyncio.sleep(0.01)
+            if link.connected:
+                break
+        c.on_state(MediaPlayerEntityState(key=9, volume=volume))
+        return link, c
+
+    async def test_reminders_and_pages_are_said_louder_then_the_volume_goes_back(self):
+        link, c = await self.player_link(0.75)
+        self.assertEqual(link.player_volume, 0.75)
+        # Nothing chosen: said at its own volume.
+        self.assertTrue(await link.announce('Pills', 'en'))
+        self.assertFalse(any(e[0] == 'VOLUME' for e in c.events))
+        # Chosen in Settings: up for the reminder, then back.
+        self.assertFalse(await link.apply({'announceVolume': 100}), 'nothing changed on the speaker itself')
+        self.assertEqual(link.announce_volume, 100)
+        c.events.clear()
+        self.assertTrue(await link.announce('Đến giờ uống thuốc rồi. Đã uống thuốc chưa?', 'vi', ask=6))
+        kinds = [e[0] for e in c.events]
+        self.assertEqual(kinds, ['VOLUME', 'ANNOUNCE', 'VOLUME'])
+        self.assertEqual(c.events[0][1], (9, 1.0))
+        self.assertEqual(c.events[2][1], (9, 0.75))
+        self.assertEqual(link.player_volume, 0.75)
+        link.task.cancel()
+
+    async def test_a_quieter_choice_or_a_failed_announcement_leaves_or_puts_the_volume_back(self):
+        link, c = await self.player_link(0.9)
+        await link.apply({'announceVolume': 80})
+        self.assertTrue(await link.announce('Pills', 'en'))
+        self.assertFalse(any(e[0] == 'VOLUME' for e in c.events), 'already louder than the choice: never turned down')
+
+        await link.apply({'announceVolume': 100})
+
+        async def fails(*a, **k):
+            raise ConnectionError('gone')
+        c.send_voice_assistant_announcement_await_response = fails
+        c.events.clear()
+        self.assertFalse(await link.announce('Pills', 'en'))
+        self.assertEqual([e for e in c.events if e[0] == 'VOLUME'], [('VOLUME', (9, 1.0)), ('VOLUME', (9, 0.9))])
+        # Out of range or not a number: its own volume.
+        for bad in (0, 101, '100', True, None):
+            await link.apply({'announceVolume': bad})
+            self.assertIsNone(link.announce_volume, bad)
+        link.task.cancel()
+
+    async def test_two_announcements_at_once_go_back_to_the_volume_before_both(self):
+        link, c = await self.player_link(0.6)
+        await link.apply({'announceVolume': 95})
+        slow = asyncio.Event()
+
+        async def waits(media_id, timeout, text='', preannounce_media_id='', start_conversation=False):
+            c.events.append(('ANNOUNCE', {'text': text}))
+            await slow.wait()
+            return mock.Mock(success=True)
+        c.send_voice_assistant_announcement_await_response = waits
+        first = asyncio.create_task(link.announce('Dinner', 'en'))
+        await asyncio.sleep(0.05)
+        second = asyncio.create_task(link.announce('Pills', 'en'))
+        await asyncio.sleep(0.05)
+        slow.set()
+        await asyncio.gather(first, second)
+        self.assertEqual([e[1] for e in c.events if e[0] == 'VOLUME'], [(9, 0.95), (9, 0.6)])
+        link.task.cancel()
+
+    async def test_listening_after_a_reminder_isnt_counted_as_a_wake(self):
+        sent = []
+
+        def answer_fn(audio, spoke, asked=None, prefer=None, wake=''):
+            sent.append((asked, wake))
+            return mock.Mock(heard='rồi', reply='Dạ, đã ghi lại.', handled=True, stt_s=0.1, homehub_s=0.1, lang='vi', asked=None, quiet=False)
+
+        FakeClient.voice_flags = 1 | 16 | 32
+        link, c = await self.connected_link(answer_fn)
+        self.assertTrue(await link.announce('Đã uống thuốc chưa?', 'vi', ask=6))
+        with self.assertLogs('homehub-voice', 'INFO') as logs:
+            await c.handlers['handle_start']('a1', 0, None, '老友')
+            self.assertTrue(link.run.answering)
+            self.assertEqual(link.run.tag, 'listening again')
+            for ch in chunks(tone(0.3, False) + tone(0.8, True) + tone(2, False)):
+                await c.handlers['handle_audio'](ch, None)
+            for _ in range(200):
+                await asyncio.sleep(0.01)
+                if c.events and c.events[-1][0] == 'VOICE_ASSISTANT_RUN_END':
+                    break
+        self.assertFalse(any(' woke' in l for l in logs.output), logs.output)
+        self.assertTrue(any('listens again' in l for l in logs.output))
+        self.assertEqual(sent, [('ask:6', '')], 'no wake word was said, so none is sent to HomeHub')
+        link.task.cancel()
+
+    async def test_words_that_arent_the_answer_to_a_reminder_get_no_reply(self):
+        def answer_fn(audio, spoke, asked=None, prefer=None, wake=''):
+            return mock.Mock(heard='NHÀ MÌNH OPE FORM RÂY', reply='Xin lỗi, tôi không hiểu.', handled=False, stt_s=0.1, homehub_s=0.1,
+                             lang='vi', asked=None, quiet=True)
+
+        FakeClient.voice_flags = 1 | 16 | 32
+        link, c = await self.connected_link(answer_fn)
+        self.assertTrue(await link.announce('Đã uống thuốc chưa?', 'vi', ask=6))
+        c.events.clear()
+        await c.handlers['handle_start']('a1', 0, None, '老友')
+        for ch in chunks(tone(0.3, False) + tone(1.5, True) + tone(2, False)):
+            await c.handlers['handle_audio'](ch, None)
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if c.events and c.events[-1][0] == 'VOICE_ASSISTANT_RUN_END':
+                break
+        kinds = [k for k, _ in c.events]
+        self.assertNotIn('VOICE_ASSISTANT_TTS_START', kinds, 'nothing said')
+        self.assertEqual(kinds[-1], 'VOICE_ASSISTANT_RUN_END')
+        self.assertIsNone(link.again, 'and no second try: the reminder asks again itself')
         link.task.cancel()
 
     async def test_a_speaker_without_wake_word_settings_reports_none(self):

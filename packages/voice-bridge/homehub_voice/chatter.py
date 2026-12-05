@@ -119,6 +119,27 @@ def looks_like_chatter(heard: str, names: list[str]) -> bool:
     return not any(w in name_words for w in ws)
 
 
+# Sounds people make that aren't words: 啊, 哎, 嗯, "uh", "ừ". Heard alone after a wake word, it's someone
+# talking nearby, not a command cut short (that keeps its reply: "Sick." may be 熄). 2026-12-05: 老友 woke
+# to a conversation and answered 啊。 with 抱歉，我没听懂.
+FILLER_CHARS = set('啊阿呀吖哎唉呃嗯哦喔噢欸诶誒嘿咦哈呵')
+FILLER_WORDS = {'a', 'ah', 'aa', 'eh', 'er', 'erm', 'hm', 'hmm', 'mm', 'mhm', 'uh', 'um', 'umm', 'oh', 'ooh', 'huh',
+                'u', 'o', 'ơ', 'ờ', 'ừ', 'ừm', 'à', 'á', 'ạ', 'ủa', 'ê', 'hả', 'hử'}
+
+
+def lone_filler(heard: str) -> bool:
+    """True when all that was heard is one or two filler sounds (啊。, "Uh.", "Ừ."): nothing to answer."""
+    text = heard.split(' → ')[0].strip()
+    bare = re.sub(r"[\s.,!?;:。，！？、…~～'\"“”‘’-]+", ' ', text).strip().lower()
+    if not bare:
+        return False
+    if yue.has_chinese(bare):
+        chars = bare.replace(' ', '')
+        return len(chars) <= 2 and all(c in FILLER_CHARS for c in chars)
+    words = bare.split()
+    return len(words) <= 2 and all(w in FILLER_WORDS for w in words)
+
+
 def expects_another_language(wake: str, again_lang: str | None = None) -> bool:
     """Whether the person is expected to speak Cantonese, Mandarin or Vietnamese: the wake word is
     written in Chinese characters (老友) or Vietnamese (Xin Chào), or this is the second try after a

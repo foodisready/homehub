@@ -46,6 +46,14 @@ class Run:
     wake: str = ''
     # Woken by a reply heard back (OneAnswers.echo): ends at once, unanswered.
     echo: bool = False
+    # Listening for the answer to its own question, or a second try: no wake word was said, though the
+    # Voice PE names the last one.
+    answering: bool = False
+
+    @property
+    def tag(self) -> str:
+        """For the log: the wake word, or that it's listening again without one."""
+        return 'listening again' if self.answering else (self.wake or 'no wake word')
 
     def volume(self) -> float:
         return loudness(bytes(self.listen.audio)) if self.listen.spoke else 0.0
@@ -280,6 +288,14 @@ class SpeakerLink:
         self.sensitivity: str | None = None
         self.sensitivities: list[str] = []
         self._sensitivity_key: int | None = None
+        # Its media player, whose volume it plays everything at (0 to 1), and the volume chosen in HomeHub's
+        # Settings for reminders and pages (0 to 100), or None to say them at that volume as well.
+        self._player_key: int | None = None
+        self.player_volume: float | None = None
+        self.announce_volume: int | None = None
+        # While turned up for announcements: how many are being said, and the volume to go back to after the last.
+        self._loud = 0
+        self._quiet_volume: float | None = None
 
     @property
     def who(self) -> str:
@@ -357,6 +373,9 @@ class SpeakerLink:
         finally:
             self.client = None
             self._sensitivity_key = None
+            self._player_key = None
+            self.player_volume = None
+            self._loud, self._quiet_volume = 0, None
             self._set_connected(False)
             if self.run:
                 self.run.ended.set()
@@ -376,15 +395,27 @@ class SpeakerLink:
             return
         select = next((e for e in entities if getattr(e, 'object_id', None) == SENSITIVITY_SELECT
                        and isinstance(getattr(e, 'options', None), list)), None)
-        if select is None:
+        player = next((e for e in entities if isinstance(e, api.MediaPlayerInfo)), None)
+        if select is None and player is None:
             return
-        self._sensitivity_key = select.key
-        self.sensitivities = [str(o) for o in select.options]
+        if select is not None:
+            self._sensitivity_key = select.key
+            self.sensitivities = [str(o) for o in select.options]
+        if player is not None:
+            self._player_key = player.key
 
         def on_state(state) -> None:
-            if getattr(state, 'key', None) == self._sensitivity_key and isinstance(getattr(state, 'state', None), str):
+            key = getattr(state, 'key', None)
+            if key is None:
+                return
+            if key == self._sensitivity_key and isinstance(getattr(state, 'state', None), str):
                 if state.state != self.sensitivity:
                     self.sensitivity = state.state
+                    self.on_change()
+            elif key == self._player_key and isinstance(state, api.MediaPlayerEntityState):
+                volume = round(float(state.volume), 2)
+                if volume != self.player_volume:
+                    self.player_volume = volume
                     self.on_change()
 
         c.subscribe_states(on_state)
@@ -405,6 +436,11 @@ class SpeakerLink:
                 await self._read_wake_words(c)
                 log.info('%s: wake words now %s', self.who, ', '.join(w['name'] for w in self.wake_words if w['on']) or 'none')
                 changed = True
+        louder = want.get('announceVolume')
+        louder = louder if isinstance(louder, int) and not isinstance(louder, bool) and 1 <= louder <= 100 else None
+        if louder != self.announce_volume:
+            self.announce_volume = louder
+            log.info('%s: reminders and pages %s', self.who, f'at volume {louder}' if louder else 'at its own volume')
         level = want.get('sensitivity')
         if isinstance(level, str) and self._sensitivity_key is not None and level in self.sensitivities and level != self.sensitivity:
             c.select_command(self._sensitivity_key, level)
@@ -449,6 +485,7 @@ class SpeakerLink:
             # Set before it's said too: the speaker can start listening for the answer before it reports
             # the question said, and that run must already know it's an answer.
             self.asked = (f'{PREFIX}{ask}', time.monotonic(), lang)
+        louder = self._louder(c)
         try:
             listen = ask is not None and self.can_start
             done = await c.send_voice_assistant_announcement_await_response(url, ANNOUNCE_TIMEOUT_S, text, start_conversation=listen)
@@ -458,6 +495,8 @@ class SpeakerLink:
             if ask is not None:
                 self.asked = None
             return False
+        finally:
+            self._back_to(c, louder)
         self.said_until = time.monotonic()
         if getattr(done, 'success', True) is False:
             log.warning('%s did not say %r', self.who, text)
@@ -469,6 +508,39 @@ class SpeakerLink:
             # The answer that follows ("食咗") isn't TV talk: it's the reply to this.
             self.asked = (f'{PREFIX}{ask}', time.monotonic(), lang)
         return True
+
+    def _louder(self, c: api.APIClient) -> bool:
+        """Turns the speaker up to the volume chosen for reminders and pages, if that's louder than it is.
+        True when it's turned up (or already was, for another announcement): _back_to then puts it back."""
+        if self._loud:
+            self._loud += 1
+            return True
+        want = self.announce_volume
+        was = self.player_volume
+        if not want or self._player_key is None or was is None or want / 100 <= was + 0.005:
+            return False
+        try:
+            c.media_player_command(self._player_key, volume=want / 100)
+        except Exception as e:  # noqa: BLE001 — said at its own volume instead
+            log.warning('%s: could not turn it up for a reminder: %s', self.who, e)
+            return False
+        self._loud, self._quiet_volume = 1, was
+        return True
+
+    def _back_to(self, c: api.APIClient, louder: bool) -> None:
+        """After a reminder or page said louder: its own volume again, once the last one being said is done."""
+        if not louder or not self._loud:
+            return
+        self._loud -= 1
+        if self._loud:
+            return
+        was, self._quiet_volume = self._quiet_volume, None
+        if was is None or self._player_key is None or self.client is not c:
+            return
+        try:
+            c.media_player_command(self._player_key, volume=was)
+        except Exception as e:  # noqa: BLE001
+            log.warning('%s: could not put its volume back to %d: %s', self.who, round(was * 100), e)
 
     async def _say_rest(self, c: api.APIClient, rest: list[str], lang: str, first_done: float, n: int) -> None:
         """The rest of a reply, a sentence at a time, each made while the one before plays. Given up if
@@ -513,12 +585,12 @@ class SpeakerLink:
             if self.run is not run:
                 run.dropped = True
                 if self.run is not None:
-                    log.info('%s #%d (%s) was woken again before it was answered', self.who, run.n, run.wake or 'no wake word')
+                    log.info('%s #%d (%s) was woken again before it was answered', self.who, run.n, run.tag)
                     return
                 # Stopped by the speaker, such as by a second wake word while it listened: it still shows
                 # the blue thinking light, spinning for ever, until it's told the run is over (2026-12-04).
                 # After its microphone has stopped, or it ignores that, and not if it has woken again since.
-                log.info('%s #%d (%s) was stopped by the speaker before it was answered', self.who, run.n, run.wake or 'no wake word')
+                log.info('%s #%d (%s) was stopped by the speaker before it was answered', self.who, run.n, run.tag)
                 await asyncio.sleep(MIC_STOP_S)
                 if self.run is None:
                     event(E.VOICE_ASSISTANT_RUN_END)
@@ -537,7 +609,7 @@ class SpeakerLink:
             event(E.VOICE_ASSISTANT_STT_VAD_END)
             try:
                 if not await self.one_answers.answers(run):
-                    log.info('%s #%d (%s): another speaker heard the same command louder, so it answers', self.who, run.n, run.wake or 'no wake word')
+                    log.info('%s #%d (%s): another speaker heard the same command louder, so it answers', self.who, run.n, run.tag)
                     return
                 # A question asked lately is answered by this command, or forgotten.
                 recent = self.asked if self.asked and time.monotonic() - self.asked[1] <= FOLLOW_UP_S else None
@@ -552,16 +624,20 @@ class SpeakerLink:
                     # Not sent to HomeHub: Whisper can make a command out of a near silent room, and
                     # "Good night." ran the scene (voiced 0.2 s, loudest 0.013; Voice PE, 2026-11-27).
                     log.info('%s #%d (%s) woke but heard almost nothing, so it stays quiet (voiced %.1fs, loudest %.3f)',
-                             self.who, run.n, run.wake or 'no wake word', run.listen.voiced, run.listen.peak)
+                             self.who, run.n, run.tag, run.listen.voiced, run.listen.peak)
                     return
                 speech = run.listen.speech()
-                a = await self._unless_stuck(loop.run_in_executor(None, self.answer, speech, run.listen.spoke, asked, prefer, run.wake),
+                a = await self._unless_stuck(loop.run_in_executor(None, self.answer, speech, run.listen.spoke, asked, prefer, '' if run.answering else run.wake),
                                              run.n, 'recognising and answering the command')
                 # No words at all: most often the wake word heard in a noise or a conversation, so the
                 # speaker goes quiet instead of saying "Sorry, I didn't hear anything" to nobody.
                 if not a.heard.strip(' 。，.,!?！？') and not a.handled:
                     log.info('%s #%d (%s) woke but heard no words, so it stays quiet (speech %.1fs, recognise %.2fs)',
-                             self.who, run.n, run.wake or 'no wake word', run.listen.seconds, a.stt_s)
+                             self.who, run.n, run.tag, run.listen.seconds, a.stt_s)
+                    return
+                if getattr(a, 'quiet', False) is True:
+                    log.info('%s #%d (%s) heard %r after a reminder\'s question, not an answer, so it stays quiet: the reminder asks again',
+                             self.who, run.n, run.tag, a.heard)
                     return
                 follow_up = a.asked if isinstance(getattr(a, 'asked', None), str) else None
                 # Talk that never stopped until the speaker gave up listening, and wasn't a command: a TV
@@ -573,22 +649,22 @@ class SpeakerLink:
                 if (not a.handled and (not follow_up or asks_back) and getattr(a, 'named', False) is not True
                         and background_talk(run.listen.seconds, run.listen.voiced, a.heard)):
                     log.info('%s #%d (%s) heard %r in %.1fs of talk that didn\'t stop, most likely a TV or a conversation, so it stays quiet',
-                             self.who, run.n, run.wake or 'no wake word', a.heard, run.listen.seconds)
+                             self.who, run.n, run.tag, a.heard, run.listen.seconds)
                     return
                 # Its own reply, heard back as it listened again: never a command.
                 if not a.handled and self.said and run.started <= self.said_until + ECHO_S and own_words(a.heard, self.said[0]):
-                    log.info('%s #%d (%s) heard its own reply %r, so it stays quiet', self.who, run.n, run.wake or 'no wake word', a.heard)
+                    log.info('%s #%d (%s) heard its own reply %r, so it stays quiet', self.who, run.n, run.tag, a.heard)
                     return
                 # A miss with nothing of a command in it: talk from a TV or the room.
                 if not follow_up and getattr(a, 'chatter', False) is True:
                     log.info('%s #%d (%s) heard %r, nothing like a command, most likely a TV or a conversation, so it stays quiet',
-                             self.who, run.n, run.wake or 'no wake word', a.heard)
+                             self.who, run.n, run.tag, a.heard)
                     return
                 # English with nothing of a command in it, after a Cantonese, Mandarin or Vietnamese wake word
                 # (or on the second try after one): a TV or a conversation. No reply, and no second try.
                 if not a.handled and not follow_up and not recent and english_talk(a.heard, run.wake, again[1] if again and not run.wake else None):
                     log.info('%s #%d (%s) heard %r, English with nothing of a command after a wake word in another language, '
-                             'most likely a TV or a conversation, so it stays quiet', self.who, run.n, run.wake or 'no wake word', a.heard)
+                             'most likely a TV or a conversation, so it stays quiet', self.who, run.n, run.tag, a.heard)
                     return
                 # Not understood: one more try, with no wake word. Only one, so a misheard TV can't keep it listening.
                 try_again = not a.handled and not follow_up and not again
@@ -632,12 +708,12 @@ class SpeakerLink:
                     how += f', said {now!r} first' if rest else f', said {now!r} for short'
                 log.info(
                     '%s #%d (%s) heard %r -> %r (%s; speech %.1fs of which voiced %.1fs, %.1fs recognised, loudness %.3f-%.3f, recognise %.2fs%s, HomeHub %.2fs, reply ready %.2fs after speech ended)',
-                    self.who, run.n, run.wake or 'no wake word', a.heard, a.reply, 'done' if a.handled else 'not handled',
+                    self.who, run.n, run.tag, a.heard, a.reply, 'done' if a.handled else 'not handled',
                     run.listen.seconds, run.listen.voiced, len(speech) / BYTES_PER_SECOND, min(run.listen.floor, run.listen.peak), run.listen.peak, a.stt_s, how,
                     a.homehub_s, time.monotonic() - t_end,
                 )
             except Stuck as e:
-                log.warning('%s #%d (%s): %s, so the run is ended with an error', self.who, run.n, run.wake or 'no wake word', e)
+                log.warning('%s #%d (%s): %s, so the run is ended with an error', self.who, run.n, run.tag, e)
                 event(E.VOICE_ASSISTANT_ERROR, {'code': 'bridge-timeout', 'message': str(e)[:200]})
             except Exception as e:  # noqa: BLE001 — the speaker must always hear the run end
                 log.exception('%s #%d failed', self.who, run.n)
@@ -665,12 +741,17 @@ class SpeakerLink:
             self.run = run
             self.one_answers.started(run)
             run.wake = (wake_word or '').strip()
-            # Every wake, as it starts: a run that never gets further still shows it reached the bridge.
-            log.info('%s #%d (%s) woke', self.who, run.n, run.wake or 'no wake word')
             # Listening for the answer to a question it just asked (or a second try) isn't an echo: the Voice PE
             # names its wake word on those runs too (#4 (老友) heard '系啦', 2026-11-28), though none was said.
             now = time.monotonic()
             answering = bool((self.asked and now - self.asked[1] <= FOLLOW_UP_S) or (self.again and now - self.again[0] <= FOLLOW_UP_S))
+            run.answering = answering
+            # Every wake, as it starts: a run that never gets further still shows it reached the bridge. Listening
+            # again isn't logged as "woke", so counting the wake word's triggers counts only real ones (2026-12-05).
+            if answering:
+                log.info('%s #%d listens again, no wake word needed', self.who, run.n)
+            else:
+                log.info('%s #%d (%s) woke', self.who, run.n, run.tag)
             if self.asked and now - self.asked[1] <= FOLLOW_UP_S:
                 # The answer to HomeHub's own question: given longer to start, as people stop to think.
                 run.listen.for_answer()
@@ -751,7 +832,9 @@ class Speakers:
         return [
             {'name': l.name, 'address': l.speaker.label, 'connected': l.connected, 'announce': l.can_announce,
              **({'wakeWords': l.wake_words} if l.wake_words else {}),
-             **({'sensitivity': l.sensitivity, 'sensitivities': l.sensitivities} if l.sensitivity and l.sensitivities else {})}
+             **({'sensitivity': l.sensitivity, 'sensitivities': l.sensitivities} if l.sensitivity and l.sensitivities else {}),
+             # Its volume (0 to 100), for Settings to offer louder reminders and pages: only speakers that report one.
+             **({'volume': round((l._quiet_volume if l._loud and l._quiet_volume is not None else l.player_volume) * 100)} if l.player_volume is not None and l._player_key is not None else {})}
             for l in self.links.values() if l.usable
         ]
 

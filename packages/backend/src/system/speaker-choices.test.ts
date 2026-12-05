@@ -78,4 +78,25 @@ describe('a speaker\'s wake words and sensitivity', () => {
     assert.equal(status(() => bridge.chooseForSpeaker(AVA.name, { wakeWords: ['okay_nabu'] })), 400, 'Ava doesn\'t say its wake words');
     assert.equal(status(() => bridge.chooseForSpeaker('Nobody', { wakeWords: ['lao_you'] })), 404);
   });
+  it('offers louder reminders and pages on a speaker that reports its volume, and gives the choice to the bridge', () => {
+    report({ ...VOICE_PE, volume: 75 });
+    const [pe, ava] = settingsSpeakers();
+    assert.equal(pe.volume, 75);
+    assert.equal(pe.announceVolume, null, 'nothing chosen: its own volume');
+    assert.equal(ava.volume, undefined, 'Ava says no volume, so it isn\'t offered');
+    const applying = pe.applying;
+    bridge.chooseForSpeaker(VOICE_PE.name, { announceVolume: 100 });
+    assert.equal(bridge.speakerChoices()[VOICE_PE.name].announceVolume, 100);
+    assert.equal(settingsSpeakers()[0].announceVolume, 100);
+    assert.equal(settingsSpeakers()[0].applying, applying, 'nothing to wait for on the speaker');
+    for (const bad of [29, 101, 90.5, '100', true]) {
+      assert.throws(() => bridge.chooseForSpeaker(VOICE_PE.name, { announceVolume: bad }), /announceVolume/, String(bad));
+    }
+    assert.throws(() => bridge.chooseForSpeaker(AVA.name, { announceVolume: 90 }), /can't say reminders louder/);
+    bridge.chooseForSpeaker(VOICE_PE.name, { announceVolume: null });
+    assert.equal(bridge.speakerChoices()[VOICE_PE.name].announceVolume, null);
+    // A volume out of range from the bridge is ignored.
+    report({ ...VOICE_PE, volume: 140 });
+    assert.equal(settingsSpeakers()[0].volume, undefined);
+  });
 });

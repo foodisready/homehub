@@ -80,13 +80,14 @@ nlpRouter.get('/voice/chime/:name', requireAdmin, async (req: Request, res: Resp
   }
 });
 
-// PUT /api/nlp/voice/speakers { name, wakeWords?, sensitivity? } — a speaker's wake words (the ones
-// on) and how sensitive they are. The voice bridge sets them on the speaker within about 10 seconds.
+// PUT /api/nlp/voice/speakers { name, wakeWords?, sensitivity?, announceVolume? } — a speaker's wake words
+// (the ones on), how sensitive they are, and the volume reminders and pages are said at (null: its own).
+// The voice bridge sets them on the speaker within about 10 seconds.
 nlpRouter.put('/voice/speakers', requireAdmin, (req: Request, res: Response) => {
   try {
     const { name, ...choice } = (req.body ?? {}) as Record<string, unknown>;
     const saved = chooseForSpeaker(name, choice);
-    logger.info({ speaker: name, ...saved, by: req.user?.name }, 'Speaker wake words changed');
+    logger.info({ speaker: name, ...saved, by: req.user?.name }, 'Speaker settings changed');
     res.json(saved);
   } catch (err) {
     if (!(err instanceof SpeakerChoiceError)) throw err;

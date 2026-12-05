@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from homehub_voice.chatter import english_talk, looks_like_chatter
+from homehub_voice.chatter import english_talk, lone_filler, looks_like_chatter
 from homehub_voice.speakers import own_words
 
 NAMES = ['Kitchen lights', 'Woman statue', 'Woman bedside lamp', 'hallway lamp', 'đèn bếp', 'đèn của bà', 'đèn bàn brenden',
@@ -128,3 +128,16 @@ class SaysANameTest(unittest.TestCase):
         tv = 'and the little one was out in the garden for hours while we sat on the porch talking about nothing'
         self.assertFalse(says_a_name(tv, self.NAMES))
         self.assertFalse(says_a_name('我哋今日去咗街市買咗好多嘢返嚟食早餐好開心', self.NAMES))
+
+
+class LoneFillerTest(unittest.TestCase):
+    def test_filler_sounds_alone(self):
+        for text in ('啊。', '啊', '哎呀', '嗯。', 'Uh.', 'Um, uh.', 'Hmm?', 'Ừ.', 'à', 'Oh!'):
+            with self.subTest(text=text):
+                self.assertTrue(lone_filler(text))
+
+    def test_anything_with_a_word_in_it(self):
+        # A short miss keeps its reply: it may be a command cut short.
+        for text in ('啊，谁。', '销。', '熄', '別球', '啊啊啊', 'Sick.', 'Uh, kitchen.', 'Bye.', 'rồi', 'tắt', '', '。'):
+            with self.subTest(text=text):
+                self.assertFalse(lone_filler(text))

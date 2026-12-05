@@ -444,6 +444,19 @@ describe('/internal/voice', () => {
     assert.deepEqual(missed, { text: 'Turn on my office lens.' });
   });
 
+  it('keeps the wake word with what was heard, and none when the speaker listened again', async () => {
+    const post = (body: object) => fetch(`${baseUrl}/internal/voice/command`, { method: 'POST', headers: key, body: JSON.stringify(body) });
+    await post({ text: 'Turn on my office lens.', wake: '老友' });
+    await post({ text: 'Turn on my office lamp.', wake: 'Xin Chào' });
+    await post({ text: 'Turn on my office lantern.' });
+    const rows = getDb().prepare('SELECT text, wake FROM voice_commands ORDER BY id DESC LIMIT 3').all();
+    assert.deepEqual(rows, [
+      { text: 'Turn on my office lantern.', wake: null },
+      { text: 'Turn on my office lamp.', wake: 'Xin Chào' },
+      { text: 'Turn on my office lens.', wake: '老友' },
+    ]);
+  });
+
   it('records a miss only when the bridge will not try again', async () => {
     const count = () => (getDb().prepare('SELECT COUNT(*) AS n FROM voice_commands').get() as { n: number }).n;
     const before = count();
@@ -497,7 +510,7 @@ describe('/internal/voice', () => {
     assert.equal((await post({ version: '0.1', speakers: [{ name: 'Tablet', address: '10.9.0.20', connected: true }] })).status, 200);
     const { lastBridgeReport } = await import('../system/voice-bridge');
     // A bridge from before v0.1.85 doesn't say whether a speaker can announce.
-    assert.deepEqual(lastBridgeReport()?.speakers, [{ name: 'Tablet', address: '10.9.0.20', connected: true, announce: null, wakeWords: null, sensitivity: null, sensitivities: [] }]);
+    assert.deepEqual(lastBridgeReport()?.speakers, [{ name: 'Tablet', address: '10.9.0.20', connected: true, announce: null, wakeWords: null, sensitivity: null, sensitivities: [], volume: null }]);
     await post({ version: '0.1.85', speakers: [{ name: 'Tablet', address: '10.9.0.20', connected: true, announce: true }] });
     assert.equal(lastBridgeReport()?.speakers[0].announce, true);
   });

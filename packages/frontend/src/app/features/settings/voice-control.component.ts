@@ -20,6 +20,8 @@ interface BridgeSpeaker {
   name: string; connected: boolean;
   wakeWords?: { id: string; name: string; on: boolean }[];
   sensitivity?: string; sensitivities?: string[];
+  /** Its own volume (0–100), and the volume reminders and pages are said at, or null for its own. After v0.4.9. */
+  volume?: number; announceVolume?: number | null;
   /** Chosen here, and not on the speaker yet. */
   applying?: boolean;
 }
@@ -204,6 +206,17 @@ const POLL_MS = 5_000;
                         </select>
                       </label>
                     }
+                    @if (sp.volume !== undefined) {
+                      <label class="sens">
+                        <span class="label">Reminders and pages</span>
+                        <select [disabled]="speakerBusy() === sp.name" (change)="setAnnounceVolume(sp, $any($event.target).value)">
+                          <option value="" [selected]="!sp.announceVolume">At its own volume ({{ sp.volume }}%)</option>
+                          @for (v of announceVolumes; track v) {
+                            <option [value]="v" [selected]="v === sp.announceVolume">Louder: {{ v }}%</option>
+                          }
+                        </select>
+                      </label>
+                    }
                     @if (sp.applying) { <span class="state">Setting it on the speaker…</span> }
                     @if (speakerError()?.name === sp.name) { <span class="msg err">{{ speakerError()!.text }}</span> }
                   </span>
@@ -366,7 +379,14 @@ export class VoiceControlComponent implements OnInit, OnDestroy {
     this.chooseForSpeaker(sp.name, { sensitivity: level });
   }
 
-  private chooseForSpeaker(name: string, choice: { wakeWords?: string[]; sensitivity?: string }): void {
+  /** The volumes offered for reminders, check-ins and pages: said louder, then the speaker's own volume again. */
+  readonly announceVolumes = [80, 90, 100];
+
+  setAnnounceVolume(sp: BridgeSpeaker, value: string): void {
+    this.chooseForSpeaker(sp.name, { announceVolume: value ? Number(value) : null });
+  }
+
+  private chooseForSpeaker(name: string, choice: { wakeWords?: string[]; sensitivity?: string; announceVolume?: number | null }): void {
     this.speakerBusy.set(name);
     this.speakerError.set(null);
     this.http.put('/api/nlp/voice/speakers', { name, ...choice }).subscribe({

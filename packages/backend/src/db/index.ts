@@ -225,6 +225,8 @@ function migrate(db: Database.Database): void {
   // Set when someone teaches HomeHub what a missed command meant, or dismisses it.
   try { db.exec('ALTER TABLE chat_commands ADD COLUMN resolved INTEGER NOT NULL DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE voice_commands ADD COLUMN resolved INTEGER NOT NULL DEFAULT 0'); } catch {}
+  // The wake word a voice command came after ("老友"), or null: listening again after a question, or older bridges.
+  try { db.exec('ALTER TABLE voice_commands ADD COLUMN wake TEXT'); } catch {}
   try { db.exec('ALTER TABLE devices ADD COLUMN room TEXT'); } catch {}
   try { db.exec('ALTER TABLE devices ADD COLUMN is_protected INTEGER NOT NULL DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE devices ADD COLUMN turned_on_at TEXT'); } catch {}

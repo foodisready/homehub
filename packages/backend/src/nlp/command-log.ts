@@ -26,11 +26,11 @@ const toEntry = (row: { text: string; created_at: string }) =>
   ({ text: row.text, createdAt: row.created_at.replace(' ', 'T') + 'Z' });
 
 /** Keep what speech recognition heard, including failures, to show why voice commands miss. */
-export function recordVoiceCommand(text: string, understood: boolean): void {
+export function recordVoiceCommand(text: string, understood: boolean, wake: string | null = null): void {
   try {
     const db = getDb();
-    db.prepare('INSERT INTO voice_commands (text, understood) VALUES (?, ?)')
-      .run(text.slice(0, MAX_LENGTH), understood ? 1 : 0);
+    db.prepare('INSERT INTO voice_commands (text, understood, wake) VALUES (?, ?, ?)')
+      .run(text.slice(0, MAX_LENGTH), understood ? 1 : 0, wake);
     db.prepare(
       'DELETE FROM voice_commands WHERE id NOT IN (SELECT id FROM voice_commands ORDER BY id DESC LIMIT ?)'
     ).run(MAX_ROWS);
