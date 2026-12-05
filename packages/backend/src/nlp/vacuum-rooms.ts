@@ -9,6 +9,7 @@
  * knows the words, its name in the other languages. Every room said must be known, so "clean the
  * kitchen light" is left for the other rules. The whole house is the robot's plain start.
  */
+import { say } from '../messages/say';
 import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import { normalize } from './find-device';
@@ -82,16 +83,14 @@ const join = (names: string[], lang: VacuumLang) => {
   return names.slice(0, -1).join(lang === 'en' ? ', ' : lang === 'vi' ? ', ' : '、') + and + names[names.length - 1];
 };
 
+/** What vacuum jobs say, from the message catalog (messages/catalog/vacuum.ts): the robot by name in English. */
 const REPLIES = {
-  rooms: { en: (r: string) => `Cleaning the ${r}.`, yue: (r: string) => `而家去掃${r}。`, zh: (r: string) => `正在打扫${r}。`, vi: (r: string) => `Đang hút bụi ${r}.` },
-  house: { en: (a: string) => `Starting ${a} on the whole house.`, yue: () => '而家掃成間屋。', zh: () => '正在打扫整个家。', vi: () => 'Đang hút bụi cả nhà.' },
-  busy: {
-    en: (a: string) => `${a} is already cleaning. Send it home first, then start the rooms.`,
-    yue: () => '掃地機而家做緊嘢，叫佢返去先，再叫佢掃。', zh: () => '扫地机正在打扫，请先让它回去充电，再开始。', vi: () => 'Robot đang hút bụi. Cho nó về sạc trước rồi bắt đầu lại.',
-  },
-  didNotStart: { en: (a: string) => `${a} didn't start. Check it in the iRobot app.`, yue: () => '掃地機冇郁，請喺 iRobot app 睇下。', zh: () => '扫地机没有启动，请在 iRobot 应用里查看。', vi: () => 'Robot hút bụi không chạy. Hãy xem trong ứng dụng iRobot.' },
-  unreachable: { en: (a: string) => `I couldn't reach ${a}.`, yue: () => '連唔到掃地機。', zh: () => '连不上扫地机。', vi: () => 'Không kết nối được với robot hút bụi.' },
-  protected: { en: (a: string) => `${a} is protected, so use its tile on the dashboard.`, yue: () => '掃地機受保護，請用主頁上面嘅掣。', zh: () => '扫地机受保护，请用主页上的按钮。', vi: () => 'Robot hút bụi được bảo vệ, hãy dùng nút trên trang chính.' },
+  rooms: (lang: VacuumLang, rooms: string) => say('vacuum.cleaning_rooms', lang, { rooms }),
+  house: (lang: VacuumLang, robot: string) => say('vacuum.whole_house_start', lang, { robot }),
+  busy: (lang: VacuumLang, robot: string) => say('vacuum.busy', lang, { robot }),
+  didNotStart: (lang: VacuumLang, robot: string) => say('vacuum.did_not_start', lang, { robot }),
+  unreachable: (lang: VacuumLang, robot: string) => say('vacuum.unreachable', lang, { robot }),
+  protected: (lang: VacuumLang, robot: string) => say('vacuum.protected', lang, { robot }),
 };
 
 /**
@@ -133,19 +132,19 @@ async function vacuumJob(text: string): Promise<Handled | null> {
 /** Sets the robot off on these rooms, or with none the whole house, and says how it went. */
 async function start(robot: Robot, keys: string[], names: string[], lang: VacuumLang): Promise<Handled> {
   const args = { alias: robot.alias, rooms: keys.length ? names.join(', ') : 'whole house' };
-  if (!assistantMaySwitch(robot, true)) return { response: REPLIES.protected[lang](robot.alias), actions: [], lang };
+  if (!assistantMaySwitch(robot, true)) return { response: REPLIES.protected(lang, robot.alias), actions: [], lang };
   try {
     await cleanRooms(robot.id, keys);
     const response = keys.length
-      ? REPLIES.rooms[lang](join([...new Set(names)].map((n) => sayName(n, lang)), lang))
-      : REPLIES.house[lang](robot.alias);
+      ? REPLIES.rooms(lang, join([...new Set(names)].map((n) => sayName(n, lang)), lang))
+      : REPLIES.house(lang, robot.alias);
     return { response, actions: [{ tool: 'clean_rooms', args, result: { success: true, ...args } }], lang };
   } catch (err) {
     const reply = err instanceof VacuumBusyError ? REPLIES.busy : err instanceof VacuumDidNotStartError ? REPLIES.didNotStart : REPLIES.unreachable;
     if (reply === REPLIES.unreachable) logger.warn({ id: robot.id, reason: (err as Error).message }, 'Robot vacuum job by voice or Chat failed');
     // HomeHub's own explanation, in English, beats "couldn't reach" when it has one.
     const own = reply === REPLIES.unreachable && err instanceof RoomError && lang === 'en';
-    return { response: own ? (err as Error).message : reply[lang](robot.alias), actions: [{ tool: 'clean_rooms', args, result: { error: (err as Error).message } }], lang };
+    return { response: own ? (err as Error).message : reply(lang, robot.alias), actions: [{ tool: 'clean_rooms', args, result: { error: (err as Error).message } }], lang };
   }
 }
 

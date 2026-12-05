@@ -15,6 +15,7 @@
  * A thermostat that's off is turned on, in the mode it was last in, as its switch on the card does.
  * The change holds until the next scheduled one, as a change on the card does.
  */
+import { say } from '../messages/say';
 import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import { logger } from '../logger';
@@ -306,28 +307,27 @@ const toC = (n: number, unit: 'F' | 'C') => unit === 'F' ? Math.round(((n - 32) 
 /** A step of "warmer" with no amount: 2 °F, or 1 °C. */
 const STEP = { F: 2, C: 1 };
 
+/** What the thermostat says, from the message catalog (messages/catalog/thermostat.ts). */
 const SAY = {
-  heat: (l: Lang, p: string, t: string) => ({ en: `${cap(p)} is set to heat to ${t}.`, yue: `${p}暖氣調咗去${t}。`, zh: `${p}暖气已调到${t}。`, vi: `Đã chỉnh sưởi ${p} đến ${t}.` }[l]),
-  cool: (l: Lang, p: string, t: string) => ({ en: `${cap(p)} is set to cool to ${t}.`, yue: `${p}冷氣調咗去${t}。`, zh: `${p}冷气已调到${t}。`, vi: `Đã chỉnh làm mát ${p} đến ${t}.` }[l]),
-  auto: (l: Lang, p: string, h: string, c: string) => ({ en: `${cap(p)} is set to keep it between ${h} and ${c}.`, yue: `${p}調咗保持喺${h}至${c}之間。`, zh: `${p}已调到保持在${h}到${c}之间。`, vi: `Đã chỉnh ${p} giữ trong khoảng ${h} đến ${c}.` }[l]),
-  // Sent, but the thermostat hasn't said yet: Honeywell's cloud can take half a minute.
-  heatSoon: (l: Lang, p: string, t: string) => ({ en: `${cap(p)} is being set to heat to ${t}.`, yue: `${p}暖氣調緊去${t}。`, zh: `${p}暖气正在调到${t}。`, vi: `Đang chỉnh sưởi ${p} đến ${t}.` }[l]),
-  coolSoon: (l: Lang, p: string, t: string) => ({ en: `${cap(p)} is being set to cool to ${t}.`, yue: `${p}冷氣調緊去${t}。`, zh: `${p}冷气正在调到${t}。`, vi: `Đang chỉnh làm mát ${p} đến ${t}.` }[l]),
-  autoSoon: (l: Lang, p: string, h: string, c: string) => ({ en: `${cap(p)} is being set to keep it between ${h} and ${c}.`, yue: `${p}調緊保持喺${h}至${c}之間。`, zh: `${p}正在调到保持在${h}到${c}之间。`, vi: `Đang chỉnh ${p} giữ trong khoảng ${h} đến ${c}.` }[l]),
-  slow: (l: Lang) => ({ en: ' The thermostat is slow to answer, so it can take a minute.', yue: '恆溫器回應慢，可能要等一陣。', zh: '温控器反应慢，可能要等一会儿。', vi: ' Máy điều nhiệt phản hồi chậm, có thể mất một phút.' }[l]),
-  turnedOn: (l: Lang) => ({ en: ' It was off, so I turned it on.', yue: '佢頭先熄咗，所以開返佢。', zh: '它之前关着，所以已经打开。', vi: ' Nó đang tắt nên tôi đã bật lên.' }[l]),
-  atEdge: (l: Lang, p: string, t: string) => ({ en: `${cap(p)} is already at ${t}, as far as Chat and voice can set it. Change that in Settings → Devices, or use its card.`, yue: `${p}已經係${t}，Chat 同語音最多只可以調到咁。可以喺「設定 → 裝置」改，或者用佢張卡。`, zh: `${p}已经是${t}，聊天和语音最多只能调到这里。可以在“设置 → 设备”里改，或用它的卡片。`, vi: `${cap(p)} đã ở ${t}, mức xa nhất Chat và giọng nói được chỉnh. Đổi trong Cài đặt → Thiết bị, hoặc dùng thẻ của nó.` }[l]),
-  outside: (l: Lang, p: string, lo: string, hi: string) => ({ en: `Chat and voice can set ${p} between ${lo} and ${hi}. Change that range in Settings → Devices, or use its card.`, yue: `Chat 同語音只可以將${p}調到${lo}至${hi}之間。可以喺「設定 → 裝置」改範圍，或者用佢張卡。`, zh: `聊天和语音只能把${p}调到${lo}到${hi}之间。可以在“设置 → 设备”里改范围，或用它的卡片。`, vi: `Chat và giọng nói chỉ chỉnh được ${p} trong khoảng ${lo} đến ${hi}. Đổi khoảng này trong Cài đặt → Thiết bị, hoặc dùng thẻ của nó.` }[l]),
-  offline: (l: Lang, p: string) => ({ en: `${cap(p)} isn’t connected right now.`, yue: `${p}嘅恆溫器而家未連線。`, zh: `${p}的温控器现在没有连接。`, vi: `Máy điều nhiệt ${p} hiện không kết nối.` }[l]),
-  cant: (l: Lang, p: string) => ({ en: `${cap(p)} can’t be set from here: use its card.`, yue: `${p}唔可以喺度調，請用佢張卡。`, zh: `${p}不能在这里调，请用它的卡片。`, vi: `Không chỉnh được ${p} từ đây: hãy dùng thẻ của nó.` }[l]),
-  protectedOne: (l: Lang, name: string) => ({ en: `${name} is protected, so it can only be changed from its card.`, yue: `${name} 受保護，淨係可以喺佢張卡度改。`, zh: `${name} 受保护，只能在它的卡片上更改。`, vi: `${name} được bảo vệ, chỉ đổi được trên thẻ của nó.` }[l]),
-  none: (l: Lang) => ({ en: 'There’s no thermostat in HomeHub.', yue: 'HomeHub 冇恆溫器。', zh: 'HomeHub 里没有温控器。', vi: 'HomeHub không có máy điều nhiệt nào.' }[l]),
-  nowhere: (l: Lang, what: string, names: string[]) => ({ en: `There’s no thermostat for “${what}”. Thermostats: ${names.join(', ')}.`, yue: `「${what}」冇恆溫器。恆溫器有：${names.join('、')}。`, zh: `“${what}”没有温控器。温控器有：${names.join('、')}。`, vi: `Không có máy điều nhiệt cho “${what}”. Máy điều nhiệt: ${names.join(', ')}.` }[l]),
-  which: (l: Lang, names: string[]) => ({ en: `Which thermostat? Say it with the room, such as “set the kitchen to 69”: ${names.join(', ')}.`, yue: `邊個恆溫器？講埋房間，例如「廚房調到69度」：${names.join('、')}。`, zh: `哪个温控器？说上房间，比如“厨房调到21度”：${names.join('、')}。`, vi: `Máy điều nhiệt nào? Nói kèm phòng, ví dụ “chỉnh nhiệt độ bếp 69 độ”: ${names.join(', ')}.` }[l]),
-  whichAloud: (l: Lang) => ({ en: 'Which thermostat? Say it with the room, such as “set the kitchen to 69”.', yue: '邊個恆溫器？講埋房間，例如「廚房調到69度」。', zh: '哪个温控器？说上房间，比如“厨房调到21度”。', vi: 'Máy điều nhiệt nào? Nói kèm phòng, ví dụ “chỉnh nhiệt độ bếp 69 độ”.' }[l]),
-  failed: (l: Lang, p: string, why: string) => ({ en: `Couldn’t set ${p}: ${why}`, yue: `調唔到${p}：${why}`, zh: `调不了${p}：${why}`, vi: `Không chỉnh được ${p}: ${why}` }[l]),
+  heat: (l: Lang, p: string, t: string) => say('thermo.heat', l, { place: p, t }),
+  cool: (l: Lang, p: string, t: string) => say('thermo.cool', l, { place: p, t }),
+  auto: (l: Lang, p: string, h: string, c: string) => say('thermo.auto', l, { place: p, h, c }),
+  heatSoon: (l: Lang, p: string, t: string) => say('thermo.heat_soon', l, { place: p, t }),
+  coolSoon: (l: Lang, p: string, t: string) => say('thermo.cool_soon', l, { place: p, t }),
+  autoSoon: (l: Lang, p: string, h: string, c: string) => say('thermo.auto_soon', l, { place: p, h, c }),
+  slow: (l: Lang) => say('thermo.slow', l),
+  turnedOn: (l: Lang) => say('thermo.turned_on', l),
+  atEdge: (l: Lang, p: string, t: string) => say('thermo.at_edge', l, { place: p, t }),
+  outside: (l: Lang, p: string, lo: string, hi: string) => say('thermo.outside', l, { place: p, lo, hi }),
+  offline: (l: Lang, p: string) => say('thermo.offline', l, { place: p }),
+  cant: (l: Lang, p: string) => say('thermo.cant', l, { place: p }),
+  protectedOne: (l: Lang, name: string) => say('thermo.protected', l, { name }),
+  none: (l: Lang) => say('thermo.none', l),
+  nowhere: (l: Lang, what: string, names: string[]) => say('thermo.nowhere', l, { what, names }),
+  which: (l: Lang, names: string[]) => say('thermo.which', l, { names }),
+  whichAloud: (l: Lang) => say('thermo.which.aloud', l),
+  failed: (l: Lang, p: string, why: string) => say('thermo.failed', l, { place: p, why }),
 };
-const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s;
 
 interface Deps {
   places: () => Place[];

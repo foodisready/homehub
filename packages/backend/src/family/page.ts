@@ -10,6 +10,7 @@
  * speakers, which then go back to what they were playing (sonos/clip.ts). A page to a family member also
  * goes to their phone, since HomeHub doesn't know which room they're in, and is said everywhere.
  */
+import { say } from '../messages/say';
 import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import { nicknamesOf } from '../auth/auth.service';
@@ -256,38 +257,23 @@ export function readPage(text: string): PageAsk | null {
 
 // ── Saying it ───────────────────────────────────────────────────
 
-const SAYS = {
-  en: (from: string | null, msg: string, to?: string) => `${to ? `${to}, ` : ''}${from ? `${from} says: ` : ''}${msg}`,
-  yue: (from: string | null, msg: string, to?: string) => `${to ? `${to}，` : ''}${from ? `${from}話：` : ''}${msg}`,
-  zh: (from: string | null, msg: string, to?: string) => `${to ? `${to}，` : ''}${from ? `${from}说：` : ''}${msg}`,
-  vi: (from: string | null, msg: string, to?: string) => `${to ? `${to}, ` : ''}${from ? `${from} nhắn: ` : ''}${msg}`,
-} satisfies Record<Lang, unknown>;
+/** What the speakers say for a page, from the message catalog (messages/catalog/intercom.ts). */
+const SAYS = Object.fromEntries((['en', 'yue', 'zh', 'vi'] as const).map((lang) => [lang,
+  (from: string | null, msg: string, to?: string) => say('page.spoken', lang, { to: to ?? null, from, msg })])) as
+  Record<Lang, (from: string | null, msg: string, to?: string) => string>;
 
-const list = (lang: Lang, names: string[]) => (lang === 'yue' || lang === 'zh' ? names.join('、') : names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${{ en: 'and', vi: 'và' }[lang]} ${names.at(-1)}`);
-
+/** What the intercom says, from the message catalog. */
 const SAY = {
-  paging: (lang: Lang, where: string[], msg: string) => ({
-    en: `Paging ${list(lang, where)}: “${msg}”`, yue: `通知緊${list(lang, where)}：「${msg}」`,
-    zh: `正在通知${list(lang, where)}：“${msg}”`, vi: `Đang báo ${list(lang, where)}: “${msg}”`,
-  }[lang]),
-  phone: (lang: Lang, name: string) => ({ en: `${name}’s phone`, yue: `${name}部手機`, zh: `${name}的手机`, vi: `điện thoại của ${name}` }[lang]),
-  nowhere: (lang: Lang) => ({
-    en: 'There’s nowhere to say it: no voice speaker is connected and no Sonos speaker can be used.',
-    yue: '冇地方講到：冇語音喇叭連接，亦冇 Sonos 喇叭用得。', zh: '没有地方可以播：没有连接语音音箱，也没有可用的 Sonos 音箱。',
-    vi: 'Không có chỗ nào để nói: không có loa giọng nói nào kết nối và không dùng được loa Sonos nào.',
-  }[lang]),
-  noRoom: (lang: Lang, room: string) => ({ en: `There’s no speaker in “${room}” to page.`, yue: `「${room}」冇喇叭可以通知。`, zh: `“${room}”没有音箱可以通知。`, vi: `Không có loa nào ở “${room}” để báo.` }[lang]),
-  noReply: (lang: Lang) => ({ en: 'There’s no page in the last 15 minutes to reply to.', yue: '過去15分鐘冇通知可以覆。', zh: '过去15分钟没有可以回复的通知。', vi: 'Không có lời nhắn nào trong 15 phút qua để trả lời.' }[lang]),
-  replied: (lang: Lang, to: string) => ({ en: `Sent your reply to ${to}.`, yue: `已經覆咗${to}。`, zh: `已回复${to}。`, vi: `Đã gửi trả lời cho ${to}.` }[lang]),
-  replyFrom: (lang: Lang, from: string) => ({ en: `Reply from ${from}`, yue: `${from}嘅回覆`, zh: `${from}的回复`, vi: `Trả lời từ ${from}` }[lang]),
-  messageFrom: (lang: Lang, from: string) => ({ en: `Message from ${from}`, yue: `${from}嘅訊息`, zh: `${from}的消息`, vi: `Tin nhắn từ ${from}` }[lang]),
-  noPhone: (lang: Lang, name: string) => ({
-    en: ` ${name} hasn’t turned on HomeHub notifications, so nothing went to their phone: they can in Settings → Notifications on it.`,
-    yue: ` ${name}未開 HomeHub 通知，所以冇傳去佢部手機：喺佢手機嘅「設定 → 通知」開。`,
-    zh: ` ${name}还没开 HomeHub 通知，所以没有发到他们的手机：可以在手机的“设置 → 通知”里打开。`,
-    vi: ` ${name} chưa bật thông báo HomeHub nên không gửi tới điện thoại: bật trong Cài đặt → Thông báo trên điện thoại đó.`,
-  }[lang]),
-  someone: (lang: Lang) => ({ en: 'someone at home', yue: '屋企人', zh: '家里人', vi: 'người ở nhà' }[lang]),
+  paging: (lang: Lang, where: string[], msg: string) => say('page.paging', lang, { where, msg }),
+  phone: (lang: Lang, name: string) => say('page.phone', lang, { name }),
+  nowhere: (lang: Lang) => say('page.nowhere', lang),
+  noRoom: (lang: Lang, room: string) => say('page.no_room', lang, { room }),
+  noReply: (lang: Lang) => say('page.no_reply', lang),
+  replied: (lang: Lang, to: string) => say('page.replied', lang, { to }),
+  replyFrom: (lang: Lang, from: string) => say('page.reply_from', lang, { from }),
+  messageFrom: (lang: Lang, from: string) => say('page.message_from', lang, { from }),
+  noPhone: (lang: Lang, name: string) => say('page.no_phone', lang, { name }),
+  someone: (lang: Lang) => say('page.someone', lang),
 };
 
 /** The last page, for a reply: who sent it, and to whom. */
@@ -396,7 +382,7 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
       label = ask.to.name;
       spoken = SAYS[lang](me.name, ask.message, ask.to.name);
     } else {
-      label = { en: 'everyone', yue: '大家', zh: '大家', vi: 'cả nhà' }[lang];
+      label = say('page.everyone', lang);
       spoken = SAYS[lang](me.name, ask.message);
     }
   }

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { say } from '../messages/say';
 import { CHINESE, VIETNAMESE_LETTERS } from '../language/lang';
 import { getDb } from '../db';
 import { logger } from '../logger';
@@ -264,13 +265,7 @@ const MEDICINE = /藥|药|thuốc|medicine|medication|meds|pill|tablet/i;
 
 /** "食咗藥未呀？", "Have you taken it?": about medicine if the reminder is, otherwise "done it?". */
 export function question(text: string, lang: VoiceLanguage): string {
-  const med = MEDICINE.test(text);
-  switch (lang) {
-    case 'yue': return med ? '食咗藥未呀？' : '做咗未呀？';
-    case 'zh': return med ? '吃药了吗？' : '做了吗？';
-    case 'vi': return med ? 'Đã uống thuốc chưa?' : 'Đã làm chưa?';
-    default: return med ? 'Have you taken it?' : 'Have you done it?';
-  }
+  return say(MEDICINE.test(text) ? 'reminder.ask.medicine' : 'reminder.ask.done', lang);
 }
 
 /** The reminder, then its question: "Take your pills. Have you taken it?", "食藥喇。食咗藥未呀？" */

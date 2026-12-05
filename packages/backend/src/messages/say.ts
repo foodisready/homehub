@@ -10,9 +10,11 @@
  *   {devices:comma}       a list with ", " in every language (names written as they are)
  *   {minutes:duration}    minutes as said: "1 hour 30 minutes", 1個鐘30分鐘, 1小时30分钟, 1 tiếng 30 phút
  *   {minutes:until}       the clock that many minutes from now, in the home's time zone: "10:45 AM"
+ *   {place:cap}           with a capital first letter, as at the start of an English sentence
  *   {devices:them}        "it" or "them" (one thing, or more)
  *   {devices:are}         "is" or "are"
- *   {minutes? for {minutes:duration}}   only when the value is there (not empty, not 0)
+ *   {minutes? for {minutes:duration}}   only when the value is there (not empty, not 0). Everything after
+ *                         the ? is kept as written, spaces included: " for 30 minutes".
  *
  * English messages linked to a reply moment ("on", "off", "timer", "scene") use the reply chosen in
  * Settings → Replies instead of the catalog's English, so a household's own wording still applies.
@@ -73,6 +75,7 @@ function format(value: ParamValue, how: string | undefined, lang: Lang): string 
     case 'comma': return asList(value).join(', ');
     case 'duration': return duration(Number(value), lang);
     case 'until': return clockAfter(Number(value));
+    case 'cap': { const t = format(value, undefined, lang); return t ? t[0].toUpperCase() + t.slice(1) : t; }
     case 'them': return many(value) ? 'them' : 'it';
     case 'are': return many(value) ? 'are' : 'is';
     default: throw new Error(`Unknown format :${how}`);

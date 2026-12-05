@@ -1,4 +1,5 @@
 import type { Lang } from './confirm';
+import { say } from '../messages/say';
 import type { ActionTaken } from './nlp.service';
 import { awayView, endAway } from '../home/away';
 import { isActiveServer } from '../system/role';
@@ -31,10 +32,11 @@ export function readImHome(text: string): Lang | null {
   return null;
 }
 
+/** From the message catalog (messages/catalog/family.ts). */
 const SAY = {
-  ended: { en: 'Welcome home. Away mode is off.', yue: '歡迎返屋企。離家模式已經關咗。', zh: '欢迎回家。离家模式已关闭。', vi: 'Chào mừng về nhà. Đã tắt chế độ vắng nhà.' },
-  armed: { en: ' The alarm is still armed: disarm it at the keypad.', yue: '警報仲開緊：請喺按鍵板解除。', zh: '警报仍然开启：请在键盘上解除。', vi: ' Báo động vẫn đang bật: hãy tắt ở bàn phím.' },
-} as const;
+  ended: Object.fromEntries((['en', 'yue', 'zh', 'vi'] as const).map((l) => [l, say('home.ended', l)])) as Record<Lang, string>,
+  armed: Object.fromEntries((['en', 'yue', 'zh', 'vi'] as const).map((l) => [l, say('home.still_armed', l)])) as Record<Lang, string>,
+};
 
 /**
  * Only while Away mode is on, and never from Chat's rewrite (the model's guess at what was meant, which

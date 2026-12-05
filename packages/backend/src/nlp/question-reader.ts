@@ -11,6 +11,7 @@
  * isn't used: on the question test set (homehub-business/evals/questions.json) qwen2.5:1.5b took 499 of
  * 632 commands and stray talk for questions; Haiku took 1.
  */
+import { say } from '../messages/say';
 import { findPlace, WeatherError, type Place, type Weather } from '../home/weather';
 import { logger } from '../logger';
 import { claudeErrorText, claudeInUse, CLAUDE_MODEL, recordClaudeFailure, recordClaudeUse } from './ai-choice';
@@ -149,18 +150,9 @@ function weatherAsked(r: Reading): WeatherAsked {
   return tomorrow ? 'tomorrow' : 'today';
 }
 
-const OTHER_DAY: Record<AnswerLang, string> = {
-  en: 'I only have the forecast for today and tomorrow.',
-  yue: '我只有今日同聽日嘅天氣預報。',
-  zh: '我只有今天和明天的天气预报。',
-  vi: 'Tôi chỉ có dự báo thời tiết hôm nay và ngày mai.',
-};
-const NO_PLACE: Record<AnswerLang, (p: string) => string> = {
-  en: (p) => `I couldn't find a place called ${p}.`,
-  yue: (p) => `搵唔到「${p}」呢個地方。`,
-  zh: (p) => `找不到“${p}”这个地方。`,
-  vi: (p) => `Không tìm thấy nơi nào tên ${p}.`,
-};
+/** From the message catalog (messages/catalog/family.ts). */
+const OTHER_DAY = Object.fromEntries((['en', 'yue', 'zh', 'vi'] as const).map((l) => [l, say('weather.other_day', l)])) as Record<AnswerLang, string>;
+const NO_PLACE = Object.fromEntries((['en', 'yue', 'zh', 'vi'] as const).map((l) => [l, (p: string) => say('weather.no_place', l, { place: p })])) as Record<AnswerLang, (p: string) => string>;
 const UNREACHABLE_EN = "I can't get the weather right now.";
 
 const CHINESE = /[一-鿿]/;

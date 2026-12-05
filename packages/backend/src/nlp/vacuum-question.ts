@@ -11,6 +11,7 @@
  * Only read: nothing is started or sent home. Commands ("vacuum the kitchen", "send the vacuum home")
  * aren't questions and are left to vacuum-rooms.ts and the power commands.
  */
+import { say } from '../messages/say';
 import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import type { Lang } from './confirm';
@@ -84,7 +85,6 @@ export function readVacuumQuestion(text: string, heardAs?: string | null): { lan
 
 interface Robot { id: number; alias: string; driver_config: string | null }
 
-const VACUUM = { yue: '掃地機', zh: '扫地机', vi: 'Robot hút bụi' } as const;
 
 /** A room's name in the answer's language: its English name when HomeHub doesn't know the words. */
 function nameIn(name: string, lang: Lang): string | null {
@@ -108,7 +108,7 @@ function sayNames(names: string[], lang: Lang, aloud: boolean): string {
   const said = shown.filter((n): n is string => !!n);
   const left = shown.length - said.length;
   if (!left) return join(said, lang);
-  const more = { en: `${left} more`, yue: `另外${left}間`, zh: `另外${left}间`, vi: `${left} phòng nữa` }[lang];
+  const more = say('vacuum.rooms.more', lang, { n: left });
   return join([...said, more], lang);
 }
 
@@ -116,73 +116,42 @@ function sayNames(names: string[], lang: Lang, aloud: boolean): string {
 export function roomsAnswer(robot: { alias: string; named: string[]; waiting: number }, lang: Lang, aloud = false): string {
   const { alias, named, waiting } = robot;
   const n = named.length;
-  if (!n) {
-    return {
-      en: `${alias} hasn't learnt any rooms yet. To teach it one, start a job for just that room in the iRobot app: its row on the dashboard then asks for the room's name.`,
-      yue: '掃地機仲未學識任何房間。喺 iRobot app 淨係揀一間房開始清潔，主頁上面佢嗰行就會問你間房叫咩名。',
-      zh: '扫地机还没学会任何房间。在 iRobot 应用里只选一个房间开始清扫，主页上它那一行就会问你房间叫什么。',
-      vi: 'Robot hút bụi chưa học được phòng nào. Trong ứng dụng iRobot, hãy cho nó hút bụi riêng một phòng: dòng của nó trên trang chính sẽ hỏi tên phòng.',
-    }[lang];
-  }
+  if (!n) return say('vacuum.rooms.none', lang, { robot: alias });
   const list = sayNames(named, lang, aloud);
-  const head = {
-    en: `${alias} knows ${n === 1 ? 'one room' : `${n} rooms`}: ${list}.`,
-    yue: `掃地機識${n}間房：${list}。`,
-    zh: `扫地机认识${n}个房间：${list}。`,
-    vi: `Robot hút bụi biết ${n} phòng: ${list}.`,
-  }[lang];
-  const pending = waiting ? {
-    en: ` ${waiting === 1 ? 'One more is' : `${waiting} more are`} waiting for a name on its row on the dashboard.`,
-    yue: `仲有${waiting}間等緊你喺主頁改名。`,
-    zh: `还有${waiting}个在等你在主页命名。`,
-    vi: ` Còn ${waiting} phòng đang chờ đặt tên trên trang chính.`,
-  }[lang] : '';
-  const example = nameIn(named[0], lang) ?? named[0];
-  const tip = aloud ? '' : {
-    en: ` Say “vacuum the ${named[0].toLowerCase()}”, or several rooms in the order to clean them.`,
-    yue: `講「掃${example}」，或者照次序講幾間房。`,
-    zh: `说“打扫${example}”，或者按顺序说几个房间。`,
-    vi: ` Nói “hút bụi ${example}”, hoặc nói vài phòng theo thứ tự muốn hút.`,
-  }[lang];
+  const head = say(n === 1 ? 'vacuum.rooms.known_one' : 'vacuum.rooms.known', lang, { robot: alias, n, list });
+  const pending = waiting ? say(waiting === 1 ? 'vacuum.rooms.waiting_one' : 'vacuum.rooms.waiting', lang, { n: waiting }) : '';
+  const example = lang === 'en' ? named[0].toLowerCase() : nameIn(named[0], lang) ?? named[0];
+  const tip = aloud ? '' : say('vacuum.rooms.tip', lang, { room: example });
   return head + pending + tip;
 }
 
 /** What the robot is doing, in a sentence, as its row on the dashboard says it. */
 export function statusAnswer(robot: { alias: string; view: VacuumView | null }, lang: Lang, aloud = false): string {
   const { alias, view: v } = robot;
-  const who = lang === 'en' ? alias : VACUUM[lang];
-  if (!v) {
-    return { en: `HomeHub isn't connected to ${alias} right now, so I can't tell what it's doing.`, yue: '而家連唔到掃地機，所以唔知佢做緊咩。', zh: '现在连不上扫地机，所以不知道它在做什么。', vi: 'Hiện không kết nối được với robot hút bụi nên không biết nó đang làm gì.' }[lang];
-  }
-  const job = v.jobOpen && v.job ? (v.job.whole ? { en: 'the whole house', yue: '成間屋', zh: '整个家', vi: 'cả nhà' }[lang]
+  const who = say('vacuum.name', lang, { robot: alias });
+  if (!v) return say('vacuum.not_connected', lang, { robot: alias });
+  const rooms = v.jobOpen && v.job ? (v.job.whole ? say('vacuum.whole_house', lang)
     : v.job.rooms.length ? sayNames(v.job.rooms.map((r) => r ?? '?').filter((r) => r !== '?'), lang, aloud) : '') : '';
-  const theJob = (s: string) => (lang === 'en' && v.job && !v.job.whole ? `the ${s}` : s);
+  // "the Kitchen" in English, for rooms; the whole house as it is.
+  const job = rooms && lang === 'en' && v.job && !v.job.whole ? `the ${rooms}` : rooms;
   const charging = v.battery !== null && v.battery < 100;
   const doing: string = (() => {
     switch (v.activity) {
-      case 'cleaning': return job
-        ? { en: `${who} is cleaning ${theJob(job)}.`, yue: `${who}掃緊${job}。`, zh: `${who}正在打扫${job}。`, vi: `${who} đang hút bụi ${job}.` }[lang]
-        : { en: `${who} is cleaning.`, yue: `${who}掃緊地。`, zh: `${who}正在打扫。`, vi: `${who} đang hút bụi.` }[lang];
-      case 'paused': return v.onDock
-        ? { en: `${who} is home with a job paused${job ? ` (${theJob(job)})` : ''}. Select Resume on its row on the dashboard to carry on.`, yue: `${who}喺座度，有個清潔暫停咗${job ? `（${job}）` : ''}。`, zh: `${who}在充电座上，有个清扫暂停了${job ? `（${job}）` : ''}。`, vi: `${who} đang ở đế sạc, việc hút bụi${job ? ` ${job}` : ''} đang tạm dừng.` }[lang]
-        : { en: `${who} is paused${job ? ` part way through ${theJob(job)}` : ''}.`, yue: `${who}暫停咗${job ? `，${job}未掃完` : ''}。`, zh: `${who}暂停了${job ? `，${job}还没扫完` : ''}。`, vi: `${who} đang tạm dừng${job ? `, chưa hút xong ${job}` : ''}.` }[lang];
-      case 'stuck': return { en: `${who} is stuck: ${v.error ?? 'it needs help'}.`, yue: `${who}卡住咗，要人幫手。`, zh: `${who}卡住了，需要帮忙。`, vi: `${who} bị kẹt, cần người giúp.` }[lang];
-      case 'recharging': return { en: `${who} is recharging, then carries on${job ? ` with ${theJob(job)}` : ''}.`, yue: `${who}返咗去充電，充完會繼續${job ? `掃${job}` : ''}。`, zh: `${who}回去充电了，充好会继续${job ? `打扫${job}` : ''}。`, vi: `${who} đang về sạc, sạc xong sẽ tiếp tục${job ? ` hút ${job}` : ''}.` }[lang];
-      case 'returning': return { en: `${who} is going home to its dock.`, yue: `${who}返緊屋企個座。`, zh: `${who}正在回充电座。`, vi: `${who} đang về đế sạc.` }[lang];
-      case 'emptying': return v.onDock
-        ? { en: `${who} is emptying its bin, then carries on.`, yue: `${who}倒緊塵盒，倒完會繼續。`, zh: `${who}正在倒尘盒，倒完会继续。`, vi: `${who} đang đổ thùng rác, xong sẽ tiếp tục.` }[lang]
-        : { en: `${who} is going home to empty its bin.`, yue: `${who}返去倒塵盒。`, zh: `${who}回去倒尘盒。`, vi: `${who} đang về đổ thùng rác.` }[lang];
-      case 'docked': return charging
-        ? { en: `${who} is home, charging.`, yue: `${who}喺座度充緊電。`, zh: `${who}在充电座上充电。`, vi: `${who} đang ở đế sạc, đang sạc.` }[lang]
-        : { en: `${who} is home on its dock.`, yue: `${who}喺座度。`, zh: `${who}在充电座上。`, vi: `${who} đang ở đế sạc.` }[lang];
-      case 'idle': return { en: `${who} has stopped, off its dock.`, yue: `${who}停咗，唔喺座度。`, zh: `${who}停下了，不在充电座上。`, vi: `${who} đã dừng, không ở đế sạc.` }[lang];
+      case 'cleaning': return job ? say('vacuum.state.cleaning_job', lang, { who, job }) : say('vacuum.state.cleaning', lang, { who });
+      case 'paused': return say(v.onDock ? 'vacuum.state.paused_home' : 'vacuum.state.paused', lang, { who, job });
+      case 'stuck': return say('vacuum.state.stuck', lang, { who, why: v.error ?? 'it needs help' });
+      case 'recharging': return say('vacuum.state.recharging', lang, { who, job });
+      case 'returning': return say('vacuum.state.returning', lang, { who });
+      case 'emptying': return say(v.onDock ? 'vacuum.state.emptying_home' : 'vacuum.state.emptying_away', lang, { who });
+      case 'docked': return say(charging ? 'vacuum.state.charging' : 'vacuum.state.docked', lang, { who });
+      case 'idle': return say('vacuum.state.idle', lang, { who });
     }
   })();
   const parts = [doing];
-  if (v.battery !== null) parts.push({ en: `Battery ${v.battery}%.`, yue: `電量${v.battery}%。`, zh: `电量${v.battery}%。`, vi: `Pin ${v.battery}%.` }[lang]);
-  if (v.binFull) parts.push({ en: 'Its bin is full.', yue: '塵盒滿咗。', zh: '尘盒满了。', vi: 'Thùng rác đã đầy.' }[lang]);
-  else if (v.stoppedAfterEmptying) parts.push({ en: 'It stopped at home after emptying its bin: check the Clean Base.', yue: '佢倒完塵盒停咗喺座度，請檢查集塵座。', zh: '它倒完尘盒停在座上了，请检查集尘座。', vi: 'Nó dừng ở đế sau khi đổ rác: hãy kiểm tra đế tự đổ rác.' }[lang]);
-  if (v.error && v.activity !== 'stuck' && v.error !== 'Bin full' && lang === 'en') parts.push(`It reports: ${v.error}.`);
+  if (v.battery !== null) parts.push(say('vacuum.battery', lang, { n: v.battery }));
+  if (v.binFull) parts.push(say('vacuum.bin_full', lang));
+  else if (v.stoppedAfterEmptying) parts.push(say('vacuum.stopped_after_emptying', lang));
+  if (v.error && v.activity !== 'stuck' && v.error !== 'Bin full' && lang === 'en') parts.push(say('vacuum.reports', lang, { error: v.error }));
   return parts.join(lang === 'en' || lang === 'vi' ? ' ' : '');
 }
 

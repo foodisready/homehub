@@ -3,6 +3,7 @@
  * answered from the devices that report a battery (devices/batteries.ts), in the language asked.
  * Only questions about batteries in general: the robot vacuum's own battery is the vacuum's.
  */
+import { say } from '../messages/say';
 import { chineseLang } from '../language/lang';
 import type { Lang } from './confirm';
 import type { ActionTaken } from './nlp.service';
@@ -36,15 +37,9 @@ export function readBatteryQuestion(text: string, heardAs?: string | null): Lang
   return EN.test(e) && EN_ASK.test(e) && !EN_NOT.test(e) ? 'en' : null;
 }
 
-const KIND = {
-  'alarm-sensor': { en: 'alarm sensor', yue: '警報感應器', zh: '警报感应器', vi: 'cảm biến báo động' },
-  'ring-camera': { en: 'Ring camera', yue: 'Ring 鏡頭', zh: 'Ring 摄像头', vi: 'camera Ring' },
-} as const;
-
 function item(b: LowBattery, lang: Lang): string {
-  const kind = KIND[b.kind][lang];
-  const level = b.level !== null ? `${lang === 'en' || lang === 'vi' ? ', ' : '，'}${b.level}%` : '';
-  return lang === 'yue' || lang === 'zh' ? `${b.name}（${kind}${level}）` : `${b.name} (${kind}${level})`;
+  const kind = say(b.kind === 'alarm-sensor' ? 'battery.kind.alarm_sensor' : 'battery.kind.ring_camera', lang);
+  return say('battery.item', lang, { name: b.name, kind, level: b.level !== null ? String(b.level) : null });
 }
 
 /**
@@ -52,22 +47,14 @@ function item(b: LowBattery, lang: Lang): string {
  * devices' English names: how many, and of what, with Health named for the rest.
  */
 export function batteryAnswer(low: LowBattery[], lang: Lang, aloud = false): string {
-  if (!low.length) return { en: 'No batteries are low.', yue: '冇電池就嚟冇電。', zh: '没有电池快没电。', vi: 'Không có pin nào sắp hết.' }[lang];
+  if (!low.length) return say('battery.none', lang);
   if (aloud && lang !== 'en') {
     const sensors = low.filter((b) => b.kind === 'alarm-sensor').length, cams = low.length - sensors;
-    const parts = {
-      yue: [sensors ? `${sensors}個警報感應器` : '', cams ? `${cams}個 Ring 鏡頭` : ''].filter(Boolean).join('同'),
-      zh: [sensors ? `${sensors}个警报感应器` : '', cams ? `${cams}个 Ring 摄像头` : ''].filter(Boolean).join('和'),
-      vi: [sensors ? `${sensors} cảm biến báo động` : '', cams ? `${cams} camera Ring` : ''].filter(Boolean).join(' và '),
-    }[lang];
-    return { yue: `${parts}電池就嚟冇電。喺 HomeHub 嘅「健康」頁睇係邊個。`, zh: `${parts}电池快没电了。在 HomeHub 的“健康”页面查看是哪个。`, vi: `${parts} sắp hết pin. Xem là cái nào ở trang Sức khỏe của HomeHub.` }[lang];
+    const parts = [sensors ? say('battery.count.sensors', lang, { n: sensors }) : '', cams ? say('battery.count.cameras', lang, { n: cams }) : ''].filter(Boolean);
+    return say('battery.aloud', lang, { parts });
   }
   const items = low.map((b) => item(b, lang));
-  if (lang === 'yue') return `電池就嚟冇電：${items.join('、')}。`;
-  if (lang === 'zh') return `电池快没电：${items.join('、')}。`;
-  if (lang === 'vi') return `Sắp hết pin: ${items.join(', ')}.`;
-  const list = items.length === 1 ? items[0] : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-  return `${items.length === 1 ? 'One battery is' : `${items.length} batteries are`} low: ${list}.`;
+  return items.length === 1 ? say('battery.list_one', lang, { items }) : say('battery.list', lang, { n: items.length, items });
 }
 
 /** The question, answered; null when the message isn't one. `who` as in Chat ("user:3", "voice"). */

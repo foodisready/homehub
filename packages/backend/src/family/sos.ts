@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { say } from '../messages/say';
 import { getDb } from '../db';
 import { logger } from '../logger';
 import { sendPushToAll } from '../push/push.service';
@@ -275,12 +276,8 @@ export function personLanguage(): VoiceLanguage {
   return langs.find((l) => l !== 'en') ?? 'en';
 }
 
-const ON_IT: Record<VoiceLanguage, (by: string) => string> = {
-  yue: (by) => `${by}已經知道，就嚟幫你。`,
-  zh: (by) => `${by}已经知道了，马上来帮你。`,
-  vi: (by) => `${by} đã biết rồi, đang đến giúp.`,
-  en: (by) => `${by} knows, and help is on the way.`,
-};
+/** From the message catalog (messages/catalog/family.ts). */
+const ON_IT = Object.fromEntries((['en', 'yue', 'zh', 'vi'] as const).map((l) => [l, (by: string) => say('sos.on_it', l, { by })])) as Record<VoiceLanguage, (by: string) => string>;
 
 /** Rounds every few minutes until someone is on it, then gives up after the last one. */
 export async function tick(now = Date.now()): Promise<void> {

@@ -3,6 +3,7 @@
  * the garage doors and the alarm's doors and windows (home/openings.ts), in the language asked. Answered
  * with the rest of the device questions (state-question.ts), which offers to close a garage door found open.
  */
+import { joinAnd, say } from '../messages/say';
 import { chineseLang } from '../language/lang';
 import type { Lang } from './confirm';
 import { cleanUp } from './commands';
@@ -58,43 +59,26 @@ function howLong(since: string | null, now: number, lang: Lang): string {
   if (!since) return '';
   const m = Math.max(1, Math.round((now - Date.parse(since)) / 60_000));
   const h = Math.floor(m / 60);
-  if (lang === 'en') return h ? `${h} hr${m % 60 >= 30 ? ' 30 min' : ''}` : `${m} min`;
-  if (lang === 'vi') return h ? `${h} tiếng` : `${m} phút`;
-  if (lang === 'yue') return h ? `${h}個鐘` : `${m}分鐘`;
-  return h ? `${h}小时` : `${m}分钟`;
+  return h ? say('openings.since.hours', lang, { h, half: m % 60 >= 30 }) : say('openings.since.minutes', lang, { m });
 }
-
-const and = (xs: string[], lang: Lang) => {
-  if (xs.length < 2) return xs.join('');
-  if (lang === 'yue') return `${xs.slice(0, -1).join('、')}同${xs[xs.length - 1]}`;
-  if (lang === 'zh') return `${xs.slice(0, -1).join('、')}和${xs[xs.length - 1]}`;
-  if (lang === 'vi') return `${xs.slice(0, -1).join(', ')} và ${xs[xs.length - 1]}`;
-  return xs.length === 2 ? `${xs[0]} and ${xs[1]}` : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
-};
 
 /** "both garage doors", 兩道車房門, "2 cửa ga-ra". */
 function garages(n: number, lang: Lang): string {
-  if (lang === 'en') return n === 1 ? 'the garage door' : n === 2 ? 'both garage doors' : `all ${n} garage doors`;
-  if (lang === 'yue') return n === 1 ? '車房門' : `${n === 2 ? '兩' : n}道車房門`;
-  if (lang === 'zh') return n === 1 ? '车库门' : `${n === 2 ? '两' : n}扇车库门`;
-  return `${n} cửa ga-ra`;
+  return say(n === 1 ? 'openings.garages.one' : n === 2 ? 'openings.garages.two' : 'openings.garages.many', lang, { n });
 }
 
 /** "all 9 doors and windows", 9個門窗; or just doors, or windows. */
 function others(items: Opening[], lang: Lang): string {
   const n = items.length;
   const doors = items.every((i) => i.kind === 'door'), windows = items.every((i) => i.kind === 'window');
-  if (lang === 'en') return `${n === 1 ? 'the' : `all ${n}`} ${doors ? (n === 1 ? 'door' : 'doors') : windows ? (n === 1 ? 'window' : 'windows') : 'doors and windows'}`;
-  if (lang === 'yue') return `${n}個${doors ? '門' : windows ? '窗' : '門窗'}`;
-  if (lang === 'zh') return `${n}个${doors ? '门' : windows ? '窗' : '门窗'}`;
-  return `${n} ${doors ? 'cửa ra vào' : windows ? 'cửa sổ' : 'cửa ra vào và cửa sổ'}`;
+  const what = doors ? 'doors' : windows ? 'windows' : 'mixed';
+  return say(`openings.${what}.${n === 1 ? 'one' : 'many'}`, lang, { n });
 }
 
 /** An open thing, named: "Garage Left (25 min)". Aloud in another language, the alarm's English names are counted instead. */
 function named(o: Opening, now: number, lang: Lang, garageName: (o: Opening) => string): string {
-  const t = howLong(o.openSince, now, lang);
   const name = o.kind === 'garage' ? garageName(o) : o.name;
-  return lang === 'yue' || lang === 'zh' ? `${name}${t ? `（${t}）` : ''}` : `${name}${t ? ` (${t})` : ''}`;
+  return say('openings.named', lang, { name, t: howLong(o.openSince, now, lang) });
 }
 
 export interface OpeningsSaid { response: string; open: Opening[] }
@@ -119,26 +103,26 @@ export function sayOpenings(v: OpeningsView, lang: Lang, now: number, aloud: boo
       : [...open.filter((o) => o.kind === 'garage').map((o) => named(o, now, lang, garageName)),
         ...(() => {
           const doors = open.filter((o) => o.kind === 'door').length, wins = open.filter((o) => o.kind === 'window').length;
-          return [doors ? { yue: `${doors}個門`, zh: `${doors}个门`, vi: `${doors} cửa ra vào`, en: '' }[lang] : '', wins ? { yue: `${wins}個窗`, zh: `${wins}个窗`, vi: `${wins} cửa sổ`, en: '' }[lang] : ''].filter(Boolean);
+          return [doors ? say('openings.count.doors', lang, { n: doors }) : '', wins ? say('openings.count.windows', lang, { n: wins }) : ''].filter(Boolean);
         })()];
-    parts.push({ en: `Open: ${and(list, lang)}.`, yue: `開咗：${and(list, lang)}。`, zh: `开着：${and(list, lang)}。`, vi: `Đang mở: ${and(list, lang)}.` }[lang]);
-    if (closed.length) parts.push({ en: 'Everything else is closed.', yue: '其他全部閂晒。', zh: '其他都关好了。', vi: 'Còn lại đã đóng hết.' }[lang]);
+    parts.push(say('openings.open', lang, { list }));
+    if (closed.length) parts.push(say('openings.rest_closed', lang));
   } else if (closed.length) {
     const g = closed.filter((i) => i.kind === 'garage'), d = closed.filter((i) => i.kind !== 'garage');
     const what = [g.length ? garages(g.length, lang) : '', d.length ? others(d, lang) : ''].filter(Boolean);
-    parts.push({ en: `Everything's closed: ${and(what, lang)}.`, yue: `全部閂晒：${and(what, lang)}。`, zh: `都关好了：${and(what, lang)}。`, vi: `Đã đóng hết: ${and(what, lang)}.` }[lang]);
+    parts.push(say('openings.all_closed', lang, { what }));
   }
   if (unknown.length) {
     const names = aloud && lang !== 'en' ? unknown.filter((o) => o.kind === 'garage').map(garageName) : unknown.map((o) => o.kind === 'garage' ? garageName(o) : o.name);
-    const who = names.length ? and(names, lang) : { en: '', yue: `${unknown.length}個門窗`, zh: `${unknown.length}个门窗`, vi: `${unknown.length} cửa` }[lang];
-    parts.push({ en: `${who} ${unknown.length === 1 ? 'isn’t' : 'aren’t'} answering, so I can’t tell.`, yue: `${who}冇回應，唔知閂咗未。`, zh: `${who}没有回应，不知道关了没有。`, vi: `${who} không phản hồi, không biết đã đóng chưa.` }[lang]);
+    const who = names.length ? joinAnd(names, lang) : say('openings.count.any', lang, { n: unknown.length });
+    parts.push(say(unknown.length === 1 ? 'openings.unknown_one' : 'openings.unknown', lang, { who }));
   }
   if (unwatched.length) {
     const w = others(unwatched, lang).replace(/^all /, '').replace(/^the /, '1 ');
-    parts.push({ en: `${w} ${unwatched.length === 1 ? 'doesn’t' : 'don’t'} report open or closed, so I can’t tell about ${unwatched.length === 1 ? 'it' : 'them'}.`, yue: `有${w}唔會報開定閂，唔知閂咗未。`, zh: `有${w}不回报开关状态，不知道关了没有。`, vi: `${w} không báo trạng thái đóng mở, không biết đã đóng chưa.` }[lang]);
+    parts.push(say(unwatched.length === 1 ? 'openings.unwatched_one' : 'openings.unwatched', lang, { what: w }));
   }
   if (v.alarm && (v.alarm.connection === 'error' || v.alarm.connection === 'expired')) {
-    parts.push({ en: 'The alarm isn’t answering, so the doors and windows may be out of date.', yue: '警報系統冇回應，門窗可能唔係最新。', zh: '警报系统没有回应，门窗可能不是最新的。', vi: 'Hệ thống báo động không phản hồi, cửa có thể chưa cập nhật.' }[lang]);
+    parts.push(say('openings.alarm_stale', lang));
   }
   return { response: parts.join(zh ? '' : ' '), open };
 }
