@@ -313,7 +313,7 @@ async function runScene(asked: NamedScene, opts: { schedule?: boolean } = {}): P
   const row = getDb().prepare('SELECT voice_may_pause, alarm FROM scenes WHERE id = ?')
     .get(scene.id) as { voice_may_pause: number; alarm: string | null } | undefined;
   const alarm = sceneAlarmOf(row?.alarm);
-  if (!devices.length && (!alarm || opts.schedule)) return { response: `${scene.name} has no devices in it.`, actions: [] };
+  if (!devices.length && (!alarm || opts.schedule)) return { response: say('scene.empty', 'en', { scene: scene.name }), actions: [] };
 
   const mayPause = row?.voice_may_pause === 1;
   // Chat, voice and Siri never count as a tap: the alarm is armed Stay, never Away. A schedule never arms it.
@@ -345,12 +345,12 @@ async function runScene(asked: NamedScene, opts: { schedule?: boolean } = {}): P
   const withAlarm = (text: string) => (armed ? `${text} ${armed.said}` : text);
   if (!devices.length) return { response: armed!.said, actions };
   if (!failed.length && !protectedNames.length && !heldNames.length) return { response: withAlarm(reply('scene', { scene: scene.name })), actions };
-  const ran = `Ran part of ${scene.name}.`;
+  const ran = say('scene.ran_part', 'en', { scene: scene.name });
   const response = [
     ran,
     failed.length ? say('power.unreached', 'en', { devices: failed }) : '',
     protectedNames.length ? say('power.left_alone', 'en', { devices: protectedNames }) : '',
-    heldNames.length ? `${joinNames(heldNames)} ${heldNames.length === 1 ? 'is' : 'are'} being held, so I left ${heldNames.length === 1 ? 'it' : 'them'} as is.` : '',
+    heldNames.length ? say('scene.held', 'en', { devices: heldNames }) : '',
   ].filter(Boolean).join(' ');
   return { response: withAlarm(response), actions };
 }
@@ -413,14 +413,14 @@ export async function runPowerCommand(
     if (command.state && command.minutes && group.some(isThermostat) && !group.every(isThermostat)) {
       const left = group.filter(isThermostat);
       const done = await runGroupCommand(group.filter((d) => !isThermostat(d)), command);
-      return { ...done, response: `${done.response} I left ${joinNames(left.map((d) => d.alias))} as ${left.length > 1 ? 'they are' : 'it is'}: a thermostat doesn't take a timer.` };
+      return { ...done, response: `${done.response}${say(left.length > 1 ? 'power.thermostats_left' : 'power.thermostats_left_one', 'en', { devices: left.map((d) => d.alias) })}` };
     }
     const thermostats = command.state ? [] : group.filter(isThermostat);
     if (thermostats.length === group.length && thermostats.length) return askOff(thermostats);
     if (thermostats.length) {
       const done = await runGroupCommand(group.filter((d) => !isThermostat(d)), command);
       const names = joinNames(thermostats.map((d) => d.alias));
-      return { ...done, response: `${done.response} I left ${names} on: say “turn off ${thermostats[0].alias}” to turn ${thermostats.length > 1 ? 'one' : 'it'} off.` };
+      return { ...done, response: `${done.response}${say(thermostats.length > 1 ? 'power.thermostats_on' : 'power.thermostats_on_one', 'en', { names, first: thermostats[0].alias })}` };
     }
     return runGroupCommand(group, command);
   }
@@ -441,7 +441,7 @@ export async function runPowerCommand(
   if (!command.state && isCamera(device)) return { ...answered('camera.pause.refused'), actions: [] };
   if (!command.state && isThermostat(device)) return askOff([device]);
   if (command.minutes && isThermostat(device)) {
-    return { response: `${device.alias} doesn't take a timer: its end would turn it off, stopping the heating and cooling. Say “turn on ${device.alias}” without a time.`, actions: [] };
+    return { ...answered('power.thermostat_no_timer', { device: device.alias }), actions: [] };
   }
   if (!assistantMaySwitch(device, command.state)) {
     // "Turn on Garage Left" is opening it: in the app's Chat, a button to tap (offers.ts).

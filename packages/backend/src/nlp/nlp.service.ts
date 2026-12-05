@@ -1,5 +1,6 @@
 import { answerAppNamesQuestion } from './app-names';
-import { chineseLang } from '../language/lang';
+import { say } from '../messages/say';
+import { detectLang } from '../language/lang';
 import { offerToOpen } from './offers';
 import { runMusicCommand, runMusicRoomAnswer, runMusicTool } from './music';
 import { doubtfulWeather } from './doubt';
@@ -43,7 +44,7 @@ import { isCamera, isGarageDoor, kindTag, runGroupCommand, runPowerCommand, type
 import { answerIndoorQuestion } from './indoor';
 import { runStateTool, STATE_TOOL_NAMES, STATE_TOOLS } from './state-tools';
 import { runVacuumCommand, cleanRoomsByName } from './vacuum-rooms';
-import { durationAtEnd, hasChinese, runNativeCommand } from './native-commands';
+import { durationAtEnd, runNativeCommand } from './native-commands';
 import { recordCommand } from './command-log';
 import { looksLikeToolCall, toolArguments, toolCallInText } from './tool-args';
 import { asksForLater, primeRewrite, rewriteMessage } from './rewrite';
@@ -563,18 +564,11 @@ export function didntSwitch(actions: ActionTaken[]): string {
  * language typed, and what still works, rather than showing the network's own words.
  */
 export function chatModelDown(text: string): string {
-  if (hasChinese(text)) {
-    return chineseLang(text) === 'zh'
-      ? 'HomeHub 的对话模型现在没有响应，我暂时只能执行简单指令，例如“打开厨房灯”。详情请看 Health 页面。'
-      : 'HomeHub 嘅對話模型而家冇回應，我暫時只可以做簡單指令，例如「開廚房燈」。詳情可以睇 Health。';
-  }
-  if (/[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i.test(text)) {
-    return 'Mô hình trò chuyện của HomeHub hiện chưa trả lời, nên tôi chỉ làm được các lệnh đơn giản, như “bật đèn bếp”. Xem chi tiết ở trang Health.';
-  }
-  return 'HomeHub’s chat model isn’t answering right now, so I can only do simple commands, such as “turn on the kitchen lights” or “turn on the fan for 30 minutes”. Health has details.';
+  // In the language typed: Vietnamese only by its own letters (language/lang.ts).
+  return say('chat.model_down', detectLang(text, { strict: true }));
 }
 
-export const NOT_UNDERSTOOD = "Sorry, I didn't manage that. Try saying it another way, such as \"turn on the office lights\".";
+export const NOT_UNDERSTOOD = say('chat.not_understood', 'en');
 
 /**
  * How long Ollama keeps the model in memory after a reply. Loading it takes

@@ -20,9 +20,10 @@ import { weatherArea } from './weather';
 import { statesArea } from './states';
 import { setupArea } from './setup';
 import { helpArea } from './help';
+import { scenes } from './scenes';
 
 /** Every message, by id. */
-export const CATALOG = { ...power, ...doors, ...confirm, ...music, ...intercom, ...thermostat, ...vacuum, ...status, ...family, ...weatherArea, ...statesArea, ...setupArea, ...helpArea } as const;
+export const CATALOG = { ...power, ...doors, ...confirm, ...music, ...intercom, ...thermostat, ...vacuum, ...status, ...family, ...weatherArea, ...statesArea, ...setupArea, ...helpArea, ...scenes } as const;
 
 export type MessageId = keyof typeof CATALOG;
 
