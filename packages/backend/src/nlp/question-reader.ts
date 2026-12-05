@@ -11,7 +11,7 @@
  * isn't used: on the question test set (homehub-business/evals/questions.json) qwen2.5:1.5b took 499 of
  * 632 commands and stray talk for questions; Haiku took 1.
  */
-import { say } from '../messages/say';
+import { byLang, say } from '../messages/say';
 import { findPlace, WeatherError, type Place, type Weather } from '../home/weather';
 import { logger } from '../logger';
 import { claudeErrorText, claudeInUse, CLAUDE_MODEL, recordClaudeFailure, recordClaudeUse } from './ai-choice';
@@ -151,7 +151,7 @@ function weatherAsked(r: Reading): WeatherAsked {
 }
 
 /** From the message catalog (messages/catalog/family.ts). */
-const OTHER_DAY = Object.fromEntries((['en', 'yue', 'zh', 'vi'] as const).map((l) => [l, say('weather.other_day', l)])) as Record<AnswerLang, string>;
+const OTHER_DAY = byLang('weather.other_day');
 const NO_PLACE = Object.fromEntries((['en', 'yue', 'zh', 'vi'] as const).map((l) => [l, (p: string) => say('weather.no_place', l, { place: p })])) as Record<AnswerLang, (p: string) => string>;
 const UNREACHABLE_EN = "I can't get the weather right now.";
 

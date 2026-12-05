@@ -15,7 +15,8 @@ const OUT = path.resolve(__dirname, '../../voice-bridge/homehub_voice/messages.j
 
 function source() {
   const { voiceMessages } = require('../dist/messages/voice-messages');
-  return `${JSON.stringify(voiceMessages(), null, 2)}\n`;
+  // HomeHub's own words only: a household's wording reaches its bridge from HomeHub.
+  return `${JSON.stringify(voiceMessages(false), null, 2)}\n`;
 }
 
 module.exports = { source, OUT };

@@ -1,5 +1,5 @@
 import type { Lang } from './confirm';
-import { say } from '../messages/say';
+import { byLang } from '../messages/say';
 import type { ActionTaken } from './nlp.service';
 import { awayView, endAway } from '../home/away';
 import { isActiveServer } from '../system/role';
@@ -34,8 +34,8 @@ export function readImHome(text: string): Lang | null {
 
 /** From the message catalog (messages/catalog/family.ts). */
 const SAY = {
-  ended: Object.fromEntries((['en', 'yue', 'zh', 'vi'] as const).map((l) => [l, say('home.ended', l)])) as Record<Lang, string>,
-  armed: Object.fromEntries((['en', 'yue', 'zh', 'vi'] as const).map((l) => [l, say('home.still_armed', l)])) as Record<Lang, string>,
+  ended: byLang('home.ended'),
+  armed: byLang('home.still_armed'),
 };
 
 /**

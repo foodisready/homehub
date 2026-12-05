@@ -24,8 +24,7 @@ import { describeTiming, readCron, timingPhrase } from '../routes/schedule-words
 import { assistantMaySwitch, type PowerDevice } from '../devices/power';
 import { findDeviceByName } from './find-device';
 import type { Lang } from './confirm';
-import { joinAnd, say } from '../messages/say';
-import { LANGS } from '../language/lang';
+import { byLang, joinAnd, say } from '../messages/say';
 
 // ── What's waiting for a yes, per person ────────────────────────
 
@@ -49,7 +48,7 @@ export function takePlan(who: string, now = Date.now()): Plan | null {
   return w && w.until > now ? w.plan : null;
 }
 
-export const PLAN_DECLINED = Object.fromEntries(LANGS.map((l) => [l, say('setup.declined', l)])) as Record<Lang, string>;
+export const PLAN_DECLINED = byLang('setup.declined');
 
 // ── The tools ───────────────────────────────────────────────────
 

@@ -27,6 +27,7 @@ import { AiChoiceComponent } from './ai-choice.component';
 import { CamerasToggleComponent } from './cameras-toggle.component';
 import { TeachCommandsComponent } from './teach-commands.component';
 import { VoiceRepliesComponent } from './voice-replies.component';
+import { MessagesEditorComponent } from './messages-editor.component';
 import { VoiceControlComponent } from './voice-control.component';
 import { SettingsTilesComponent, type SettingsTile } from './settings-tiles.component';
 import { AutomationsService } from '../../core/services/automations.service';
@@ -129,7 +130,7 @@ const DRIVER_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [SecretInputDirective, NicknameChipsComponent, PersonalScenesComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
+  imports: [SecretInputDirective, NicknameChipsComponent, PersonalScenesComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, MessagesEditorComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
   styles: [`
     .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; }
     .topbar h1 { font-size:1.4rem; font-weight:700; }
@@ -1036,6 +1037,18 @@ const DRIVER_LABEL: Record<string, string> = {
         </div>
       }
 
+      <!-- ── What HomeHub says (admin only) ─────────────────────── -->
+      @if (isAdmin() && !automations.readOnly()) {
+        <div class="section">
+          <button type="button" id="section-messages" class="section-title section-toggle" (click)="toggleSection('messages')" [attr.aria-expanded]="isSectionOpen('messages')">
+            <span class="chev">{{ isSectionOpen('messages') ? '▾' : '▸' }}</span> What HomeHub says
+          </button>
+          @if (isSectionOpen('messages')) {
+            <div class="card"><app-messages-editor /></div>
+          }
+        </div>
+      }
+
       <div class="section">
         <button type="button" id="section-chat-commands" class="section-title section-toggle" (click)="toggleSection('chat-commands')" [attr.aria-expanded]="isSectionOpen('chat-commands')">
           <span class="chev">{{ isSectionOpen('chat-commands') ? '▾' : '▸' }}</span> Chat commands
@@ -1433,6 +1446,10 @@ export class SettingsComponent implements OnInit, OnDestroy {
       out.push({
         key: 'replies', name: 'Voice replies', group: 'Talking to HomeHub', icon: 'speaker', hue: '#ffb44d',
         status: 'What HomeHub says back', words: 'reply replies answer friendly funny plain custom',
+      });
+      out.push({
+        key: 'messages', name: 'What HomeHub says', group: 'Talking to HomeHub', icon: 'list', hue: '#f2a65a',
+        status: 'Every message, in each language', words: 'message messages wording words translation cantonese mandarin vietnamese language say',
       });
       const ai = sum.ai;
       out.push({

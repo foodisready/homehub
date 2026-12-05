@@ -20,7 +20,8 @@
  * Settings → Replies instead of the catalog's English, so a household's own wording still applies.
  */
 import { CATALOG, type MessageId, type ParamsOf } from './catalog';
-import { packOf, type Lang } from '../language/lang';
+import { overrideOf } from './overrides';
+import { LANGS, packOf, type Lang } from '../language/lang';
 import { reply, type ReplyMoment } from '../nlp/replies';
 import { getHomeSettings } from '../home/home-settings';
 
@@ -155,7 +156,19 @@ export function say<Id extends MessageId>(id: Id, lang: Lang, ...rest: ParamsOf<
     // The household's own English reply (Settings → Replies), with the same values it has always had.
     return reply(entry.moment, momentValues(params, lang), { plain: opts.plain });
   }
-  return fill(entry[lang] ?? entry.en, params, lang);
+  // The household's own wording, from Settings → What HomeHub says, else HomeHub's. Safety messages are never changed.
+  const own = (entry as { safety?: boolean }).safety ? undefined : overrideOf(id, lang);
+  return fill(own ?? entry[lang] ?? entry.en, params, lang);
+}
+
+/**
+ * A message in each language, read when it's used (so the household's wording from Settings applies), for
+ * the tables that keep a sentence per language: PLAN_DECLINED[lang].
+ */
+export function byLang<Id extends MessageId>(id: Id, params: Params = {}): Record<Lang, string> {
+  const out = {} as Record<Lang, string>;
+  for (const l of LANGS) Object.defineProperty(out, l, { get: () => say(id, l, params as never), enumerable: true });
+  return out;
 }
 
 

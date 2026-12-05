@@ -20,7 +20,7 @@ import type { Lang } from './confirm';
 import { questionLang } from './native-questions';
 import { GUIDE_SECTIONS } from './guide-sections';
 import { sharedDevices, sharingOn } from '../matter/bridge/shared';
-import { joinAnd, say } from '../messages/say';
+import { byLang, joinAnd, say } from '../messages/say';
 import type { MessageId, ParamsOf } from '../messages/catalog';
 
 type Words = Record<Lang, string>;
@@ -72,7 +72,8 @@ interface Topic {
 type HelpId = { [K in MessageId]: K extends `help.${string}` ? ([ParamsOf<K>] extends [never] ? K : never) : never }[MessageId];
 
 /** A help message in all four languages, from the catalog (messages/catalog/help.ts). */
-const T = (id: HelpId): Words => ({ en: say(id, 'en'), yue: say(id, 'yue'), zh: say(id, 'zh'), vi: say(id, 'vi') });
+// Read when used, so the household's wording from Settings applies.
+const T = (id: HelpId): Words => byLang(id);
 
 const count = (sql: string, ...args: unknown[]): number => {
   try { return (getDb().prepare(sql).get(...args) as { n: number }).n; } catch { return 0; }

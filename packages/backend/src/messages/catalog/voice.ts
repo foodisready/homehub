@@ -33,6 +33,7 @@ export const voice = {
   'sos.nobody': {
     en: 'I couldn\'t reach anyone. Please phone for help.', yue: '我搵唔到人通知，請打電話求助。',
     zh: '我找不到人通知，请打电话求助。', vi: 'Tôi không báo được cho ai. Hãy gọi điện nhờ giúp đỡ.',
+    safety: true,
   },
   'sos.already': {
     en: 'The family knows, and someone is coming.', yue: '屋企人已經知道，正在搵人嚟幫你。',
@@ -45,6 +46,7 @@ export const voice = {
   'sos.no_homehub': {
     en: 'HomeHub isn\'t answering. Please phone for help.', yue: 'HomeHub冇回應，請打電話求助。',
     zh: 'HomeHub没有回应，请打电话求助。', vi: 'HomeHub không trả lời. Hãy gọi điện nhờ giúp đỡ.',
+    safety: true,
   },
 
   // Answering a reminder's or a check-in's question (the bridge's ask.py).

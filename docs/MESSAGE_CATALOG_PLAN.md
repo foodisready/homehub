@@ -50,6 +50,13 @@ Plan, 2026-12-05.
   - **Left:** `questions.py`'s Cantonese, Mandarin and Vietnamese time and weather wording, used only when
     HomeHub sends no words of its own (an older HomeHub): HomeHub answers those from the catalog.
 
+- **Stage 5** (not yet released): **Settings → What HomeHub says** edits any message in any language
+  (`routes/messages.ts`, `messages/overrides.ts`, kept in `settings` as `message_overrides`, apart from the
+  catalog so Reset brings HomeHub's back). A change must fill: only the message's declared values, braces
+  closed, known formats. `safety` messages can't be changed; English with a `moment` stays under Voice
+  replies. `say()` uses the household's wording; tables of a sentence per language read it when used
+  (`byLang`); the voice bridge gets it through `messagesVersion`.
+
 **Next:**
 - Stage 5: the Settings editor.
 

@@ -72,6 +72,8 @@ Responsibilities:
 - What HomeHub says, and in which language (`docs/MESSAGE_CATALOG_PLAN.md`):
   - `messages/catalog/`: every message once, one file per area (power, doors, music, weather, help…), in English, Cantonese, Mandarin and Vietnamese, with its declared values; `catalog.test.ts` checks every entry.
   - `messages/say.ts`: fills templates (`{devices:and}`, `{minutes:duration}`, `{minutes:until}`, `{x? …}` optional parts), with each language's grammar from its pack.
+  - `messages/overrides.ts`: the household's own wording for any message, from Settings → What HomeHub says (`/api/messages`), checked to fill as HomeHub's does; `say()` uses it, safety messages excepted.
+  - `messages/voice-messages.ts`: what a voice speaker says on its own, served to the bridge (`/internal/voice/messages`) and built into it (`homehub_voice/messages.json`).
   - `language/packs/`: one pack per language (list and duration grammar, detection markers).
   - `language/lang.ts`: which language a text is in, scored among the household's languages, with one rule for Cantonese or Mandarin: a Cantonese word, then the speaker's label, then simplified characters (`language/simplified.ts`, from OpenCC) or Mandarin words.
   - Answers carry the message they are (`message: { id, params }`), so the Cantonese, Mandarin and Vietnamese layer says them by id. `scripts/replay-commands.js answers` compares replies word for word between builds.

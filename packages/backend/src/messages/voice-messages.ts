@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto';
 import { CATALOG, type MessageId } from './catalog';
 import { LANGS, packOf } from '../language/lang';
+import { overrideOf } from './overrides';
 
 /** What the bridge may say itself: its own lines, and its replies when HomeHub sends no words. */
 export const VOICE_IDS = [
@@ -24,11 +25,12 @@ export interface VoiceMessages {
   lists: Record<string, { sep: string; and: string }>;
 }
 
-export function voiceMessages(): VoiceMessages {
+/** `own`: with the household's wording from Settings (for HomeHub's answer); the bridge's built-in copy has HomeHub's only. */
+export function voiceMessages(own = true): VoiceMessages {
   const messages: VoiceMessages['messages'] = {};
   for (const id of VOICE_IDS) {
     const e = CATALOG[id] as Record<string, unknown>;
-    messages[id] = Object.fromEntries(LANGS.map((l) => [l, String(e[l])]));
+    messages[id] = Object.fromEntries(LANGS.map((l) => [l, String((own && !e['safety'] ? overrideOf(id, l) : undefined) ?? e[l])]));
   }
   const lists = Object.fromEntries(LANGS.map((l) => [l, { ...packOf(l).list }]));
   const version = createHash('sha256').update(JSON.stringify({ messages, lists })).digest('hex').slice(0, 12);

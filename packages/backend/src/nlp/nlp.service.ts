@@ -568,7 +568,8 @@ export function chatModelDown(text: string): string {
   return say('chat.model_down', detectLang(text, { strict: true }));
 }
 
-export const NOT_UNDERSTOOD = say('chat.not_understood', 'en');
+/** Read when used, so the household's wording from Settings applies. */
+export const notUnderstood = (): string => say('chat.not_understood', 'en');
 
 /**
  * How long Ollama keeps the model in memory after a reply. Loading it takes
@@ -750,7 +751,7 @@ export async function resolveTools(
         assistantMsg.tool_calls = [{ function: call }];
         assistantMsg.content = '';
       } else if (looksLikeToolCall(assistantMsg.content, TOOL_NAMES)) {
-        assistantMsg.content = NOT_UNDERSTOOD;
+        assistantMsg.content = notUnderstood();
       }
     }
     messages.push(assistantMsg);
@@ -1145,7 +1146,7 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
     for (const a of r.actions) logger.info({ tool: a.tool, args: a.args }, 'Claude tool call');
     const response = r.response
       ? honestReply(r.response, r.actions)
-      : r.actions.some((a) => a.tool === 'set_power_state') ? didntSwitch(r.actions) : NOT_UNDERSTOOD;
+      : r.actions.some((a) => a.tool === 'set_power_state') ? didntSwitch(r.actions) : notUnderstood();
     return { response, actions: r.actions };
   } catch (err) {
     const e = err as ClaudeChatError;
@@ -1400,7 +1401,7 @@ export async function* processMessageStream(
             const trimmed = accumulated.trim();
             if (looksLikeToolCall(trimmed, TOOL_NAMES)) {
               // Model output a tool call as text — emit a fallback message instead
-              yield { type: 'error', message: NOT_UNDERSTOOD };
+              yield { type: 'error', message: notUnderstood() };
             } else {
               { const tip = localModelHint(ctx); if (tip) yield { type: 'help', ...tip }; }
               yield { type: 'done' };

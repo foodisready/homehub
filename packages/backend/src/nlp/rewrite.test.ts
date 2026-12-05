@@ -238,7 +238,7 @@ describe('plain rewrites', () => {
 
       assert.deepEqual(switched, []);
       const said = events.find((e) => e.type === 'token').content as string;
-      assert.equal(said, nlp.NOT_UNDERSTOOD);
+      assert.equal(said, nlp.notUnderstood());
       assert.doesNotMatch(said, /set_power_state|\{/);
     });
 

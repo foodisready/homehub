@@ -37,6 +37,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 - [Names and groups](#names-and-groups)
   - [Teach HomeHub what you meant](#teach-homehub-what-you-meant)
   - [Choose what HomeHub says back](#choose-what-homehub-says-back)
+  - [Change HomeHub's words, in any language](#change-homehubs-words-in-any-language)
 - [Schedules](#schedules)
   - [Run a scene on a schedule](#run-a-scene-on-a-schedule)
 - [Away mode](#away-mode)
@@ -693,6 +694,12 @@ HomeHub refuses words it would still read some other way, for example another de
 **Settings → Voice replies** (administrators only) sets what voice and Chat say after a command: turning something on or off, turning on with a timer, running a scene, and not understanding. Tick the built-in replies you like, in Plain, Friendly or Funny style, or use **Start from** to tick a whole style at once. Type your own under any of them and select **Add**; **▶** plays a reply with example names. HomeHub picks one ticked reply at random each time. Select **Save replies** when you're done.
 
 Your own replies can use `{device}`, `{minutes}` and `{scene}`, and must include the device or scene, so you always hear what changed. Garage doors, cameras and valves always get a plain confirmation.
+
+### Change HomeHub's words, in any language
+
+**Settings → What HomeHub says** (administrators only) lists everything HomeHub says in Chat, on the voice speakers and with Siri, in English, Cantonese, Mandarin and Vietnamese. Find a message by typing any of its words, in any of the languages, or pick a part of HomeHub (Lights & plugs, Music, Family & safety…). Open it to see HomeHub's own words in each language, change any of them to the way your family talks, and select **Save**: it's said that way from then on, in Chat, on the speakers and with Siri, within a few seconds. **Sounds like** shows it with example names as you type. **Reset to HomeHub's** brings its own words back. **Changed only** lists what you've changed.
+
+Words in braces, such as `{device}` or `{minutes:duration}`, are filled in when the message is said: keep the ones the message has (it lists them), and HomeHub won't save a change with one it doesn't know, or a brace left open. Messages about safety (garage doors, cameras, the alarm and calls for help) can't be changed. The English for turning things on and off and running scenes is chosen under **Voice replies** (above).
 
 ## Schedules
 
