@@ -25,7 +25,11 @@ export interface ChatEntry {
   offers?: ChatOffer[];
 }
 
-export interface ChatOffer { kind: 'open-garage'; deviceId: number; name: string }
+export type ChatOffer =
+  | { kind: 'open-garage'; deviceId: number; name: string }
+  /** Chat asked "Should I…?": buttons that send the yes or the no, in the question's language. */
+  | { kind: 'answer'; yes: string; no: string };
+export type DoorOffer = Extract<ChatOffer, { kind: 'open-garage' }>;
 
 export interface HelpLink { label: string; path: string; query?: Record<string, string> }
 

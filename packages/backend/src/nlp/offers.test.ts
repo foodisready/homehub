@@ -65,7 +65,7 @@ describe('Opening a garage door from Chat', () => {
   it('a room with a door in it: the light goes on, and the door is offered', async () => {
     const r = await chat('turn on the garage');
     assert.deepEqual(calls, [{ ip: '10.0.0.41', state: true }]);
-    assert.deepEqual(r.offers.map((o) => o.name), ['Garage Left']);
+    assert.deepEqual(r.offers.map((o) => (o.kind === 'open-garage' ? o.name : o.kind)), ['Garage Left']);
   });
 
   it('closing needs no button', async () => {
@@ -88,5 +88,27 @@ describe('Opening a garage door from Chat', () => {
       }
     });
     assert.equal(atDone, 1);
+  });
+});
+
+describe('Yes and No buttons when Chat asks', () => {
+  it('are offered with "Should I…?", in its language, and only in the app', async () => {
+    const { setPending, takePending } = await import('./confirm');
+    const proposal = { kind: 'power', lang: 'yue' } as unknown as Parameters<typeof setPending>[1];
+    const offers: ChatOffer[] = [];
+    await collectingOffers(offers, async () => { setPending('user:1', proposal); });
+    assert.deepEqual(offers, [{ kind: 'answer', yes: '係', no: '唔係' }]);
+    takePending('user:1');
+    // Voice and Siri: nothing to tap, nothing collected.
+    setPending('voice:x', proposal);
+    takePending('voice:x');
+  });
+
+  it('a real question: closing a garage door the AI read, answered with a tap', async () => {
+    const { setPending, takePending } = await import('./confirm');
+    const offers: ChatOffer[] = [];
+    await collectingOffers(offers, async () => { setPending('user:1', { kind: 'power', lang: 'en' } as unknown as Parameters<typeof setPending>[1]); });
+    assert.deepEqual(offers, [{ kind: 'answer', yes: 'Yes', no: 'No' }]);
+    takePending('user:1');
   });
 });

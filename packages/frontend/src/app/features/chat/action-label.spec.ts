@@ -24,6 +24,13 @@ describe('Action tags', () => {
     assert.equal(actionLabel(on), 'Turned on: Kitchen ceiling lights');
     assert.equal(actionLabel(on, 'vi'), 'Đã bật: Kitchen ceiling lights');
     assert.equal(actionLabel(off, 'yue'), '已熄：Kitchen ceiling lights');
+    // A garage door is closed, not switched off (2026-12-05); a camera paused, the robot sent home.
+    const door = { tool: 'set_power_state', result: { success: true, alias: 'Garage Left', state: 'off', kind: 'door' } };
+    assert.equal(actionLabel(door, 'yue'), '已閂：Garage Left');
+    assert.equal(actionLabel(door, 'en'), 'Closed: Garage Left');
+    assert.equal(actionLabel(door, 'vi'), 'Đã đóng: Garage Left');
+    assert.equal(actionLabel({ tool: 'set_power_state', result: { success: true, alias: 'Foyer camera', state: 'off', kind: 'camera' } }, 'zh'), '已暂停：Foyer camera');
+    assert.equal(actionLabel({ tool: 'set_power_state', result: { success: true, alias: 'Roomba i8', state: 'off', kind: 'vacuum' } }, 'en'), 'Sent home: Roomba i8');
     assert.equal(actionLabel(off, 'zh'), '已关闭：Kitchen ceiling lights');
   });
 

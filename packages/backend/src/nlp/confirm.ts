@@ -16,6 +16,7 @@
  * (they're exact about "tắt", "熄" and "turn of"), and from the model only when they don't. A garage
  * door is only ever closed, and cameras are never paused this way, as everywhere else in Chat.
  */
+import { offerAnswer } from './offers';
 import { getDb } from '../db';
 import type { PowerDevice } from '../devices/power';
 import { doorReply, isCamera, isGarageDoor, isThermostat, isVacuum, parseDoorCommand, parsePowerCommand, runGroupCommand } from './commands';
@@ -410,6 +411,8 @@ const waiting = new Map<string, { proposal: Proposal; until: number }>();
 
 export function setPending(who: string, proposal: Proposal, now = Date.now()): void {
   waiting.set(who, { proposal, until: now + PENDING_MS });
+  // In the app's Chat, Yes and No buttons under the question (offers.ts); nothing for voice or Siri.
+  offerAnswer(proposal.lang);
 }
 
 /** Whether `who` has a question waiting for a yes or no, without taking it. */

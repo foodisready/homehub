@@ -217,7 +217,7 @@ export async function runGroupCommand(
   const actions: ActionTaken[] = results.map((result, i) => {
     const args = { alias: allowed[i].alias, state: action, ...(minutes ? { minutes } : {}) };
     return result.status === 'fulfilled'
-      ? { tool: 'set_power_state', args, result: { success: true, ...args } }
+      ? { tool: 'set_power_state', args, result: { success: true, ...args, ...kindTag(allowed[i]) } }
       : { tool: 'set_power_state', args, result: { error: String(result.reason?.message ?? result.reason) } };
   });
 
@@ -280,6 +280,18 @@ export const isCamera = (device: { driver_type?: string | null }) => device.driv
 
 /** A robot vacuum: on is out cleaning, off is home on its dock. */
 export const isVacuum = (device: { driver_type?: string | null }) => device.driver_type === 'roomba';
+
+/**
+ * What kind of thing was switched, for Chat's green tag to say it as people do: a garage door is closed
+ * (已閂, not 已熄), a camera or speaker paused, the robot started or sent home. Nothing for lights and plugs.
+ */
+export function kindTag(device: { driver_type?: string | null }): { kind?: 'door' | 'camera' | 'speaker' | 'vacuum' } {
+  if (isGarageDoor(device)) return { kind: 'door' };
+  if (isCamera(device)) return { kind: 'camera' };
+  if (device.driver_type === 'sonos') return { kind: 'speaker' };
+  if (isVacuum(device)) return { kind: 'vacuum' };
+  return {};
+}
 
 /** Said when voice or Chat is asked to pause a camera. It doesn't mention scenes, so it gives nothing away. */
 export const CAMERA_PAUSE_REFUSED = "For safety, I can't pause cameras that way.";
@@ -347,7 +359,7 @@ async function runScene(asked: NamedScene, opts: { schedule?: boolean } = {}): P
   const actions: ActionTaken[] = results.map((result, i) => {
     const args = { alias: allowed[i].alias, state: allowed[i].scene_state === 1 ? 'on' : 'off' };
     return result.status === 'fulfilled'
-      ? { tool: 'set_power_state', args, result: { success: true, ...args } }
+      ? { tool: 'set_power_state', args, result: { success: true, ...args, ...kindTag(allowed[i]) } }
       : { tool: 'set_power_state', args, result: { error: String(result.reason?.message ?? result.reason) } };
   });
 
@@ -478,11 +490,11 @@ export async function runPowerCommand(
   }
 
   const plain = isProtectedDevice(device);
-  if (state && !minutes && isCamera(device)) return { response: `Resumed ${device.alias}.`, actions: [{ tool: 'set_power_state', args, result: { success: true, ...args } }] };
+  if (state && !minutes && isCamera(device)) return { response: `Resumed ${device.alias}.`, actions: [{ tool: 'set_power_state', args, result: { success: true, ...args, ...kindTag(device) } }] };
   return {
     response: minutes
       ? (state ? reply('timer', { device: device.alias, minutes: formatDuration(minutes) }, { plain }) : keptOff(device.alias, minutes, false))
       : reply(state ? 'on' : 'off', { device: device.alias }, { plain }),
-    actions:  [{ tool: 'set_power_state', args, result: { success: true, ...args } }],
+    actions:  [{ tool: 'set_power_state', args, result: { success: true, ...args, ...kindTag(device) } }],
   };
 }

@@ -38,7 +38,7 @@ import { getDriver } from '../drivers/registry';
 import { applyPower, assistantMaySwitch, isProtectedDevice, type PowerDevice } from '../devices/power';
 import { logger } from '../logger';
 import { findDeviceByName, findDeviceGroup, listDeviceNames, notALight } from './find-device';
-import { isCamera, isGarageDoor, runGroupCommand, runPowerCommand, type ThermostatAsk } from './commands';
+import { isCamera, isGarageDoor, kindTag, runGroupCommand, runPowerCommand, type ThermostatAsk } from './commands';
 import { answerIndoorQuestion } from './indoor';
 import { runStateTool, STATE_TOOL_NAMES, STATE_TOOLS } from './state-tools';
 import { runVacuumCommand, cleanRoomsByName } from './vacuum-rooms';
@@ -359,7 +359,7 @@ async function executeTool(name: string, args: Record<string, unknown>, userMess
         return { error: `${device.alias} is protected. Tell the user to use its tile on the dashboard.` };
       }
       await applyPower(device, state, minutes);
-      return { success: true, alias: device.alias, state: state ? 'on' : 'off', ...(minutes ? { minutes } : {}) };
+      return { success: true, alias: device.alias, state: state ? 'on' : 'off', ...(minutes ? { minutes } : {}), ...kindTag(device) };
     }
 
     case 'set_thermostat':

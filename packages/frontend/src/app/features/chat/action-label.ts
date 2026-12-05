@@ -41,6 +41,13 @@ const TOOLS: Record<string, Words> = {
 
 const ON: Words = { en: 'Turned on', yue: '已開', zh: '已打开', vi: 'Đã bật' };
 const OFF: Words = { en: 'Turned off', yue: '已熄', zh: '已关闭', vi: 'Đã tắt' };
+/** Said as people say it for each kind (backend kindTag): a garage door is closed (已閂), not switched off (已熄). */
+const BY_KIND: Record<string, { on: Words; off: Words }> = {
+  door:    { on: { en: 'Opened', yue: '已開', zh: '已打开', vi: 'Đã mở' }, off: { en: 'Closed', yue: '已閂', zh: '已关上', vi: 'Đã đóng' } },
+  camera:  { on: { en: 'Resumed', yue: '已恢復', zh: '已恢复', vi: 'Đã bật lại' }, off: { en: 'Paused', yue: '已暫停', zh: '已暂停', vi: 'Đã tạm dừng' } },
+  speaker: { on: { en: 'Playing', yue: '播緊', zh: '正在播放', vi: 'Đang phát' }, off: { en: 'Paused', yue: '已暫停', zh: '已暂停', vi: 'Đã tạm dừng' } },
+  vacuum:  { on: { en: 'Started', yue: '已開始', zh: '已开始', vi: 'Đã bắt đầu' }, off: { en: 'Sent home', yue: '已叫佢返去', zh: '已让它回去', vi: 'Đã cho về' } },
+};
 const CREATED: Words = { en: 'Created', yue: '已建立', zh: '已创建', vi: 'Đã tạo' };
 const NOT_SWITCHED: Words = { en: 'Couldn’t switch a device', yue: '開關唔到裝置', zh: '没能开关设备', vi: 'Không bật tắt được thiết bị' };
 const PLAYING: Words = { en: 'Playing', yue: '播緊', zh: '正在播放', vi: 'Đang phát' };
@@ -51,13 +58,16 @@ const quoted = (lang: ReplyLang, s: string) => (lang === 'yue' ? `「${s}」` : 
 
 export function actionLabel(action: TaggedAction, lang: ReplyLang = 'en'): string {
   const base = TOOLS[action.tool]?.[lang] ?? action.tool;
-  const r = action.result as { error?: unknown; alias?: string; state?: string; label?: string; deleted_id?: number; title?: string } | undefined;
+  const r = action.result as { error?: unknown; alias?: string; state?: string; kind?: string; label?: string; deleted_id?: number; title?: string } | undefined;
   // The tool refused or failed: say so, rather than claim it was done.
   if (r?.error) {
     if (action.tool === 'set_power_state') return NOT_SWITCHED[lang];
     return lang === 'en' ? `Didn’t work: ${base.toLowerCase()}` : `${DIDNT_WORK[lang]}${sep(lang)}${base}`;
   }
-  if (action.tool === 'set_power_state' && r?.alias) return `${(r.state === 'on' ? ON : OFF)[lang]}${sep(lang)}${r.alias}`;
+  if (action.tool === 'set_power_state' && r?.alias) {
+    const words = (r.kind && BY_KIND[r.kind]) || { on: ON, off: OFF };
+    return `${(r.state === 'on' ? words.on : words.off)[lang]}${sep(lang)}${r.alias}`;
+  }
   if (action.tool === 'play_music' && r?.title) return `${PLAYING[lang]}${sep(lang)}${r.title}`;
   if (action.tool === 'play_music' && r?.alias) return `${base}${sep(lang)}${r.alias}`;
   if (action.tool === 'page' && r?.alias) return `${base}${sep(lang)}${r.alias}`;

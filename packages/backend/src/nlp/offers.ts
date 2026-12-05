@@ -10,7 +10,20 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-export interface ChatOffer { kind: 'open-garage'; deviceId: number; name: string }
+export type ChatOffer =
+  | { kind: 'open-garage'; deviceId: number; name: string }
+  /** Chat asked "Should I…?": buttons that send the yes or the no, in the question's language. */
+  | { kind: 'answer'; yes: string; no: string };
+
+const ANSWERS = { en: ['Yes', 'No'], yue: ['係', '唔係'], zh: ['是', '不是'], vi: ['Có', 'Không'] } as const;
+
+/** Offers Yes and No buttons for the question just asked (confirm.ts setPending), in its language. */
+export function offerAnswer(lang: keyof typeof ANSWERS): void {
+  const list = store.getStore();
+  if (!list || list.some((o) => o.kind === 'answer')) return;
+  const [yes, no] = ANSWERS[lang] ?? ANSWERS.en;
+  list.push({ kind: 'answer', yes, no });
+}
 
 const store = new AsyncLocalStorage<ChatOffer[]>();
 
@@ -20,7 +33,7 @@ export function offerToOpen(doors: { id: number; alias: string }[]): boolean {
   const list = store.getStore();
   if (!list || !doors.length) return false;
   for (const d of doors) {
-    if (!list.some((o) => o.deviceId === d.id)) list.push({ kind: 'open-garage', deviceId: d.id, name: d.alias });
+    if (!list.some((o) => o.kind === 'open-garage' && o.deviceId === d.id)) list.push({ kind: 'open-garage', deviceId: d.id, name: d.alias });
   }
   return true;
 }

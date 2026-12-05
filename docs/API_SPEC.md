@@ -547,7 +547,7 @@ A Chat message, answered whole. Each signed-in person has their own pending "Sho
 }
 ```
 
-**Response** `200`: `{ "response": "…", "actions": [{ "tool", "args", "result" }], "help"?: { "links", "suggestions", "hint"? }, "offers"?: [{ "kind": "open-garage", "deviceId", "name" }] }`. `help` is there for a question about using HomeHub (see below); `offers` when asked to open a garage door (see `offers` below). `503` with `chatModelDown` text if nothing could answer.
+**Response** `200`: `{ "response": "…", "actions": [{ "tool", "args", "result" }], "help"?: { "links", "suggestions", "hint"? }, "offers"?: [{ "kind": "open-garage", "deviceId", "name" } | { "kind": "answer", "yes", "no" }] }`. `help` is there for a question about using HomeHub (see below); `offers` when asked to open a garage door, or with Yes and No when Chat asks "Should I…?" (see `offers` below). `503` with `chatModelDown` text if nothing could answer.
 
 ### `GET /api/nlp/names`
 Signed in. What Chat suggests while someone types, matched in the app: `{ devices: [{ name, nicknames, room, on, mayOn, mayOff, kind }], scenes: [{ name, nicknames }], rooms }`. `on` is null when not known; `mayOn` and `mayOff` follow what Chat may do (protected devices are left out, a garage door is `mayOn: false`); `kind` is `light`, `door` or `other`. `rooms` are those with something listed.
@@ -563,9 +563,9 @@ data: {"type":"done"}
 ```
 
 - `meta`: sent first. `by` is `rules` or `model`, with `model` naming it (such as `Claude Haiku`).
-- `action`: something done, `{ tool, args, result }`.
+- `action`: something done, `{ tool, args, result }`. A switch's `result` also has `kind` (`door`, `camera`, `speaker` or `vacuum`) for those devices, so the app words it as closed, paused or sent home.
 - `help`: under the answer. `links` are buttons to screens (`path`, and `query` such as `{ section: "ai" }` or `{ view: "map" }`); `suggestions` are questions to tap next; `hint` (`admin` or `member`) means Claude could have done more here. It's sent for questions about using HomeHub ("how do I add a second floor to the map?", "what can HomeHub do?", in English, Cantonese, Mandarin and Vietnamese, from `nlp/help.ts`), and with only `hint`, at most once a day per person, under an answer the model on this HomeHub gave.
-- `offers`: buttons for what Chat won't do from words alone, sent just before `done`: `{ offers: [{ kind: "open-garage", deviceId, name }] }` when asked to open a garage door (or "turn on" one, or a room with one in it), one for each door it could mean. The app shows **Open Garage Left**, asks once more, then calls `POST /api/devices/:id/on` as the tile does. Only Chat's own routes send them: the voice speakers and Siri get the plain refusal. The answer's text then says to tap the button.
+- `offers`: buttons under the answer, sent just before `done`: `{ kind: "answer", yes, no }` when Chat asked "Should I…?" (the yes and no in the question's language, such as `係` / `唔係`, sent back as the next message when tapped), and for what Chat won't do from words alone, `{ offers: [{ kind: "open-garage", deviceId, name }] }` when asked to open a garage door (or "turn on" one, or a room with one in it), one for each door it could mean. The app shows **Open Garage Left**, asks once more, then calls `POST /api/devices/:id/on` as the tile does. Only Chat's own routes send them: the voice speakers and Siri get the plain refusal. The answer's text then says to tap the button.
 - `token`: the answer's text. `done` ends it; `error` ends it with a message to show instead.
 
 ---

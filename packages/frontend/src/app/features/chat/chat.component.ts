@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { AiWarmupService } from '../../core/services/ai-warmup.service';
-import { ChatHistory, type ActionTaken, type ChatEntry, type ChatOffer, type HelpLink } from './chat-history';
+import { ChatHistory, type ActionTaken, type ChatEntry, type ChatOffer, type DoorOffer, type HelpLink } from './chat-history';
 import { DOOR_CHECK_MS, DOOR_WORDS, doorLang } from './door-words';
 import { suggest, type ChatNames, type Chip } from './chat-suggest';
 import { actionLabel, replyLang } from './action-label';
@@ -220,6 +220,7 @@ const PANEL_IDLE_MS = 2 * 60_000;
     .help-link:hover { background: var(--accent-hover); color: #fff; }
     button.help-link { border: none; cursor: pointer; font-family: inherit; }
     button.help-link:disabled { opacity: 0.6; cursor: default; }
+    button.help-link.secondary { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
     .offer-note { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.3rem; }
     .offer-note.err { color: var(--danger, #e5534b); }
     .next { margin-top: 0.45rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
@@ -293,8 +294,15 @@ const PANEL_IDLE_MS = 2 * 60_000;
                 }
                 @if (entry.offers?.length) {
                   <div class="help-links">
-                    @for (o of entry.offers!; track o.deviceId) {
+                    @for (o of doorOffers(entry); track o.deviceId) {
                       <button type="button" class="help-link" [disabled]="opening() === o.deviceId" (click)="openDoor(o, entry)">🚗 Open {{ o.name }}</button>
+                    }
+                    <!-- Yes and No to "Should I…?": only under the latest answer, while it can still be answered. -->
+                    @if ($last && !loading()) {
+                      @for (a of answerOffers(entry); track $index) {
+                        <button type="button" class="help-link" (click)="useSuggestion(a.yes)">{{ a.yes }}</button>
+                        <button type="button" class="help-link secondary" (click)="useSuggestion(a.no)">{{ a.no }}</button>
+                      }
                     }
                   </div>
                   @if (noteFor(entry); as n) { <div class="offer-note" [class.err]="n.failed" role="status">{{ n.text }}</div> }
@@ -436,10 +444,18 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   readonly openNote = signal<{ deviceId: number; text: string; failed: boolean } | null>(null);
   private openCheck?: ReturnType<typeof setTimeout>;
 
+  doorOffers(entry: ChatEntry): DoorOffer[] {
+    return (entry.offers ?? []).filter((o): o is DoorOffer => o.kind === 'open-garage');
+  }
+
+  answerOffers(entry: ChatEntry): Extract<ChatOffer, { kind: 'answer' }>[] {
+    return (entry.offers ?? []).filter((o): o is Extract<ChatOffer, { kind: 'answer' }> => o.kind === 'answer');
+  }
+
   /** How opening went, under the answer whose button it was. */
   noteFor(entry: ChatEntry): { text: string; failed: boolean } | null {
     const n = this.openNote();
-    return n && entry.offers?.some((o) => o.deviceId === n.deviceId) ? n : null;
+    return n && this.doorOffers(entry).some((o) => o.deviceId === n.deviceId) ? n : null;
   }
 
   /**
@@ -447,7 +463,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
    * it's followed: the door takes about 25 seconds, after which HomeHub reads the opener (MerossDriver's
    * confirmAfterMs), and the note says whether it really opened, in the language of the conversation.
    */
-  openDoor(o: ChatOffer, entry: ChatEntry): void {
+  openDoor(o: DoorOffer, entry: ChatEntry): void {
     const say = DOOR_WORDS[doorLang(entry.content)];
     if (this.opening() !== null || !confirm(say.confirm(o.name))) return;
     this.opening.set(o.deviceId);
@@ -863,7 +879,8 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
               } else if (event.type === 'action') {
                 actions.push(event.action);
               } else if (event.type === 'offers') {
-                offers = Array.isArray(event.offers) ? event.offers.filter((o: ChatOffer) => o?.kind === 'open-garage' && Number.isInteger(o.deviceId)) : [];
+                offers = Array.isArray(event.offers) ? event.offers.filter((o: ChatOffer) =>
+                  (o?.kind === 'open-garage' && Number.isInteger(o.deviceId)) || (o?.kind === 'answer' && typeof o.yes === 'string' && typeof o.no === 'string')) : [];
               } else if (event.type === 'help') {
                 help = { links: event.links, suggestions: event.suggestions, hint: event.hint };
               } else if (event.type === 'token') {
