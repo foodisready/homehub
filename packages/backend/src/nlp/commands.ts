@@ -1,5 +1,5 @@
 import { applyPower, assistantMaySwitch, isProtectedDevice, setSceneTimer, type PowerDevice } from '../devices/power';
-import { getHomeSettings } from '../home/home-settings';
+import { answered, clockAfter, duration, joinAnd, say, type SaidMessage } from '../messages/say';
 import { offerToOpen } from './offers';
 import { reply } from './replies';
 import { findDeviceByName, findDeviceGroup, findScene, normalize, type NamedScene } from './find-device';
@@ -140,10 +140,11 @@ export const isThermostat = (device: { driver_config?: string | null }) => {
  * thermostat on. The caller asks the question and keeps it for the yes (confirm.ts).
  */
 export interface ThermostatAsk { deviceIds: number[]; aliases: string[] }
-export type CommandResult = { response: string; actions: ActionTaken[]; ask?: ThermostatAsk };
+/** `message`: which message the response is (messages/catalog.ts), so it can be said in the command's language. */
+export type CommandResult = { response: string; actions: ActionTaken[]; ask?: ThermostatAsk; message?: SaidMessage };
 
 const askOff = (devices: PowerDevice[]): CommandResult => ({
-  response: `Should I turn off ${joinNames(devices.map((d) => d.alias))}?`,
+  response: say('confirm.ask.off', 'en', { names: devices.map((d) => d.alias), minutes: null }),
   actions: [],
   ask: { deviceIds: devices.map((d) => d.id).sort((a, b) => a - b), aliases: devices.map((d) => d.alias) },
 });
@@ -152,10 +153,10 @@ const askOff = (devices: PowerDevice[]): CommandResult => ({
 export const isGarageDoor = (device: { driver_type?: string | null }) => device.driver_type === 'meross';
 
 /** "Closing Garage Left." A door takes a while to move, and its sensor says so only once it's down. */
-export function doorReply(result: { response: string; actions: ActionTaken[] }, state: boolean) {
+export function doorReply(result: { response: string; actions: ActionTaken[]; message?: SaidMessage }, state: boolean) {
   const moved = result.actions.filter((a) => (a.result as { success?: boolean } | undefined)?.success).map((a) => String(a.args.alias));
   if (!moved.length || moved.length !== result.actions.length) return result;
-  return { ...result, response: `${state ? 'Opening' : 'Closing'} ${joinNames(moved)}.` };
+  return { ...result, ...answered(state ? 'door.opening' : 'door.closing', { devices: moved }) };
 }
 
 /**
@@ -174,33 +175,12 @@ export function findCameras(name: string): PowerDevice[] {
 }
 
 /** "10:45 AM", in the home's time zone: when something kept off can come back on. */
-export function clockIn(minutes: number, now = new Date()): string {
-  const at = new Date(now.getTime() + minutes * 60_000);
-  try {
-    return at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: getHomeSettings().timezone });
-  } catch {
-    return at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  }
-}
+export const clockIn = (minutes: number, now = new Date()): string => clockAfter(minutes, now);
 
-/** "Turned off Kitchen lights for 30 minutes. Motion and schedules won't turn them on before 10:45 AM." */
-export function keptOff(device: string, minutes: number, several: boolean): string {
-  return `Turned off ${device} for ${formatDuration(minutes)}. Motion and schedules won't turn ${several ? 'them' : 'it'} on before ${clockIn(minutes)}.`;
-}
+/** "1 hour 30 minutes". */
+export const formatDuration = (minutes: number): string => duration(minutes, 'en');
 
-export function formatDuration(minutes: number): string {
-  const unit = (count: number, name: string) => `${count} ${name}${count === 1 ? '' : 's'}`;
-  const hours = Math.floor(minutes / 60);
-  const rest  = minutes - hours * 60;
-  if (!hours) return unit(rest, 'minute');
-  return rest ? `${unit(hours, 'hour')} ${unit(rest, 'minute')}` : unit(hours, 'hour');
-}
-
-const joinNames = (names: string[]) =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-
-const leftAlone = (names: string[]) =>
-  names.length > 1 ? `${joinNames(names)} are protected, so I left them alone.` : `${names[0]} is protected, so I left it alone.`;
+const joinNames = (names: string[]) => joinAnd(names, 'en');
 
 /** Switches every device sharing a nickname. A protected device is left alone. */
 export async function runGroupCommand(
@@ -223,22 +203,20 @@ export async function runGroupCommand(
 
   const switched = allowed.filter((_, i) => results[i].status === 'fulfilled').map((d) => d.alias);
   const failed   = allowed.filter((_, i) => results[i].status === 'rejected').map((d) => d.alias);
-  const duration = minutes ? ` for ${formatDuration(minutes)}` : '';
   // Everything switched: the chosen reply. Anything partial keeps the plain account of what happened.
   if (switched.length && !failed.length && !protectedNames.length) {
-    const device = joinNames(switched);
     const plain = allowed.some((d) => isProtectedDevice(d));
-    if (state && !minutes && allowed.every(isCamera)) return { response: `Resumed ${device}.`, actions };
-    if (!minutes && allowed.every(isVacuum)) return { response: state ? `Starting ${device}.` : `Sending ${device} home.`, actions };
-    const response = minutes
-      ? (state ? reply('timer', { device, minutes: formatDuration(minutes) }, { plain }) : keptOff(device, minutes, switched.length > 1))
-      : reply(state ? 'on' : 'off', { device }, { plain });
-    return { response, actions };
+    if (state && !minutes && allowed.every(isCamera)) return { ...answered('power.resumed', { devices: switched }), actions };
+    if (!minutes && allowed.every(isVacuum)) return { ...answered(state ? 'power.vacuum_start' : 'power.vacuum_home', { devices: switched }), actions };
+    const said = minutes
+      ? (state ? answered('power.timer', { device: switched, minutes, verb: '' }, { plain }) : answered('power.kept_off', { device: switched, minutes, several: switched.length > 1, verb: '' }))
+      : answered(state ? 'power.on' : 'power.off', { device: switched, verb: '' }, { plain });
+    return { ...said, actions };
   }
   const response = [
-    switched.length ? `Turned ${action} ${joinNames(switched)}${duration}.` : '',
-    failed.length ? `I couldn't reach ${joinNames(failed)}.` : '',
-    protectedNames.length ? leftAlone(protectedNames) : '',
+    switched.length ? say('power.turned', 'en', { state: action, devices: switched, minutes: minutes ?? null }) : '',
+    failed.length ? say('power.unreached', 'en', { devices: failed }) : '',
+    protectedNames.length ? say('power.left_alone', 'en', { devices: protectedNames }) : '',
   ].filter(Boolean).join(' ');
   return { response, actions };
 }
@@ -248,27 +226,27 @@ async function runDoorCommand(command: PowerCommand): Promise<{ response: string
   const group = (findDeviceGroup(command.name) as unknown as PowerDevice[]).filter(isGarageDoor);
   if (group.length) {
     if (command.state && group.every((d) => !assistantMaySwitch(d, true))) {
-      return { response: offerToOpen(group) ? DOOR_OPEN_TAP : DOOR_OPEN_REFUSED, actions: [] };
+      return { ...answered(offerToOpen(group) ? 'door.open.tap' : 'door.open.refused'), actions: [] };
     }
     return doorReply(await runGroupCommand(group, command), command.state);
   }
   const match = findDeviceByName(command.name);
   if ('error' in match) {
-    return match.candidates ? { response: `Which one do you mean: ${match.candidates.join(', ')}?`, actions: [] } : null;
+    return match.candidates ? { ...answered('power.which', { names: match.candidates }), actions: [] } : null;
   }
   const device = match.device as unknown as PowerDevice;
   if (!isGarageDoor(device)) return null;
   if (command.state && !assistantMaySwitch(device, true)) {
-    return { response: offerToOpen([device]) ? DOOR_OPEN_TAP : DOOR_OPEN_REFUSED, actions: [] };
+    return { ...answered(offerToOpen([device]) ? 'door.open.tap' : 'door.open.refused'), actions: [] };
   }
   return doorReply(await runGroupCommand([device], command), command.state);
 }
 
 /** Why a garage door wasn't opened: closing is fine by voice or Chat, opening only from the dashboard, or in
  *  the app's Chat with the button it then offers (offers.ts). */
-export const DOOR_OPEN_REFUSED = "For safety, I won't open a garage door from here. Use its tile on the dashboard.";
+export const DOOR_OPEN_REFUSED = say('door.open.refused', 'en');
 /** The same in the app's Chat, where a button to open it is shown under the answer. */
-export const DOOR_OPEN_TAP = "For safety, I won't open a garage door from words alone. Tap the button below to open it, or use its tile on the dashboard.";
+export const DOOR_OPEN_TAP = say('door.open.tap', 'en');
 
 type SceneAction = PowerDevice & { scene_state: number; scene_play?: string | null; scene_volume?: number | null; scene_off_after?: number | null };
 
@@ -294,7 +272,7 @@ export function kindTag(device: { driver_type?: string | null }): { kind?: 'door
 }
 
 /** Said when voice or Chat is asked to pause a camera. It doesn't mention scenes, so it gives nothing away. */
-export const CAMERA_PAUSE_REFUSED = "For safety, I can't pause cameras that way.";
+export const CAMERA_PAUSE_REFUSED = say('camera.pause.refused', 'en');
 
 /**
  * Whether a scene run by voice or Chat may switch this device. Cameras can
@@ -373,8 +351,8 @@ async function runScene(asked: NamedScene, opts: { schedule?: boolean } = {}): P
   const ran = `Ran part of ${scene.name}.`;
   const response = [
     ran,
-    failed.length ? `I couldn't reach ${joinNames(failed)}.` : '',
-    protectedNames.length ? leftAlone(protectedNames) : '',
+    failed.length ? say('power.unreached', 'en', { devices: failed }) : '',
+    protectedNames.length ? say('power.left_alone', 'en', { devices: protectedNames }) : '',
     heldNames.length ? `${joinNames(heldNames)} ${heldNames.length === 1 ? 'is' : 'are'} being held, so I left ${heldNames.length === 1 ? 'it' : 'them'} as is.` : '',
   ].filter(Boolean).join(' ');
   return { response: withAlarm(response), actions };
@@ -433,7 +411,7 @@ export async function runPowerCommand(
   // "Pause the kitchen" pauses the kitchen's cameras, and nothing else.
   if (cameraCommand) group = group.filter(isCamera);
   if (group.length) {
-    if (!command.state && group.every(isCamera)) return { response: CAMERA_PAUSE_REFUSED, actions: [] };
+    if (!command.state && group.every(isCamera)) return { ...answered('camera.pause.refused'), actions: [] };
     // "Turn on the kitchen for 20 minutes": the timer's end would turn the thermostat off, so it's left as it is.
     if (command.state && command.minutes && group.some(isThermostat) && !group.every(isThermostat)) {
       const left = group.filter(isThermostat);
@@ -458,23 +436,20 @@ export async function runPowerCommand(
       const scene = command.state && !command.minutes ? findScene(command.name) : null;
       return scene ? runScene(scene) : null;
     }
-    return { response: `Which one do you mean: ${match.candidates.join(', ')}?`, actions: [] };
+    return { ...answered('power.which', { names: match.candidates }), actions: [] };
   }
 
   const device = match.device as unknown as PowerDevice;
   if (cameraCommand && !isCamera(device)) return null;
-  if (!command.state && isCamera(device)) return { response: CAMERA_PAUSE_REFUSED, actions: [] };
+  if (!command.state && isCamera(device)) return { ...answered('camera.pause.refused'), actions: [] };
   if (!command.state && isThermostat(device)) return askOff([device]);
   if (command.minutes && isThermostat(device)) {
     return { response: `${device.alias} doesn't take a timer: its end would turn it off, stopping the heating and cooling. Say “turn on ${device.alias}” without a time.`, actions: [] };
   }
   if (!assistantMaySwitch(device, command.state)) {
     // "Turn on Garage Left" is opening it: in the app's Chat, a button to tap (offers.ts).
-    if (command.state && isGarageDoor(device) && offerToOpen([device])) return { response: DOOR_OPEN_TAP, actions: [] };
-    return {
-      response: `${device.alias} is protected, so Chat won't switch it. Use its tile on the dashboard.`,
-      actions:  [],
-    };
+    if (command.state && isGarageDoor(device) && offerToOpen([device])) return { ...answered('door.open.tap'), actions: [] };
+    return { ...answered('power.protected', { device: device.alias }), actions: [] };
   }
 
   const { state, minutes } = command;
@@ -484,17 +459,16 @@ export async function runPowerCommand(
     await applyPower(device, state, minutes);
   } catch (err: any) {
     return {
-      response: `I couldn't reach ${device.alias}.`,
+      ...answered('power.unreached', { devices: [device.alias] }),
       actions:  [{ tool: 'set_power_state', args, result: { error: err.message } }],
     };
   }
 
   const plain = isProtectedDevice(device);
-  if (state && !minutes && isCamera(device)) return { response: `Resumed ${device.alias}.`, actions: [{ tool: 'set_power_state', args, result: { success: true, ...args, ...kindTag(device) } }] };
-  return {
-    response: minutes
-      ? (state ? reply('timer', { device: device.alias, minutes: formatDuration(minutes) }, { plain }) : keptOff(device.alias, minutes, false))
-      : reply(state ? 'on' : 'off', { device: device.alias }, { plain }),
-    actions:  [{ tool: 'set_power_state', args, result: { success: true, ...args, ...kindTag(device) } }],
-  };
+  const done: ActionTaken[] = [{ tool: 'set_power_state', args, result: { success: true, ...args, ...kindTag(device) } }];
+  if (state && !minutes && isCamera(device)) return { ...answered('power.resumed', { devices: [device.alias] }), actions: done };
+  const said = minutes
+    ? (state ? answered('power.timer', { device: device.alias, minutes, verb: '' }, { plain }) : answered('power.kept_off', { device: device.alias, minutes, several: false, verb: '' }))
+    : answered(state ? 'power.on' : 'power.off', { device: device.alias, verb: '' }, { plain });
+  return { ...said, actions: done };
 }

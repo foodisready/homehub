@@ -16,6 +16,7 @@
  * (they're exact about "tắt", "熄" and "turn of"), and from the model only when they don't. A garage
  * door is only ever closed, and cameras are never paused this way, as everywhere else in Chat.
  */
+import { say } from '../messages/say';
 import { offerAnswer, offerToOpen } from './offers';
 import { getDb } from '../db';
 import type { PowerDevice } from '../devices/power';
@@ -222,90 +223,22 @@ function listNames(all: string[], lang: Lang): string {
 /** "Should I turn off My office lamp?", in the language the command was given in. */
 export function askText(p: Proposal): string {
   const names = listNames(p.names ?? p.aliases, p.lang);
-  if (p.scene) {
-    switch (p.lang) {
-      case 'vi': return `Có phải bạn muốn chạy ${names} không? Nó sẽ bật báo động.`;
-      case 'yue': return `係咪要行${names}？會開埋警報。`;
-      case 'zh': return `要运行${names}吗？会同时打开警报。`;
-      default: return `Should I run ${names}? It arms the alarm.`;
-    }
-  }
-  if (p.temperature) {
-    // In words, as a speaker would say it: "69°F" is read "69 F".
-    const { value: n, unit } = p.temperature;
-    switch (p.lang) {
-      case 'vi': return `Có phải bạn muốn chỉnh ${names} đến ${n} độ ${unit} không?`;
-      case 'yue': return `係咪要將${names}調到${unit === 'F' ? '華氏' : '攝氏'}${n}度？`;
-      case 'zh': return `要把${names}调到${unit === 'F' ? '华氏' : '摄氏'}${n}度吗？`;
-      default: return `Should I set ${names} to ${n} degrees${unit === 'F' ? ' Fahrenheit' : ' Celsius'}?`;
-    }
-  }
-  const verb = p.door ? 'close' : p.state ? 'on' : 'off';
-  const minutes = p.minutes;
-  switch (p.lang) {
-    // Said aloud, "Bật đèn bếp?" and "Turn on Porch light?" sound like HomeHub doing it, not
-    // asking: the voice doesn't rise at the end. So they ask in words, as 係咪 and 吗 already do.
-    case 'vi': {
-      const v = { close: 'đóng', on: 'bật', off: 'tắt' }[verb];
-      return `Có phải bạn muốn ${v} ${names}${minutes ? ` trong ${minutes} phút` : ''} không?`;
-    }
-    case 'yue': {
-      const v = { close: '閂', on: '開', off: '熄' }[verb];
-      return `係咪要${v}${names}${minutes ? `${minutes}分鐘` : ''}？`;
-    }
-    case 'zh': {
-      const v = { close: '关上', on: '打开', off: '关掉' }[verb];
-      return `要${v}${names}${minutes ? `${minutes}分钟` : ''}吗？`;
-    }
-    default: {
-      const v = { close: 'close', on: 'turn on', off: 'turn off' }[verb];
-      return `Should I ${v} ${names}${minutes ? ` for ${minutes} minutes` : ''}?`;
-    }
-  }
+  if (p.scene) return say('confirm.ask.scene_arms', p.lang, { names });
+  // In words, as a speaker would say it: "69°F" is read "69 F".
+  if (p.temperature) return say(p.temperature.unit === 'F' ? 'confirm.ask.temperature_f' : 'confirm.ask.temperature_c', p.lang, { names, n: p.temperature.value });
+  // Said aloud, "Bật đèn bếp?" and "Turn on Porch light?" sound like HomeHub doing it, not asking: the voice
+  // doesn't rise at the end. So they ask in words, as 係咪 and 吗 already do.
+  const id = p.door ? 'confirm.ask.close' : p.state ? 'confirm.ask.on' : 'confirm.ask.off';
+  return say(id, p.lang, { names, minutes: p.minutes ?? null });
 }
 
-const REFUSED: Record<'door-open' | 'camera-pause', Record<Lang, string>> = {
-  'door-open': {
-    en:  "For safety, I won't open a garage door from here. Use its tile on the dashboard.",
-    vi:  'Vì an toàn, tôi không mở cửa ga-ra từ đây. Hãy dùng nút của nó trên trang chủ.',
-    yue: '為咗安全，我唔會喺度開車房門。請用主頁上面個掣。',
-    zh:  '为了安全，我不会在这里打开车库门。请用主页上的按钮。',
-  },
-  'camera-pause': {
-    en:  "For safety, I can't pause cameras that way.",
-    vi:  'Vì an toàn, tôi không thể tạm dừng camera theo cách này.',
-    yue: '為咗安全，我唔可以咁樣暫停鏡頭。',
-    zh:  '为了安全，我不能这样暂停摄像头。',
-  },
-};
-
-export const refusedText = (r: Extract<Reading, { kind: 'refuse' }>) => REFUSED[r.why][r.lang];
-
-const DOOR_TAP: Record<Lang, string> = {
-  en:  "For safety, I won't open a garage door from words alone. Tap the button below to open it, or use its tile on the dashboard.",
-  vi:  'Vì an toàn, tôi không mở cửa ga-ra chỉ từ lời nói. Bấm nút bên dưới để mở, hoặc dùng nút của nó trên trang chủ.',
-  yue: '為咗安全，我唔會淨係聽講就開車房門。㩒下面個掣就開到，或者用主頁上面個掣。',
-  zh:  '为了安全，我不会只凭一句话就打开车库门。点下面的按钮就能打开，或者用主页上的按钮。',
-};
+/** Why it won't, for voice and Siri: nothing to tap there. */
+export const refusedText = (r: Extract<Reading, { kind: 'refuse' }>) => say(r.why === 'door-open' ? 'door.open.refused' : 'camera.pause.refused', r.lang);
 
 /** The refusal for Chat: opening a garage door the AI read offers its button in the app (offers.ts). */
 export function refusalReply(r: Extract<Reading, { kind: 'refuse' }>): string {
-  return r.why === 'door-open' && r.doors?.length && offerToOpen(r.doors) ? DOOR_TAP[r.lang] : refusedText(r);
+  return r.why === 'door-open' && r.doors?.length && offerToOpen(r.doors) ? say('door.open.tap', r.lang) : refusedText(r);
 }
-
-const NOTHING_DONE: Record<Lang, string> = {
-  en:  'OK, I left everything as it was.',
-  vi:  'Được, tôi không thay đổi gì.',
-  yue: '好，我乜都冇改。',
-  zh:  '好的，我什么都没改。',
-};
-
-const REMEMBERED: Record<Lang, (phrase: string) => string> = {
-  en:  (p) => `Next time I'll know "${p}".`,
-  vi:  (p) => `Lần sau tôi sẽ hiểu "${p}".`,
-  yue: (p) => `下次我會記得「${p}」。`,
-  zh:  (p) => `下次我会记得“${p}”。`,
-};
 
 // ── The answer ──────────────────────────────────────────────────
 
@@ -405,11 +338,11 @@ export async function confirm(p: Proposal): Promise<Confirmed> {
     : inLanguage(done, { lang: p.lang, state: p.state, name: listNames(p.names ?? p.aliases, p.lang), verb: p.door ? 'đóng' : undefined,
       // 開咗廚房燈，三十分鐘後熄: the timer said, as the rules say it.
       ...(p.state && p.minutes ? { minutes: p.minutes } : {}) });
-  const response = learned ? `${said.response} ${REMEMBERED[p.lang](learned)}` : said.response;
+  const response = learned ? `${said.response} ${say('confirm.remembered', p.lang, { phrase: learned })}` : said.response;
   return { response, actions: done.actions, learned };
 }
 
-export const declined = (p: Proposal) => NOTHING_DONE[p.lang];
+export const declined = (p: Proposal) => say('confirm.nothing_done', p.lang);
 
 /** Whether two proposals mean the same thing: for tests and the command test set. */
 export const sameProposal = (p: Proposal, aliases: string[], state: boolean) =>

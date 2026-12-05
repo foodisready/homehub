@@ -13,7 +13,8 @@
  * The switching itself is the English rules' (runPowerCommand), so protected devices, garage
  * doors (closed, never opened) and cameras behave exactly as when typed in English.
  */
-import { CAMERA_PAUSE_REFUSED, DOOR_OPEN_REFUSED, DOOR_OPEN_TAP, isGarageDoor, parseDuration, runPowerCommand, type ThermostatAsk } from './commands';
+import { say, type SaidMessage } from '../messages/say';
+import { isGarageDoor, parseDuration, runPowerCommand, type ThermostatAsk } from './commands';
 import { findDeviceByName, findDeviceGroup, listDeviceNames, listSceneNames, normalize } from './find-device';
 import type { ActionTaken } from './nlp.service';
 import { getDb } from '../db';
@@ -334,70 +335,45 @@ const succeeded = (a: ActionTaken) => (a.result as { success?: boolean } | undef
 const aliasOf = (a: ActionTaken) => String(a.args.alias);
 const listOf = (names: string[], lang: NativeLang) => names.join(lang === 'vi' ? ', ' : '、');
 
-const SAY = {
-  vi: {
-    done:       (c: NativeCommand, name: string) => `Đã ${c.verb ?? (c.state ? 'bật' : 'tắt')} ${name}.`,
-    timer:      (c: NativeCommand, name: string, m: number) => `Đã ${c.verb ?? 'bật'} ${name} trong ${[Math.floor(m / 60) && `${Math.floor(m / 60)} tiếng`, m % 60 && `${m % 60} phút`].filter(Boolean).join(' ')}.`,
-    keptOff:    (c: NativeCommand, name: string, m: number) => `Đã ${c.verb ?? 'tắt'} ${name}. Trong ${[Math.floor(m / 60) && `${Math.floor(m / 60)} tiếng`, m % 60 && `${m % 60} phút`].filter(Boolean).join(' ')} tới, cảm biến và lịch sẽ không bật lại.`,
-    closing:    (name: string) => `Đang đóng ${name}.`,
-    unreached:  (names: string) => `Không kết nối được ${names}.`,
-    which:      (names: string) => `Ý bạn là cái nào: ${names}?`,
-    protected:  (name: string) => `${name} được bảo vệ, nên tôi không bật tắt nó từ đây. Hãy dùng nút của nó trên trang chủ.`,
-    doorOpen:   'Vì an toàn, tôi không mở cửa ga-ra từ đây. Hãy dùng nút của nó trên trang chủ.',
-    doorOpenTap: 'Vì an toàn, tôi không mở cửa ga-ra chỉ từ lời nói. Bấm nút bên dưới để mở, hoặc dùng nút của nó trên trang chủ.',
-    cameraStop: 'Vì an toàn, tôi không thể tạm dừng camera theo cách này.',
-  },
-  yue: {
-    done:       (c: NativeCommand, name: string) => `${c.state ? '開' : '熄'}咗${name}。`,
-    timer:      (_c: NativeCommand, name: string, m: number) => `開咗${name}，${m >= 60 ? `${Math.floor(m / 60)}個鐘${m % 60 ? `${m % 60}分鐘` : ''}` : `${m}分鐘`}之後熄。`,
-    keptOff:    (_c: NativeCommand, name: string, m: number) => `熄咗${name}，${m >= 60 ? `${Math.floor(m / 60)}個鐘${m % 60 ? `${m % 60}分鐘` : ''}` : `${m}分鐘`}內感應器同時間表都唔會再開。`,
-    closing:    (name: string) => `閂緊${name}。`,
-    unreached:  (names: string) => `連唔到${names}。`,
-    which:      (names: string) => `你指邊個：${names}？`,
-    protected:  (name: string) => `${name}受保護，我唔會喺度開關佢。請用主頁上面個掣。`,
-    doorOpen:   '為咗安全，我唔會喺度開車房門。請用主頁上面個掣。',
-    doorOpenTap: '為咗安全，我唔會淨係聽講就開車房門。㩒下面個掣就開到，或者用主頁上面個掣。',
-    cameraStop: '為咗安全，我唔可以咁樣暫停鏡頭。',
-  },
-  zh: {
-    done:       (c: NativeCommand, name: string) => `已${c.state ? '打开' : '关掉'}${name}。`,
-    timer:      (_c: NativeCommand, name: string, m: number) => `已打开${name}，${m >= 60 ? `${Math.floor(m / 60)}小时${m % 60 ? `${m % 60}分钟` : ''}` : `${m}分钟`}后关掉。`,
-    keptOff:    (_c: NativeCommand, name: string, m: number) => `已关掉${name}，${m >= 60 ? `${Math.floor(m / 60)}小时${m % 60 ? `${m % 60}分钟` : ''}` : `${m}分钟`}内感应器和时间表都不会再打开。`,
-    closing:    (name: string) => `正在关${name}。`,
-    unreached:  (names: string) => `连不上${names}。`,
-    which:      (names: string) => `你是指哪一个：${names}？`,
-    protected:  (name: string) => `${name}受保护，我不会在这里开关它。请用主页上的按钮。`,
-    doorOpen:   '为了安全，我不会在这里打开车库门。请用主页上的按钮。',
-    doorOpenTap: '为了安全，我不会只凭一句话就打开车库门。点下面的按钮就能打开，或者用主页上的按钮。',
-    cameraStop: '为了安全，我不能这样暂停摄像头。',
-  },
-};
-
-/** The English rules' answer, said in the command's language. Anything without a translation stays as it was. */
-export function inLanguage(result: Handled, command: NativeCommand): Handled {
-  const say = SAY[command.lang];
-  const { response, actions } = result;
+/**
+ * The English rules' answer, said in the command's language, by which message it was (messages/catalog.ts),
+ * with the name as it was said (廚房燈) and the Vietnamese verb as said (mở, bật). Anything that isn't a
+ * catalog message, or has no translation yet, stays as it was.
+ */
+export function inLanguage(result: Handled & { message?: SaidMessage }, command: NativeCommand): Handled {
+  const lang = command.lang;
+  const { response, actions, message } = result;
+  // The Vietnamese verb: as said, or bật and tắt.
+  const verb = (on: boolean) => (lang === 'vi' ? command.verb ?? (on ? 'bật' : 'tắt') : '');
+  const done = (name: string) => say(command.state ? 'power.on' : 'power.off', lang, { device: name, verb: verb(command.state) });
   if (actions.length) {
     const ok = actions.filter(succeeded), failed = actions.filter((a) => !succeeded(a));
     if (!failed.length) {
-      if (/^Closing /.test(response)) return { response: say.closing(command.name), actions };
+      if (message?.id === 'door.closing') return { response: say('door.closing', lang, { devices: command.name }), actions };
       // A run of protected devices left alone, or a scene's alarm, is explained only in English.
       if (/protected|\barm(ing)? the alarm\b|^The alarm is\b| The alarm is\b/.test(response)) return result;
-      return { response: command.minutes ? (command.state ? say.timer : say.keptOff)(command, command.name, command.minutes) : say.done(command, command.name), actions };
+      if (command.minutes) {
+        const id = command.state ? 'power.timer' : 'power.kept_off';
+        return { response: say(id, lang, { device: command.name, minutes: command.minutes, several: false, verb: verb(command.state) }), actions };
+      }
+      return { response: done(command.name), actions };
     }
     const parts = [
-      ok.length ? say.done(command, listOf(ok.map(aliasOf), command.lang)) : '',
-      say.unreached(listOf(failed.map(aliasOf), command.lang)),
+      ok.length ? done(listOf(ok.map(aliasOf), lang)) : '',
+      say('power.unreached', lang, { devices: failed.map(aliasOf) }),
     ];
-    return { response: parts.filter(Boolean).join(command.lang === 'vi' ? ' ' : ''), actions };
+    return { response: parts.filter(Boolean).join(lang === 'vi' ? ' ' : ''), actions };
   }
-  if (response === DOOR_OPEN_REFUSED) return { response: say.doorOpen, actions };
-  if (response === DOOR_OPEN_TAP) return { response: say.doorOpenTap, actions };
-  if (response === CAMERA_PAUSE_REFUSED) return { response: say.cameraStop, actions };
-  const which = response.match(/^Which one do you mean: (.*)\?$/);
-  if (which) return { response: say.which(which[1]), actions };
-  const guarded = response.match(/^(.+) is protected, so Chat won’?'?t switch it/);
-  if (guarded) return { response: say.protected(guarded[1]), actions };
+  switch (message?.id) {
+    case 'door.open.refused':
+    case 'door.open.tap':
+    case 'camera.pause.refused':
+      return { response: say(message.id, lang), actions };
+    case 'power.which':
+      return { response: say('power.which', lang, { names: message.params?.names ?? [] }), actions };
+    case 'power.protected':
+      return { response: say('power.protected', lang, { device: message.params?.device ?? '' }), actions };
+  }
   return result;
 }
 

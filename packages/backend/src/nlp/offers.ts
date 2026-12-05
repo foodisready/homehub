@@ -9,20 +9,19 @@
  * have nothing to tap, never get one.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { say } from '../messages/say';
+import type { Lang } from '../language/lang';
 
 export type ChatOffer =
   | { kind: 'open-garage'; deviceId: number; name: string }
   /** Chat asked "Should I…?": buttons that send the yes or the no, in the question's language. */
   | { kind: 'answer'; yes: string; no: string };
 
-const ANSWERS = { en: ['Yes', 'No'], yue: ['係', '唔係'], zh: ['是', '不是'], vi: ['Có', 'Không'] } as const;
-
 /** Offers Yes and No buttons for the question just asked (confirm.ts setPending), in its language. */
-export function offerAnswer(lang: keyof typeof ANSWERS): void {
+export function offerAnswer(lang: Lang): void {
   const list = store.getStore();
   if (!list || list.some((o) => o.kind === 'answer')) return;
-  const [yes, no] = ANSWERS[lang] ?? ANSWERS.en;
-  list.push({ kind: 'answer', yes, no });
+  list.push({ kind: 'answer', yes: say('answer.yes', lang), no: say('answer.no', lang) });
 }
 
 const store = new AsyncLocalStorage<ChatOffer[]>();
