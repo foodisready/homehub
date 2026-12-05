@@ -139,7 +139,8 @@ describe('Did you mean…?', () => {
       assert.deepEqual([p.state, p.door], [false, true]);
       assert.equal(c.askText(p), 'Có phải bạn muốn đóng Garage Left không?');
       const open = c.propose('Mở cửa ga-ra', form({ action: 'open', devices: ['Garage Left'], lang: 'vi' }));
-      assert.deepEqual(open, { kind: 'refuse', why: 'door-open', lang: 'vi' });
+      assert.deepEqual(open && { ...open, doors: undefined }, { kind: 'refuse', why: 'door-open', lang: 'vi', doors: undefined });
+      assert.deepEqual((open as { doors?: { alias: string }[] }).doors?.map((d) => d.alias), ['Garage Left'], 'for Chat to offer its button');
       assert.match(c.refusedText(open as never), /không mở cửa ga-ra/);
       // "On" for a door is open too.
       assert.equal(c.propose('garage thing on', form({ action: 'on', devices: ['Garage Left'] }))?.kind, 'refuse');

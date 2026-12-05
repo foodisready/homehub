@@ -266,7 +266,7 @@ async function runDoorCommand(command: PowerCommand): Promise<{ response: string
 
 /** Why a garage door wasn't opened: closing is fine by voice or Chat, opening only from the dashboard, or in
  *  the app's Chat with the button it then offers (offers.ts). */
-export const DOOR_OPEN_REFUSED = "For safety, I won't open a garage door from here. Use its tile on the dashboard. I can close it.";
+export const DOOR_OPEN_REFUSED = "For safety, I won't open a garage door from here. Use its tile on the dashboard.";
 /** The same in the app's Chat, where a button to open it is shown under the answer. */
 export const DOOR_OPEN_TAP = "For safety, I won't open a garage door from words alone. Tap the button below to open it, or use its tile on the dashboard.";
 

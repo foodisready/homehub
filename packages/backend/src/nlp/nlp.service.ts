@@ -46,7 +46,7 @@ import { durationAtEnd, hasChinese, MANDARIN, runNativeCommand } from './native-
 import { recordCommand } from './command-log';
 import { looksLikeToolCall, toolArguments, toolCallInText } from './tool-args';
 import { asksForLater, primeRewrite, rewriteMessage } from './rewrite';
-import { answerKind, askText, confirm, declined, isPending, propose, refusedText, setPending, takePending, type Lang, type Proposal } from './confirm';
+import { answerKind, askText, confirm, declined, isPending, propose, refusalReply, refusedText, setPending, takePending, type Lang, type Proposal } from './confirm';
 import { understandPrompt, understandWithClaude, understandWithOllama, type HomeNames, type UnderstandResult } from './understand';
 import { CLAUDE_LABEL, claudeErrorText, claudeInUse, recordClaudeFailure, recordClaudeUse } from './ai-choice';
 import { chatWithClaude, ClaudeChatError } from './claude-chat';
@@ -948,7 +948,7 @@ async function byForm(text: string, who: string): Promise<Handled & { lang?: nev
   const reading = propose(text, read.understanding);
   logger.info({ ms: read.ms, read: read.understanding, reading: reading?.kind ?? null }, 'NLP form');
   if (!reading) return read.understanding ? { lang: read.understanding.lang } : null;
-  if (reading.kind === 'refuse') return { response: refusedText(reading), actions: [] };
+  if (reading.kind === 'refuse') return { response: refusalReply(reading), actions: [] };
   setPending(who, reading.proposal);
   return { response: askText(reading.proposal), actions: [] };
 }
@@ -1133,7 +1133,7 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
     const reading = propose(text, { action: String(args.state) === 'on' ? 'on' : 'off', devices, scene: null, minutes, lang: lang ?? 'en' });
     if (!reading) return { error: 'Nothing there can be switched.' };
     if (reading.kind === 'refuse') {
-      asked = { response: refusedText(reading), actions: [] };
+      asked = { response: refusalReply(reading), actions: [] };
       return { error: 'HomeHub doesn’t do that from chat or voice.' };
     }
     setPending(who, reading.proposal);

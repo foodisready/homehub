@@ -16,7 +16,7 @@
  * (they're exact about "tắt", "熄" and "turn of"), and from the model only when they don't. A garage
  * door is only ever closed, and cameras are never paused this way, as everywhere else in Chat.
  */
-import { offerAnswer } from './offers';
+import { offerAnswer, offerToOpen } from './offers';
 import { getDb } from '../db';
 import type { PowerDevice } from '../devices/power';
 import { doorReply, isCamera, isGarageDoor, isThermostat, isVacuum, parseDoorCommand, parsePowerCommand, runGroupCommand } from './commands';
@@ -57,7 +57,7 @@ export function sceneProposal(scene: { id: number; name: string }, lang: Lang, t
 export type Reading =
   | { kind: 'ask'; proposal: Proposal }
   /** Something HomeHub won't do from Chat or voice, whatever was meant. */
-  | { kind: 'refuse'; why: 'door-open' | 'camera-pause'; lang: Lang };
+  | { kind: 'refuse'; why: 'door-open' | 'camera-pause'; lang: Lang; doors?: { id: number; alias: string }[] };
 
 // ── What the rules can read, even of a name they don't know ─────
 
@@ -160,7 +160,7 @@ export function propose(text: string, u: Understanding | null): Reading | null {
   const doors = rows.filter(isGarageDoor);
   // A garage door together with lights isn't one thing to ask about.
   if (doors.length && doors.length !== rows.length) return null;
-  if (doors.length && state) return { kind: 'refuse', why: 'door-open', lang };
+  if (doors.length && state) return { kind: 'refuse', why: 'door-open', lang, doors: doors.map((d) => ({ id: d.id, alias: d.alias })) };
   if (!state && rows.some(isCamera)) return { kind: 'refuse', why: 'camera-pause', lang };
 
   return {
@@ -266,10 +266,10 @@ export function askText(p: Proposal): string {
 
 const REFUSED: Record<'door-open' | 'camera-pause', Record<Lang, string>> = {
   'door-open': {
-    en:  "For safety, I won't open a garage door from here. Use its tile on the dashboard. I can close it.",
-    vi:  'Vì an toàn, tôi không mở cửa ga-ra từ đây. Hãy dùng nút của nó trên trang chủ. Tôi có thể đóng cửa.',
-    yue: '為咗安全，我唔會喺度開車房門。請用主頁上面個掣。我可以幫你閂。',
-    zh:  '为了安全，我不会在这里打开车库门。请用主页上的按钮。我可以帮你关上。',
+    en:  "For safety, I won't open a garage door from here. Use its tile on the dashboard.",
+    vi:  'Vì an toàn, tôi không mở cửa ga-ra từ đây. Hãy dùng nút của nó trên trang chủ.',
+    yue: '為咗安全，我唔會喺度開車房門。請用主頁上面個掣。',
+    zh:  '为了安全，我不会在这里打开车库门。请用主页上的按钮。',
   },
   'camera-pause': {
     en:  "For safety, I can't pause cameras that way.",
@@ -280,6 +280,18 @@ const REFUSED: Record<'door-open' | 'camera-pause', Record<Lang, string>> = {
 };
 
 export const refusedText = (r: Extract<Reading, { kind: 'refuse' }>) => REFUSED[r.why][r.lang];
+
+const DOOR_TAP: Record<Lang, string> = {
+  en:  "For safety, I won't open a garage door from words alone. Tap the button below to open it, or use its tile on the dashboard.",
+  vi:  'Vì an toàn, tôi không mở cửa ga-ra chỉ từ lời nói. Bấm nút bên dưới để mở, hoặc dùng nút của nó trên trang chủ.',
+  yue: '為咗安全，我唔會淨係聽講就開車房門。㩒下面個掣就開到，或者用主頁上面個掣。',
+  zh:  '为了安全，我不会只凭一句话就打开车库门。点下面的按钮就能打开，或者用主页上的按钮。',
+};
+
+/** The refusal for Chat: opening a garage door the AI read offers its button in the app (offers.ts). */
+export function refusalReply(r: Extract<Reading, { kind: 'refuse' }>): string {
+  return r.why === 'door-open' && r.doors?.length && offerToOpen(r.doors) ? DOOR_TAP[r.lang] : refusedText(r);
+}
 
 const NOTHING_DONE: Record<Lang, string> = {
   en:  'OK, I left everything as it was.',

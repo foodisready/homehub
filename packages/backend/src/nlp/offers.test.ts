@@ -112,3 +112,19 @@ describe('Yes and No buttons when Chat asks', () => {
     takePending('user:1');
   });
 });
+
+describe('A garage door the AI read as "open"', () => {
+  it('offers its button too, and never says "I can close it" to someone asking to open', async () => {
+    const { propose, refusalReply, refusedText } = await import('./confirm');
+    const reading = propose('開咗邊車房門', { action: 'open', devices: ['Garage Left'], scene: null, minutes: null, lang: 'yue' });
+    assert.equal(reading?.kind, 'refuse');
+    if (reading?.kind !== 'refuse') return;
+    const offers: ChatOffer[] = [];
+    const said = await collectingOffers(offers, async () => refusalReply(reading));
+    assert.equal(said, '為咗安全，我唔會淨係聽講就開車房門。㩒下面個掣就開到，或者用主頁上面個掣。');
+    assert.deepEqual(offers, [{ kind: 'open-garage', deviceId: door, name: 'Garage Left' }]);
+    // Voice and Siri: the plain refusal, with nothing about closing.
+    assert.equal(refusalReply(reading), '為咗安全，我唔會喺度開車房門。請用主頁上面個掣。');
+    assert.doesNotMatch(refusedText(reading), /閂/);
+  });
+});

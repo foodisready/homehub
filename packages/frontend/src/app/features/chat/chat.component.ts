@@ -658,10 +658,10 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   private readonly names = signal<ChatNames | null>(null);
   private namesAt = 0;
   private readonly recent = signal<string[]>([]);
-  /** The latest answer asks "Should I…?" and offers Yes and No: nothing else is offered meanwhile. */
+  /** The latest answer offers its own buttons (Yes and No, or Open Garage Left): nothing else is offered meanwhile. */
   readonly asking = computed(() => {
     const last = this.entries().at(-1);
-    return last?.role === 'assistant' && this.answerOffers(last).length > 0;
+    return last?.role === 'assistant' && (last.offers?.length ?? 0) > 0;
   });
 
   readonly chips = computed<Chip[]>(() => {
