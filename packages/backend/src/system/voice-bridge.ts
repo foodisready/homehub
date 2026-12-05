@@ -161,6 +161,26 @@ export function setChime(input: unknown): Chime {
   return input as Chime;
 }
 
+const FALSE_WAKE_KEY = 'voice_false_wake_days';
+/** How long wakes that came to nothing are kept on this computer for retraining the wake words; 0 is off. */
+export const FALSE_WAKE_DAYS = [0, 7, 14, 30] as const;
+
+/** Days to keep false wakes (0: off, the default). The bridge reads it every 10 seconds, without restarting. */
+export function getFalseWakeDays(): number {
+  const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(FALSE_WAKE_KEY) as { value: string } | undefined;
+  const n = Number(row?.value);
+  return (FALSE_WAKE_DAYS as readonly number[]).includes(n) ? n : 0;
+}
+
+/** Sets it. 0 has the bridge delete every clip kept. */
+export function setFalseWakeDays(input: unknown): number {
+  if (!Number.isInteger(input) || !(FALSE_WAKE_DAYS as readonly number[]).includes(input as number)) {
+    throw new Error(`days must be one of: ${FALSE_WAKE_DAYS.join(', ')}`);
+  }
+  getDb().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(FALSE_WAKE_KEY, String(input));
+  return input as number;
+}
+
 /** The chime to send with an announcement, or undefined for none. */
 export const announcementChime = (): typeof CHIMES[number] | undefined => { const c = getChime(); return c === 'none' ? undefined : c; };
 

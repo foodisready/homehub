@@ -15,6 +15,7 @@ import warnings
 from . import __version__, config as cfg
 from .homehub import HomeHub, HomeHubError
 from .pipeline import answer
+from .false_wakes import FalseWakes
 from .recordings import RecordingServer, hearer
 from .replies import ReplyCache, ReplyServer, speak_with
 from .speakers import OneAnswers, SpeakerLink, Speakers
@@ -87,11 +88,13 @@ async def main() -> int:
     speak = speak_with(replies, ReplyCache(conf.reply_cache_dir), voices)
     # Recordings from a Siri Shortcut, sent on by HomeHub (recordings.py), and speech for HomeHub to play on
     # its Sonos speakers (a page). Never stops the speakers.
+    # Wakes that came to nothing, kept for retraining the wake words while Settings says so (off at first).
+    false_wakes = FalseWakes(conf.false_wakes_dir or 'false-wakes')
     recordings = None
     if conf.recording_port:
         try:
             recordings = RecordingServer(conf.recording_port, conf.internal_key,
-                                         hearer(listener, ears, vi_ears, homehub), speak=speak)
+                                         hearer(listener, ears, vi_ears, homehub), speak=speak, false_wakes=false_wakes)
         except OSError as e:
             log.warning('Siri recordings can\'t be heard: port %d: %s', conf.recording_port, e.strerror)
     log.info('HomeHub at %s knows %d device and scene names', conf.homehub_url, len(homehub.refresh_names()))
@@ -105,6 +108,7 @@ async def main() -> int:
             s, lambda audio, spoke, asked=None, prefer=None, wake='': answer(audio, spoke, listener, homehub, ears, asked, vi_ears, prefer,
                                                                           made[0].name if made else s.label, wake),
             speak, listed, on_change=lambda: speakers.changed.set(), one_answers=one_answers, languages=languages,
+            false_wakes=false_wakes,
         ))
         return made[0]
 
@@ -138,6 +142,7 @@ async def main() -> int:
         await names_changed(res.get('namesVersion'))
         start_announcements(res.get('announcements'))
         await speakers.apply(res.get('speakers'))
+        false_wakes.set_days(res.get('falseWakeDays'))
         homehub.asking = [a for a in res.get('asking') or [] if isinstance(a, dict)]
         return bool(res.get('version')) and res['version'] != config_version
 

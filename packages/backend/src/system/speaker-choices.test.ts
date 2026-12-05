@@ -99,4 +99,12 @@ describe('a speaker\'s wake words and sensitivity', () => {
     report({ ...VOICE_PE, volume: 140 });
     assert.equal(settingsSpeakers()[0].volume, undefined);
   });
+  it('keeps false wakes only for the days chosen, off at first', () => {
+    assert.equal(bridge.getFalseWakeDays(), 0);
+    assert.equal(bridge.setFalseWakeDays(14), 14);
+    assert.equal(bridge.getFalseWakeDays(), 14);
+    for (const bad of [5, '14', true, null, -1]) assert.throws(() => bridge.setFalseWakeDays(bad), /days must be one of/, String(bad));
+    bridge.setFalseWakeDays(0);
+    assert.equal(bridge.getFalseWakeDays(), 0);
+  });
 });

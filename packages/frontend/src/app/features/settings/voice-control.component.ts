@@ -31,7 +31,10 @@ interface VoiceSettings {
   maxWakeWords?: number; wakeWordLimits?: { min: number; max: number };
   /** The sound before announcements. From v0.3.76. */
   chime?: string;
+  /** Days to keep wakes that came to nothing, for retraining the wake words (0: off), and the choices. After v0.4.9. */
+  falseWakeDays?: number; falseWakeDaysOffered?: number[];
 }
+interface FalseWakeSummary { days: number; count: number; wakeWords: Record<string, number>; oldest: number | null; newest: number | null }
 
 /** The chimes the voice bridge makes (homehub_voice/chimes.py), as offered here. */
 const CHIMES: { id: string; label: string; note: string }[] = [
@@ -169,6 +172,33 @@ const POLL_MS = 5_000;
             }
           </div>
           @if (chimeMessage()) { <p class="msg" [class.ok]="!chimeFailed()" [class.err]="chimeFailed()" role="status">{{ chimeMessage() }}</p> }
+        </section>
+      }
+
+      @if (fwOffered().length) {
+        <section class="chime" aria-labelledby="fw-title">
+          <h3 id="fw-title">Keep false wakes for training</h3>
+          <p class="hint">When a speaker wakes and nothing comes of it, such as people talking nearby or the TV, keep what it heard,
+            to retrain the wake word with. Kept on this HomeHub only, never online, and deleted after the days chosen.
+            Real commands are never kept. These are recordings of your home: Off deletes them all.</p>
+          <label class="sens">
+            <span class="label">Keep for</span>
+            <select [disabled]="fwBusy()" (change)="setFalseWakeDays(+$any($event.target).value)">
+              @for (d of fwOffered(); track d) {
+                <option [value]="d" [selected]="d === fwDays()">{{ d ? d + ' days' : 'Off' }}</option>
+              }
+            </select>
+          </label>
+          @if (fwSummary(); as fw) {
+            <p class="hint">{{ fwText(fw) }}</p>
+            @if (fw.count) {
+              <div class="row">
+                <button class="btn-sm" type="button" [disabled]="fwBusy()" (click)="downloadFalseWakes()">Download ({{ fw.count }})</button>
+                <button class="btn-sm" type="button" [disabled]="fwBusy()" (click)="deleteFalseWakes()">Delete all</button>
+              </div>
+            }
+          }
+          @if (fwMessage()) { <p class="msg" [class.ok]="!fwFailed()" [class.err]="fwFailed()" role="status">{{ fwMessage() }}</p> }
         </section>
       }
 
@@ -339,6 +369,7 @@ export class VoiceControlComponent implements OnInit, OnDestroy {
           this.mandarin = s.languages.includes('zh');
         }
         this.loaded.set(true);
+        if (first) this.loadFalseWakes();
       },
       error: () => { if (first) this.loadError.set("Couldn't load the voice settings."); },
     });
@@ -396,6 +427,80 @@ export class VoiceControlComponent implements OnInit, OnDestroy {
         this.speakerError.set({ name, text: err?.error?.error ?? "Couldn't change it. Try again." });
         this.load(false);
       },
+    });
+  }
+
+  // ── False wakes, kept for retraining the wake words ────────────
+
+  readonly fwSummary = signal<FalseWakeSummary | null>(null);
+  /** The days offered (none from an older HomeHub), and those chosen. */
+  readonly fwOffered = computed(() => this.saved()?.falseWakeDaysOffered ?? []);
+  readonly fwDays = computed(() => this.saved()?.falseWakeDays ?? 0);
+  readonly fwBusy = signal(false);
+  readonly fwMessage = signal('');
+  readonly fwFailed = signal(false);
+
+  /** "12 kept: 老友 8, Xin Chào 4, the oldest from Dec 5." */
+  fwText(fw: FalseWakeSummary): string {
+    if (!fw.count) return fw.days ? 'None kept yet. Each one that comes to nothing is kept from now on.' : 'None kept.';
+    const per = Object.entries(fw.wakeWords).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w || 'no wake word'} ${n}`).join(', ');
+    const oldest = fw.oldest ? new Date(fw.oldest * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+    return `${fw.count} kept: ${per}${oldest ? `, the oldest from ${oldest}` : ''}.`;
+  }
+
+  private loadFalseWakes(): void {
+    if (!this.saved()?.falseWakeDaysOffered?.length) return;
+    this.http.get<FalseWakeSummary>('/api/nlp/voice/false-wakes').subscribe({
+      next: (fw) => this.fwSummary.set(fw),
+      error: () => this.fwSummary.set(null),
+    });
+  }
+
+  setFalseWakeDays(days: number): void {
+    if (!days && (this.fwSummary()?.count ?? 0) > 0 && !confirm('Turn it off and delete the false wakes kept?')) { this.load(false); return; }
+    this.fwBusy.set(true);
+    this.fwMessage.set('');
+    this.http.put<{ days: number }>('/api/nlp/voice/false-wakes', { days }).subscribe({
+      next: (r) => {
+        this.fwBusy.set(false);
+        this.fwFailed.set(false);
+        this.saved.update((v) => (v ? { ...v, falseWakeDays: r.days } : v));
+        this.fwMessage.set(r.days ? `Saved. False wakes are kept for ${r.days} days from now on.` : 'Saved. Nothing is kept, and the speakers delete what was.');
+        setTimeout(() => this.loadFalseWakes(), 12_000);
+      },
+      error: (err) => { this.fwBusy.set(false); this.fwFailed.set(true); this.fwMessage.set(err?.error?.error ?? "Couldn't save. Try again."); },
+    });
+  }
+
+  downloadFalseWakes(): void {
+    this.fwBusy.set(true);
+    this.fwMessage.set('');
+    this.http.get('/api/nlp/voice/false-wakes.zip', { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        this.fwBusy.set(false);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `false-wakes-${new Date().toISOString().slice(0, 10)}.zip`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: async (err) => {
+        this.fwBusy.set(false);
+        this.fwFailed.set(true);
+        let text = "Couldn't download them. Try again.";
+        try { const b = err?.error; if (b instanceof Blob) text = JSON.parse(await b.text()).error ?? text; } catch { /* keep the plain words */ }
+        this.fwMessage.set(text);
+      },
+    });
+  }
+
+  deleteFalseWakes(): void {
+    if (!confirm('Delete every false wake kept? Keeping carries on if it\'s on.')) return;
+    this.fwBusy.set(true);
+    this.http.delete<{ deleted: number }>('/api/nlp/voice/false-wakes').subscribe({
+      next: (r) => { this.fwBusy.set(false); this.fwFailed.set(false); this.fwMessage.set(`Deleted ${r.deleted}.`); this.loadFalseWakes(); },
+      error: (err) => { this.fwBusy.set(false); this.fwFailed.set(true); this.fwMessage.set(err?.error?.error ?? "Couldn't delete them. Try again."); },
     });
   }
 

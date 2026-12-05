@@ -526,6 +526,7 @@ describe('/internal/voice', () => {
     assert.equal(((await (await fetch(`${baseUrl}/internal/voice/config`, { headers: key })).json()) as { announcements: { chime?: string }[] }).announcements[0].chime, 'marimba');
     vb.setChime('none');
     assert.equal(((await (await fetch(`${baseUrl}/internal/voice/config`, { headers: key })).json()) as { announcements: { chime?: string }[] }).announcements[0].chime, undefined);
+    assert.equal(((await (await fetch(`${baseUrl}/internal/voice/config`, { headers: key })).json()) as { falseWakeDays: number }).falseWakeDays, 0, 'false wakes aren\'t kept until chosen');
     assert.throws(() => vb.setChime('airhorn'), /chime must be one of/);
     vb.setChime('dingdong');
     const done = (body: unknown) => fetch(`${baseUrl}/internal/voice/announcements/${id}`, { method: 'POST', headers: key, body: JSON.stringify(body) });

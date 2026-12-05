@@ -8,7 +8,7 @@ import { requireAdmin } from '../middleware/auth';
 import { BUILT_IN, MAX_CUSTOM, MAX_LENGTH, MOMENTS, ReplyError, getReplyChoices, saveReplyChoices } from '../nlp/replies';
 import { logger } from '../logger';
 import { activityMiddleware } from '../activity/activity';
-import { CHIMES, SpeakerChoiceError, VOICE_LANGUAGES, WAKE_WORD_LIMITS, bridgeForSettings, chooseForSpeaker, getChime, getVoiceSettings, setChime, setVoiceSettings, setWakeWordLimit, wakeWordLimit } from '../system/voice-bridge';
+import { CHIMES, FALSE_WAKE_DAYS, SpeakerChoiceError, VOICE_LANGUAGES, getFalseWakeDays, setFalseWakeDays, WAKE_WORD_LIMITS, bridgeForSettings, chooseForSpeaker, getChime, getVoiceSettings, setChime, setVoiceSettings, setWakeWordLimit, wakeWordLimit } from '../system/voice-bridge';
 import { BRIDGE_LATE_MS } from '../system/health';
 
 export const nlpRouter = Router();
@@ -32,6 +32,9 @@ nlpRouter.get('/voice', requireAdmin, (_req: Request, res: Response) => {
     // The most wake words a speaker may have on at once, and the range it can be set in.
     maxWakeWords: wakeWordLimit(),
     wakeWordLimits: WAKE_WORD_LIMITS,
+    // How long wakes that came to nothing are kept for retraining the wake words (0: off), and the choices.
+    falseWakeDays: getFalseWakeDays(),
+    falseWakeDaysOffered: FALSE_WAKE_DAYS,
     // What the bridge said last, so Settings can say whether it's there and what it's doing.
     bridge: bridgeForSettings(Date.now(), BRIDGE_LATE_MS),
   });
@@ -56,6 +59,62 @@ nlpRouter.put('/voice/chime', requireAdmin, (req: Request, res: Response) => {
     res.json({ chime });
   } catch (err) {
     res.status(400).json({ error: (err as Error).message, code: 'VALIDATION_ERROR' });
+  }
+});
+
+// PUT /api/nlp/voice/false-wakes { days } — keep wakes that came to nothing for 7, 14 or 30 days, on this
+// computer, to retrain the wake words; 0 turns it off and deletes them. The bridge has it within 10 seconds.
+nlpRouter.put('/voice/false-wakes', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const days = setFalseWakeDays((req.body ?? {}).days);
+    logger.info({ days, by: req.user?.name }, 'Keeping false wakes changed');
+    res.json({ days });
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message, code: 'VALIDATION_ERROR' });
+  }
+});
+
+const bridgeBase = () => (process.env.VOICE_RECORDING_URL ?? 'http://127.0.0.1:39501').replace(/\/+$/, '');
+const bridgeKey = () => ({ 'X-Internal-Key': process.env.INTERNAL_API_KEY ?? '' });
+const BRIDGE_DOWN = { error: 'Voice control isn’t running, so the false wakes can’t be reached.', code: 'BRIDGE_DOWN' };
+const BRIDGE_OLD = { error: 'The voice bridge is too old to keep false wakes: update HomeHub.', code: 'BRIDGE_FAILED' };
+
+// GET /api/nlp/voice/false-wakes — how many are kept: { days, count, wakeWords: { 老友: 8 }, oldest, newest }.
+nlpRouter.get('/voice/false-wakes', requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    const r = await fetch(`${bridgeBase()}/false-wakes`, { headers: bridgeKey(), signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) return res.status(502).json(BRIDGE_OLD);
+    return res.json(await r.json());
+  } catch {
+    return res.status(503).json(BRIDGE_DOWN);
+  }
+});
+
+// GET /api/nlp/voice/false-wakes.zip — every clip kept, a folder per wake word, for the training notebook.
+nlpRouter.get('/voice/false-wakes.zip', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const r = await fetch(`${bridgeBase()}/false-wakes.zip`, { headers: bridgeKey(), signal: AbortSignal.timeout(60_000) });
+    if (!r.ok) return res.status(502).json(BRIDGE_OLD);
+    logger.info({ by: req.user?.name }, 'False wakes downloaded');
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="false-wakes-${new Date().toISOString().slice(0, 10)}.zip"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(Buffer.from(await r.arrayBuffer()));
+  } catch {
+    return res.status(503).json(BRIDGE_DOWN);
+  }
+});
+
+// DELETE /api/nlp/voice/false-wakes — deletes every clip kept; keeping carries on if it's on.
+nlpRouter.delete('/voice/false-wakes', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const r = await fetch(`${bridgeBase()}/false-wakes/clear`, { method: 'POST', headers: bridgeKey(), signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) return res.status(502).json(BRIDGE_OLD);
+    const body = await r.json() as { deleted?: number };
+    logger.info({ deleted: body.deleted, by: req.user?.name }, 'False wakes deleted');
+    return res.json(body);
+  } catch {
+    return res.status(503).json(BRIDGE_DOWN);
   }
 });
 

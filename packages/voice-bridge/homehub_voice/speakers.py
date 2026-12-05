@@ -253,6 +253,7 @@ class SpeakerLink:
         on_change: Callable[[], None] = lambda: None,
         one_answers: OneAnswers | None = None,
         languages: list[str] | None = None,
+        false_wakes=None,
     ) -> None:
         self.speaker = speaker
         self.languages = languages  # the ones that are on, so a wake word's language is one of them
@@ -261,6 +262,8 @@ class SpeakerLink:
         self.speak = speak  # (text, speaker host, language[, flac=True]) -> URL of the spoken reply
         self.listed = listed  # listed in SPEAKERS rather than found on the network
         self.name = speaker.label
+        # Where a wake that came to nothing is kept for retraining the wake word, when that's on (false_wakes.py).
+        self.false_wakes = false_wakes
         self.run: Run | None = None
         self.count = 0
         self.task: asyncio.Task | None = None
@@ -509,6 +512,16 @@ class SpeakerLink:
             self.asked = (f'{PREFIX}{ask}', time.monotonic(), lang)
         return True
 
+    def _kept(self, run: Run, why: str, heard: str = '') -> None:
+        """A wake that came to nothing, kept for retraining the wake word if that's on. Never a second
+        listen after a question or a miss: no wake word was said for it."""
+        if self.false_wakes is None or run.answering or not run.wake:
+            return
+        try:
+            self.false_wakes.keep(bytes(run.listen.audio), run.wake, why, heard, self.name)
+        except Exception as e:  # noqa: BLE001 — never in the way of answering
+            log.warning('%s #%d: the false wake couldn\'t be kept: %s', self.who, run.n, e)
+
     def _louder(self, c: api.APIClient) -> bool:
         """Turns the speaker up to the volume chosen for reminders and pages, if that's louder than it is.
         True when it's turned up (or already was, for another announcement): _back_to then puts it back."""
@@ -625,6 +638,7 @@ class SpeakerLink:
                     # "Good night." ran the scene (voiced 0.2 s, loudest 0.013; Voice PE, 2026-11-27).
                     log.info('%s #%d (%s) woke but heard almost nothing, so it stays quiet (voiced %.1fs, loudest %.3f)',
                              self.who, run.n, run.tag, run.listen.voiced, run.listen.peak)
+                    self._kept(run, 'near-silence')
                     return
                 speech = run.listen.speech()
                 a = await self._unless_stuck(loop.run_in_executor(None, self.answer, speech, run.listen.spoke, asked, prefer, '' if run.answering else run.wake),
@@ -634,6 +648,7 @@ class SpeakerLink:
                 if not a.heard.strip(' 。，.,!?！？') and not a.handled:
                     log.info('%s #%d (%s) woke but heard no words, so it stays quiet (speech %.1fs, recognise %.2fs)',
                              self.who, run.n, run.tag, run.listen.seconds, a.stt_s)
+                    self._kept(run, 'no-words')
                     return
                 if getattr(a, 'quiet', False) is True:
                     log.info('%s #%d (%s) heard %r after a reminder\'s question, not an answer, so it stays quiet: the reminder asks again',
@@ -650,6 +665,7 @@ class SpeakerLink:
                         and background_talk(run.listen.seconds, run.listen.voiced, a.heard)):
                     log.info('%s #%d (%s) heard %r in %.1fs of talk that didn\'t stop, most likely a TV or a conversation, so it stays quiet',
                              self.who, run.n, run.tag, a.heard, run.listen.seconds)
+                    self._kept(run, 'long-talk', a.heard)
                     return
                 # Its own reply, heard back as it listened again: never a command.
                 if not a.handled and self.said and run.started <= self.said_until + ECHO_S and own_words(a.heard, self.said[0]):
@@ -659,12 +675,14 @@ class SpeakerLink:
                 if not follow_up and getattr(a, 'chatter', False) is True:
                     log.info('%s #%d (%s) heard %r, nothing like a command, most likely a TV or a conversation, so it stays quiet',
                              self.who, run.n, run.tag, a.heard)
+                    self._kept(run, 'talk', a.heard)
                     return
                 # English with nothing of a command in it, after a Cantonese, Mandarin or Vietnamese wake word
                 # (or on the second try after one): a TV or a conversation. No reply, and no second try.
                 if not a.handled and not follow_up and not recent and english_talk(a.heard, run.wake, again[1] if again and not run.wake else None):
                     log.info('%s #%d (%s) heard %r, English with nothing of a command after a wake word in another language, '
                              'most likely a TV or a conversation, so it stays quiet', self.who, run.n, run.tag, a.heard)
+                    self._kept(run, 'english-talk', a.heard)
                     return
                 # Not understood: one more try, with no wake word. Only one, so a misheard TV can't keep it listening.
                 try_again = not a.handled and not follow_up and not again
@@ -712,6 +730,8 @@ class SpeakerLink:
                     run.listen.seconds, run.listen.voiced, len(speech) / BYTES_PER_SECOND, min(run.listen.floor, run.listen.peak), run.listen.peak, a.stt_s, how,
                     a.homehub_s, time.monotonic() - t_end,
                 )
+                if not a.handled and not follow_up:
+                    self._kept(run, 'not-understood', a.heard)
             except Stuck as e:
                 log.warning('%s #%d (%s): %s, so the run is ended with an error', self.who, run.n, run.tag, e)
                 event(E.VOICE_ASSISTANT_ERROR, {'code': 'bridge-timeout', 'message': str(e)[:200]})

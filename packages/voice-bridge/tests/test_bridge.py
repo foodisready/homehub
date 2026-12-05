@@ -1085,6 +1085,39 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(link.again, 'and no second try: the reminder asks again itself')
         link.task.cancel()
 
+    async def test_a_wake_that_came_to_nothing_is_kept_but_not_a_command_or_a_listen_after_a_question(self):
+        kept = []
+
+        class Keeper:
+            def keep(self, pcm, wake, why, heard, speaker=''):
+                kept.append((wake, why, heard, len(pcm) > 0))
+
+        replies = iter([
+            mock.Mock(heard='I don\'t know, I don\'t work at the weather.', reply='', handled=False, stt_s=0.1, homehub_s=0.1, lang='en', asked=None, chatter=True, quiet=False),
+            mock.Mock(heard='turn on office lamp', reply='Office Lamp is on.', handled=True, stt_s=0.1, homehub_s=0.1, lang='en', asked=None, quiet=False),
+            mock.Mock(heard='NHÀ MÌNH', reply='', handled=False, stt_s=0.1, homehub_s=0.1, lang='vi', asked=None, quiet=True),
+        ])
+        FakeClient.voice_flags = 1 | 16 | 32
+        link, c = await self.connected_link(lambda *a, **k: next(replies))
+        link.false_wakes = Keeper()
+
+        async def one(wake):
+            c.events.clear()
+            await c.handlers['handle_start']('c', 0, None, wake)
+            for ch in chunks(tone(0.3, False) + tone(1.0, True) + tone(2, False)):
+                await c.handlers['handle_audio'](ch, None)
+            for _ in range(200):
+                await asyncio.sleep(0.01)
+                if c.events and c.events[-1][0] == 'VOICE_ASSISTANT_RUN_END':
+                    break
+
+        await one('老友')
+        await one('老友')
+        self.assertTrue(await link.announce('Đã uống thuốc chưa?', 'vi', ask=6))
+        await one('老友')
+        self.assertEqual(kept, [('老友', 'talk', "I don't know, I don't work at the weather.", True)])
+        link.task.cancel()
+
     async def test_a_speaker_without_wake_word_settings_reports_none(self):
         link, c = await self.connected_link(lambda *a, **k: None)
         for _ in range(50):
