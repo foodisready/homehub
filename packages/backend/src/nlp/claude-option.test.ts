@@ -728,6 +728,17 @@ describe('Claude Haiku option', () => {
       await nlp.processMessage('yes', [], 's11', 'admin');
       assert.equal((db.prepare('SELECT label FROM schedules WHERE id = ?').get(auto) as { label: string }).label, 'Every day at 11:30 PM');
       assert.equal((db.prepare('SELECT label FROM schedules WHERE id = ?').get(porch) as { label: string }).label, 'Porch off');
+      // In another language, the move is read back in full in it (2026-12-05): no longer English only.
+      anthropic.chat = [tool('update_schedule', { schedule_id: porch, cron_expression: '30 7 * * 1-5', lang: 'yue' }), message([{ type: 'text', text: '唔該。' }])];
+      r = await nlp.processMessage('將門廊燈改做平日七點半熄', [], 's11', 'admin');
+      assert.equal(r.response, '要唔要將Porch light嘅「Porch off」時間表改做星期一至五上午7點30分閂？');
+      await nlp.processMessage('唔係', [], 's11', 'admin');
+      db.prepare("UPDATE schedules SET trigger_type = 'solar', cron_expression = NULL, solar_event = 'sunset', solar_offset_minutes = 0 WHERE id = ?").run(porch);
+      anthropic.chat = [tool('update_schedule', { schedule_id: porch, solar_event: 'sunset', solar_offset_minutes: -30, lang: 'vi' }), message([{ type: 'text', text: 'Ừ.' }])];
+      r = await nlp.processMessage('đổi đèn hiên tắt trước khi mặt trời lặn 30 phút', [], 's11', 'admin');
+      assert.equal(r.response, 'Có phải bạn muốn đổi lịch “Porch off” của Porch light thành tắt 30 phút trước khi mặt trời lặn mỗi ngày không?');
+      await nlp.processMessage('không', [], 's11', 'admin');
+      db.prepare("UPDATE schedules SET trigger_type = 'cron', cron_expression = '0 22 * * *', solar_event = NULL WHERE id = ?").run(porch);
 
       anthropic.chat = [tool('update_schedule', { schedule_id: porch, enabled: false, lang: 'en' })];
       r = await nlp.processMessage('pause the porch schedule', [], 's11', 'admin');

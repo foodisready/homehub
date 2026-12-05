@@ -59,8 +59,24 @@ export type ConnectOp = 'resume' | 'pause' | 'next' | 'previous' | 'restart' | '
 
 /** Starts a song, album or playlist (its spotify: address) on the device. */
 export async function connectPlay(userId: number, deviceId: string, uri: string): Promise<void> {
-  const body = uri.startsWith('spotify:track:') ? { uris: [uri] } : { context_uri: uri };
-  await call(userId, '/me/player/play', { device_id: deviceId }, RECONNECT, { method: 'PUT', body, no: GONE, plain: true });
+  const play = (body: unknown) => call(userId, '/me/player/play', { device_id: deviceId }, RECONNECT, { method: 'PUT', body, no: GONE, plain: true });
+  if (!uri.startsWith('spotify:track:')) { await play({ context_uri: uri }); return; }
+  // A song alone has nothing before or after it, so next and previous did nothing on a Google or Echo
+  // speaker (2026-12-05). It plays from its album instead, starting at it; the song alone if that fails.
+  const album = await albumOf(userId, uri).catch(() => null);
+  if (album) {
+    try { await play({ context_uri: album, offset: { uri } }); return; } catch { /* the song alone, below */ }
+  }
+  await play({ uris: [uri] });
+}
+
+/** A song's album, by its address: spotify:album:…, or null. */
+async function albumOf(userId: number, track: string): Promise<string | null> {
+  const id = /^spotify:track:([A-Za-z0-9]{22})$/.exec(track)?.[1];
+  if (!id) return null;
+  const t = await call<{ album?: { uri?: string } }>(userId, `/tracks/${id}`, {}, RECONNECT);
+  const album = t?.album?.uri;
+  return typeof album === 'string' && /^spotify:album:[A-Za-z0-9]{22}$/.test(album) ? album : null;
 }
 
 /** Pause, carry on, skip, start the song again, or set the volume (`level`, 0–100), on the device. */

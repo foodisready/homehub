@@ -88,11 +88,26 @@ const present = (v: ParamValue): boolean => !(v === undefined || v === null || v
  * Fills a template: {name}, {name:format}, and {name? …} for a part said only when `name` is there.
  * Throws on a placeholder with no value, so a missing one never reaches anyone as "{device}".
  */
+// A Chinese character or a Chinese punctuation mark.
+const HAN_MARK = /[\u3400-\u9fff\uf900-\ufaff\u3000-\u303f\uff01-\uff60]/u;
+const isHan = (c: string | undefined) => !!c && HAN_MARK.test(c);
+
+/**
+ * Fills a template. A language written in Chinese characters puts no space between two of them, so a
+ * template's own space beside a value, there for an English name (喺 Kitchen Sonos 播緊), goes when the
+ * value beside it is Chinese (喺廚房播緊). Spaces inside a value (a title: 陳奕迅 精選) are kept.
+ */
 export function fill(template: string, params: Params, lang: Lang): string {
+  const han = packOf(lang).script === 'han';
   let out = '';
+  let valueEndsHan = false;
   for (let i = 0; i < template.length; i++) {
     const c = template[i];
-    if (c !== '{') { out += c; continue; }
+    if (c !== '{') {
+      // The template's space after a Chinese value, before a Chinese character.
+      if (han && c === ' ' && valueEndsHan && isHan(template[i + 1])) { valueEndsHan = false; continue; }
+      out += c; valueEndsHan = false; continue;
+    }
     // The closing brace, allowing nested ones in an optional part.
     let depth = 1, j = i + 1;
     for (; j < template.length && depth; j++) {
@@ -105,12 +120,17 @@ export function fill(template: string, params: Params, lang: Lang): string {
     const optional = /^(\w+)\?([\s\S]*)$/.exec(inner);
     if (optional) {
       if (present(params[optional[1]])) out += fill(optional[2], params, lang);
+      valueEndsHan = false;
       continue;
     }
     const m = /^(\w+)(?::(\w+))?$/.exec(inner);
     if (!m) throw new Error(`Bad placeholder {${inner}}`);
     if (!(m[1] in params)) throw new Error(`No value for {${m[1]}}`);
-    out += format(params[m[1]], m[2], lang);
+    const value = format(params[m[1]], m[2], lang);
+    // The template's space before a Chinese value, after a Chinese character.
+    if (han && out.endsWith(' ') && isHan(out.at(-2)) && isHan(value[0])) out = out.slice(0, -1);
+    out += value;
+    valueEndsHan = han && isHan(value.at(-1));
   }
   return out;
 }
@@ -137,6 +157,7 @@ export function say<Id extends MessageId>(id: Id, lang: Lang, ...rest: ParamsOf<
   }
   return fill(entry[lang] ?? entry.en, params, lang);
 }
+
 
 /** The values a reply template takes: {device}, {minutes} and {scene}, already in words. */
 function momentValues(params: Params, lang: Lang): Partial<Record<'device' | 'minutes' | 'scene', string>> {

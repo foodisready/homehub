@@ -44,28 +44,28 @@ export const setupArea = {
   },
   'setup.reminder.add': {
     en: 'Should I add these reminders? At {when} the speakers will say “{text}”{ask?, then ask if it’s done. If nobody says yes, the family is told}.',
-    yue: '要唔要加呢個提醒？{when}，喇叭會講「{text}」{ask?，再問做咗未。冇人答係嘅話，就會通知家人}。',
-    zh: '要添加这个提醒吗？{when}，音箱会说“{text}”{ask?，然后问做了没有。没人回答是的话，就会通知家人}。',
-    vi: 'Có phải bạn muốn thêm lời nhắc này không? Lúc {when}, loa sẽ nói “{text}”{ask?, rồi hỏi đã làm chưa. Nếu không ai trả lời có, gia đình sẽ được báo}.',
+    yue: '要唔要加呢啲提醒？{when}，喇叭會講「{text}」{ask?，再問做咗未。冇人答係嘅話，就會通知家人}。',
+    zh: '要添加这些提醒吗？{when}，音箱会说“{text}”{ask?，然后问做了没有。没人回答是的话，就会通知家人}。',
+    vi: 'Có phải bạn muốn thêm các lời nhắc này không? Lúc {when}, loa sẽ nói “{text}”{ask?, rồi hỏi đã làm chưa. Nếu không ai trả lời có, gia đình sẽ được báo}.',
     params: ['when', 'text', 'ask'], note: 'The same text said at several times of day',
   },
   'setup.reminder.added_one': {
-    en: 'Done. The reminder is on the Family page, where you can change {repeats?or pause }it.', yue: '搞掂。提醒喺「家人」頁，可以喺嗰度改或者暫停。',
-    zh: '好了。提醒在“家人”页面，可以在那里修改或暂停。', vi: 'Xong. Lời nhắc ở trang Gia đình, nơi bạn có thể sửa hoặc tạm dừng.', params: ['repeats'],
+    en: 'Done. The reminder is on the Family page, where you can change {repeats?or pause }it.', yue: '搞掂。提醒喺「家人」頁，可以喺嗰度改{repeats?或者暫停}。',
+    zh: '好了。提醒在“家人”页面，可以在那里修改{repeats?或暂停}。', vi: 'Xong. Lời nhắc ở trang Gia đình, nơi bạn có thể sửa{repeats? hoặc tạm dừng}.', params: ['repeats'],
     note: '{repeats}: it repeats, so it can be paused (a one-time reminder can\'t)',
   },
   'setup.reminder.added': {
-    en: 'Done. {n} reminders are on the Family page, where you can change {repeats?or pause }them.', yue: '搞掂。提醒喺「家人」頁，可以喺嗰度改或者暫停。',
-    zh: '好了。提醒在“家人”页面，可以在那里修改或暂停。', vi: 'Xong. Lời nhắc ở trang Gia đình, nơi bạn có thể sửa hoặc tạm dừng.', params: ['n', 'repeats'],
+    en: 'Done. {n} reminders are on the Family page, where you can change {repeats?or pause }them.', yue: '搞掂。{n}個提醒喺「家人」頁，可以喺嗰度改{repeats?或者暫停}。',
+    zh: '好了。{n}个提醒在“家人”页面，可以在那里修改{repeats?或暂停}。', vi: 'Xong. {n} lời nhắc ở trang Gia đình, nơi bạn có thể sửa{repeats? hoặc tạm dừng}.', params: ['n', 'repeats'],
   },
   'setup.reminder.delete_one': {
     en: 'Should I delete this reminder? {lines}', yue: '要唔要刪除呢個提醒？{lines}', zh: '要删除这个提醒吗？{lines}', vi: 'Có phải bạn muốn xoá lời nhắc này không? {lines}', params: ['lines'],
   },
   'setup.reminder.delete': {
-    en: 'Should I delete these {n} reminders? {lines}', yue: '要唔要刪除呢個提醒？{lines}', zh: '要删除这个提醒吗？{lines}', vi: 'Có phải bạn muốn xoá lời nhắc này không? {lines}', params: ['n', 'lines'],
+    en: 'Should I delete these {n} reminders? {lines}', yue: '要唔要刪除呢{n}個提醒？{lines}', zh: '要删除这{n}个提醒吗？{lines}', vi: 'Có phải bạn muốn xoá {n} lời nhắc này không? {lines}', params: ['n', 'lines'],
   },
   'setup.reminder.deleted_one': { en: 'Deleted it.', yue: '已經刪咗。', zh: '已删除。', vi: 'Đã xoá.' },
-  'setup.reminder.deleted': { en: 'Deleted {n} reminders.', yue: '已經刪咗。', zh: '已删除。', vi: 'Đã xoá.', params: ['n'] },
+  'setup.reminder.deleted': { en: 'Deleted {n} reminders.', yue: '已經刪咗{n}個提醒。', zh: '已删除{n}个提醒。', vi: 'Đã xoá {n} lời nhắc.', params: ['n'] },
 
   // Who gets told: "the HomeHub app on 3 phones (Anna and Jeff) and 2 email addresses".
   'setup.audience.phones_one': {
@@ -123,15 +123,27 @@ export const setupArea = {
     vi: 'Có phải bạn muốn tiếp tục lịch “{label}” của {device} không?', params: ['device', 'label'],
   },
   'setup.schedule.move': {
-    en: 'Should I change {device}’s “{label}” schedule to {action} {when}{paused?, paused}?', yue: '要唔要改{device}嘅「{label}」時間表？', zh: '要修改{device}的“{label}”时间表吗？',
-    vi: 'Có phải bạn muốn đổi giờ lịch “{label}” của {device} không?', params: ['device', 'label', 'action', 'when', 'paused'],
-    note: '{action}: one of setup.schedule.action_*; {when}: the new time, as the Schedules page writes it (English)',
+    en: 'Should I change {device}’s “{label}” schedule to {action} {when}{paused?, paused}?',
+    yue: '要唔要將{device}嘅「{label}」時間表改做{when}{action}{paused?，暫停住}？',
+    zh: '要把{device}的“{label}”时间表改成{when}{action}{paused?，并暂停}吗？',
+    vi: 'Có phải bạn muốn đổi lịch “{label}” của {device} thành {action} {when}{paused?, tạm dừng} không?', params: ['device', 'label', 'action', 'when', 'paused'],
+    note: '{action}: one of setup.schedule.action_*; {when}: the new time (setup.when, or setup.sun.* with setup.sun.before/after)',
   },
   'setup.schedule.action_run': { en: 'run it', yue: '運行', zh: '运行', vi: 'chạy' },
   'setup.schedule.action_open': { en: 'open it', yue: '打開', zh: '打开', vi: 'mở' },
   'setup.schedule.action_close': { en: 'close it', yue: '閂', zh: '关闭', vi: 'đóng' },
   'setup.schedule.action_on': { en: 'turn it on', yue: '開', zh: '打开', vi: 'bật' },
   'setup.schedule.action_off': { en: 'turn it off', yue: '閂', zh: '关掉', vi: 'tắt' },
+  // A schedule's sun time, for a move read back in another language (English uses the Schedules page's words).
+  'setup.sun.sunrise': { en: 'sunrise', yue: '日出', zh: '日出', vi: 'mặt trời mọc' },
+  'setup.sun.sunset': { en: 'sunset', yue: '日落', zh: '日落', vi: 'mặt trời lặn' },
+  'setup.sun.dawn': { en: 'dawn', yue: '天光', zh: '黎明', vi: 'rạng sáng' },
+  'setup.sun.dusk': { en: 'dusk', yue: '黃昏', zh: '黄昏', vi: 'chạng vạng' },
+  'setup.sun.golden_hour': { en: 'golden hour', yue: '黃金時段', zh: '黄金时段', vi: 'giờ vàng' },
+  'setup.sun.solar_noon': { en: 'solar noon', yue: '正午', zh: '正午', vi: 'giữa trưa' },
+  'setup.sun.at': { en: 'at {sun} {days}', yue: '{days}{sun}', zh: '{days}{sun}', vi: 'lúc {sun} {days}', params: ['sun', 'days'] },
+  'setup.sun.before': { en: '{minutes:duration} before {sun} {days}', yue: '{days}{sun}前{minutes:duration}', zh: '{days}{sun}前{minutes:duration}', vi: '{minutes:duration} trước khi {sun} {days}', params: ['minutes', 'sun', 'days'] },
+  'setup.sun.after': { en: '{minutes:duration} after {sun} {days}', yue: '{days}{sun}後{minutes:duration}', zh: '{days}{sun}后{minutes:duration}', vi: '{minutes:duration} sau khi {sun} {days}', params: ['minutes', 'sun', 'days'] },
   'setup.schedule.done': { en: 'Done. It’s changed on the Schedules page too.', yue: '搞掂。時間表頁都改咗。', zh: '好了。时间表页面也改了。', vi: 'Xong. Trang Lịch cũng đã cập nhật.' },
 
   // ── "What can I say?": the command list (nlp/command-list.ts). The examples themselves stay there. ──

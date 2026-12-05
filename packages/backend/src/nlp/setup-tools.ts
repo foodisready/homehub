@@ -20,7 +20,7 @@ import { audience, CheckinError, dayKey, deleteCheckin, listCheckins, saveChecki
 import { excludedReason, setWatts } from '../energy/usage';
 import { cronProblem } from '../routes/cron-check';
 import { notifyScheduler } from '../routes/schedules';
-import { describeTiming, timingPhrase } from '../routes/schedule-words';
+import { describeTiming, readCron, timingPhrase } from '../routes/schedule-words';
 import { assistantMaySwitch, type PowerDevice } from '../devices/power';
 import { findDeviceByName } from './find-device';
 import type { Lang } from './confirm';
@@ -248,6 +248,21 @@ function whenWords(times: string[], days: number[], lang: Lang, onDay: string | 
   return say('setup.when', lang, { times: times.map((x) => timeWords(x, lang)), days: onDay ? dateWords(onDay, lang) : dayWords(days, lang) });
 }
 
+const SUN_IDS = { sunrise: 'setup.sun.sunrise', sunset: 'setup.sun.sunset', dawn: 'setup.sun.dawn', dusk: 'setup.sun.dusk', goldenHour: 'setup.sun.golden_hour', solarNoon: 'setup.sun.solar_noon' } as const;
+
+/** A schedule's time in the language: 每日上午7點, 日落後30分鐘; null when it's an unusual cron (the page's English then). */
+function scheduleWhen(t: { trigger_type: string; cron_expression: string | null; solar_event: string | null; solar_offset_minutes: number }, lang: Lang): string | null {
+  if (t.trigger_type === 'cron') {
+    const c = readCron(t.cron_expression ?? '');
+    return c ? whenWords(c.times, c.days, lang) : null;
+  }
+  const id = SUN_IDS[(t.solar_event ?? '') as keyof typeof SUN_IDS];
+  if (t.trigger_type !== 'solar' || !id) return null;
+  const sun = say(id, lang), days = dayWords([0, 1, 2, 3, 4, 5, 6], lang), off = t.solar_offset_minutes;
+  if (!off) return say('setup.sun.at', lang, { sun, days });
+  return say(off < 0 ? 'setup.sun.before' : 'setup.sun.after', lang, { minutes: Math.abs(off), sun, days });
+}
+
 const reminderLine = (r: Pick<Reminder, 'text' | 'at' | 'days' | 'onDay'>, lang: Lang) =>
   say('setup.reminder.line', lang, { when: whenWords([r.at], r.days, lang, r.onDay), text: r.text });
 
@@ -349,7 +364,7 @@ function removeCheckin(args: Record<string, unknown>, ctx: SetupContext): SetupR
   return asking({
     lang, question: say('setup.checkin.delete', lang, { name: c.name, by: timeWords(c.by, 'en') }),
     // Already gone: said in English whatever the language, as it always has been.
-    run: () => (deleteCheckin(c.id) ? say('setup.deleted', lang) : say('setup.already_gone', 'en')),
+    run: () => (deleteCheckin(c.id) ? say('setup.deleted', lang) : say('setup.already_gone', lang)),
   });
 }
 
@@ -430,8 +445,8 @@ function updateSchedule(args: Record<string, unknown>, ctx: SetupContext): Setup
   const action = row.scene_id ? 'setup.schedule.action_run' : door ? (row.state === 1 ? 'setup.schedule.action_open' : 'setup.schedule.action_close')
     : row.state === 1 ? 'setup.schedule.action_on' : 'setup.schedule.action_off';
   const named = { device: row.alias, label: row.label };
-  // The new time is the Schedules page's English, so the move is read back in full in English only.
-  const question = what === 'move' ? say('setup.schedule.move', lang, { ...named, action: say(action, 'en'), when: timeText, paused: !next.enabled })
+  // English says the new time as the Schedules page does; another language from its own words.
+  const question = what === 'move' ? say('setup.schedule.move', lang, { ...named, action: say(action, lang), when: lang === 'en' ? timeText : scheduleWhen(nextTiming, lang) ?? timeText, paused: !next.enabled })
     : say(what === 'pause' ? 'setup.schedule.pause' : 'setup.schedule.resume', lang, named);
   return asking({
     lang, question,

@@ -11,8 +11,8 @@
  * Only these words are taken: "turn on the kitchen Sonos" stays a device command (power.ts), which
  * carries on with what the speaker last played.
  */
-import { say } from '../messages/say';
-import { chineseLang } from '../language/lang';
+import { joinAnd, say } from '../messages/say';
+import { chineseLang, packOf } from '../language/lang';
 import { getDb } from '../db';
 import { logger } from '../logger';
 import { fold, hasChinese } from './native-commands';
@@ -318,6 +318,13 @@ export function speakerIn(lang: Lang, r: Speaker): string {
   return /[^\x00-\x7f]/.test(room) ? room : nameIn(r, lang, '');
 }
 
+/** A Spotify speaker as the language asked names it: the room in its name (Office Display: 書房), else its name. */
+function connectIn(lang: Lang, name: string): string {
+  if (lang === 'en') return name;
+  const room = roomIn(lang, { id: 0, alias: name, room: null });
+  return /[^\x00-\x7f]/.test(room) ? room : name;
+}
+
 /** Where music goes with no room said: what's playing, else the only speaker. Null to ask which. */
 async function speakerByDefault(): Promise<Speaker | null> {
   const rows = speakerRows();
@@ -441,7 +448,7 @@ async function runOnConnect(ask: MusicAsk, on: { user: number; device: ConnectDe
       if (!found || found === 'no-spotify' || found.from !== 'spotify') return { response: SAY.notFound(lang, ask.what), actions: [action({ what: ask.what }, { error: 'not found' })], lang };
       await connectPlay(on.user, device.id, found.item.uri);
       logger.info({ device: device.name, what: ask.what, chose: found.item.title, by: who }, 'Music started on a Spotify speaker by Chat or voice');
-      return { response: SAY.playing(lang, nameOf(found, lang), device.name), actions: [action({ what: ask.what, speaker: device.name }, { success: true, alias: device.name, title: found.item.title })], lang };
+      return { response: SAY.playing(lang, nameOf(found, lang), connectIn(lang, device.name)), actions: [action({ what: ask.what, speaker: device.name }, { success: true, alias: device.name, title: found.item.title })], lang };
     }
     if (ask.op === 'louder' || ask.op === 'quieter') {
       if (device.volume === null) return { response: SAY.failed(lang, 'Spotify can’t change that speaker’s volume.'), actions: [], lang };
@@ -451,7 +458,7 @@ async function runOnConnect(ask: MusicAsk, on: { user: number; device: ConnectDe
     }
     logger.info({ device: device.name, op: ask.op, by: who }, 'Music control on a Spotify speaker by Chat or voice');
     return {
-      response: SAY.done(lang, ask.op, device.name, ask.op === 'volume' ? ask.level : undefined),
+      response: SAY.done(lang, ask.op, connectIn(lang, device.name), ask.op === 'volume' ? ask.level : undefined),
       actions: [action({ op: ask.op, speaker: device.name }, { success: true, alias: device.name })], lang,
     };
   } catch (err) {
@@ -552,10 +559,13 @@ async function find(ask: Extract<MusicAsk, { op: 'play' }>, speaker: Speaker | n
 /** How a song, album, playlist or favorite is named, in the language: quoted as it quotes a title, with its artist. */
 function nameOf(f: Found, lang: Lang): string {
   if (f.from === 'sonos') return say('music.title.favorite', lang, { title: f.item.title });
-  const artist = f.item.note?.replace(/^(?:Song|Album|Playlist)(?: · )?/, '') || null;
   const title = say(f.item.kind === 'album' ? 'music.title.album' : f.item.kind === 'playlist' ? 'music.title.playlist' : 'music.title.track', lang, { title: f.item.title });
-  if (!artist || f.item.kind === 'playlist') return title;
-  return say('music.by', lang, { title, artist });
+  if (f.item.kind === 'playlist') return title;
+  // Spotify's artists ("Alan Tam, Hacken Lee"), joined as the language joins a list. In a language written
+  // in Chinese characters, only those Spotify names in them: 譚詠麟 is said, "Alan Tam" left out (2026-12-05).
+  const listed = (f.item.note?.replace(/^(?:Song|Album|Playlist)(?: · )?/, '') ?? '').split(', ').map((a) => a.trim()).filter(Boolean);
+  const artists = packOf(lang).script === 'han' ? listed.filter((a) => hasChinese(a)) : listed;
+  return artists.length ? say('music.by', lang, { title, artist: joinAnd(artists, lang) }) : title;
 }
 
 /** What music says, from the message catalog (messages/catalog/music.ts). */
@@ -762,7 +772,7 @@ async function runMusicAsk(ask: MusicAsk, who: string, text: string): Promise<Mu
       nowPlayingOn(speaker);
       const name = nameOf(found, lang);
       logger.info({ id: speaker.id, what: ask.what, chose: found.item.title, from: found.from, by: who }, 'Music started by Chat or voice');
-      return { response: SAY.playing(lang, name, speaker.alias), actions: [action({ what: ask.what, speaker: speaker.alias }, { success: true, alias: speaker.alias, title: found.item.title })], lang };
+      return { response: SAY.playing(lang, name, speakerIn(lang, speaker)), actions: [action({ what: ask.what, speaker: speaker.alias }, { success: true, alias: speaker.alias, title: found.item.title })], lang };
     }
 
     const leaderIp = await leaderFor(speaker.ip, config);
@@ -791,7 +801,7 @@ async function runMusicAsk(ask: MusicAsk, who: string, text: string): Promise<Mu
     }
     logger.info({ id: speaker.id, op: ask.op, by: who }, 'Music control by Chat or voice');
     return {
-      response: SAY.done(lang, ask.op, speaker.alias, ask.op === 'volume' ? ask.level : undefined),
+      response: SAY.done(lang, ask.op, speakerIn(lang, speaker), ask.op === 'volume' ? ask.level : undefined),
       actions: [action({ op: ask.op, speaker: speaker.alias }, { success: true, alias: speaker.alias })], lang,
     };
   } catch (err) {

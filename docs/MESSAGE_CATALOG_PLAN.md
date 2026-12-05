@@ -26,9 +26,13 @@ Plan, 2026-12-05.
   - **Left in code on purpose:** words used to *read* what people say (topic patterns, place words, the
     command list's example commands), how each language writes a clock time (`timeWords`, to move into
     the packs), and English instructions written for the AI model (tool notes, help instructions).
-  - **Known quirks kept as they were,** to change deliberately later: "It was already gone." is said in
-    English in every language; a schedule move's read-back exists only in English; several reminders
-    added at once use the singular wording in Cantonese, Mandarin and Vietnamese.
+  - **Quirks kept in stage 3, fixed after it (v0.4.16):** "It was already gone." is said in the language
+    asked; a schedule move is read back in full in each language (its time from the reminders' day and
+    time words and `setup.sun.*`); several reminders use plural wording in Cantonese, Mandarin and
+    Vietnamese.
+  - **Spaces in Chinese:** `fill()` drops a template's own space between two Chinese characters, for
+    languages whose pack has `script: 'han'`, so 喺 {room} 播緊 reads 喺廚房播緊 with a Chinese name and keeps
+    its spaces for an English one. Spaces inside a value (a title) are kept.
 
 **Next:**
 - Stage 4: the voice bridge reads the catalog.

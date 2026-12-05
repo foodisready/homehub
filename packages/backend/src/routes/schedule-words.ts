@@ -16,9 +16,10 @@ function formatTime(hour: number, minute: number): string {
 
 const joinList = (items: string[]) => (items.length < 2 ? items[0] ?? '' : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
 
-function describeDays(field: string): string | null {
-  if (field === '*') return 'Every day';
+/** A cron weekday field as days, 0 (Sunday) to 6: "*", "1-5", "0,6". Null when it isn't that simple. */
+function daysOf(field: string): Set<number> | null {
   const days = new Set<number>();
+  if (field === '*') { for (let d = 0; d < 7; d++) days.add(d); return days; }
   for (const part of field.split(',')) {
     const m = /^(\d)(?:-(\d))?$/.exec(part);
     if (!m) return null;
@@ -26,6 +27,27 @@ function describeDays(field: string): string | null {
     if (first > last || last > 7) return null;
     for (let d = first; d <= last; d++) days.add(d % 7);
   }
+  return days;
+}
+
+/** A plain cron's times ("HH:MM") and days, so any language can say it; null for anything else. */
+export function readCron(expression: string): { times: string[]; days: number[] } | null {
+  const f = expression.trim().split(/\s+/);
+  if (f.length !== 5) return null;
+  const [minute, hours, dom, month, weekday] = f;
+  if (dom !== '*' || month !== '*' || !/^\d+$/.test(minute) || !/^\d+(,\d+)*$/.test(hours)) return null;
+  const min = Number(minute);
+  const hourList = hours.split(',').map(Number).sort((a, b) => a - b);
+  const days = daysOf(weekday);
+  if (min > 59 || hourList.some((h) => h > 23) || !days) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return { times: hourList.map((h) => `${pad(h)}:${pad(min)}`), days: [...days].sort() };
+}
+
+function describeDays(field: string): string | null {
+  if (field === '*') return 'Every day';
+  const days = daysOf(field);
+  if (!days) return null;
   const has = (...w: number[]) => w.length === days.size && w.every((d) => days.has(d));
   if (days.size === 7) return 'Every day';
   if (has(1, 2, 3, 4, 5)) return 'Every weekday';

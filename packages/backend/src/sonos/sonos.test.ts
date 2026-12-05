@@ -740,6 +740,8 @@ describe('Sonos speakers', () => {
         }
         if (u.pathname === '/api/me/playlists') return res.end(JSON.stringify(page([{ uri: `spotify:playlist:${id22('c')}`, name: 'Sunday Chill', owner: { display_name: 'Jeff' }, images: [] }])));
         if (u.pathname === '/api/me/albums') return res.end(JSON.stringify(page([])));
+        // A song's album: Good Riddance's only, so the others play alone, as before.
+        if (u.pathname === `/api/tracks/${id22('g')}`) return res.end(JSON.stringify({ album: { uri: `spotify:album:${id22('G')}` } }));
         if (u.pathname === '/api/me/player/devices') return res.end(JSON.stringify({ devices: spDevices }));
         if (u.pathname === '/api/me/player' && req.method === 'GET') { if (!spPlaying) { res.statusCode = 204; return res.end(); } return res.end(JSON.stringify(spPlaying)); }
         if ((u.pathname.startsWith('/api/me/player/') || u.pathname === '/api/me/player') && (req.method === 'PUT' || req.method === 'POST')) {
@@ -908,12 +910,12 @@ describe('Sonos speakers', () => {
       // A speaker asked for that isn't one: said so, not taken as part of the song (唱總有你鼓勵李克勤喺文房喇叭, 2026-12-05).
       sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
       assert.equal((await nlp.runMusicCommand('唱總有你鼓勵李克勤喺地庫喇叭', who))!.response, '「地庫喇叭」冇 Sonos 喇叭。');
-      assert.equal((await nlp.runMusicRoomAnswer('喺廚房呀', 'voice'))!.response, '喺 Kitchen Sonos 播緊歌單「陳奕迅 精選」。');
+      assert.equal((await nlp.runMusicRoomAnswer('喺廚房呀', 'voice'))!.response, '喺廚房播緊歌單「陳奕迅 精選」。');
       // As heard on the Pi (2026-12-02): "say" from the question, and the wake word misheard, around the room.
       for (const said of ['讲厨房。', '大佬厨房喇叭。']) {
         sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
         await nlp.runMusicCommand('播陳奕迅嘅歌', 'voice');
-        assert.equal((await nlp.runMusicRoomAnswer(said, 'voice'))?.response, '喺 Kitchen Sonos 播緊歌單「陳奕迅 精選」。', said);
+        assert.equal((await nlp.runMusicRoomAnswer(said, 'voice'))?.response, '喺廚房播緊歌單「陳奕迅 精選」。', said);
       }
       // 唱真的愛你beyond, heard by a speaker listening for Cantonese (2026-12-03): 的 made it read as
       // Mandarin, so it asked in Mandarin. Asked in the language the speaker heard; Chat still guesses.
@@ -949,7 +951,7 @@ describe('Sonos speakers', () => {
 
     it('in Cantonese: an artist’s songs, in a room said in Chinese, answered in Cantonese', async () => {
       const r = (await nlp.runMusicCommand('喺廚房播陳奕迅嘅歌', who))!;
-      assert.equal(r.response, '喺 Kitchen Sonos 播緊歌單「陳奕迅 精選」。');
+      assert.equal(r.response, '喺廚房播緊歌單「陳奕迅 精選」。');
       assert.match(played('127.0.0.1').map((x) => x.body).join(''), /spotify%3aplaylist%3apppp/);
     });
 
@@ -988,9 +990,9 @@ describe('Sonos speakers', () => {
       assert.equal((await nlp.runMusicCommand('next song in the kitchen', who))!.response, 'Next song on Kitchen Sonos.');
       assert.ok(sonos.sent.some((x) => x.host === '127.0.0.1' && x.action === 'Next'));
       sonos.state.localhost = 'PLAYING';
-      assert.equal((await nlp.runMusicCommand('大聲啲', who))!.response, 'Living room Sonos 大聲咗。');
+      assert.equal((await nlp.runMusicCommand('大聲啲', who))!.response, '客廳大聲咗。');
       assert.match(sonos.sent.find((x) => x.action === 'SetRelativeGroupVolume')!.body, new RegExp(`<Adjustment>${nlp.SAID_STEP}</Adjustment>`));
-      assert.equal((await nlp.runMusicCommand('âm lượng 20 ở phòng khách', who))!.response, 'Âm lượng Living room Sonos: 20.');
+      assert.equal((await nlp.runMusicCommand('âm lượng 20 ở phòng khách', who))!.response, 'Âm lượng phòng khách: 20.');
       assert.equal(sonos.volume.localhost, 20);
       assert.equal((await nlp.runMusicCommand('play it again in the kitchen', who))!.response, 'Starting the song again on Kitchen Sonos.');
       const seek = sonos.sent.filter((x) => x.host === '127.0.0.1' && x.action === 'Seek').at(-1)!;
@@ -1005,10 +1007,13 @@ describe('Sonos speakers', () => {
       spSent.length = 0;
       assert.equal((await nlp.runMusicCommand('play Good Riddance by Green Day on the office display', who))!.response,
         'Playing Good Riddance (Time of Your Life) by Green Day on Office Display.');
-      assert.deepEqual(spSent.at(-1), `PUT /me/player/play?device_id=dev-office {"uris":["spotify:track:${id22('g')}"]}`);
+      // From its album, at the song, so next and previous have somewhere to go (2026-12-05).
+      assert.deepEqual(spSent.at(-1), `PUT /me/player/play?device_id=dev-office {"context_uri":"spotify:album:${id22('G')}","offset":{"uri":"spotify:track:${id22('g')}"}}`);
       assert.equal((await nlp.runMusicCommand('play my Sunday Chill playlist on the echo', who))!.response, 'Playing the playlist Sunday Chill on theone’s Echo Show 5 2nd Gen.');
       assert.deepEqual(spSent.at(-1), `PUT /me/player/play?device_id=dev-echo {"context_uri":"spotify:playlist:${id22('c')}"}`);
-      assert.equal((await nlp.runMusicCommand('喺書房播陳奕迅嘅歌', who))!.response, '喺 Office Display 播緊歌單「陳奕迅 精選」。');
+      assert.equal((await nlp.runMusicCommand('喺書房播陳奕迅嘅歌', who))!.response, '喺書房播緊歌單「陳奕迅 精選」。');
+      // Asked in Cantonese, an artist Spotify names only in English is left out, not mixed in (2026-12-05).
+      assert.equal((await nlp.runMusicCommand('喺書房播Good Riddance', who))!.response, '喺書房播緊「Good Riddance (Time of Your Life)」。');
       assert.equal((await nlp.runMusicCommand('louder in the office', who))!.response, 'Louder on Office Display.');
       assert.equal(spSent.at(-1), `PUT /me/player/volume?device_id=dev-office&volume_percent=${40 + nlp.SAID_STEP}`);
       assert.match((await nlp.runMusicCommand('louder on the pixel', who))!.response, /can’t change that speaker’s volume/);

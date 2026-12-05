@@ -71,3 +71,13 @@ describe('Templates', () => {
     assert.equal(say('confirm.ask.on', 'en', { names: 'Porch light', minutes: 30 }), 'Should I turn on Porch light for 30 minutes?');
   });
 });
+
+describe('Spaces in Chinese', () => {
+  it('drops a template’s space between Chinese characters, keeps it beside English and inside a value', () => {
+    assert.equal(fill('喺 {room} 播緊{what}。', { room: '廚房', what: '「陳奕迅 精選」' }, 'yue'), '喺廚房播緊「陳奕迅 精選」。');
+    assert.equal(fill('喺 {room} 播緊{what}。', { room: 'Kitchen Sonos', what: '「十年」' }, 'yue'), '喺 Kitchen Sonos 播緊「十年」。');
+    assert.equal(fill('{room} 大聲咗。', { room: '客廳' }, 'yue'), '客廳大聲咗。');
+    assert.equal(fill('{room} 音量 {level}。', { room: '客廳', level: 30 }, 'zh'), '客廳音量 30。');
+    assert.equal(fill('Playing on {room}.', { room: '廚房' }, 'en'), 'Playing on 廚房.', 'only languages written in Chinese characters');
+  });
+});

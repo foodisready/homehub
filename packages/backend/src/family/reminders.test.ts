@@ -72,20 +72,24 @@ describe('spoken reminders', () => {
   });
 
   it('a one-time reminder is said on its day only, and goes a few days later', () => {
-    const day = (d: number, h: number, min = 0) => new Date(2026, 11, d, h, min).getTime();
+    // Two days from whenever the test runs: a fixed date stops being to come (it failed from 3 pm on 5 December).
+    const base = new Date(); base.setHours(0, 0, 0, 0); base.setDate(base.getDate() + 2);
+    const ymd = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
+    // `d`: days from that day (0 is the day, -1 the day before), at h:min local time.
+    const day = (d: number, h: number, min = 0) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, h, min).getTime();
     assert.throws(() => r.saveReminder({ text: 'Call the doctor', at: '15:00', onDay: '2026-11-01' }), /already passed/);
     assert.throws(() => r.saveReminder({ text: 'Call the doctor', at: '15:00', onDay: 'Friday' }), /YYYY-MM-DD/);
-    const rem = r.saveReminder({ text: 'Call the doctor', at: '15:00', onDay: '2026-12-05' });
-    assert.equal(rem.onDay, '2026-12-05');
+    const rem = r.saveReminder({ text: 'Call the doctor', at: '15:00', onDay: ymd });
+    assert.equal(rem.onDay, ymd);
     assert.equal(rem.lastDay, null);
-    assert.equal(r.checkReminders(day(4, 15, 0)), 0, 'not the day before');
-    assert.equal(r.checkReminders(day(5, 14, 59)), 0);
-    assert.equal(r.checkReminders(day(5, 15, 0)), 1);
-    assert.equal(r.checkReminders(day(6, 15, 0)), 0, 'not again the next day');
+    assert.equal(r.checkReminders(day(-1, 15, 0)), 0, 'not the day before');
+    assert.equal(r.checkReminders(day(0, 14, 59)), 0);
+    assert.equal(r.checkReminders(day(0, 15, 0)), 1);
+    assert.equal(r.checkReminders(day(1, 15, 0)), 0, 'not again the next day');
     // Editing its text keeps the day, and doesn't ask for a time still to come.
-    assert.equal(r.saveReminder({ text: 'Call Dr Lee' }, rem.id).onDay, '2026-12-05');
+    assert.equal(r.saveReminder({ text: 'Call Dr Lee' }, rem.id).onDay, ymd);
     assert.ok(r.getReminder(rem.id), 'kept for a few days, for the Family page');
-    r.checkReminders(day(9, 8, 0));
+    r.checkReminders(day(4, 8, 0));
     assert.equal(r.getReminder(rem.id), null, 'then gone');
     // A repeating one is untouched by that.
     const daily = r.saveReminder({ text: 'Pills', at: '09:00' });
