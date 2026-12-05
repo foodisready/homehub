@@ -20,10 +20,11 @@ import { connectedVoiceSpeakers, getVoiceSettings, type VoiceLanguage } from '..
 import { sendPushToUsers } from '../push/push.service';
 import { playClip, speechFor } from '../sonos/clip';
 import { fold, hasChinese } from '../nlp/native-commands';
-import { speakerForRoom, speakerRows, type Speaker } from '../nlp/music';
+import { speakerForRoom, speakerIn, speakerRows, type Speaker } from '../nlp/music';
+import { nameIn as roomIn } from '../nlp/indoor';
 import { userIdOf } from '../nlp/help';
 import { asHeard } from '../nlp/heard';
-import { nameIn, type Lang } from '../nlp/confirm';
+import type { Lang } from '../nlp/confirm';
 import type { ActionTaken } from '../nlp/nlp.service';
 
 /** Everyone; with `name`, someone without a HomeHub account, called by name on every speaker. */
@@ -302,16 +303,27 @@ function sayOnSonos(speakers: Speaker[], text: string, lang: Lang): void {
   }
 }
 
+/**
+ * A voice speaker as the message's language calls it: the room in its name (Kitchen speaker: 廚房); a
+ * factory name, ending in its hardware code (HomeHub Voice 0adaaf), as 語音喇叭; else the name it was given.
+ */
+export function voiceIn(lang: Lang, name: string): string {
+  if (lang === 'en') return name;
+  const room = roomIn(lang, { id: 0, alias: name, room: null });
+  if (/[^\x00-\x7f]/.test(room)) return room;
+  return /\s[0-9a-f]{6}$/i.test(name) ? say('page.voice_speaker', lang, { name }) : name;
+}
+
 function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | null): string[] {
   const where: string[] = [];
   const voiceNames = voice ?? connectedVoiceSpeakers();
   if (voiceNames.length && getVoiceSettings().enabled) {
     announce(text, lang as VoiceLanguage, null, Date.now(), null, undefined, voice ?? undefined);
-    where.push(...voiceNames);
+    where.push(...voiceNames.map((name) => voiceIn(lang, name)));
   }
-  // Named as the message's language calls each one, when it has a nickname in it (廚房聲樂, not Kitchen & Patio Sonos).
-  if (sonos.length) { sayOnSonos(sonos, text, lang); where.push(...sonos.map((s) => nameIn(s, lang, ''))); }
-  return where;
+  // Each named as the message's language calls it: its room (廚房, 主人房), else a nickname in it (nlp/music.ts).
+  if (sonos.length) { sayOnSonos(sonos, text, lang); where.push(...sonos.map((s) => speakerIn(lang, s))); }
+  return [...new Set(where)];
 }
 
 /** A page or a reply, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice"). */

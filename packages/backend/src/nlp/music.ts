@@ -312,7 +312,7 @@ const SPEAKER_SAID = /喇叭|音箱|音響|音响|\bspeakers?$|^loa\b/i;
  * A speaker as the language asked names it, for "which speaker?": its room (廚房, 主人房), else its
  * nickname in that language, else its own name. In English, its own name.
  */
-function speakerIn(lang: Lang, r: Speaker): string {
+export function speakerIn(lang: Lang, r: Speaker): string {
   if (lang === 'en') return r.alias;
   const room = roomIn(lang, { id: r.id, alias: r.alias, room: r.room });
   return /[^\x00-\x7f]/.test(room) ? room : nameIn(r, lang, '');

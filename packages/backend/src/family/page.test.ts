@@ -15,7 +15,7 @@ process.env.OLLAMA_URL = 'http://127.0.0.1:9';
 
 import { getDb } from '../db';
 import { setUserNicknames } from '../auth/auth.service';
-import { forgetPagesForTests, nicknameProblem, readPage, runPageCommand, runPageTool } from './page';
+import { forgetPagesForTests, nicknameProblem, readPage, runPageCommand, runPageTool, voiceIn } from './page';
 import { clearQueueForTests, pendingAnnouncements } from './reminders';
 import { recordBridgeReport, setVoiceSettings } from '../system/voice-bridge';
 import { processMessage } from '../nlp/nlp.service';
@@ -95,7 +95,7 @@ describe('The intercom', () => {
 
   it('a page to a person is said everywhere, by name, and goes to their phone; in Cantonese', async () => {
     const r = (await runPageCommand('叫Ethan落嚟食飯', `user:${jeff}`))!;
-    assert.equal(r.response, '通知緊Kitchen speaker、Den speaker、Ethan部手機：「落嚟食飯」');
+    assert.equal(r.response, '通知緊廚房、Den speaker、Ethan部手機：「落嚟食飯」');
     assert.equal(pendingAnnouncements()[0].text, 'Ethan，Jeff話：落嚟食飯');
     assert.equal(pendingAnnouncements()[0].lang, 'yue');
   });
@@ -104,7 +104,7 @@ describe('The intercom', () => {
     setUserNicknames(ethan, ['卓羲', 'Little E']);
     try {
       const r = (await runPageCommand('叫卓羲落嚟食飯', `user:${jeff}`))!;
-      assert.equal(r.response, '通知緊Kitchen speaker、Den speaker、卓羲部手機：「落嚟食飯」', 'their phone too');
+      assert.equal(r.response, '通知緊廚房、Den speaker、卓羲部手機：「落嚟食飯」', 'their phone too');
       assert.equal(pendingAnnouncements()[0].text, '卓羲，Jeff話：落嚟食飯');
       clearQueueForTests();
       await runPageCommand('tell little e to come down', `user:${jeff}`);
@@ -234,5 +234,15 @@ describe('The intercom', () => {
     const r = await processMessage('tell everyone we leave in 5 minutes', [], `user:${jeff}`, 'member');
     assert.equal(r.response, 'Paging Kitchen speaker and Den speaker: “we leave in 5 minutes”');
     assert.equal(r.actions[0].tool, 'page');
+  });
+});
+
+describe('Speakers named in the page’s language', () => {
+  it('by the room in their name, as 語音喇叭 for a factory name, else as given', () => {
+    assert.equal(voiceIn('yue', 'Kitchen speaker'), '廚房');
+    assert.equal(voiceIn('yue', 'HomeHub Voice 0adaaf'), '語音喇叭');
+    assert.equal(voiceIn('zh', 'HomeHub Voice 0adaaf'), '语音音箱');
+    assert.equal(voiceIn('yue', 'Den speaker'), 'Den speaker', 'no Cantonese word for its room: the name it was given');
+    assert.equal(voiceIn('en', 'HomeHub Voice 0adaaf'), 'HomeHub Voice 0adaaf');
   });
 });

@@ -12,6 +12,10 @@ export const intercom = {
     params: ['where', 'msg'],
   },
   'page.phone': { en: '{name}’s phone', yue: '{name}部手機', zh: '{name}的手机', vi: 'điện thoại của {name}', params: ['name'] },
+  'page.voice_speaker': {
+    en: '{name}', yue: '語音喇叭', zh: '语音音箱', vi: 'loa giọng nói', params: ['name'],
+    note: 'A voice speaker still called by its factory name (HomeHub Voice 0adaaf): its own name in English',
+  },
   'page.everyone': { en: 'everyone', yue: '大家', zh: '大家', vi: 'cả nhà' },
   'page.someone': { en: 'someone at home', yue: '屋企人', zh: '家里人', vi: 'người ở nhà' },
   'page.nowhere': {
