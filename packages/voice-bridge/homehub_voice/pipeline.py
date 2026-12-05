@@ -302,11 +302,12 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
             a = answer_chinese(audio, ears, homehub, t0, asked, quick, second, prefer, lang, where, second_lang, asked_in)
             a.label = lang
             return a
-        if just_asked and second is not None and prefer in chinese:
+        if (just_asked or _confirming.get()) and second is not None and prefer in chinese:
             # Straight after a reminder or check-in asked in Cantonese or Mandarin, a short answer can be
             # labelled English: 冇事 to "你冇事吖嘛？" was heard as "We see.", then Whisper's "Bon tì!", and
             # answered in English (2026-12-04). The second pass, already set to the question's language,
-            # is read for the answer first. Anything else goes on as English.
+            # is read for the answer first. Anything else goes on as English. The same for the yes to
+            # 係咪要熄廚房燈？: labelled Japanese ('はら'), it went to Whisper, which never finished (2026-12-04).
             again = second.result()
             if a := special(again, prefer, homehub, t0, where, just_asked):
                 a.label = lang

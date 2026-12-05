@@ -153,6 +153,20 @@ class NameAloneTest(unittest.TestCase):
         self.assertEqual(hub.answers, [('n1', 'yes')])
         self.assertTrue(b.handled)
 
+    def test_a_yes_labelled_japanese_is_read_in_the_questions_language(self):
+        """2026-12-04: 係咪要熄廚房燈？ answered 好啦, labelled Japanese ('はら'): it went to Whisper, which never finished."""
+        class Labelled(Ears):
+            def transcribe(self, audio, lang=None):
+                return '好啦。'
+        class NoWhisper:
+            def transcribe(self, audio, names):
+                raise AssertionError('Whisper not needed')
+        hub = NameHub()
+        a = answer(AUDIO, True, Whisper(''), hub, Ears('yue', '廚房燈'))
+        b = answer(AUDIO, True, NoWhisper(), hub, Labelled('ja', 'はら。'), asked=a.asked, prefer=a.lang)
+        self.assertEqual(hub.answers, [('n1', 'yes')])
+        self.assertTrue(b.handled)
+
     def test_on_or_off_is_still_asked_when_homehub_cannot_guess(self):
         a = answer(AUDIO, True, Whisper(''), NameHub(guess=False), Ears('yue', '廚房燈'))
         self.assertEqual((a.reply, a.asked), ('你想開定熄廚房燈？', '廚房燈'))
