@@ -115,6 +115,44 @@ even if nobody marked it. The table can make a kind stricter, never looser than 
 - **Its own reply tables go away:** `cantonese.py`, `mandarin.py` and `vietnamese.py`'s `reply()`,
   `ask.py` and `sos.py`.
 
+### 7. Onboarding another language (Spanish, and after it any other)
+
+Asked for 2026-12-05: adding a language should be a routine, checklisted process, not code edits
+scattered through HomeHub. Today the wording is one column, but two things are still code per language.
+
+**Language packs:** `languages/<code>.ts`, one per language, holding all it needs as data:
+- **Identity:** code (`es`), name in English and in itself ("Spanish", "Español"), and the voice
+  bridge's recognition and voice models.
+- **Grammar for the templates:**
+  - the word and separator for lists ("A, B y C");
+  - duration words with plurals (`1 hora 30 minutos`, `1 minuto`);
+  - how clock times are written;
+  - any it/them or is/are equivalents.
+  `messages/say.ts` reads these instead of switching on the language.
+- **Detection markers:** words, letters and punctuation that point to it (`¿ ¡ ñ`, "por favor", "luz",
+  "apaga"). These are scored, not single letters (see below).
+- **Yes and no words** for answers ("sí", "vale", "no"), and the words for "on", "off", "open" and
+  "close", for command understanding.
+- **Room and thing vocabulary** for name suggestions, from `nickname-suggest.ts`, as data.
+
+**Scored detection:** `detectLang` scores text against the packs of the languages a household has
+turned on, rather than testing one letter set. A single letter can't decide: á, é, í, ó, ú are
+Vietnamese and Spanish. Words and combinations can: ơ, ư and đ only Vietnamese; ñ, ¿ and "el", "la"
+only Spanish. A language that's off is never chosen. Ties fall back to the speaker's own label, then
+English.
+
+**Gaps are listed, not fatal:** a pack can be marked `partial`. Its missing catalog messages fall back to
+English, and a test prints what's left to translate, so a language can go live in stages. The four
+existing languages stay `complete`: their tests fail on any gap, as now.
+
+**The onboarding checklist** (written in this doc when stage 2 lands):
+1. Copy a pack and fill in its data.
+2. Translate the catalog column, with the gap test listing what's left.
+3. Add command words: HomeHub's own rules where they're data, the AI for the rest.
+4. Voice: a recognition model, a voice and a wake word (Oye Chispa exists for Spanish).
+5. Run the answer replay and the language tests.
+6. Turn it on in Settings → Voice control.
+
 ## Safety net: answer replay
 
 `scripts/replay-commands.js` today compares how commands are *read*. A new `answers` mode runs the
@@ -130,7 +168,7 @@ Each stage is its own release, checked with the answer replay.
 |---|---|---|---|
 | 0 | Answer replay harness; one language module | ½ day | Low: nothing users see |
 | 1 | Catalog, formatters, typed ids, tests; structured answers; move device on/off, garage, camera, "off for a while" and refusals; drop text-matching translation | 1–2 days | Medium: the most used replies. The replay must show no change |
-| 2 | Device kinds table; policies read from it; the app gets kinds and words from HomeHub | 1 day | Medium: who may do what. Tests per kind and action |
+| 2 | Device kinds table; policies read from it; the app gets kinds and words from HomeHub. **Language packs** for the four languages, with `say.ts` and scored detection reading them, and the onboarding checklist | 1½–2 days | Medium: who may do what, and the language chosen for answers. Tests per kind and action; the answer replay |
 | 3 | Move the rest: music, intercom, thermostat, questions, reminders, check-ins, SOS, vacuum, setup, command list, help answers | 2 days | Low to medium, module by module |
 | 4 | Voice bridge reads the catalog; its reply tables go | 1 day | Medium: what the speaker says. Bundled fallback |
 | 5 | Settings editor and overrides, folding in today's reply templates | 1–2 days | Low |
