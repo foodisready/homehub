@@ -18,7 +18,8 @@ import { logger } from '../logger';
 import { fold, hasChinese } from './native-commands';
 import { asHeard } from './heard';
 import { userIdOf } from './help';
-import type { Lang } from './confirm';
+import { nameIn, type Lang } from './confirm';
+import { nameIn as roomIn } from './indoor';
 import type { ActionTaken } from './nlp.service';
 import { leaderFor, playChoice } from '../drivers/SonosDriver';
 import { SonosError, pause, play, setVolume, skip, soap, stepGroupVolume, stepVolume } from '../sonos/protocol';
@@ -270,7 +271,7 @@ const ROOM_WORDS: [RegExp, string[]][] = [
   [/主人房|主卧|主臥|master/, ['master']],
   [/睡房|卧室|臥室|房間|房间|phong ngu/, ['bedroom', 'master']],
   [/浴室|洗手間|洗手间|厠所|厕所|phong tam|nha tam/, ['bath']],
-  [/書房|书房|辦公室|办公室|phong lam viec/, ['office', 'study']],
+  [/書房|书房|文房|辦公室|办公室|phong lam viec/, ['office', 'study']],
   [/飯廳|饭厅|餐廳|餐厅|phong an/, ['dining']],
   [/後院|后院|花園|花园|露台|patio|san sau|san vuon/, ['patio', 'garden', 'yard', 'deck']],
   [/車房|车库|garage/, ['garage']],
@@ -302,6 +303,19 @@ async function sonosPlaying(rows: Speaker[]): Promise<Speaker | null> {
     const playing = (await soundSystem()).groups.find((g) => g.playing);
     return playing ? rows.find((r) => r.id === playing.deviceId) ?? null : null;
   } catch { return null; }
+}
+
+/** A room said with a speaker word: 文房喇叭, 书房音箱, "the office speaker", "loa phòng khách". */
+const SPEAKER_SAID = /喇叭|音箱|音響|音响|\bspeakers?$|^loa\b/i;
+
+/**
+ * A speaker as the language asked names it, for "which speaker?": its room (廚房, 主人房), else its
+ * nickname in that language, else its own name. In English, its own name.
+ */
+function speakerIn(lang: Lang, r: Speaker): string {
+  if (lang === 'en') return r.alias;
+  const room = roomIn(lang, { id: r.id, alias: r.alias, room: r.room });
+  return /[^\x00-\x7f]/.test(room) ? room : nameIn(r, lang, '');
 }
 
 /** Where music goes with no room said: what's playing, else the only speaker. Null to ask which. */
@@ -709,7 +723,8 @@ async function runMusicAsk(ask: MusicAsk, who: string, text: string): Promise<Mu
   if (room) {
     speaker = speakerForRoom(room);
     // "play Live in Berlin", 播放在希望的田野上: not a room, so part of what to play.
-    const whole = !speaker && ask.op === 'play' ? readMusic(text, false) : null;
+    // "文房喇叭", "the office speaker": a speaker was asked for, so it's no part of the title.
+    const whole = !speaker && ask.op === 'play' && !SPEAKER_SAID.test(room) ? readMusic(text, false) : null;
     if (whole) { ask = whole; room = undefined; }
     else if (!speaker) {
       const locked = speakerForRoom(room, allSpeakers());
@@ -721,7 +736,7 @@ async function runMusicAsk(ask: MusicAsk, who: string, text: string): Promise<Mu
   if (!speaker) {
     awaitingRoom.set(who, { text, at: Date.now() });
     // Said aloud, the speakers' English names can't be in a Cantonese, Mandarin or Vietnamese voice.
-    const say = who === 'voice' && lang !== 'en' ? SAY.whichAloud(lang) : SAY.which(lang, rows.map((r) => r.alias));
+    const say = who === 'voice' && lang !== 'en' ? SAY.whichAloud(lang) : SAY.which(lang, [...new Set(rows.map((r) => speakerIn(lang, r)))]);
     return { response: say, actions: [], lang, listen: true };
   }
   const config = configOf(speaker);

@@ -901,6 +901,13 @@ describe('Sonos speakers', () => {
       sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
       const yue = (await nlp.runMusicCommand('播陳奕迅嘅歌', 'voice'))!;
       assert.equal(yue.response, '邊間房嘅喇叭？例如廚房。');
+      // Typed in Chat in Cantonese, the speakers are named by their rooms in Cantonese (2026-12-05).
+      sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
+      assert.equal((await nlp.runMusicCommand('播陳奕迅嘅歌', who))!.response, '邊個喇叭？講埋房間，例如「喺廚房播」：廚房、客廳。');
+      await nlp.runMusicRoomAnswer('廚房', who);
+      // A speaker asked for that isn't one: said so, not taken as part of the song (唱總有你鼓勵李克勤喺文房喇叭, 2026-12-05).
+      sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
+      assert.equal((await nlp.runMusicCommand('唱總有你鼓勵李克勤喺地庫喇叭', who))!.response, '「地庫喇叭」冇 Sonos 喇叭。');
       assert.equal((await nlp.runMusicRoomAnswer('喺廚房呀', 'voice'))!.response, '喺 Kitchen Sonos 播緊歌單「陳奕迅 精選」。');
       // As heard on the Pi (2026-12-02): "say" from the question, and the wake word misheard, around the room.
       for (const said of ['讲厨房。', '大佬厨房喇叭。']) {
@@ -925,9 +932,9 @@ describe('Sonos speakers', () => {
       assert.equal(await nlp.runMusicRoomAnswer('開廚房燈', 'voice'), null, 'a command naming the room is still that command');
       assert.equal(await nlp.runMusicRoomAnswer('turn on the kitchen light', 'voice'), null);
       assert.ok(await nlp.runMusicRoomAnswer('the kitchen one', 'voice'));
-      // Chat still lists the speakers; another music command in between drops the question.
+      // Chat still lists the speakers, by their rooms in Cantonese; another music command in between drops the question.
       sonos.state['127.0.0.1'] = 'STOPPED';
-      assert.match((await nlp.runMusicCommand('播陳奕迅嘅歌', who))!.response, /Kitchen Sonos/);
+      assert.match((await nlp.runMusicCommand('播陳奕迅嘅歌', who))!.response, /廚房、客廳/);
       await nlp.runMusicCommand('next song in the kitchen', who);
       assert.equal(await nlp.runMusicRoomAnswer('廚房', who), null);
       assert.equal(nlp.roomAlone('in the living room'), 'living room');
