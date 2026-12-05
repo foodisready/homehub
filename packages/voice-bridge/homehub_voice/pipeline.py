@@ -70,9 +70,22 @@ _listening: ContextVar[bool] = ContextVar('listening', default=False)
 _woken: ContextVar[str] = ContextVar('woken', default='')
 
 
-def to_homehub(homehub: Commander, text: str, lang: str, retry: bool = False, may_ask: bool = True) -> CommandResult:
+def spoken_of(command) -> dict | None:
+    """How a command the bridge read was heard, for HomeHub to answer in its language: None for anything else."""
+    if command is None or command.action not in ('on', 'off', 'scene'):
+        return None
+    verb = getattr(command, 'verb', '')
+    return {'name': command.name, 'action': command.action, **({'minutes': command.minutes} if command.minutes else {}),
+            **({'verb': verb} if verb else {})}
+
+
+def to_homehub(homehub: Commander, text: str, lang: str, retry: bool = False, may_ask: bool = True,
+               spoken: dict | None = None) -> CommandResult:
     """A command for HomeHub. One it doesn't know may come back as a question to ask (with Claude
-    chosen in Settings), when may_ask and HomeHub can."""
+    chosen in Settings), when may_ask and HomeHub can. `spoken`: a command read here, as heard, so HomeHub
+    says its answer in `lang` (stage 4 of docs/MESSAGE_CATALOG_PLAN.md)."""
+    if spoken and getattr(homehub, 'says_heard', False) is True:
+        return homehub.command(text, retry, lang=lang, spoken=spoken)
     if may_ask and getattr(homehub, 'can_ask', False) is True:
         wake = _woken.get()
         return homehub.command(text, retry=retry, lang=lang, ask=True, **({'wake': wake} if wake else {}))
@@ -581,11 +594,15 @@ def send_chinese(way: Chinese, r: Reading, homehub: Commander, t0: float, where:
         return asked_back(f'{text} → {command.name}?', res, t0, t1, passes)
     try:
         # Unread commands go to HomeHub too, as heard, so they're listed with the commands it missed.
-        res = to_homehub(homehub, act.homehub_text if act else way.unread(text), way.lang, may_ask=command is None)
+        res = to_homehub(homehub, act.homehub_text if act else way.unread(text), way.lang, may_ask=command is None,
+                         spoken=spoken_of(act))
     except HomeHubError as e:
         log.warning('%s', e)
         return Answer(heard, way.no_homehub, False, t1 - t0, time.monotonic() - t1, lang=way.lang, passes=passes)
     if a := asked_back(heard, res, t0, t1, passes):
+        # HomeHub's own words for a command done: the short reply still goes first while a slow voice makes it.
+        if act and way.short and res.confirm_id is None:
+            a.short = way.short(act, res.handled, res.response, res.failed, full=res.say)
         return a
     if only_if_taken and not res.handled:
         return None
@@ -765,7 +782,8 @@ def send_vietnamese(text: str, command: vi.Command | None, homehub: Commander, t
         return Answer(heard, vi.reply(command, False, '', []), False, t1 - t0, lang='vi', asked=command.name)
     try:
         # Unread commands go to HomeHub too, as heard, so they're listed with the commands it missed.
-        res = to_homehub(homehub, act.homehub_text if act else ' '.join(vi.words(text)), 'vi', may_ask=command is None)
+        res = to_homehub(homehub, act.homehub_text if act else ' '.join(vi.words(text)), 'vi', may_ask=command is None,
+                         spoken=spoken_of(act))
     except HomeHubError as e:
         log.warning('%s', e)
         return Answer(heard, vi.NO_HOMEHUB, False, t1 - t0, time.monotonic() - t1, lang='vi')

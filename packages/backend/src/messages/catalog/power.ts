@@ -37,6 +37,11 @@ export const power = {
     en: 'Which one do you mean: {names:comma}?', yue: '你指邊個：{names:comma}？', zh: '你是指哪一个：{names:comma}？', vi: 'Ý bạn là cái nào: {names:comma}?',
     params: ['names'],
   },
+  'power.which.aloud': {
+    en: 'Several devices are called {name}: give one of them another name.', yue: '有幾個都叫{name}，請改個名。',
+    zh: '有几个设备都叫{name}，请改个名字。', vi: 'Có nhiều thiết bị cùng tên {name}, vui lòng đổi tên.', params: ['name'],
+    note: 'Said by a voice speaker, which can\'t read out a list of English names',
+  },
   'power.protected': {
     en: "{device} is protected, so Chat won't switch it. Use its tile on the dashboard.",
     yue: '{device}受保護，我唔會喺度開關佢。請用主頁上面個掣。',

@@ -34,8 +34,15 @@ Plan, 2026-12-05.
     languages whose pack has `script: 'han'`, so 喺 {room} 播緊 reads 喺廚房播緊 with a Chinese name and keeps
     its spaces for an English one. Spaces inside a value (a title) are kept.
 
+- **Stage 4a** (not yet released): a command the voice bridge reads itself is sent with how it was heard
+  (`spoken`), and HomeHub says the answer in the language heard from the catalog (`nlp/voice-words.ts`),
+  as Chat does; the bridge says it as it is. Its own replies are only the fallback for an older HomeHub
+  or an answer with no words in that language. Two catalog entries for speech: `scene.done` (搞掂，{scene}。)
+  and `power.which.aloud` (a list of English names can't be read aloud).
+
 **Next:**
-- Stage 4: the voice bridge reads the catalog.
+- Stage 4b: the bridge's own few lines (HomeHub unreachable, not understood) from the catalog with its
+  config and a bundled copy; its reply tables go.
 - Stage 5: the Settings editor.
 
 ## Why

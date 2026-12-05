@@ -2,6 +2,10 @@
 import type { Entry } from './entry';
 
 export const scenes = {
+  'scene.done': {
+    en: 'Done: {scene}.', yue: '搞掂，{scene}。', zh: '好的，{scene}。', vi: 'Xong, {scene}.', params: ['scene'], moment: 'scene',
+    note: 'A scene run by a voice speaker in another language (English uses Settings → Replies)',
+  },
   'scene.empty': { en: '{scene} has no devices in it.', yue: '{scene}入面冇裝置。', zh: '{scene}里没有设备。', vi: '{scene} không có thiết bị nào.', params: ['scene'] },
   'scene.ran_part': { en: 'Ran part of {scene}.', yue: '做咗{scene}嘅一部分。', zh: '已执行{scene}的一部分。', vi: 'Đã chạy một phần {scene}.', params: ['scene'] },
   'scene.held': {

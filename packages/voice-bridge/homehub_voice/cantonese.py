@@ -396,11 +396,12 @@ def replies_for(name: str) -> list[str]:
     return [f'開咗{name}。', f'熄咗{name}。', f'你想開定熄{name}？', f'係咪要開{name}？', f'係咪要熄{name}？']
 
 
-def short(command: Command | None, handled: bool, response: str, failed: list[str]) -> str | None:
-    """The short reply to a command that did what was asked, or None (a question, a miss, a device that failed)."""
+def short(command: Command | None, handled: bool, response: str, failed: list[str], full: str | None = None) -> str | None:
+    """The short reply to a command that did what was asked, or None (a question, a miss, a device that failed).
+    `full`: the whole reply, when HomeHub said it (else the bridge's own)."""
     if command is None or command.action not in SHORT or not handled:
         return None
-    full = reply(command, handled, response, failed)
+    full = full if full is not None else reply(command, handled, response, failed)
     done = (f'開咗{command.name}', f'熄咗{command.name}', f'搞掂，{command.name}')
     return SHORT[command.action] if full.startswith(done) else None
 

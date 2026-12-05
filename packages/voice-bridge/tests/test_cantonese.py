@@ -494,6 +494,43 @@ if __name__ == '__main__':
     unittest.main()
 
 
+class SaysHeardTest(unittest.TestCase):
+    """Stage 4: the bridge sends how it heard a command, and says HomeHub's answer in Cantonese from its catalog."""
+
+    class Speaks(FakeHomeHub):
+        says_heard = True
+
+        def __init__(self, say='開咗廚房燈。', **kw):
+            super().__init__(**kw)
+            self.say, self.spoken = say, []
+
+        def command(self, text, retry=False, lang=None, spoken=None):
+            self.sent.append(text)
+            self.spoken.append((lang, spoken))
+            return CommandResult(True, self.say, [], None, self.say, lang, None)
+
+    def test_homehub_says_it_and_the_short_reply_still_goes_first(self):
+        h = self.Speaks()
+        a = answer(b'x', True, FakeListener(), h, FakeEars('yue', '开厨房灯。'))
+        self.assertEqual(h.spoken, [('yue', {'name': '廚房燈', 'action': 'on'})])
+        self.assertEqual((a.reply, a.lang, a.short), ('開咗廚房燈。', 'yue', '好，開咗。'))
+
+    def test_minutes_go_with_it_and_homehubs_words_are_said_as_they_are(self):
+        h = self.Speaks(say='熄咗廚房燈，三十分鐘內感應器同時間表都唔會再開。')
+        a = answer(b'x', True, FakeListener(), h, FakeEars('yue', '熄厨房灯三十分钟。'))
+        self.assertEqual(h.spoken[0][1], {'name': '廚房燈', 'action': 'off', 'minutes': 30})
+        self.assertEqual(a.reply, '熄咗廚房燈，三十分鐘內感應器同時間表都唔會再開。')
+
+    def test_a_refusal_from_homehub_has_no_short_reply(self):
+        a = answer(b'x', True, FakeListener(), self.Speaks(say='廚房燈受保護，我唔會喺度開關佢。請用主頁上面個掣。'), FakeEars('yue', '开厨房灯。'))
+        self.assertIsNone(a.short)
+
+    def test_an_older_homehub_gets_the_bridges_own_reply(self):
+        h = FakeHomeHub()   # no says_heard: the English, and the bridge's reply, as before
+        a = answer(b'x', True, FakeListener(), h, FakeEars('yue', '开厨房灯。'))
+        self.assertEqual((h.sent, a.reply), (['turn on 廚房燈'], '開咗廚房燈。'))
+
+
 class ShortReplyTest(unittest.TestCase):
     def test_a_command_done_has_a_short_reply(self):
         on = yue.Command('on', '書房角落頭燈', 1.0, 15)

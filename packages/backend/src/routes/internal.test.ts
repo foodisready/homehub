@@ -429,6 +429,37 @@ describe('/internal/voice', () => {
     assert.deepEqual(calls, []);
   });
 
+  it('says a command the bridge read in Cantonese, Mandarin or Vietnamese in that language (stage 4)', async () => {
+    const db = getDb();
+    const before = (db.prepare("SELECT nicknames FROM devices WHERE alias = 'My office lamp'").get() as { nicknames: string | null }).nicknames;
+    const kept = (() => { try { return JSON.parse(before ?? '[]') as string[]; } catch { return []; } })();
+    db.prepare("UPDATE devices SET nicknames = ? WHERE alias = 'My office lamp'").run(JSON.stringify([...kept, '書房燈', 'đèn văn phòng']));
+    const post = async (body: object) => (await (await fetch(`${baseUrl}/internal/voice/command`, { method: 'POST', headers: key, body: JSON.stringify(body) })).json()) as { say?: string; lang?: string; response?: string };
+    try {
+      let b = await post({ text: 'turn on 書房燈', lang: 'yue', questions: true, spoken: { name: '書房燈', action: 'on' } });
+      assert.equal(b.say, '開咗書房燈。');
+      assert.equal(b.lang, 'yue');
+      b = await post({ text: 'turn off 書房燈 for 30 minutes', lang: 'zh', questions: true, spoken: { name: '書房燈', action: 'off', minutes: 30 } });
+      assert.match(b.say ?? '', /^已关掉書房燈，三十分钟内/, 'the name as HomeHub knows it, which the bridge sends');
+      b = await post({ text: 'turn on đèn văn phòng', lang: 'vi', questions: true, spoken: { name: 'đèn văn phòng', action: 'on', verb: 'mở' } });
+      assert.equal(b.say, 'Đã mở đèn văn phòng.');
+      // A scene done in full.
+      const scene = Number(db.prepare("INSERT INTO scenes (name, nicknames) VALUES ('Lamp off', '[\"熄燈\"]')").run().lastInsertRowid);
+      const lamp = (db.prepare("SELECT id FROM devices WHERE alias = 'My office lamp'").get() as { id: number }).id;
+      db.prepare('INSERT INTO scene_actions (scene_id, device_id, state) VALUES (?, ?, 0)').run(scene, lamp);
+      b = await post({ text: 'run 熄燈', lang: 'yue', questions: true, spoken: { name: '熄燈', action: 'scene' } });
+      assert.equal(b.say, '搞掂，熄燈。');
+      db.prepare('DELETE FROM scene_actions WHERE scene_id = ?').run(scene);
+      db.prepare('DELETE FROM scenes WHERE id = ?').run(scene);
+      // A bridge that doesn't say how it heard it gets the English, as before, to make its own.
+      b = await post({ text: 'turn on 書房燈', lang: 'yue', questions: true });
+      assert.equal(b.say, undefined);
+      assert.equal(b.response, 'Turned on My office lamp.');
+    } finally {
+      db.prepare("UPDATE devices SET nicknames = ? WHERE alias = 'My office lamp'").run(before);
+    }
+  });
+
   it('accepts a spoken possessive', async () => {
     getDb().prepare('INSERT INTO devices (alias, ip) VALUES (?, ?)').run('Brenden bed lamp', '10.9.0.3');
     const { body } = await say("Turn on Brenden's bed lamp.");

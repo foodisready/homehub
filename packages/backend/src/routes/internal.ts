@@ -1,4 +1,5 @@
 import { runMusicCommand, runMusicRoomAnswer } from '../nlp/music';
+import { readSpoken, sayAsHeard } from '../nlp/voice-words';
 import { runThermostatCommand } from '../nlp/thermostat-command';
 import { runBatteryQuestion } from '../nlp/battery-question';
 import { runVacuumQuestion } from '../nlp/vacuum-question';
@@ -142,8 +143,10 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // questions: the bridge says an answer's `say` as it is, on a retry too (bridges from v0.2.12).
   // wake: the wake word the speaker was woken with, for Claude's reading of a miss (bridges from v0.2.18).
   // nameAlone: `text` is a device's name the bridge heard with no on or off word (bridges from v0.3.40).
-  const { text: sent, retry, ask, lang, heard: sentHeard, questions, wake, nameAlone } = req.body as
-    { text?: unknown; retry?: unknown; ask?: unknown; lang?: unknown; heard?: unknown; questions?: unknown; wake?: unknown; nameAlone?: unknown };
+  // spoken: a command the bridge read itself, as heard (name, on, off or a scene, minutes, Vietnamese verb), so
+  // the answer is said in the language heard from the catalog (nlp/voice-words.ts; bridges after HomeHub v0.4.16).
+  const { text: sent, retry, ask, lang, heard: sentHeard, questions, wake, nameAlone, spoken: sentSpoken } = req.body as
+    { text?: unknown; retry?: unknown; ask?: unknown; lang?: unknown; heard?: unknown; questions?: unknown; wake?: unknown; nameAlone?: unknown; spoken?: unknown };
   // Speech recognition can write a short command twice or more ("Good night. Good night."), catch a sound
   // or the wake word first (呃開廚房燈, 位老友熄油畫燈), or talk before it ("Mm-hmm. Turn on living room
   // lights."): the command in it (voice-clean.ts).
@@ -280,6 +283,10 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   const handled = doubtfulWeather(said ?? spoken, first) ? null : first;
   if (handled) {
     recordVoiceCommand(said ?? text.trim(), true, woken);
+    // A command the bridge read in Cantonese, Mandarin or Vietnamese: the rules' answer in that language.
+    const asHeard = handled === ruled && language && canSay ? readSpoken(sentSpoken) : null;
+    const inLang = asHeard && language ? sayAsHeard(ruled as Parameters<typeof sayAsHeard>[0], asHeard, language) : null;
+    if (inLang && language) return res.json(sayIt(inLang, language));
     const own = (handled as Answered).said;
     if (own && canSay) return res.json(sayIt(handled, own.lang));
     return res.json({ handled: true, ...handled, response: spokenDegrees(handled.response) });

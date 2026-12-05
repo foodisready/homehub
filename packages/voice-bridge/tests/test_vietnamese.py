@@ -239,6 +239,20 @@ class FakeWhisper:
 
 
 class PipelineTest(unittest.TestCase):
+    def test_homehub_says_it_in_vietnamese_with_the_verb_as_heard(self):
+        # Stage 4: how it was heard goes with the command, and HomeHub's Vietnamese is said as it is.
+        class Speaks(FakeHomeHub):
+            says_heard = True
+
+            def command(self, text, retry=False, lang=None, spoken=None):
+                self.sent.append(text)
+                self.spoken = (lang, spoken)
+                return CommandResult(True, 'Đã tắt đèn phòng ngủ.', [], None, 'Đã tắt đèn phòng ngủ.', lang, None)
+        hub = Speaks()
+        a = answer(b'\0' * 32000, True, FakeWhisper(), hub, FakeCantonese('yue', '得靓凤雾。'), vi_ears=FakeVietnamese('TẮT ĐÈN PHÒNG NGỦ'))
+        self.assertEqual(hub.spoken, ('vi', {'name': 'đèn phòng ngủ', 'action': 'off', 'verb': 'tắt'}))
+        self.assertEqual((a.lang, a.reply), ('vi', 'Đã tắt đèn phòng ngủ.'))
+
     def test_vietnamese_goes_to_homehub_and_is_answered_in_vietnamese(self):
         hub, whisper = FakeHomeHub(), FakeWhisper()
         # SenseVoice calls most Vietnamese Cantonese: the Vietnamese model decides first.
