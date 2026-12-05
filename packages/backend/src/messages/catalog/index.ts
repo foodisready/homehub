@@ -16,9 +16,13 @@ import { thermostat } from './thermostat';
 import { vacuum } from './vacuum';
 import { status } from './status';
 import { family } from './family';
+import { weatherArea } from './weather';
+import { statesArea } from './states';
+import { setupArea } from './setup';
+import { helpArea } from './help';
 
 /** Every message, by id. */
-export const CATALOG = { ...power, ...doors, ...confirm, ...music, ...intercom, ...thermostat, ...vacuum, ...status, ...family } as const;
+export const CATALOG = { ...power, ...doors, ...confirm, ...music, ...intercom, ...thermostat, ...vacuum, ...status, ...family, ...weatherArea, ...statesArea, ...setupArea, ...helpArea } as const;
 
 export type MessageId = keyof typeof CATALOG;
 
