@@ -871,6 +871,22 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('VOICE_ASSISTANT_TTS_START', second, 'its own words, heard back')
         link.task.cancel()
 
+    async def test_its_words_said_back_after_a_new_wake_word_are_answered(self):
+        """2026-12-04: "Tắt đèn nào?", then 20 s later Xin Chào and "TẮT ĐÈN" again: the person, not an echo."""
+        replies = iter([
+            mock.Mock(heard='TẮT ĐÈN', reply='Tắt đèn nào?', handled=False, stt_s=0, homehub_s=0, lang='vi', asked=None, chatter=False),
+            mock.Mock(heard='TẮT ĐÈN', reply='Tắt đèn nào?', handled=False, stt_s=0, homehub_s=0, lang='vi', asked=None, chatter=False),
+        ])
+
+        link, c = await self.connected_link(lambda *a, **k: next(replies))
+        first = await self.say(c, 1, 'Xin Chào')
+        self.assertIn('VOICE_ASSISTANT_TTS_START', first)
+        link.said_until -= 20   # the reply ended 20 s ago
+        link.again = None       # and its second try is over
+        second = await self.say(c, 2, 'Xin Chào')
+        self.assertIn('VOICE_ASSISTANT_TTS_START', second, 'answered, not taken for its own reply')
+        link.task.cancel()
+
     async def test_woken_by_a_noise_it_stays_quiet(self):
         def answer_fn(audio, spoke, asked=None, prefer=None, wake=''):
             return mock.Mock(heard='', reply="Sorry, I didn't catch that.", handled=False, stt_s=0, homehub_s=0, lang='en', asked=None)

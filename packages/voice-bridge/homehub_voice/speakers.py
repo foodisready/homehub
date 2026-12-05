@@ -128,8 +128,10 @@ def first_words(speak, reply: str, short: str | None, lang: str, may_split: bool
         return parts[0], parts[1:], False
     return reply, [], False
 
-# Its own reply, heard back within this long of saying it, isn't a command.
-ECHO_S = 30.0
+# Its own reply, heard back, isn't a command: only in a run that started while it was still being said
+# or within this long of its end. Someone who says the wake word later and repeats its words is answered:
+# "TẮT ĐÈN" after "Tắt đèn nào?", 20 s later, was taken for the reply heard back (2026-12-04).
+ECHO_S = 5.0
 
 
 def own_words(heard: str, said: str) -> bool:
@@ -261,6 +263,8 @@ class SpeakerLink:
         self.asked: tuple[str, float, str] | None = None
         # The last thing it said, and when: heard back straight after, it isn't a command.
         self.said: tuple[str, float] | None = None
+        # When the last thing it said has finished playing, about.
+        self.said_until = 0.0
         # When a command wasn't understood, and in which language (None: unsure): the speaker listens once more, with no wake word.
         self.again: tuple[float, str | None] | None = None
         # The open connection, while connected, and whether the speaker can say things it wasn't asked.
@@ -439,6 +443,7 @@ class SpeakerLink:
         loop = asyncio.get_running_loop()
         url = await loop.run_in_executor(None, self._speak(text, lang, chime))
         self.said = (text, time.monotonic())   # heard back, it isn't a command
+        self.said_until = time.monotonic() + ANNOUNCE_TIMEOUT_S
         from .ask import PREFIX
         if ask is not None:
             # Set before it's said too: the speaker can start listening for the answer before it reports
@@ -448,10 +453,12 @@ class SpeakerLink:
             listen = ask is not None and self.can_start
             done = await c.send_voice_assistant_announcement_await_response(url, ANNOUNCE_TIMEOUT_S, text, start_conversation=listen)
         except Exception as e:  # noqa: BLE001 — one speaker failing mustn't stop the others
+            self.said_until = time.monotonic()
             log.warning('%s could not say %r: %s', self.who, text, e)
             if ask is not None:
                 self.asked = None
             return False
+        self.said_until = time.monotonic()
         if getattr(done, 'success', True) is False:
             log.warning('%s did not say %r', self.who, text)
             if ask is not None:
@@ -482,12 +489,15 @@ class SpeakerLink:
                 log.info('%s #%d: woken again, so the rest of the reply isn\'t said', self.who, n)
                 return
             self.said = (sentence, time.monotonic())
+            self.said_until = time.monotonic() + ANNOUNCE_TIMEOUT_S
             self.one_answers.replying(lang, getattr(self.speak, 'seconds', lambda _u: 0.0)(url) + PLAY_START_S, interruptible=True)
             try:
                 await c.send_voice_assistant_announcement_await_response(url, ANNOUNCE_TIMEOUT_S, sentence)
             except Exception as e:  # noqa: BLE001
+                self.said_until = time.monotonic()
                 log.warning('%s #%d could not say %r: %s', self.who, n, sentence, e)
                 return
+            self.said_until = time.monotonic()
 
     def _subscribe(self, c: api.APIClient) -> None:
         loop = asyncio.get_running_loop()
@@ -566,7 +576,7 @@ class SpeakerLink:
                              self.who, run.n, run.wake or 'no wake word', a.heard, run.listen.seconds)
                     return
                 # Its own reply, heard back as it listened again: never a command.
-                if not a.handled and self.said and time.monotonic() - self.said[1] <= ECHO_S and own_words(a.heard, self.said[0]):
+                if not a.handled and self.said and run.started <= self.said_until + ECHO_S and own_words(a.heard, self.said[0]):
                     log.info('%s #%d (%s) heard its own reply %r, so it stays quiet', self.who, run.n, run.wake or 'no wake word', a.heard)
                     return
                 # A miss with nothing of a command in it: talk from a TV or the room.
@@ -597,9 +607,12 @@ class SpeakerLink:
                                                     self.can_announce and not follow_up and not try_again)
                 event(E.VOICE_ASSISTANT_TTS_START, {'text': now})
                 self.said = (a.reply, time.monotonic())
+                self.said_until = time.monotonic() + 30.0   # until it's made and its length is known
                 url = await self._unless_stuck(loop.run_in_executor(None, self._speak(now, lang)), run.n, f'making the reply {now!r}')
                 event(E.VOICE_ASSISTANT_TTS_END, {'url': url})
-                self.one_answers.replying(lang, getattr(self.speak, 'seconds', lambda _u: 0.0)(url) + PLAY_START_S)
+                plays = getattr(self.speak, 'seconds', lambda _u: 0.0)(url) + PLAY_START_S
+                self.said_until = time.monotonic() + max(plays, 0.0)
+                self.one_answers.replying(lang, plays)
                 if make_whole:
                     # Ready the next time it's said: the same command, the same reply.
                     loop.run_in_executor(None, self.speak.prepare, a.reply, lang)
