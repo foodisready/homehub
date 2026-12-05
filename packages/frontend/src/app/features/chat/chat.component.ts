@@ -658,10 +658,19 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   private readonly names = signal<ChatNames | null>(null);
   private namesAt = 0;
   private readonly recent = signal<string[]>([]);
+  /** The latest answer asks "Should I…?" and offers Yes and No: nothing else is offered meanwhile. */
+  readonly asking = computed(() => {
+    const last = this.entries().at(-1);
+    return last?.role === 'assistant' && this.answerOffers(last).length > 0;
+  });
+
   readonly chips = computed<Chip[]>(() => {
     const t = this.typed();
     // An empty box in a new chat already shows the starter questions.
     if (!t.trim() && this.entries().length === 0) return [];
+    // Waiting for a yes or no: recent commands would only distract, and one tapped would drop the question.
+    // Typing still gets its suggestions, since what's typed may be a different command.
+    if (!t.trim() && this.asking()) return [];
     return suggest(t, this.names(), t.trim() ? [] : this.recentInLanguage());
   });
 
