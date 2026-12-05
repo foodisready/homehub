@@ -349,14 +349,17 @@ def bare_name(text: str, names: list[str]) -> bool:
 
 
 # Words too common to show two hearings were of the same talk.
-COMMON_WORDS = {'the', 'and', 'you', 'for', 'this', 'that', 'with', 'what', 'are', 'was', 'but', 'have', 'not', 'all', 'can', 'get'}
+COMMON_WORDS = {'the', 'and', 'you', 'for', 'this', 'that', 'with', 'what', 'are', 'was', 'but', 'have', 'not', 'all', 'can', 'get',
+                'it', 'is', 'to', 'in', 'of', 'on', 'an', 'at', 'be', 'so', 'do', 'we', 'he', 'me', 'my', 'a', 'i'}
 
 
 def same_talk(quick: str, whisper: str) -> bool:
     """Whether Whisper's words share at least one with SenseVoice's, as two hearings of the same speech
-    do however each misspells it ("Purn along the kitchen last" and "And on the kitchen last")."""
+    do however each misspells it ("Purn along the kitchen last" and "And on the kitchen last"). Two-letter
+    words count too: "No." shares nothing with "Good night.", which Whisper wrote over a TV, and the scene
+    ran and armed the alarm (2026-12-04)."""
     def words(s: str) -> list[str]:
-        return [w for w in re.findall(r"[a-z']+", s.lower()) if len(w) >= 3 and w not in COMMON_WORDS]
+        return [w for w in re.findall(r"[a-z']+", s.lower()) if len(w) >= 2 and w not in COMMON_WORDS]
     theirs = words(quick)
     if not theirs:
         return True   # SenseVoice made out too little to say ("On.")

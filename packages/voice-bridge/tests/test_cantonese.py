@@ -344,7 +344,8 @@ class PipelineTest(unittest.TestCase):
             def transcribe(self, audio, names):
                 self.ran += 1
                 return 'Good night.'
-        for quick in ('The first super computer you get all this on cell phone.', 'sorry.'):
+        # 2026-12-04: SenseVoice heard "No." over a TV after Xin Chào; Good night ran and armed the alarm.
+        for quick in ('The first super computer you get all this on cell phone.', 'sorry.', 'No.'):
             with self.subTest(quick=quick):
                 h = FakeHomeHub(response="Sorry, I didn't understand that.", handled=False)
                 h.names = NAMES + ['Good night']
@@ -359,6 +360,9 @@ class PipelineTest(unittest.TestCase):
         self.assertTrue(same_talk('Hey, nightt.', 'Good night.'))
         self.assertTrue(same_talk('On.', 'Turn on the kitchen lights.'), 'too little heard to tell')
         self.assertFalse(same_talk('sorry.', 'Good night.'))
+        self.assertFalse(same_talk('No.', 'Good night.'))
+        self.assertTrue(same_talk('Night.', 'Good night.'))
+        self.assertTrue(same_talk('Oh.', 'Oh, good night.'))
         self.assertFalse(same_talk('The first super computer you get all this on cell phone.', 'Turn on the kitchen lights.'))
 
     def test_a_whole_command_from_whisper_is_taken_however_sensevoice_spelled_it(self):

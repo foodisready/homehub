@@ -12,6 +12,9 @@ import numpy as np
 # hundreds of words, a second or so each on a Pi: an answer of 係 or 好啦 took over 45 s and the speaker gave
 # up (2026-12-04). 64 tokens is about 40 words.
 MAX_TOKENS = 64
+# Nor is a hearing that fails Whisper's checks tried again at five higher temperatures: over TV talk each
+# try failed, and 8 s of it took 53 s instead of 10 (measured on the Pi, 2026-12-04). SenseVoice has
+# already heard it; one try at temperature 0 is all a command needs.
 PEAK = 0.95      # how loud the loudest moment of a reply is, as Piper makes it
 MAX_GAIN = 10.0  # so near-silence isn't turned into loud noise
 
@@ -40,7 +43,7 @@ class Listener:
             hint += ' Devices: ' + ', '.join(names) + '.'
         with self.lock:
             segments, _ = self.model.transcribe(pcm, language=self.language, beam_size=5, initial_prompt=hint, vad_filter=True,
-                                                max_new_tokens=MAX_TOKENS, condition_on_previous_text=False)
+                                                max_new_tokens=MAX_TOKENS, condition_on_previous_text=False, temperature=0.0)
             return ' '.join(s.text.strip() for s in segments).strip()
 
 
