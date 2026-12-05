@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { AiWarmupService } from '../../core/services/ai-warmup.service';
 import { ChatHistory, type ActionTaken, type ChatEntry, type ChatOffer, type HelpLink } from './chat-history';
+import { DOOR_CHECK_MS, DOOR_WORDS, doorLang } from './door-words';
 import { suggest, type ChatNames, type Chip } from './chat-suggest';
 import { actionLabel, replyLang } from './action-label';
 import { MIC_LABEL, MIC_ORDER, canListen, canSpeak, defaultMicLang, hasVoiceFor, listenOnce, primeSpeech, sayAloud, stopSpeaking, type MicLang } from './speech';
@@ -293,7 +294,7 @@ const PANEL_IDLE_MS = 2 * 60_000;
                 @if (entry.offers?.length) {
                   <div class="help-links">
                     @for (o of entry.offers!; track o.deviceId) {
-                      <button type="button" class="help-link" [disabled]="opening() === o.deviceId" (click)="openDoor(o)">🚗 Open {{ o.name }}</button>
+                      <button type="button" class="help-link" [disabled]="opening() === o.deviceId" (click)="openDoor(o, entry)">🚗 Open {{ o.name }}</button>
                     }
                   </div>
                   @if (noteFor(entry); as n) { <div class="offer-note" [class.err]="n.failed" role="status">{{ n.text }}</div> }
@@ -433,6 +434,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   /** The garage door being opened from a Chat button, and how it went. */
   readonly opening = signal<number | null>(null);
   readonly openNote = signal<{ deviceId: number; text: string; failed: boolean } | null>(null);
+  private openCheck?: ReturnType<typeof setTimeout>;
 
   /** How opening went, under the answer whose button it was. */
   noteFor(entry: ChatEntry): { text: string; failed: boolean } | null {
@@ -440,16 +442,34 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     return n && entry.offers?.some((o) => o.deviceId === n.deviceId) ? n : null;
   }
 
-  /** A garage door opened with a tap, as its tile does: asked once more first, so a stray tap can't. */
-  openDoor(o: ChatOffer): void {
-    if (this.opening() !== null || !confirm(`Open ${o.name}?`)) return;
+  /**
+   * A garage door opened with a tap, as its tile does: asked once more first, so a stray tap can't. Then
+   * it's followed: the door takes about 25 seconds, after which HomeHub reads the opener (MerossDriver's
+   * confirmAfterMs), and the note says whether it really opened, in the language of the conversation.
+   */
+  openDoor(o: ChatOffer, entry: ChatEntry): void {
+    const say = DOOR_WORDS[doorLang(entry.content)];
+    if (this.opening() !== null || !confirm(say.confirm(o.name))) return;
     this.opening.set(o.deviceId);
     this.openNote.set(null);
+    clearTimeout(this.openCheck);
     this.http.post(`/api/devices/${o.deviceId}/on`, {}).subscribe({
-      next: () => { this.opening.set(null); this.openNote.set({ deviceId: o.deviceId, text: `Opening ${o.name}.`, failed: false }); },
+      next: () => {
+        this.openNote.set({ deviceId: o.deviceId, text: say.opening(o.name), failed: false });
+        this.openCheck = setTimeout(() => this.http.get<{ state?: boolean }>(`/api/devices/${o.deviceId}`).subscribe({
+          next: (d) => {
+            this.opening.set(null);
+            const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            this.openNote.set(d.state === true
+              ? { deviceId: o.deviceId, text: say.open(o.name, at), failed: false }
+              : { deviceId: o.deviceId, text: say.notOpen(o.name), failed: true });
+          },
+          error: () => { this.opening.set(null); this.openNote.set({ deviceId: o.deviceId, text: say.unknown(o.name), failed: false }); },
+        }), DOOR_CHECK_MS);
+      },
       error: (err) => {
         this.opening.set(null);
-        this.openNote.set({ deviceId: o.deviceId, text: err?.status === 404 ? `${o.name} isn't in HomeHub any more.` : err?.error?.error ?? `Couldn't reach ${o.name}. Try its tile on the dashboard.`, failed: true });
+        this.openNote.set({ deviceId: o.deviceId, text: err?.status === 404 ? `${o.name} isn't in HomeHub any more.` : err?.error?.error ?? say.unreached(o.name), failed: true });
       },
     });
   }
@@ -895,6 +915,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   }
 
   ngOnDestroy(): void {
+    clearTimeout(this.openCheck);
     this.quiet();
     clearInterval(this.ticker);
     clearInterval(this.idleCheck);
