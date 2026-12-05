@@ -40,6 +40,16 @@ node scripts/replay-commands.js compare old.jsonl new.jsonl
 
 "No longer understood" must be empty, and each "Read differently" checked. Delete the exported file afterwards: it holds what the family said.
 
+Changes to what HomeHub *says* (replies, refusals, the message catalog in `docs/MESSAGE_CATALOG_PLAN.md`) are checked the same way, comparing the replies themselves, word for word, with every device a stand-in, no AI model and a frozen clock:
+
+```bash
+node scripts/replay-commands.js answers /tmp/commands.json <released>/packages/backend/dist > old-answers.jsonl
+node scripts/replay-commands.js answers /tmp/commands.json dist > new-answers.jsonl
+node scripts/replay-commands.js compare-answers old-answers.jsonl new-answers.jsonl
+```
+
+Every "Answered differently" must be a change you meant.
+
 ## Frontend tests
 
 Plain logic with no Angular (such as `features/chat/chat-suggest.ts`) is tested with `*.spec.ts` files that Node runs directly: `npm run test:unit` in `packages/frontend`. Import with the `.ts` extension in those files.

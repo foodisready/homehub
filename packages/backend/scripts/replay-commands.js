@@ -16,6 +16,15 @@
  *   3. compare:
  *        node scripts/replay-commands.js compare old.jsonl new.jsonl
  *      Every command read differently: newly understood, no longer understood, or read another way.
+ *
+ *   Replies, not only readings (for changes to what HomeHub says, such as docs/MESSAGE_CATALOG_PLAN.md):
+ *        node scripts/replay-commands.js answers commands.json dist > new-answers.jsonl
+ *        node scripts/replay-commands.js answers commands.json ../old/dist > old-answers.jsonl
+ *        node scripts/replay-commands.js compare-answers old-answers.jsonl new-answers.jsonl
+ *      Each command is answered end to end, as Chat (processMessage) and as the voice speaker
+ *      (POST /internal/voice/command), with every device driver a stand-in that switches nothing, no
+ *      AI model, no network, and the same dice: the replies, buttons and switches are compared word
+ *      for word. Clock times in replies are written as <time>, so two runs a minute apart match.
  */
 const fs = require('fs');
 const os = require('os');
@@ -115,6 +124,111 @@ if (mode === 'read') {
   process.exit(0);
 }
 
+if (mode === 'answers') {
+  const [file, distArg] = args;
+  const dist = path.resolve(distArg || 'dist');
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-answers-'));
+  Object.assign(process.env, {
+    DB_PATH: path.join(tmp, 'db.sqlite'), LOG_LEVEL: 'silent', INTERNAL_API_KEY: 'replay-key',
+    JWT_ACCESS_SECRET: 'replay-access-secret-replay-access-secret', JWT_REFRESH_SECRET: 'replay-refresh-secret-replay-refresh-secret',
+    // Nothing leaves this computer: no AI model, no voice bridge, no Claude key in the temp database.
+    OLLAMA_URL: 'http://127.0.0.1:1', VOICE_RECORDING_URL: 'http://127.0.0.1:1', ANTHROPIC_API_KEY: '',
+  });
+  // The same dice in both builds: reply styles are picked at random.
+  Math.random = () => 0;
+  // The same clock: "what time is it?" and "until 10:45" answer alike in both runs. Timers still run.
+  const FROZEN = Date.parse('2026-12-05T15:30:00Z');
+  const RealDate = Date;
+  global.Date = class extends RealDate {
+    constructor(...a) { if (a.length) super(...a); else super(FROZEN); }
+    static now() { return FROZEN; }
+  };
+  const db = require(path.join(dist, 'db')).getDb();
+  const insert = (table, rows) => {
+    for (const r of rows) {
+      const cols = Object.keys(r);
+      db.prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...cols.map((c) => r[c]));
+    }
+  };
+  insert('devices', data.devices.map((d) => ({ ...d, ip: `127.1.${d.id >> 8}.${d.id & 255}` })));
+  insert('scenes', data.scenes);
+  insert('users', data.users.map((u) => ({ ...u, password_hash: 'x' })));
+  // Every driver a stand-in: it switches nothing and answers "off".
+  const registry = require(path.join(dist, 'drivers/registry'));
+  for (const d of registry.getAllDrivers()) {
+    const any = d;
+    any.setPower = async () => undefined;
+    any.getPower = async () => false;
+  }
+  const need = (rel) => { try { return require(path.join(dist, rel)); } catch { return {}; } };
+  const nlp = require(path.join(dist, 'nlp/nlp.service'));
+  const offers = need('nlp/offers'), confirm = need('nlp/confirm');
+  const express = require(require.resolve('express', { paths: [dist, process.cwd()] }));
+  const { internalRouter } = require(path.join(dist, 'routes/internal'));
+  const app = express();
+  app.use(express.json());
+  app.use('/internal', internalRouter);
+  const times = (s) => (typeof s === 'string' ? s.replace(/\b\d{1,2}:\d\d(?:\s?[AP]M)?\b/g, '<time>') : s);
+  const brief = (actions) => (actions ?? []).map((a) => {
+    const r = a.result ?? {};
+    return [a.tool, r.alias ?? a.args?.alias ?? '', r.state ?? a.args?.state ?? '', r.error ? 'error' : r.success ? 'ok' : ''].filter(Boolean).join(' ');
+  });
+  const server = app.listen(0, async () => {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const seen = new Set();
+    const said = [...data.voice.map((r) => ({ from: 'voice', text: r.text })), ...data.chat.map((r) => ({ from: 'chat', text: r.text }))];
+    for (const s of said) {
+      const text = s.text.trim();
+      const key = `${s.from}\u0000${text}`;
+      if (!text || seen.has(key)) continue;
+      seen.add(key);
+      // Each command on its own: no question left waiting from the one before.
+      confirm.takePending?.('user:1');
+      let out;
+      try {
+        if (s.from === 'chat') {
+          const offered = [];
+          const run = () => nlp.processMessage(text, [], 'user:1', 'admin');
+          const r = offers.collectingOffers ? await offers.collectingOffers(offered, run) : await run();
+          out = { response: times(r.response), actions: brief(r.actions), ...(offered.length ? { offers: offered } : {}), ...(r.help ? { help: r.help } : {}) };
+        } else {
+          const res = await fetch(`${base}/internal/voice/command`, {
+            method: 'POST', headers: { 'X-Internal-Key': 'replay-key', 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text, questions: true }),
+          });
+          const r = await res.json();
+          out = { handled: r.handled, response: times(r.say ?? r.response), lang: r.lang, actions: brief(r.actions), ...(r.confirmId ? { asks: true } : {}) };
+        }
+      } catch (err) {
+        const why = String(err && err.message || err);
+        // Not understood by the rules, so it would go to the AI model, which isn't here.
+        out = /fetch failed|ECONNREFUSED|Ollama/.test(why) ? { toModel: true } : { error: why.slice(0, 200) };
+      }
+      process.stdout.write(JSON.stringify({ from: s.from, text, ...out }) + '\n');
+    }
+    server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+    process.exit(0);
+  });
+}
+
+if (mode === 'compare-answers') {
+  const load = (f) => new Map(fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.startsWith('{"from"')).map((l) => JSON.parse(l)).map((r) => [`${r.from}\u0000${r.text}`, r]));
+  const [a, b] = [load(args[0]), load(args[1])];
+  const strip = ({ from: _f, text: _t, ...rest }) => rest;
+  const changed = [];
+  for (const [key, before] of a) {
+    const after = b.get(key);
+    if (!after) { changed.push(`  [${before.from}] ${before.text}\n      missing in the new run`); continue; }
+    const x = JSON.stringify(strip(before)), y = JSON.stringify(strip(after));
+    if (x !== y) changed.push(`  [${before.from}] ${before.text}\n      before: ${x}\n      after:  ${y}`);
+  }
+  console.log(`${a.size} answers compared.\n\nAnswered differently: ${changed.length}`);
+  if (changed.length) console.log(changed.join('\n'));
+  process.exit(0);
+}
+
 if (mode === 'compare') {
   const load = (f) => new Map(fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).map((r) => [`${r.from}\u0000${r.text}`, r]));
   const [a, b] = [load(args[0]), load(args[1])];
@@ -137,5 +251,8 @@ if (mode === 'compare') {
   process.exit(0);
 }
 
-console.error('Usage: replay-commands.js export <db> [days] | read <commands.json> <dist> | compare <old.jsonl> <new.jsonl>');
-process.exit(2);
+// answers carries on in its server's callback, and exits there.
+if (mode !== 'answers') {
+  console.error('Usage: replay-commands.js export <db> [days] | read <commands.json> <dist> | compare <old.jsonl> <new.jsonl> | answers <commands.json> <dist> | compare-answers <old.jsonl> <new.jsonl>');
+  process.exit(2);
+}
