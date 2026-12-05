@@ -5,7 +5,7 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { AiWarmupService } from '../../core/services/ai-warmup.service';
 import { ChatHistory, type ActionTaken, type ChatEntry, type ChatOffer, type DoorOffer, type HelpLink } from './chat-history';
-import { DOOR_CHECK_MS, DOOR_WORDS, doorLang } from './door-words';
+
 import { suggest, type ChatNames, type Chip } from './chat-suggest';
 import { actionLabel, replyLang } from './action-label';
 import { MIC_LABEL, MIC_ORDER, canListen, canSpeak, defaultMicLang, hasVoiceFor, listenOnce, primeSpeech, sayAloud, stopSpeaking, type MicLang } from './speech';
@@ -295,7 +295,7 @@ const PANEL_IDLE_MS = 2 * 60_000;
                 @if (entry.offers?.length) {
                   <div class="help-links">
                     @for (o of doorOffers(entry); track o.deviceId) {
-                      <button type="button" class="help-link" [disabled]="opening() === o.deviceId" (click)="openDoor(o, entry)">🚗 Open {{ o.name }}</button>
+                      <button type="button" class="help-link" [disabled]="opening() === o.deviceId" (click)="openDoor(o, entry)">🚗 {{ o.label ?? 'Open ' + o.name }}</button>
                     }
                     <!-- Yes and No to "Should I…?": only under the latest answer, while it can still be answered. -->
                     @if ($last && !loading()) {
@@ -463,32 +463,37 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
    * it's followed: the door takes about 25 seconds, after which HomeHub reads the opener (MerossDriver's
    * confirmAfterMs), and the note says whether it really opened, in the language of the conversation.
    */
-  openDoor(o: DoorOffer, entry: ChatEntry): void {
-    const say = DOOR_WORDS[doorLang(entry.content)];
-    if (this.opening() !== null || !confirm(say.confirm(o.name))) return;
+  openDoor(o: DoorOffer, _entry: ChatEntry): void {
+    // The words come with the button, in the message's language (HomeHub's message catalog).
+    const words = o.status ?? {
+      opening: `Opening ${o.name}…`, open: `✓ ${o.name} is open ({at}).`, notOpen: `${o.name} didn't open. Check it, or use its tile on the dashboard.`,
+      unknown: `Sent. Check ${o.name}'s tile to see that it opened.`, unreached: `Couldn't reach ${o.name}. Try its tile on the dashboard.`,
+    };
+    if (this.opening() !== null || !confirm(o.confirm ?? `Open ${o.name}?`)) return;
     this.opening.set(o.deviceId);
     this.openNote.set(null);
     clearTimeout(this.openCheck);
     this.http.post(`/api/devices/${o.deviceId}/on`, {}).subscribe({
       next: () => {
-        this.openNote.set({ deviceId: o.deviceId, text: say.opening(o.name), failed: false });
+        this.openNote.set({ deviceId: o.deviceId, text: words.opening, failed: false });
         this.openCheck = setTimeout(() => this.http.get<{ state?: boolean }>(`/api/devices/${o.deviceId}`).subscribe({
           next: (d) => {
             this.opening.set(null);
             const at = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
             this.openNote.set(d.state === true
-              ? { deviceId: o.deviceId, text: say.open(o.name, at), failed: false }
-              : { deviceId: o.deviceId, text: say.notOpen(o.name), failed: true });
+              ? { deviceId: o.deviceId, text: words.open.replace('{at}', at), failed: false }
+              : { deviceId: o.deviceId, text: words.notOpen, failed: true });
           },
-          error: () => { this.opening.set(null); this.openNote.set({ deviceId: o.deviceId, text: say.unknown(o.name), failed: false }); },
+          error: () => { this.opening.set(null); this.openNote.set({ deviceId: o.deviceId, text: words.unknown, failed: false }); },
         }), DOOR_CHECK_MS);
       },
       error: (err) => {
         this.opening.set(null);
-        this.openNote.set({ deviceId: o.deviceId, text: err?.status === 404 ? `${o.name} isn't in HomeHub any more.` : err?.error?.error ?? say.unreached(o.name), failed: true });
+        this.openNote.set({ deviceId: o.deviceId, text: err?.status === 404 ? `${o.name} isn't in HomeHub any more.` : err?.error?.error ?? words.unreached, failed: true });
       },
     });
   }
+
 
   private readonly _loading      = signal(false);
   private readonly _streamingText = signal('');
@@ -976,3 +981,6 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     return actionLabel(action, replyLang(entry.content));
   }
 }
+
+/** When to look whether a garage door opened: after the opener has been read again (25 s, MerossDriver), with a margin. */
+const DOOR_CHECK_MS = 28_000;

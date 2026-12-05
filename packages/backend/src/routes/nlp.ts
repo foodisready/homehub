@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { collectingOffers, type ChatOffer } from '../nlp/offers';
+import { wordOffers } from '../nlp/offer-words';
 import { chatModelDown, processMessage, processMessageStream, READ_TOOLS, runReadTool, type ChatMessage } from '../nlp/nlp.service';
 import { getCommandStats } from '../nlp/command-log';
 import { chatNames } from '../nlp/chat-names';
@@ -285,7 +286,7 @@ nlpRouter.post('/', async (req: Request, res: Response) => {
     // Buttons it offers under the answer, such as opening a garage door with a tap (nlp/offers.ts).
     const offers: ChatOffer[] = [];
     const result = await collectingOffers(offers, () => processMessage(message.trim(), history, who(req), req.user?.role));
-    res.json(offers.length ? { ...result, offers } : result);
+    res.json(offers.length ? { ...result, offers: wordOffers(offers, message) } : result);
   } catch (err: any) {
     logger.error(err, 'NLP processing failed');
     res.status(503).json({ error: chatModelDown(message), code: 'NLP_ERROR' });
@@ -316,7 +317,7 @@ nlpRouter.post('/stream', async (req: Request, res: Response) => {
     const offers: ChatOffer[] = [];
     await collectingOffers(offers, async () => {
       for await (const event of processMessageStream(message.trim(), history, who(req), req.user?.role)) {
-        if (event.type === 'done' && offers.length) send({ type: 'offers', offers });
+        if (event.type === 'done' && offers.length) send({ type: 'offers', offers: wordOffers(offers, message) });
         send(event);
         if (event.type === 'done' || event.type === 'error') break;
       }

@@ -13,7 +13,12 @@ import { say } from '../messages/say';
 import type { Lang } from '../language/lang';
 
 export type ChatOffer =
-  | { kind: 'open-garage'; deviceId: number; name: string }
+  | {
+    kind: 'open-garage'; deviceId: number; name: string;
+    /** Filled in once the answer is ready, in the message's language (offer-words.ts). */
+    lang?: string; label?: string; confirm?: string;
+    status?: { opening: string; open: string; notOpen: string; unknown: string; unreached: string };
+  }
   /** Chat asked "Should I…?": buttons that send the yes or the no, in the question's language. */
   | { kind: 'answer'; yes: string; no: string };
 

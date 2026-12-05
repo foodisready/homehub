@@ -26,7 +26,12 @@ export interface ChatEntry {
 }
 
 export type ChatOffer =
-  | { kind: 'open-garage'; deviceId: number; name: string }
+  | {
+    kind: 'open-garage'; deviceId: number; name: string;
+    /** In the message's language, from HomeHub's message catalog: the button, its question, and how opening goes. */
+    label?: string; confirm?: string;
+    status?: { opening: string; open: string; notOpen: string; unknown: string; unreached: string };
+  }
   /** Chat asked "Should I…?": buttons that send the yes or the no, in the question's language. */
   | { kind: 'answer'; yes: string; no: string };
 export type DoorOffer = Extract<ChatOffer, { kind: 'open-garage' }>;

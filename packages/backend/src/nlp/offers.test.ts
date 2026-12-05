@@ -128,3 +128,22 @@ describe('A garage door the AI read as "open"', () => {
     assert.doesNotMatch(refusedText(reading), /閂/);
   });
 });
+
+describe('The button\'s words, in the message\'s language', () => {
+  it('names the door as that language does, and asks and reports in it', async () => {
+    const { wordOffers } = await import('./offer-words');
+    const offer: ChatOffer = { kind: 'open-garage', deviceId: door, name: 'Garage Left' };
+    const yue = wordOffers([offer], '開咗篇車房門')[0] as Extract<ChatOffer, { kind: 'open-garage' }>;
+    assert.equal(yue.label, '開車房門');
+    assert.equal(yue.confirm, '開車房門？');
+    assert.equal(yue.status?.opening, '開緊車房門…');
+    assert.equal(yue.status?.open, '✓ 車房門開咗（{at}）。');
+    const vi = wordOffers([offer], 'mở cửa gara')[0] as Extract<ChatOffer, { kind: 'open-garage' }>;
+    assert.equal(vi.label, 'Mở cửa gara');
+    const en = wordOffers([offer], 'open the garage door')[0] as Extract<ChatOffer, { kind: 'open-garage' }>;
+    assert.equal(en.label, 'Open Garage Left');
+    assert.equal(en.status?.notOpen, "Garage Left didn't open. Check it, or use its tile on the dashboard.");
+    // Yes and No buttons pass through as they are.
+    assert.deepEqual(wordOffers([{ kind: 'answer', yes: '係', no: '唔係' }], '係咪'), [{ kind: 'answer', yes: '係', no: '唔係' }]);
+  });
+});
