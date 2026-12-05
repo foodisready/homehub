@@ -24,6 +24,8 @@ import { describeTiming, timingPhrase } from '../routes/schedule-words';
 import { assistantMaySwitch, type PowerDevice } from '../devices/power';
 import { findDeviceByName } from './find-device';
 import type { Lang } from './confirm';
+import { joinAnd, say } from '../messages/say';
+import { LANGS } from '../language/lang';
 
 // ── What's waiting for a yes, per person ────────────────────────
 
@@ -47,9 +49,7 @@ export function takePlan(who: string, now = Date.now()): Plan | null {
   return w && w.until > now ? w.plan : null;
 }
 
-export const PLAN_DECLINED: Record<Lang, string> = {
-  en: 'OK, I didn’t set anything up.', vi: 'Được, tôi chưa cài đặt gì.', yue: '好，我冇設定任何嘢。', zh: '好的，我什么都没设置。',
-};
+export const PLAN_DECLINED = Object.fromEntries(LANGS.map((l) => [l, say('setup.declined', l)])) as Record<Lang, string>;
 
 // ── The tools ───────────────────────────────────────────────────
 
@@ -206,29 +206,16 @@ export function timeWords(hhmm: string, lang: Lang): string {
   return `${part}${h12}${point}${m ? `${m}分` : ''}`;
 }
 
-function listWords(items: string[], lang: Lang): string {
-  if (items.length < 2) return items.join('');
-  const and = { en: ' and ', vi: ' và ', yue: '同', zh: '和' }[lang];
-  const sep = lang === 'en' || lang === 'vi' ? ', ' : '、';
-  return items.slice(0, -1).join(sep) + and + items[items.length - 1];
-}
-
-const DAY_NAMES: Record<Lang, string[]> = {
-  en:  ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-  vi:  ['Chủ nhật', 'thứ Hai', 'thứ Ba', 'thứ Tư', 'thứ Năm', 'thứ Sáu', 'thứ Bảy'],
-  yue: ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'],
-  zh:  ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'],
-};
+const DAY_IDS = ['setup.day.sunday', 'setup.day.monday', 'setup.day.tuesday', 'setup.day.wednesday', 'setup.day.thursday', 'setup.day.friday', 'setup.day.saturday'] as const;
+const dayName = (d: number, lang: Lang): string => say(DAY_IDS[d], lang);
 
 /** "every day", "on weekdays", "on Monday and Thursday". */
 export function dayWords(days: number[], lang: Lang): string {
   const key = [...days].sort().join('');
-  const every = { en: 'every day', vi: 'mỗi ngày', yue: '每日', zh: '每天' }[lang];
-  if (key === '0123456') return every;
-  if (key === '12345') return { en: 'on weekdays', vi: 'các ngày trong tuần', yue: '星期一至五', zh: '周一到周五' }[lang];
-  if (key === '06') return { en: 'at weekends', vi: 'cuối tuần', yue: '週末', zh: '周末' }[lang];
-  const names = listWords([...days].sort().map((d) => DAY_NAMES[lang][d]), lang);
-  return lang === 'en' ? `on ${names}` : lang === 'vi' ? `vào ${names}` : names;
+  if (key === '0123456') return say('setup.days.every', lang);
+  if (key === '12345') return say('setup.days.weekdays', lang);
+  if (key === '06') return say('setup.days.weekends', lang);
+  return say('setup.days.on', lang, { days: [...days].sort().map((d) => dayName(d, lang)) });
 }
 
 // ── Running a tool ──────────────────────────────────────────────
@@ -246,24 +233,23 @@ const asking = (plan: Plan): SetupResult => ({
 
 /** A one-time reminder's day: "today", "tomorrow", "on Tuesday, Nov 24". */
 export function dateWords(day: string, lang: Lang, now = new Date()): string {
-  if (day === dayKey(now)) return { en: 'today', vi: 'hôm nay', yue: '今日', zh: '今天' }[lang];
-  if (day === dayKey(new Date(now.getTime() + 86_400_000))) return { en: 'tomorrow', vi: 'ngày mai', yue: '聽日', zh: '明天' }[lang];
+  if (day === dayKey(now)) return say('setup.date.today', lang);
+  if (day === dayKey(new Date(now.getTime() + 86_400_000))) return say('setup.date.tomorrow', lang);
   const [y, m, d] = day.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d, 12));
-  if (lang === 'en') return `on ${date.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' })}`;
-  if (lang === 'vi') return `vào ${DAY_NAMES.vi[date.getUTCDay()]}, ngày ${d}/${m}`;
-  return `${m}月${d}日${DAY_NAMES[lang][date.getUTCDay()]}`;
+  return say('setup.date.on', lang, {
+    date: lang === 'en' ? date.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' }) : '',
+    weekday: dayName(date.getUTCDay(), lang), d, m,
+  });
 }
 
 /** "9 AM and 9 PM every day", "3 PM today"; in Chinese the day comes first, with no spaces: 每日上午9點. */
 function whenWords(times: string[], days: number[], lang: Lang, onDay: string | null = null): string {
-  const t = listWords(times.map((x) => timeWords(x, lang)), lang);
-  const d = onDay ? dateWords(onDay, lang) : dayWords(days, lang);
-  return lang === 'yue' || lang === 'zh' ? `${d}${t}` : `${t} ${d}`;
+  return say('setup.when', lang, { times: times.map((x) => timeWords(x, lang)), days: onDay ? dateWords(onDay, lang) : dayWords(days, lang) });
 }
 
 const reminderLine = (r: Pick<Reminder, 'text' | 'at' | 'days' | 'onDay'>, lang: Lang) =>
-  `${whenWords([r.at], r.days, lang, r.onDay)}${lang === 'yue' || lang === 'zh' ? '：' : ': '}“${r.text}”`;
+  say('setup.reminder.line', lang, { when: whenWords([r.at], r.days, lang, r.onDay), text: r.text });
 
 function createReminder(args: Record<string, unknown>): SetupResult {
   const lang = asLang(args['lang']);
@@ -286,23 +272,13 @@ function createReminder(args: Record<string, unknown>): SetupResult {
     throw err;
   }
   const when = whenWords(times, checked.days, lang, onDay);
-  const q: Record<Lang, string> = {
-    en:  `Should I add ${times.length > 1 ? 'these reminders' : 'this reminder'}? At ${when} the speakers will say “${checked.text}”${checked.ask ? ', then ask if it’s done. If nobody says yes, the family is told' : ''}.`,
-    vi:  `Có phải bạn muốn thêm lời nhắc này không? Lúc ${when}, loa sẽ nói “${checked.text}”${checked.ask ? ', rồi hỏi đã làm chưa. Nếu không ai trả lời có, gia đình sẽ được báo' : ''}.`,
-    yue: `要唔要加呢個提醒？${when}，喇叭會講「${checked.text}」${checked.ask ? '，再問做咗未。冇人答係嘅話，就會通知家人' : ''}。`,
-    zh:  `要添加这个提醒吗？${when}，音箱会说“${checked.text}”${checked.ask ? '，然后问做了没有。没人回答是的话，就会通知家人' : ''}。`,
-  };
   return asking({
-    lang, question: q[lang],
+    lang, question: say(times.length > 1 ? 'setup.reminder.add' : 'setup.reminder.add_one', lang, { when, text: checked.text, ask: checked.ask }),
     run: () => {
       const saved = times.map((at) => saveReminder({ ...input, at }));
-      const done: Record<Lang, string> = {
-        en: `Done. ${saved.length > 1 ? `${saved.length} reminders are` : 'The reminder is'} on the Family page, where you can change ${onDay ? '' : 'or pause '}${saved.length > 1 ? 'them' : 'it'}.`,
-        vi: 'Xong. Lời nhắc ở trang Gia đình, nơi bạn có thể sửa hoặc tạm dừng.',
-        yue: '搞掂。提醒喺「家人」頁，可以喺嗰度改或者暫停。',
-        zh: '好了。提醒在“家人”页面，可以在那里修改或暂停。',
-      };
-      return done[lang];
+      return saved.length > 1
+        ? say('setup.reminder.added', lang, { n: saved.length, repeats: !onDay })
+        : say('setup.reminder.added_one', lang, { repeats: !onDay });
     },
   });
 }
@@ -314,17 +290,11 @@ function deleteReminders(args: Record<string, unknown>): SetupResult {
   const found = all.filter((r) => ids.includes(r.id));
   if (!found.length) return { result: { error: 'No reminder has that id. Use list_reminders.' } };
   const lines = found.map((r) => reminderLine(r, lang)).join('; ');
-  const q: Record<Lang, string> = {
-    en: `Should I delete ${found.length > 1 ? `these ${found.length} reminders` : 'this reminder'}? ${lines}`,
-    vi: `Có phải bạn muốn xoá lời nhắc này không? ${lines}`,
-    yue: `要唔要刪除呢個提醒？${lines}`,
-    zh: `要删除这个提醒吗？${lines}`,
-  };
   return asking({
-    lang, question: q[lang],
+    lang, question: found.length > 1 ? say('setup.reminder.delete', lang, { n: found.length, lines }) : say('setup.reminder.delete_one', lang, { lines }),
     run: () => {
       const n = found.filter((r) => deleteReminder(r.id)).length;
-      return { en: `Deleted ${n === 1 ? 'it' : `${n} reminders`}.`, vi: 'Đã xoá.', yue: '已經刪咗。', zh: '已删除。' }[lang];
+      return n === 1 ? say('setup.reminder.deleted_one', lang) : say('setup.reminder.deleted', lang, { n });
     },
   });
 }
@@ -334,22 +304,10 @@ function audienceWords(lang: Lang): string | null {
   const a = audience();
   if (!a.phones && !a.emails) return null;
   const parts: string[] = [];
-  if (lang === 'en') {
-    if (a.phones) parts.push(`the HomeHub app on ${a.phones} ${a.phones === 1 ? 'phone' : 'phones'}${a.people.length ? ` (${listWords(a.people, 'en')})` : ''}`);
-    if (a.emails) parts.push(`${a.emails} email ${a.emails === 1 ? 'address' : 'addresses'}`);
-    return parts.join(' and ');
-  }
-  if (a.phones) parts.push({ vi: `ứng dụng HomeHub trên ${a.phones} điện thoại`, yue: `${a.phones}部手機嘅HomeHub`, zh: `${a.phones}部手机上的HomeHub` }[lang]);
-  if (a.emails) parts.push({ vi: `${a.emails} địa chỉ email`, yue: `${a.emails}個電郵地址`, zh: `${a.emails}个邮箱` }[lang]);
-  return listWords(parts, lang);
+  if (a.phones) parts.push(say(a.phones === 1 ? 'setup.audience.phones_one' : 'setup.audience.phones', lang, { n: a.phones, people: a.people }));
+  if (a.emails) parts.push(say(a.emails === 1 ? 'setup.audience.emails_one' : 'setup.audience.emails', lang, { n: a.emails }));
+  return joinAnd(parts, lang);
 }
-
-const NOBODY: Record<Lang, string> = {
-  en: 'Nobody would be told yet: turn on notifications in the HomeHub app on each phone that should hear, in Settings → Notifications.',
-  vi: 'Hiện chưa ai nhận được thông báo: hãy bật thông báo trong ứng dụng HomeHub trên mỗi điện thoại, ở Cài đặt → Thông báo.',
-  yue: '而家未有人會收到通知：喺每部要收嘅手機，打開HomeHub「設定 → 通知」。',
-  zh: '现在还没有人会收到通知：在每部要收的手机上，打开HomeHub“设置 → 通知”。',
-};
 
 function createCheckin(args: Record<string, unknown>, ctx: SetupContext): SetupResult {
   if (!ctx.admin) return { result: ADMIN_ONLY };
@@ -372,24 +330,13 @@ function createCheckin(args: Record<string, unknown>, ctx: SetupContext): SetupR
   const who = audienceWords(lang);
   const [f, b] = [timeWords(preview.from, lang), timeWords(preview.by, lang)];
   const days = dayWords(preview.days, lang);
-  const span = { en: `between ${f} and ${b} ${days}`, vi: `từ ${f} đến ${b} ${days}`, yue: `${days}${f}至${b}`, zh: `${days}${f}到${b}` }[lang];
-  const q: Record<Lang, string> = {
-    en:  `Should I set up a check-in for ${preview.name}? If there’s no sign of activity at home ${span} (a light or plug switched, motion, the app, voice or water), `
-      + `${preview.askFirst ? 'I’ll ask at home first, then ' : ''}${who ? `tell ${who}.` : 'tell the family.'}`,
-    vi:  `Có phải bạn muốn cài kiểm tra hằng ngày cho ${preview.name} không? Nếu không có hoạt động nào trong nhà ${span}, ${preview.askFirst ? 'tôi sẽ hỏi trong nhà trước, rồi ' : ''}báo cho ${who ?? 'gia đình'}.`,
-    yue: `要唔要幫${preview.name}設定每日報平安？如果${span}屋企冇任何動靜，${preview.askFirst ? '我會先喺屋企問一聲，再' : ''}通知${who ?? '家人'}。`,
-    zh:  `要为${preview.name}设置每日报平安吗？如果${span}家里没有任何动静，${preview.askFirst ? '我会先在家里问一声，再' : ''}通知${who ?? '家人'}。`,
-  };
+  const span = say('setup.checkin.span', lang, { from: f, by: b, days });
+  const q = say('setup.checkin.add', lang, { name: preview.name, span, ask_first: preview.askFirst, who: who ?? say('setup.audience.family', lang) });
   return asking({
-    lang, question: `${q[lang]}${who ? '' : ` ${NOBODY[lang]}`}`,
+    lang, question: `${q}${who ? '' : ` ${say('setup.nobody', lang)}`}`,
     run: () => {
       saveCheckin(input);
-      return {
-        en: 'Done. It’s on the Family page, where you can choose which devices count, pause it, or send a test alert.',
-        vi: 'Xong. Có thể xem ở trang Gia đình, để chọn thiết bị, tạm dừng hoặc gửi thông báo thử.',
-        yue: '搞掂。喺「家人」頁可以揀邊啲裝置計、暫停，或者試發通知。',
-        zh: '好了。在“家人”页面可以选择哪些设备算数、暂停，或者发送测试通知。',
-      }[lang];
+      return say('setup.checkin.added', lang);
     },
   });
 }
@@ -399,15 +346,10 @@ function removeCheckin(args: Record<string, unknown>, ctx: SetupContext): SetupR
   const lang = asLang(args['lang']);
   const c = listCheckins().find((x) => x.id === Number(args['id']));
   if (!c) return { result: { error: 'No check-in has that id. Use list_checkins.' } };
-  const q: Record<Lang, string> = {
-    en: `Should I delete the check-in for ${c.name} (by ${timeWords(c.by, 'en')})? The family won’t be told if there’s no activity.`,
-    vi: `Có phải bạn muốn xoá kiểm tra hằng ngày cho ${c.name} không?`,
-    yue: `要唔要刪除${c.name}嘅每日報平安？`,
-    zh: `要删除${c.name}的每日报平安吗？`,
-  };
   return asking({
-    lang, question: q[lang],
-    run: () => (deleteCheckin(c.id) ? { en: 'Deleted.', vi: 'Đã xoá.', yue: '已經刪咗。', zh: '已删除。' }[lang] : 'It was already gone.'),
+    lang, question: say('setup.checkin.delete', lang, { name: c.name, by: timeWords(c.by, 'en') }),
+    // Already gone: said in English whatever the language, as it always has been.
+    run: () => (deleteCheckin(c.id) ? say('setup.deleted', lang) : say('setup.already_gone', 'en')),
   });
 }
 
@@ -424,17 +366,11 @@ function deviceWatts(args: Record<string, unknown>, ctx: SetupContext): SetupRes
   const watts = Number(args['watts']);
   if (!Number.isFinite(watts) || watts < 0 || watts > 5000) return { result: { error: 'watts must be a number from 0 to 5000' } };
   const w = Math.round(watts * 10) / 10;
-  const q: Record<Lang, string> = {
-    en: `Should I set ${d.alias} to ${w} W? The Energy page will estimate its use from that.`,
-    vi: `Có phải bạn muốn đặt ${d.alias} là ${w} W không? Trang Năng lượng sẽ ước tính từ con số này.`,
-    yue: `要唔要將${d.alias}設定為${w}瓦？能源頁會用呢個數估算。`,
-    zh: `要把${d.alias}设为${w}瓦吗？能源页会用这个数估算。`,
-  };
   return asking({
-    lang, question: q[lang],
+    lang, question: say('setup.watts.ask', lang, { device: d.alias, watts: w }),
     run: () => {
       setWatts(d.id, w);
-      return { en: `Done. ${d.alias} is counted at ${w} W.`, vi: `Xong. ${d.alias} được tính là ${w} W.`, yue: `搞掂。${d.alias}而家按${w}瓦計。`, zh: `好了。${d.alias}现在按${w}瓦计算。` }[lang];
+      return say('setup.watts.done', lang, { device: d.alias, watts: w });
     },
   });
 }
@@ -486,27 +422,24 @@ function updateSchedule(args: Record<string, unknown>, ctx: SetupContext): Setup
   }
 
   const door = row.driver_type === 'meross';
-  const verb = row.state === 1 ? 'on' : 'off';
   const nextTiming = { trigger_type: next.trigger_type, cron_expression: next.cron, solar_event: next.solar, solar_offset_minutes: next.offset };
   const timeText = timingPhrase(nextTiming);
   // A schedule named by its time ("Every day at midnight") is renamed with it.
   const label = moved && row.label === describeTiming(row) ? describeTiming(nextTiming) : row.label;
   const what = !moved ? (next.enabled ? 'resume' : 'pause') : 'move';
-  const q: Record<Lang, string> = {
-    en: what === 'move'
-      ? `Should I change ${row.alias}’s “${row.label}” schedule to ${row.scene_id ? 'run it' : door ? (row.state === 1 ? 'open' : 'close') + ' it' : `turn it ${verb}`} ${timeText}${next.enabled ? '' : ', paused'}?`
-      : `Should I ${what} ${row.alias}’s “${row.label}” schedule?`,
-    vi: `Có phải bạn muốn ${what === 'pause' ? 'tạm dừng' : what === 'resume' ? 'tiếp tục' : 'đổi giờ'} lịch “${row.label}” của ${row.alias} không?`,
-    yue: `要唔要${what === 'pause' ? '暫停' : what === 'resume' ? '恢復' : '改'}${row.alias}嘅「${row.label}」時間表？`,
-    zh: `要${what === 'pause' ? '暂停' : what === 'resume' ? '恢复' : '修改'}${row.alias}的“${row.label}”时间表吗？`,
-  };
+  const action = row.scene_id ? 'setup.schedule.action_run' : door ? (row.state === 1 ? 'setup.schedule.action_open' : 'setup.schedule.action_close')
+    : row.state === 1 ? 'setup.schedule.action_on' : 'setup.schedule.action_off';
+  const named = { device: row.alias, label: row.label };
+  // The new time is the Schedules page's English, so the move is read back in full in English only.
+  const question = what === 'move' ? say('setup.schedule.move', lang, { ...named, action: say(action, 'en'), when: timeText, paused: !next.enabled })
+    : say(what === 'pause' ? 'setup.schedule.pause' : 'setup.schedule.resume', lang, named);
   return asking({
-    lang, question: q[lang],
+    lang, question,
     run: () => {
       db.prepare('UPDATE schedules SET enabled = ?, trigger_type = ?, cron_expression = ?, solar_event = ?, solar_offset_minutes = ?, label = ? WHERE id = ?')
         .run(next.enabled ? 1 : 0, next.trigger_type, next.cron, next.solar, next.offset, label, row.id);
       notifyScheduler();
-      return { en: 'Done. It’s changed on the Schedules page too.', vi: 'Xong. Trang Lịch cũng đã cập nhật.', yue: '搞掂。時間表頁都改咗。', zh: '好了。时间表页面也改了。' }[lang];
+      return say('setup.schedule.done', lang);
     },
   });
 }
@@ -532,7 +465,7 @@ export function runSetupTool(name: string, args: Record<string, unknown>, ctx: S
       const a = audience();
       return {
         result: {
-          phones: a.phones, people: a.people, emailAddresses: a.emails, summary: audienceWords('en') ?? NOBODY.en,
+          phones: a.phones, people: a.people, emailAddresses: a.emails, summary: audienceWords('en') ?? say('setup.nobody', 'en'),
           howToChange: 'Each person turns on notifications in the HomeHub app on their own phone, in Settings → Notifications. Email addresses are set by an admin in Settings → Integrations → Email alerts.',
         },
       };

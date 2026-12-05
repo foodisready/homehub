@@ -20,12 +20,11 @@ import { connectedVoiceSpeakers, getVoiceSettings } from '../system/voice-bridge
 import type { Lang } from './confirm';
 import { placeNames } from './nickname-suggest';
 import { roomsOf } from '../roomba/rooms';
+import { say } from '../messages/say';
 
 export type GroupId = 'lights' | 'scenes' | 'music' | 'intercom' | 'questions' | 'garage' | 'cameras' | 'vacuum' | 'family';
 
 export interface CommandsAsked { lang: Lang; groups: GroupId[] | 'sample' | 'all' }
-
-type Words = Record<Lang, string>;
 
 // ── Reading the question ────────────────────────────────────────
 
@@ -160,17 +159,11 @@ export const homeForTests = (who: string): Home => home(who);
 
 // ── The groups ──────────────────────────────────────────────────
 
-const TITLE: Record<GroupId, Words> = {
-  lights: { en: 'Lights & plugs', yue: '燈同插蘇', zh: '灯和插座', vi: 'Đèn và ổ cắm' },
-  scenes: { en: 'Scenes', yue: '場景', zh: '场景', vi: 'Ngữ cảnh' },
-  music: { en: 'Music', yue: '音樂', zh: '音乐', vi: 'Nhạc' },
-  intercom: { en: 'Intercom', yue: '對講', zh: '对讲', vi: 'Nhắn trong nhà' },
-  questions: { en: 'Ask about the home', yue: '問屋企嘅情況', zh: '问家里的情况', vi: 'Hỏi về nhà' },
-  garage: { en: 'Garage door', yue: '車房門', zh: '车库门', vi: 'Cửa gara' },
-  cameras: { en: 'Cameras', yue: '鏡頭', zh: '摄像头', vi: 'Camera' },
-  vacuum: { en: 'Robot vacuum', yue: '吸塵機', zh: '扫地机器人', vi: 'Robot hút bụi' },
-  family: { en: 'Reminders & check-ins', yue: '提醒同報平安', zh: '提醒和报平安', vi: 'Lời nhắc và báo bình an' },
-};
+const TITLE = {
+  lights: 'commands.title.lights', scenes: 'commands.title.scenes', music: 'commands.title.music', intercom: 'commands.title.intercom',
+  questions: 'commands.title.questions', garage: 'commands.title.garage', cameras: 'commands.title.cameras', vacuum: 'commands.title.vacuum',
+  family: 'commands.title.family',
+} as const satisfies Record<GroupId, string>;
 
 const ORDER: GroupId[] = ['lights', 'scenes', 'music', 'intercom', 'questions', 'garage', 'cameras', 'vacuum', 'family'];
 
@@ -244,23 +237,7 @@ export function examples(g: GroupId, lang: Lang, h: Home): string[] {
 
 // ── The answer ──────────────────────────────────────────────────
 
-const INTRO: Record<'sample' | 'all' | 'some', Words> = {
-  sample: { en: 'Some things to try:', yue: '可以試吓講：', zh: '可以试试说：', vi: 'Bạn có thể thử nói:' },
-  all: { en: 'What you can say:', yue: '你可以講：', zh: '你可以说：', vi: 'Những gì bạn có thể nói:' },
-  some: { en: 'You can say:', yue: '你可以講：', zh: '你可以说：', vi: 'Bạn có thể nói:' },
-};
-const MORE: Words = {
-  en: 'Say “show me all commands” for the rest, or “show me music commands” for one kind.',
-  yue: '想睇晒，講「所有指令」；淨係一類，例如「音樂指令」。',
-  zh: '想看全部，说“所有指令”；只看一类，比如“音乐指令”。',
-  vi: 'Nói “tất cả các lệnh” để xem hết, hoặc “các lệnh nhạc” cho một loại.',
-};
-const NONE: Words = {
-  en: 'There’s nothing in this home for that yet.',
-  yue: '呢個屋企暫時未有呢類嘢。',
-  zh: '这个家里暂时还没有这类设备。',
-  vi: 'Nhà này chưa có thứ đó.',
-};
+const INTRO = { sample: 'commands.intro.sample', all: 'commands.intro.all', some: 'commands.intro.some' } as const;
 
 /** The grouped list, and examples to tap. */
 export function commandsAnswer(asked: CommandsAsked, who: string): { response: string; suggestions: string[] } {
@@ -274,13 +251,13 @@ export function commandsAnswer(asked: CommandsAsked, who: string): { response: s
     const ex = examples(g, lang, h);
     if (!ex.length) continue;
     const shown = ex.slice(0, per);
-    sections.push(`${TITLE[g][lang]}\n${shown.map((e) => `• ${e}`).join('\n')}`);
+    sections.push(`${say(TITLE[g], lang)}\n${shown.map((e) => `• ${e}`).join('\n')}`);
     // To tap: a question, which changes nothing. Never paging the house or opening a door.
     for (const e of shown) if (/[?？]$/.test(e) && taps.length < 3) taps.push(e);
   }
-  if (!sections.length) return { response: NONE[lang], suggestions: [] };
-  const intro = INTRO[asked.groups === 'sample' ? 'sample' : asked.groups === 'all' ? 'all' : 'some'][lang];
+  if (!sections.length) return { response: say('commands.none', lang), suggestions: [] };
+  const intro = say(INTRO[asked.groups === 'sample' ? 'sample' : asked.groups === 'all' ? 'all' : 'some'], lang);
   const parts = [intro, ...sections];
-  if (asked.groups === 'sample') parts.push(MORE[lang]);
+  if (asked.groups === 'sample') parts.push(say('commands.more', lang));
   return { response: parts.join('\n\n'), suggestions: taps };
 }
