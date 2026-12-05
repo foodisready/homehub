@@ -11,6 +11,7 @@
  *
  * Keys are made and removed in Settings → Siri (/api/siri-keys, signed in).
  */
+import { LANGS, packOf } from '../language/lang';
 import express, { Router, Request, Response } from 'express';
 import { processMessage } from '../nlp/nlp.service';
 import { isPending } from '../nlp/confirm';
@@ -142,7 +143,8 @@ siriRouter.post('/', async (req: Request, res: Response) => {
 // Cantonese command arrived as English-sounding words. A recording is heard by HomeHub's voice bridge
 // instead, with its own Cantonese, Mandarin and Vietnamese models, as the voice speakers are.
 
-const RECORDING_LANGS: Record<string, string> = { en: 'English', yue: 'Cantonese', zh: 'Mandarin', vi: 'Vietnamese' };
+// The languages a recording can be heard in, by name, from their packs (language/packs).
+const RECORDING_LANGS: Record<string, string> = Object.fromEntries(LANGS.map((l) => [l, packOf(l).name]));
 const MAX_RECORDING = 5 * 1024 * 1024;   // as nginx allows for /api
 const HEAR_TIMEOUT_MS = 45_000;
 

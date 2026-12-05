@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { say } from '../messages/say';
-import { CHINESE, VIETNAMESE_LETTERS } from '../language/lang';
+import { CHINESE, LANGS, packOf, VIETNAMESE_LETTERS } from '../language/lang';
 import { getDb } from '../db';
 import { logger } from '../logger';
 import { isActiveServer } from '../system/role';
@@ -99,7 +99,8 @@ export function voiceFor(text: string, language: ReminderLanguage, on: VoiceLang
   return 'en';
 }
 
-const LANGUAGE_NAME: Record<VoiceLanguage, string> = { en: 'English', yue: 'Cantonese', zh: 'Mandarin', vi: 'Vietnamese' };
+// Each language's name, from its pack (language/packs).
+const LANGUAGE_NAME = Object.fromEntries(LANGS.map((l) => [l, packOf(l).name])) as Record<VoiceLanguage, string>;
 
 /** A reminder as it would be saved, checked; throws ReminderError for what's wrong. Saves nothing. */
 export function readReminder(input: unknown, existing: Reminder | null = null, now = Date.now()): Pick<Reminder, 'text' | 'language' | 'at' | 'days' | 'enabled' | 'ask' | 'onDay'> {
