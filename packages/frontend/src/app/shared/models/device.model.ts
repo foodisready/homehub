@@ -35,6 +35,9 @@ export interface Device {
   nicknames:    string[];
   room:         string | null;
   isProtected:  boolean;
+  /** Its kind, and the times its tile offers in minutes, from HomeHub's device kinds table (backend devices/kinds.ts). */
+  kind?:        string;
+  timers?:      { on: number[]; off: number[] };
   /** A robot vacuum's status; null while HomeHub isn't connected to it. */
   vacuum?: VacuumStatus | null;
   /** Its rooms, learned from jobs run once; unnamed ones wait for a name. */

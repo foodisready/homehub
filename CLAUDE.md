@@ -69,3 +69,15 @@ A plain `docker compose up` also applies `docker-compose.override.yml`, which ru
 - Languages are always listed Cantonese, then Mandarin, then Vietnamese (after English), in docs and on screen.
 - `docs/USER_GUIDE.md` starts with a Contents list of its `##` and `###` headings. Adding, renaming or removing a heading means updating it.
 - Chat answers "how do I…?" from `docs/USER_GUIDE.md` (`packages/backend/src/nlp/help.ts`). After changing the guide, run `node scripts/build-guide.js` in `packages/backend` to rebuild `src/nlp/guide-sections.ts`; `help.test.ts` fails until you do.
+
+## What HomeHub says, and device kinds
+
+- **Words:** a new reply or message goes in `packages/backend/src/messages/catalog.ts`, in all four
+  languages, with its values declared, and is said with `say(id, lang, {…})` or `answered(id, {…})`. Don't
+  write user-facing sentences inline. See `docs/MESSAGE_CATALOG_PLAN.md`.
+- **Which language:** use `language/lang.ts` (`detectLang`, `chineseLang`). Don't add another rule for
+  Cantonese or Mandarin.
+- **Answer fields:** answers that say which message they are use `message: { id, params }`. `said: { lang }`
+  already means the language an answer was said in.
+- **Device kinds:** a new kind of device, or what voice may do with one, goes in
+  `packages/backend/src/devices/kinds.ts`, not as a driver-name check in the code.

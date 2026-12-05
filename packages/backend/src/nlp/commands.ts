@@ -1,4 +1,5 @@
 import { applyPower, assistantMaySwitch, isProtectedDevice, setSceneTimer, type PowerDevice } from '../devices/power';
+import { isKind, kindOf, voicePolicy } from '../devices/kinds';
 import { answered, clockAfter, duration, joinAnd, say, type SaidMessage } from '../messages/say';
 import { offerToOpen } from './offers';
 import { reply } from './replies';
@@ -129,10 +130,8 @@ export function parseDoorCommand(text: string): PowerCommand | null {
   return { name: match[2], state: match[1] === 'open' };
 }
 
-/** A thermostat: Matter or Honeywell, driver_config.kind 'thermostat'. */
-export const isThermostat = (device: { driver_config?: string | null }) => {
-  try { return !!device.driver_config && JSON.parse(device.driver_config)?.kind === 'thermostat'; } catch { return false; }
-};
+/** A thermostat: Matter or Honeywell, driver_config.kind 'thermostat' (devices/kinds.ts). */
+export const isThermostat = (device: { driver_config?: string | null }) => isKind(device, 'thermostat');
 
 /**
  * Turning a thermostat off stops all heating and cooling, so Chat and voice ask first ("Should I turn
@@ -149,8 +148,8 @@ const askOff = (devices: PowerDevice[]): CommandResult => ({
   ask: { deviceIds: devices.map((d) => d.id).sort((a, b) => a - b), aliases: devices.map((d) => d.alias) },
 });
 
-/** A garage door opener: the only Meross devices HomeHub supports. */
-export const isGarageDoor = (device: { driver_type?: string | null }) => device.driver_type === 'meross';
+/** A garage door opener (devices/kinds.ts). */
+export const isGarageDoor = (device: { driver_type?: string | null }) => isKind(device, 'door');
 
 /** "Closing Garage Left." A door takes a while to move, and its sensor says so only once it's down. */
 export function doorReply(result: { response: string; actions: ActionTaken[]; message?: SaidMessage }, state: boolean) {
@@ -190,8 +189,9 @@ export async function runGroupCommand(
   const allowed   = devices.filter((d) => assistantMaySwitch(d, state));
   const protectedNames = devices.filter((d) => !assistantMaySwitch(d, state)).map((d) => d.alias);
   const action = state ? 'on' : 'off';
-  // Garage doors among them aren't opened from words: in the app's Chat, a button to tap (offers.ts).
-  if (state) offerToOpen(devices.filter((d) => isGarageDoor(d) && !assistantMaySwitch(d, true)));
+  // Those whose kind is "tap" to turn on (garage doors) aren't switched from words: in the app's Chat, a
+  // button to tap (offers.ts, devices/kinds.ts).
+  if (state) offerToOpen(devices.filter((d) => voicePolicy(d, true) === 'tap' && !assistantMaySwitch(d, true)));
 
   const results = await Promise.allSettled(allowed.map((d) => applyPower(d, state, minutes)));
   const actions: ActionTaken[] = results.map((result, i) => {
@@ -254,21 +254,18 @@ type SceneAction = PowerDevice & { scene_state: number; scene_play?: string | nu
 const withScenePlay = (d: SceneAction): PowerDevice => (d.driver_type === 'sonos' && d.scene_state === 1
   ? { ...d, driver_config: configWithPlay(d.driver_config, playChoiceOf(d.scene_play), sceneVolumeOf(d.scene_volume)) } : d);
 
-export const isCamera = (device: { driver_type?: string | null }) => device.driver_type === 'wyze';
+export const isCamera = (device: { driver_type?: string | null }) => isKind(device, 'camera');
 
 /** A robot vacuum: on is out cleaning, off is home on its dock. */
-export const isVacuum = (device: { driver_type?: string | null }) => device.driver_type === 'roomba';
+export const isVacuum = (device: { driver_type?: string | null }) => isKind(device, 'vacuum');
 
 /**
  * What kind of thing was switched, for Chat's green tag to say it as people do: a garage door is closed
  * (已閂, not 已熄), a camera or speaker paused, the robot started or sent home. Nothing for lights and plugs.
  */
-export function kindTag(device: { driver_type?: string | null }): { kind?: 'door' | 'camera' | 'speaker' | 'vacuum' } {
-  if (isGarageDoor(device)) return { kind: 'door' };
-  if (isCamera(device)) return { kind: 'camera' };
-  if (device.driver_type === 'sonos') return { kind: 'speaker' };
-  if (isVacuum(device)) return { kind: 'vacuum' };
-  return {};
+export function kindTag(device: { driver_type?: string | null; driver_config?: string | null }): { kind?: 'door' | 'camera' | 'speaker' | 'vacuum' } {
+  const tag = kindOf(device).tag;
+  return tag ? { kind: tag } : {};
 }
 
 /** Said when voice or Chat is asked to pause a camera. It doesn't mention scenes, so it gives nothing away. */

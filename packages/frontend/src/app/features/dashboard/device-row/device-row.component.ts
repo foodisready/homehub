@@ -393,6 +393,9 @@ export class DeviceRowComponent implements OnDestroy {
    * and holding a closed door closed means nothing, so a closed door gets none.
    */
   readonly timerChoices = computed(() => {
+    // From HomeHub's device kinds table; the lists below only for an older HomeHub that doesn't send them.
+    const t = this.device().timers;
+    if (t) return this.device().state ? t.on : t.off;
     if (this.isDoor()) return this.device().state ? [15, 30, 60] : [];
     // Sends it home part way through: a job runs an hour or two at most.
     if (this.isVac()) return this.device().state ? [30, 60, 120] : [];

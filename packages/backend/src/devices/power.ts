@@ -1,4 +1,5 @@
 import { getDb } from '../db';
+import { kindOf, voicePolicy } from './kinds';
 import { getDriver } from '../drivers/registry';
 import { getAllCachedStates, noteState } from '../kasa/device.cache';
 import { emitDeviceOverride, emitDeviceState } from '../socket';
@@ -141,18 +142,14 @@ export async function applyPower(device: PowerDevice, state: boolean, minutes?: 
  * Always protected: opening a garage door by mistake leaves the house open,
  * and pausing a camera by mistake stops it watching.
  */
-const ALWAYS_PROTECTED_DRIVERS = new Set(['meross', 'wyze']);
-
-/** Protected devices that Chat, voice and AI assistants may still turn ON: resuming a camera is safe. */
-const ASSISTANT_MAY_TURN_ON = new Set(['wyze']);
-/** And ones they may still turn OFF: closing a garage door is safe, opening one isn't. */
-const ASSISTANT_MAY_TURN_OFF = new Set(['meross']);
+// Which kinds are always protected, and what voice may still do with them (closing a garage door, resuming
+// a camera), is the device kinds table's (devices/kinds.ts).
 
 export function isProtectedDevice(
   device: Pick<PowerDevice, 'id' | 'alias' | 'is_protected'> & { driver_type?: string },
 ): boolean {
   if (device.is_protected === 1 || /\bvalve\b/i.test(device.alias)) return true;
-  if (device.driver_type && ALWAYS_PROTECTED_DRIVERS.has(device.driver_type)) return true;
+  if (kindOf(device).protected) return true;
 
   const sensors = getDb().prepare('SELECT config FROM sensors WHERE config IS NOT NULL')
     .all() as { config: string }[];
@@ -171,8 +168,9 @@ export function assistantMaySwitch(
   on: boolean,
 ): boolean {
   if (!isProtectedDevice(device)) return true;
-  if (!device.driver_type || device.is_protected === 1) return false;
-  return (on ? ASSISTANT_MAY_TURN_ON : ASSISTANT_MAY_TURN_OFF).has(device.driver_type);
+  // Marked protected by hand: never by words, whatever its kind.
+  if (device.is_protected === 1) return false;
+  return voicePolicy(device, on) === 'allow';
 }
 
 const unreachable = new Set<number>();

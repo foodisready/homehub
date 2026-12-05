@@ -123,10 +123,14 @@ Returns all configured devices with current state.
     "model": "HS103",
     "state": true,
     "online": true,
-    "wattage": 42.3
+    "wattage": 42.3,
+    "kind": "switch",
+    "timers": { "on": [60, 120, 240], "off": [15, 30, 60, 120, 240] }
   }
 ]
 ```
+
+`kind` is the device's kind from the device kinds table (`devices/kinds.ts`): `switch` (lights, plugs and switches), `door` (a garage door opener), `camera`, `speaker`, `vacuum`, `thermostat` or `tv`. `timers` are the minutes its tile offers while on ("Turn off after", "Close after", "Send home after") and while off ("Keep off for"); both are empty for a thermostat.
 
 ---
 

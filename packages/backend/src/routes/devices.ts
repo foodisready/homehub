@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { kindOf, timersOf } from '../devices/kinds';
 import { WyzeCloudError } from '../cameras/wyze-cloud';
 import { reconcileDiscovered } from '../drivers/reconcile';
 import type { DiscoveredDevice } from '../drivers/DeviceDriver';
@@ -125,6 +126,9 @@ function mergeWithCache(
     nicknames:    device.nicknames ? JSON.parse(device.nicknames) as string[] : [],
     room:         device.room,
     isProtected:  isProtectedDevice(device),
+    /** Its kind and the times its tile offers (devices/kinds.ts). */
+    kind:         kindOf(device).id,
+    timers:       timersOf(device),
     /** The latest on/off change and what caused it, from Activity. */
     lastChange:   changes.get(device.id) ?? null,
     /** When it will next turn itself off, and why, if it will. */

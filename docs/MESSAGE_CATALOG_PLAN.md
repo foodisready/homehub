@@ -1,17 +1,25 @@
 # Plan: one catalog for everything HomeHub says
 
-Plan, 2026-12-05. **Stages 0 and 1 done (2026-12-05), not yet released:**
-- The answer replay (`replay-commands.js answers` / `compare-answers`).
-- `language/lang.ts`.
-- `messages/catalog.ts` and `messages/say.ts`, used by switching, garage, camera, "off for a while" and
-  confirmations.
+Plan, 2026-12-05.
 
-Each showed the same 978 replies word for word. Waiting on the user: adopting `detectLang` for questions,
-which changes 13 answers from Mandarin to Cantonese. Goal: every sentence HomeHub says, in Chat, by voice, through
-Siri and in the app, comes from one catalog, in English, Cantonese, Mandarin and Vietnamese. How
-devices behave (what a garage door may do by voice, what a paused camera is called) comes from one
-table of device kinds. Code decides *what* happened; configuration decides *how it's said* and
-*what's allowed*.
+**Done, each checked with the answer replay (2026-12-05):**
+- **Stages 0 and 1** (released in v0.4.13, with no reply changed):
+  - the answer replay;
+  - `language/lang.ts`;
+  - `messages/catalog.ts` and `say.ts`, used by switching, garage, camera, "off for a while" and
+    confirmations.
+- **Stage 2** (not yet released):
+  - **Device kinds table** (`devices/kinds.ts`): protection, voice permissions, the Open button, Chat tags
+    and tile timers all read it.
+  - **Language packs** (`language/packs/`).
+  - **One rule for Cantonese or Mandarin:** it replaced twelve copies. Ten replies change, all Cantonese
+    now answered in Cantonese.
+  - **The garage button's words** come from the catalog, in the message's language.
+
+**Next:**
+- Stage 3: the remaining modules.
+- Stage 4: the voice bridge reads the catalog.
+- Stage 5: the Settings editor.
 
 ## Why
 
@@ -145,9 +153,13 @@ English.
 English, and a test prints what's left to translate, so a language can go live in stages. The four
 existing languages stay `complete`: their tests fail on any gap, as now.
 
-**The onboarding checklist** (written in this doc when stage 2 lands):
-1. Copy a pack and fill in its data.
-2. Translate the catalog column, with the gap test listing what's left.
+**The onboarding checklist:**
+1. **Write its pack:** copy `language/packs/vi.ts` to `language/packs/<code>.ts` and fill it in: name,
+   `status: 'partial'`, list words, duration words with their plurals, and detection markers. Add it to
+   `language/packs/index.ts`. `language/packs.test.ts` has a Spanish pack tried this way, told from
+   Vietnamese though both write á and é.
+2. **Translate the catalog column** (`messages/catalog.ts`). While the pack is `partial`, a missing message
+   falls back to English. Marking it `complete` makes the tests fail on any gap.
 3. Add command words: HomeHub's own rules where they're data, the AI for the rest.
 4. Voice: a recognition model, a voice and a wake word (Oye Chispa exists for Spanish).
 5. Run the answer replay and the language tests.
