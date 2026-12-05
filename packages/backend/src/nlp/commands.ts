@@ -1,4 +1,5 @@
 import { applyPower, assistantMaySwitch, isProtectedDevice, setSceneTimer, type PowerDevice } from '../devices/power';
+import { getHomeSettings } from '../home/home-settings';
 import { offerToOpen } from './offers';
 import { reply } from './replies';
 import { findDeviceByName, findDeviceGroup, findScene, normalize, type NamedScene } from './find-device';
@@ -98,14 +99,13 @@ export function parsePowerCommand(text: string): PowerCommand | null {
     state = stateLast[3] === 'on';
     name  = stateLast[2];
     const holds = stateLast[1] === 'keep' || stateLast[1] === 'leave';
-    if (holds && (!state || !minutes)) return null;
+    if (holds && !minutes) return null;
   } else {
     return null;
   }
 
-  // Timers only turn devices off, so "off for an hour" isn't something this can do.
-  if (!state && minutes) return null;
-
+  // "Turn off the kitchen lights for 30 minutes": off now, and kept off that long, so motion and schedules
+  // don't turn them back on (devices/power.ts, applyPower).
   return minutes ? { name, state, minutes } : { name, state };
 }
 
@@ -173,6 +173,21 @@ export function findCameras(name: string): PowerDevice[] {
   return devices.filter(isCamera);
 }
 
+/** "10:45 AM", in the home's time zone: when something kept off can come back on. */
+export function clockIn(minutes: number, now = new Date()): string {
+  const at = new Date(now.getTime() + minutes * 60_000);
+  try {
+    return at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: getHomeSettings().timezone });
+  } catch {
+    return at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  }
+}
+
+/** "Turned off Kitchen lights for 30 minutes. Motion and schedules won't turn them on before 10:45 AM." */
+export function keptOff(device: string, minutes: number, several: boolean): string {
+  return `Turned off ${device} for ${formatDuration(minutes)}. Motion and schedules won't turn ${several ? 'them' : 'it'} on before ${clockIn(minutes)}.`;
+}
+
 export function formatDuration(minutes: number): string {
   const unit = (count: number, name: string) => `${count} ${name}${count === 1 ? '' : 's'}`;
   const hours = Math.floor(minutes / 60);
@@ -216,7 +231,7 @@ export async function runGroupCommand(
     if (state && !minutes && allowed.every(isCamera)) return { response: `Resumed ${device}.`, actions };
     if (!minutes && allowed.every(isVacuum)) return { response: state ? `Starting ${device}.` : `Sending ${device} home.`, actions };
     const response = minutes
-      ? reply('timer', { device, minutes: formatDuration(minutes) }, { plain })
+      ? (state ? reply('timer', { device, minutes: formatDuration(minutes) }, { plain }) : keptOff(device, minutes, switched.length > 1))
       : reply(state ? 'on' : 'off', { device }, { plain });
     return { response, actions };
   }
@@ -466,7 +481,7 @@ export async function runPowerCommand(
   if (state && !minutes && isCamera(device)) return { response: `Resumed ${device.alias}.`, actions: [{ tool: 'set_power_state', args, result: { success: true, ...args } }] };
   return {
     response: minutes
-      ? reply('timer', { device: device.alias, minutes: formatDuration(minutes) }, { plain })
+      ? (state ? reply('timer', { device: device.alias, minutes: formatDuration(minutes) }, { plain }) : keptOff(device.alias, minutes, false))
       : reply(state ? 'on' : 'off', { device: device.alias }, { plain }),
     actions:  [{ tool: 'set_power_state', args, result: { success: true, ...args } }],
   };

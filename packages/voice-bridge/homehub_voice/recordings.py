@@ -108,13 +108,13 @@ def for_chat(text: str, lang: str, homehub, traditional: Callable[[str], str] = 
         if command and command.action in ('on', 'off') and command.score >= SURE:
             # Its names are Cantonese ones (書房燈), so this reads as Cantonese, and is answered in it.
             return ('開' if command.action == 'on' else '熄') + command.name + (
-                f'{command.minutes}分鐘' if command.action == 'on' and command.minutes else '')
+                f'{command.minutes}分鐘' if command.minutes else '')
         return traditional(text)
     if lang == 'vi':
         command = vi.parse(text, names, scenes, groups) if names else None
         if command and command.action in ('on', 'off') and command.score >= SURE:
             return ('bật ' if command.action == 'on' else 'tắt ') + command.name + (
-                f' trong {command.minutes} phút' if command.action == 'on' and getattr(command, 'minutes', None) else '')
+                f' trong {command.minutes} phút' if getattr(command, 'minutes', None) else '')
         return text.lower() if text.isupper() else text
     return text
 

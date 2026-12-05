@@ -149,9 +149,8 @@ def parse(text: str, names: list[str], scenes: list[str] | None = None, groups: 
     if action and rest:
         name, score, runner = best_name(_trim(rest), chinese, groups)
         if name and score >= MATCH and score - runner >= MARGIN:
-            if minutes and action == 'off':
-                return None   # "off for ten minutes" isn't something HomeHub does: don't guess
-            return Command(action, name, round(score, 2), minutes if action == 'on' else None)
+            # Off for a while: off now, and HomeHub keeps it off that long, so motion doesn't turn it back on (2026-12-05).
+            return Command(action, name, round(score, 2), minutes if action in ('on', 'off') else None)
     s = rest if action is None else s   # without 把
     scene_names = [n for n in (scenes or []) if has_chinese(n)]
     name, score, runner = best_name(s, scene_names, groups)
@@ -239,4 +238,6 @@ def reply(command: Command | None, handled: bool, response: str, failed: list[st
         return f'好的，{name}。'
     if command.action == 'on' and command.minutes:
         return f'已打开{name}，{say_minutes(command.minutes)}后关掉。'
+    if command.action == 'off' and command.minutes:
+        return f'已关掉{name}，{say_minutes(command.minutes)}内感应器不会再打开。'
     return f'已打开{name}。' if command.action == 'on' else f'已关掉{name}。'

@@ -118,7 +118,7 @@ export const TOOLS: OllamaTool[] = [
         properties: {
           alias: { type: 'string', description: 'Device alias (name). Use list_devices first if unsure.' },
           state: { type: 'string', enum: ['on', 'off'], description: '"on" to turn on, "off" to turn off' },
-          minutes: { type: 'string', description: 'Only with state "on": turn the device off after this many minutes, e.g. "60" for an hour' },
+          minutes: { type: 'string', description: 'With "on": turn the device off after this many minutes, e.g. "60" for an hour. With "off": keep it off that long, so motion and schedules don\'t turn it back on ("turn off the kitchen lights for 30 minutes")' },
         },
         required: ['alias', 'state'],
       },
@@ -337,7 +337,6 @@ async function executeTool(name: string, args: Record<string, unknown>, userMess
       }
       const minutes = timerMinutes(args.minutes);
       if (minutes !== undefined && !(minutes > 0)) return { error: 'minutes must be a positive number' };
-      if (minutes !== undefined && !state) return { error: 'minutes only works when turning a device on' };
 
       // A room or a shared name ("Brenden's room lights") is all of its
       // devices, as when it's typed and the rules switch it.

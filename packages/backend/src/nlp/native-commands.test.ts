@@ -90,9 +90,18 @@ describe('commands typed in Vietnamese and Chinese', () => {
       });
     }
 
-    // When to do it, not for how long, and "off for a while": the chat model's, as in English.
-    for (const text of ['tắt đèn bếp 10 phút nữa', 'bật đèn bếp sau 10 phút', '十分鐘後熄廚房燈', '熄廚房燈十分鐘後', 'tắt đèn bếp 10 phút', '熄廚房燈十分鐘']) {
+    // When to do it, not for how long: the chat model's, as in English.
+    for (const text of ['tắt đèn bếp 10 phút nữa', 'bật đèn bếp sau 10 phút', '十分鐘後熄廚房燈', '熄廚房燈十分鐘後']) {
       it(`leaves "${text}" to the chat model`, () => assert.equal(native.parseNativeCommand(text), null));
+    }
+
+    // Off for a while: off now, and kept off, so motion doesn't turn it back on (2026-12-05).
+    for (const [text, minutes] of [['tắt đèn bếp 10 phút', 10], ['熄廚房燈十分鐘', 10], ['熄廚房燈半個鐘', 30], ['关厨房灯半小时', 30]] as const) {
+      it(`reads "${text}" as off for ${minutes} minutes`, () => {
+        const got = native.parseNativeCommand(text);
+        assert.equal(got?.state, false);
+        assert.equal(got?.minutes, minutes);
+      });
     }
 
     it('takes a number word in a name for the name: "đèn ba" is grandma\'s, not three', () => {

@@ -107,12 +107,16 @@ export function cancelPowerTimer(deviceId: number): void {
   if (row?.timer_off_at) clearOverride(deviceId);
 }
 
-/** Switch a device now. `minutes` turns it back off after that long. */
+/**
+ * Switch a device now. On with `minutes` turns it back off after that long; off with `minutes` keeps it
+ * off that long, so motion lights and schedules leave it alone ("turn off the kitchen lights for 30
+ * minutes"), as Keep off for on its tile does.
+ */
 export async function applyPower(device: PowerDevice, state: boolean, minutes?: number): Promise<void> {
   await sendPower(device, state);
   // A thermostat takes no timer: its end would turn it off, stopping all heating and cooling.
-  if (state && minutes && !isThermostatRow(device)) {
-    setOverride(device.id, true, minutes);
+  if (minutes && !isThermostatRow(device)) {
+    setOverride(device.id, state, minutes);
   } else {
     cancelPowerTimer(device.id);
   }

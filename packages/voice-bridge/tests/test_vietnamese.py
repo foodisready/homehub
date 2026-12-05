@@ -165,8 +165,11 @@ class DurationTest(unittest.TestCase):
                 self.assertEqual((c.action, c.name, c.minutes), ('on', 'đèn bếp', minutes))
                 self.assertEqual(c.homehub_text, f'turn on đèn bếp for {minutes} minutes')
 
-    def test_off_for_a_while_is_not_guessed(self):
-        self.assertIsNone(read('tắt đèn bếp mười phút'))
+    def test_off_for_a_while_is_kept_off(self):
+        c = vi.parse('tắt đèn bếp mười phút', NAMES, SCENES, GROUPS)
+        self.assertEqual((c.action, c.name, c.minutes), ('off', 'đèn bếp', 10))
+        self.assertEqual(c.homehub_text, 'turn off đèn bếp for 10 minutes')
+        self.assertIn('cảm biến sẽ không bật lại', vi.reply(c, True, 'Turned off đèn bếp for 10 minutes.', []))
 
     def test_say_minutes(self):
         self.assertEqual(vi.say_minutes(10), 'mười phút')

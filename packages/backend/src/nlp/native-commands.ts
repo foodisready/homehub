@@ -191,7 +191,6 @@ export function parseVietnamese(text: string): NativeCommand | null {
   if (d) { rest = strip(d.rest, VI_AFTER, 'end'); minutes = d.minutes; }
   if (!rest.length) return null;
   const state = VI_VERBS[verb];
-  if (minutes && !state) return null;   // a timer only turns something off, as in English
   return { lang: 'vi', state, name: rest.join(' '), verb: first in VI_VERBS ? first : undefined, ...(minutes ? { minutes } : {}) };
 }
 
@@ -308,8 +307,8 @@ export function parseChinese(text: string): NativeCommand | null {
   const d = zhDuration(t);
   if (d && 'later' in d) return null;
   if (d) { t = d.rest.replace(ZH_AFTER, ''); minutes = d.minutes; }
-  const timed = (c: NativeCommand | null): NativeCommand | null =>
-    !c || !minutes ? c : c.state ? { ...c, minutes } : null;   // a timer only turns something off
+  // On for a while, or off and kept off a while (熄廚房燈半個鐘: motion doesn't turn it back on meanwhile).
+  const timed = (c: NativeCommand | null): NativeCommand | null => (!c || !minutes ? c : { ...c, minutes });
 
   const on = takeFirst(t, ZH_ON), off = takeFirst(t, ZH_OFF);
   const first = [on, off].filter(Boolean).sort((a, b) => b!.length - a!.length)[0];
@@ -340,6 +339,7 @@ const SAY = {
   vi: {
     done:       (c: NativeCommand, name: string) => `Đã ${c.verb ?? (c.state ? 'bật' : 'tắt')} ${name}.`,
     timer:      (c: NativeCommand, name: string, m: number) => `Đã ${c.verb ?? 'bật'} ${name} trong ${[Math.floor(m / 60) && `${Math.floor(m / 60)} tiếng`, m % 60 && `${m % 60} phút`].filter(Boolean).join(' ')}.`,
+    keptOff:    (c: NativeCommand, name: string, m: number) => `Đã ${c.verb ?? 'tắt'} ${name}. Trong ${[Math.floor(m / 60) && `${Math.floor(m / 60)} tiếng`, m % 60 && `${m % 60} phút`].filter(Boolean).join(' ')} tới, cảm biến và lịch sẽ không bật lại.`,
     closing:    (name: string) => `Đang đóng ${name}.`,
     unreached:  (names: string) => `Không kết nối được ${names}.`,
     which:      (names: string) => `Ý bạn là cái nào: ${names}?`,
@@ -351,6 +351,7 @@ const SAY = {
   yue: {
     done:       (c: NativeCommand, name: string) => `${c.state ? '開' : '熄'}咗${name}。`,
     timer:      (_c: NativeCommand, name: string, m: number) => `開咗${name}，${m >= 60 ? `${Math.floor(m / 60)}個鐘${m % 60 ? `${m % 60}分鐘` : ''}` : `${m}分鐘`}之後熄。`,
+    keptOff:    (_c: NativeCommand, name: string, m: number) => `熄咗${name}，${m >= 60 ? `${Math.floor(m / 60)}個鐘${m % 60 ? `${m % 60}分鐘` : ''}` : `${m}分鐘`}內感應器同時間表都唔會再開。`,
     closing:    (name: string) => `閂緊${name}。`,
     unreached:  (names: string) => `連唔到${names}。`,
     which:      (names: string) => `你指邊個：${names}？`,
@@ -362,6 +363,7 @@ const SAY = {
   zh: {
     done:       (c: NativeCommand, name: string) => `已${c.state ? '打开' : '关掉'}${name}。`,
     timer:      (_c: NativeCommand, name: string, m: number) => `已打开${name}，${m >= 60 ? `${Math.floor(m / 60)}小时${m % 60 ? `${m % 60}分钟` : ''}` : `${m}分钟`}后关掉。`,
+    keptOff:    (_c: NativeCommand, name: string, m: number) => `已关掉${name}，${m >= 60 ? `${Math.floor(m / 60)}小时${m % 60 ? `${m % 60}分钟` : ''}` : `${m}分钟`}内感应器和时间表都不会再打开。`,
     closing:    (name: string) => `正在关${name}。`,
     unreached:  (names: string) => `连不上${names}。`,
     which:      (names: string) => `你是指哪一个：${names}？`,
@@ -382,7 +384,7 @@ export function inLanguage(result: Handled, command: NativeCommand): Handled {
       if (/^Closing /.test(response)) return { response: say.closing(command.name), actions };
       // A run of protected devices left alone, or a scene's alarm, is explained only in English.
       if (/protected|\barm(ing)? the alarm\b|^The alarm is\b| The alarm is\b/.test(response)) return result;
-      return { response: command.minutes ? say.timer(command, command.name, command.minutes) : say.done(command, command.name), actions };
+      return { response: command.minutes ? (command.state ? say.timer : say.keptOff)(command, command.name, command.minutes) : say.done(command, command.name), actions };
     }
     const parts = [
       ok.length ? say.done(command, listOf(ok.map(aliasOf), command.lang)) : '',

@@ -57,15 +57,15 @@ class Command:
     action: str        # 'on', 'off', 'scene', 'ask' (a name alone: on or off?), or 'which' (a verb and "đèn" alone: which light?)
     name: str          # as HomeHub knows it; for 'which', the word said ("đèn", "cửa")
     score: float
-    minutes: int | None = None   # with 'on': turn it off again after this long
+    minutes: int | None = None   # with 'on': turn it off again after this long; with 'off': keep it off that long
     verb: str = ''               # the verb as said, for the reply: "mở" for a door, "bật" for a light
 
     @property
     def homehub_text(self) -> str:
         if self.action == 'scene':
             return f'run {self.name}'
-        if self.action == 'on' and self.minutes:
-            return f'turn on {self.name} for {self.minutes} minutes'
+        if self.action in ('on', 'off') and self.minutes:
+            return f'turn {self.action} {self.name} for {self.minutes} minutes'
         return f'turn {self.action} {self.name}'
 
 
@@ -323,15 +323,14 @@ def parse(text: str, names: list[str], scenes: list[str] | None = None,
     if action in ('on', 'off') and len(rest) == 1 and (plain(rest[0]) == 'cua' or _sounds_like_den(rest[0])):
         # "Bật đèn" with the name lost, often cut off or said too quietly: ask which.
         kind = 'cửa' if plain(rest[0]) == 'cua' else 'đèn'
-        return Command('which', kind, 1.0, minutes if action == 'on' else None, verb or ('bật' if action == 'on' else 'tắt'))
+        return Command('which', kind, 1.0, minutes, verb or ('bật' if action == 'on' else 'tắt'))
     if action and rest:
         name, score, runner = best_name(' '.join(rest), usable, groups)
         if name and score >= MATCH and score - runner >= MARGIN:
             if action == 'unsure':
                 return Command('ask', name, round(score, 2))
-            if minutes and action == 'off':
-                return None   # "off for ten minutes" isn't something HomeHub does: don't guess
-            return Command(action, name, round(score, 2), minutes if action == 'on' else None, verb)
+            # Off for a while: off now, and HomeHub keeps it off that long, so motion doesn't turn it back on (2026-12-05).
+            return Command(action, name, round(score, 2), minutes if action in ('on', 'off') else None, verb)
         return None
     whole = ' '.join(_tidy_name(ws))
     scene_names = [n for n in (scenes or []) if not is_chinese(n)]
@@ -427,4 +426,6 @@ def reply(command: Command | None, handled: bool, response: str, failed: list[st
     verb = command.verb or ('bật' if command.action == 'on' else 'tắt')
     if command.action == 'on' and command.minutes:
         return f'Đã {verb} {command.name}, {say_minutes(command.minutes)} nữa sẽ tắt.'
+    if command.action == 'off' and command.minutes:
+        return f'Đã {verb} {command.name}. Trong {say_minutes(command.minutes)} tới, cảm biến sẽ không bật lại.'
     return f'Đã {verb} {command.name}.'

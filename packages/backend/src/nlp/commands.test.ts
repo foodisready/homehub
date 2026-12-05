@@ -51,6 +51,19 @@ describe('chat commands', () => {
     failing = false;
   });
 
+  describe('off for a while', () => {
+    it('turns it off and keeps it off, so motion and schedules leave it alone', async () => {
+      const result = await commands.runPowerCommand('turn off my office lamp for 30 minutes');
+      assert.deepEqual(calls, [{ ip: '10.0.0.1', state: false }]);
+      assert.match(result!.response, /^Turned off My office lamp for 30 minutes\. Motion and schedules won't turn it on before \d{1,2}:\d\d [AP]M\.$/);
+      const row = db.prepare("SELECT override_state, (julianday(override_until) - julianday('now')) * 1440 AS left, timer_off_at FROM devices WHERE alias = 'My office lamp'").get() as { override_state: number; left: number; timer_off_at: string | null };
+      assert.equal(row.override_state, 0);
+      assert.ok(row.left > 29 && row.left <= 30, String(row.left));
+      assert.equal(row.timer_off_at, null, 'nothing turns it on or off when the time is up');
+    });
+
+  });
+
   describe('parsePowerCommand', () => {
     const parses: [string, { name: string; state: boolean; minutes?: number }][] = [
       ['turn on my office lamp',                { name: 'my office lamp', state: true }],
@@ -87,11 +100,9 @@ describe('chat commands', () => {
       'what is on right now?',
       'is my office lamp on',
       'turn on the lamp at 7pm',
-      'turn off the lamp for an hour',
       'turn on the lamp for a while',
       'turn on the lamp for 3 days',
       'keep the lamp on',
-      'keep the lamp off for an hour',
       'turn on',
       'is the porch light on',
       'are the kitchen lights on?',

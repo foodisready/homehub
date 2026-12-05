@@ -398,7 +398,8 @@ export class DeviceRowComponent implements OnDestroy {
     if (this.isVac()) return this.device().state ? [30, 60, 120] : [];
     // A thermostat has a schedule and Away mode instead: turning the heat off after an hour isn't a timer people want.
     if (this.isThermostat()) return [];
-    return [60, 120, 240];
+    // Kept off: a short while too, such as half an hour with no motion turning the kitchen lights on.
+    return this.device().state ? [60, 120, 240] : [15, 30, 60, 120, 240];
   });
 
   readonly recent = signal<ActivityEvent[]>([]);

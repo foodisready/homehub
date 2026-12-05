@@ -52,7 +52,7 @@ class ReadingTest(unittest.TestCase):
         self.assertEqual(read('打开客厅灯一个小时'), ('on', '客廳燈', 60))
         self.assertEqual(read('打开客厅灯一个半小时'), ('on', '客廳燈', 90))
         self.assertEqual(read('打开书房灯，十分钟后关掉'), ('on', '書房燈', 10))
-        self.assertIsNone(read('关掉书房灯十分钟'), "off for a while isn't something HomeHub does")
+        self.assertEqual(read('关掉书房灯十分钟'), ('off', '書房燈', 10), 'off now, and kept off ten minutes')
 
     def test_scene_and_name_alone(self):
         self.assertEqual(read('晚安'), ('scene', '晚安', None))

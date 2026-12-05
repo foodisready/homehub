@@ -189,7 +189,11 @@ class DurationTest(unittest.TestCase):
     def test_not_a_duration(self):
         self.assertEqual(self.timed('開寫字樓燈'), ('on', '寫字樓燈', None), '字 in a name is not five minutes')
         self.assertEqual(self.timed('開文房燈'), ('on', '文房燈', None))
-        self.assertIsNone(self.timed('熄文房燈十分鐘'), 'off for a while is not something HomeHub does: no guess')
+        # Off for a while: off now and kept off, so motion doesn't turn it back on (2026-12-05).
+        self.assertEqual(self.timed('熄文房燈十分鐘'), ('off', '文房燈', 10))
+        c = yue.parse('熄文房燈十分鐘', NAMES, SCENES)
+        self.assertEqual(c.homehub_text, 'turn off 文房燈 for 10 minutes')
+        self.assertEqual(yue.reply(c, True, 'Turned off 文房燈 for 10 minutes.', []), '熄咗文房燈，十分鐘內感應器都唔會再開。')
 
     def test_what_homehub_is_sent(self):
         self.assertEqual(yue.parse('開文房燈十分鐘', NAMES).homehub_text, 'turn on 文房燈 for 10 minutes')

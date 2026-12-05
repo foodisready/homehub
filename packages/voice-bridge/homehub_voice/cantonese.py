@@ -52,14 +52,14 @@ class Command:
     action: str        # 'on', 'off', 'scene', or 'ask': a device's name alone, so ask on or off
     name: str          # as HomeHub knows it
     score: float
-    minutes: int | None = None   # with 'on': turn it off again after this long
+    minutes: int | None = None   # with 'on': turn it off again after this long; with 'off': keep it off that long
 
     @property
     def homehub_text(self) -> str:
         if self.action == 'scene':
             return f'run {self.name}'
-        if self.action == 'on' and self.minutes:
-            return f'turn on {self.name} for {self.minutes} minutes'
+        if self.action in ('on', 'off') and self.minutes:
+            return f'turn {self.action} {self.name} for {self.minutes} minutes'
         return f'turn {self.action} {self.name}'
 
 
@@ -352,9 +352,8 @@ def parse(text: str, names: list[str], scenes: list[str] | None = None, groups: 
             if alt[0] and alt[1] - alt[2] > score - runner and alt[1] > score:
                 name, score, runner = alt
         if name and score >= MATCH and score - runner >= MARGIN:
-            if minutes and action == 'off':
-                return None   # "off for ten minutes" isn't something HomeHub does: don't guess
-            return Command(action, name, round(score, 2), minutes if action == 'on' else None)
+            # Off for a while: off now, and HomeHub keeps it off that long, so motion doesn't turn it back on (2026-12-05).
+            return Command(action, name, round(score, 2), minutes if action in ('on', 'off') else None)
         # Not a verb after all, but the start of a name heard alone: 卓希房燈 starts like 着.
     scene_names = [n for n in (scenes or []) if has_chinese(n)]
     name, score, runner = best_name(s, scene_names, groups=groups)
@@ -424,4 +423,6 @@ def reply(command: Command | None, handled: bool, response: str, failed: list[st
         return f'搞掂，{command.name}。'
     if command.action == 'on' and command.minutes:
         return f'開咗{command.name}，{say_minutes(command.minutes)}後熄。'
+    if command.action == 'off' and command.minutes:
+        return f'熄咗{command.name}，{say_minutes(command.minutes)}內感應器都唔會再開。'
     return f'開咗{command.name}。' if command.action == 'on' else f'熄咗{command.name}。'
