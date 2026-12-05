@@ -34,7 +34,7 @@ export async function connectDevices(userId: number): Promise<ConnectDevice[]> {
 /** The song (or episode) Spotify is on: its name, who it's by, and its cover. */
 export interface ConnectItem { title: string; artist: string | null; art: string | null }
 
-interface SpItem { name?: string; artists?: { name?: string }[]; show?: { name?: string }; album?: { images?: { url?: string }[] }; images?: { url?: string }[] }
+interface SpItem { duration_ms?: number; name?: string; artists?: { name?: string }[]; show?: { name?: string }; album?: { images?: { url?: string }[] }; images?: { url?: string }[] }
 
 function itemOf(i: SpItem | null | undefined): ConnectItem | null {
   if (!i?.name) return null;
@@ -44,14 +44,17 @@ function itemOf(i: SpItem | null | undefined): ConnectItem | null {
 }
 
 /** What Spotify is playing now, and where; null when nothing is. */
-export async function connectNowPlaying(userId: number): Promise<{ device: ConnectDevice; playing: boolean; item: ConnectItem | null } | null> {
-  const p = await call<{ is_playing?: boolean; device?: SpDevice; item?: SpItem | null } | undefined>(userId, '/me/player', {}, RECONNECT);
+export async function connectNowPlaying(userId: number): Promise<{ device: ConnectDevice; playing: boolean; item: ConnectItem | null; leftMs?: number } | null> {
+  const p = await call<{ is_playing?: boolean; progress_ms?: number | null; device?: SpDevice; item?: SpItem | null } | undefined>(userId, '/me/player', {}, RECONNECT);
   if (!p?.device?.id || p.device.is_restricted) return null;
   const d = p.device;
   return {
     device: { id: d.id!, name: d.name, type: d.type, active: d.is_active, volume: d.supports_volume === false ? null : d.volume_percent ?? null },
     playing: !!p.is_playing,
     item: itemOf(p.item),
+    // How long until this song ends, so the Music page can ask again then rather than up to 10 s later.
+    ...(p.is_playing && typeof p.item?.duration_ms === 'number' && typeof p.progress_ms === 'number'
+      ? { leftMs: Math.max(0, p.item.duration_ms - p.progress_ms) } : {}),
   };
 }
 

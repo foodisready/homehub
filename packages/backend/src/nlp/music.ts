@@ -406,13 +406,13 @@ function protectedNamed(name: string): boolean {
  * not their phone or computer, never one named like a protected device, and not a Sonos, which the page
  * plays itself. Whether one is playing, and what, comes with it.
  */
-export async function homeSpeakers(userId: number): Promise<{ speakers: ConnectDevice[]; now: { deviceId: string; playing: boolean; item: ConnectItem | null } | null }> {
+export async function homeSpeakers(userId: number): Promise<{ speakers: ConnectDevice[]; now: { deviceId: string; playing: boolean; item: ConnectItem | null; leftMs?: number } | null }> {
   const [devices, now] = await Promise.all([connectDevices(userId), connectNowPlaying(userId)]);
   // Spotify lists a Sonos by its room's name, exactly: only that, so a "Kitchen Display" stays.
   const sonos = new Set(namesOf(deviceRows().filter((r) => r.driver_type === 'sonos')));
   const speakers = usable(devices, false).filter((d) => !sonos.has(fold(d.name).replace(/\s+/g, ' ').trim())).sort((a, b) => a.name.localeCompare(b.name));
   const here = now && speakers.find((d) => d.id === now.device.id);
-  return { speakers, now: here ? { deviceId: here.id, playing: now.playing, item: now.item } : null };
+  return { speakers, now: here ? { deviceId: here.id, playing: now.playing, item: now.item, ...(now.leftMs !== undefined ? { leftMs: now.leftMs } : {}) } : null };
 }
 
 /** The Spotify account and speaker, for a room no Sonos speaker is in. Null when there's none, or no Spotify. */

@@ -6,7 +6,7 @@ import { SonosArtComponent } from './sonos-art.component';
 import { SpotifyBrowseComponent } from './spotify-browse.component';
 
 interface Speaker { id: string; name: string; type: string; active: boolean; volume: number | null }
-interface Speakers { speakers: Speaker[]; now: { deviceId: string; playing: boolean; item: { title: string; artist: string | null; art: string | null } | null } | null }
+interface Speakers { speakers: Speaker[]; now: { deviceId: string; playing: boolean; item: { title: string; artist: string | null; art: string | null } | null; leftMs?: number } | null }
 
 /** Spotify is asked less often than the Sonos speakers: it limits how often it's asked. */
 const REFRESH_MS = 10000;
@@ -171,15 +171,24 @@ export class SpotifySpeakersComponent implements OnInit {
         if (!s.connected) return;
         this.refresh();
         const timer = setInterval(() => { if (document.visibilityState === 'visible' && !this.busy()) this.refresh(); }, REFRESH_MS);
-        this.destroyRef.onDestroy(() => clearInterval(timer));
+        this.destroyRef.onDestroy(() => { clearInterval(timer); clearTimeout(this.songEnds); });
       },
       error: () => this.connected.set('none'),
     });
   }
 
+  /** Asks again just after the song playing ends, so the next one's title shows at once (not up to 10 s later). */
+  private songEnds?: ReturnType<typeof setTimeout>;
+  private shown(l: Speakers): void {
+    this.list.set(l);
+    clearTimeout(this.songEnds);
+    const left = l.now?.playing ? l.now.leftMs : undefined;
+    if (left !== undefined && left < REFRESH_MS) this.songEnds = setTimeout(() => this.refresh(), left + 1200);
+  }
+
   refresh(): void {
     this.http.get<Speakers>('/api/spotify/speakers').subscribe({
-      next: (l) => { this.list.set(l); if (this.error().startsWith('Couldn’t ask')) this.error.set(''); },
+      next: (l) => { this.shown(l); if (this.error().startsWith('Couldn’t ask')) this.error.set(''); },
       error: (e: HttpErrorResponse) => this.error.set(e.error?.error ?? 'Couldn’t ask Spotify for your speakers. Trying again shortly.'),
     });
   }
@@ -230,10 +239,11 @@ export class SpotifySpeakersComponent implements OnInit {
     req.subscribe({
       next: (l) => {
         this.busy.set(false);
-        this.list.set(l);
+        this.shown(l);
         done?.();
-        // Spotify takes a moment to say what it's now playing.
+        // Spotify takes a moment, sometimes a few seconds, to say what it's now playing.
         setTimeout(() => this.refresh(), 1500);
+        setTimeout(() => this.refresh(), 4000);
       },
       error: (e: HttpErrorResponse) => {
         this.busy.set(false);
