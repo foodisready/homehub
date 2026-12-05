@@ -75,9 +75,47 @@ export const MOODS = {
     queries: ['sleep piano', 'deep sleep music', 'peaceful sleep', 'calm sleep ambient', 'sleep instrumental'],
     words: /sleep|slumber|lull|night ?time|bedtime|calm|relax|ambient|睡|眠|安眠|晚安/i,
   },
+  // Sounds of nature, for sleeping to. Each playlist's name must be about that sound, and not music.
+  ocean: {
+    title: 'Ocean waves',
+    queries: ['ocean waves sounds', 'ocean waves for sleep', 'sea waves sounds', 'beach waves sleep', 'calm ocean sounds'],
+    words: /ocean|waves?\b|sea\b|seaside|beach|shore|海浪|海|浪/i,
+  },
+  rain: {
+    title: 'Rain',
+    queries: ['rain sounds', 'rain sounds for sleeping', 'gentle rain', 'heavy rain sounds', 'rain on window'],
+    words: /\brain|rainfall|rainy|雨/i,
+  },
+  waterfall: {
+    title: 'Waterfall & stream',
+    queries: ['waterfall sounds', 'river stream sounds', 'flowing water sounds', 'babbling brook', 'waterfall sleep'],
+    words: /waterfall|stream|river|brook|creek|flowing water|瀑布|溪|河/i,
+  },
+  thunderstorm: {
+    title: 'Thunderstorm',
+    queries: ['thunderstorm sounds', 'thunder and rain sounds', 'thunderstorm for sleep', 'distant thunder', 'rain and thunder'],
+    words: /thunder|storm|雷/i,
+  },
+  forest: {
+    title: 'Forest & birds',
+    queries: ['forest sounds', 'birds singing nature sounds', 'forest birdsong', 'nature sounds forest', 'jungle night sounds'],
+    words: /forest|bird|woods|woodland|jungle|nature sounds|森林|鳥|鸟/i,
+  },
+  fireplace: {
+    title: 'Fireplace',
+    queries: ['fireplace sounds', 'crackling fire', 'campfire sounds', 'fireplace for sleep', 'cozy fireplace'],
+    words: /fireplace|crackling|campfire|fire sounds|壁爐|壁炉|火/i,
+  },
 } as const;
-export type Mood = keyof typeof MOODS;
-const MOOD_ID = /^mood:(energetic|inspirational|coffee|cooking|sleep)$/;
+export type SoundMood = 'ocean' | 'rain' | 'waterfall' | 'thunderstorm' | 'forest' | 'fireplace';
+/** The sounds of nature, which "Nature sounds" picks one of each time. */
+export const SOUND_MOODS: readonly SoundMood[] = ['ocean', 'rain', 'waterfall', 'thunderstorm', 'forest', 'fireplace'];
+/** A playlist that's music rather than the sound it's named for: "Rainy Day Jazz", "Ocean Eyes (hits)". */
+const MUSIC = /jazz|lo-?fi|piano|guitar|song|hits|\bpop\b|rock|beats|hip ?hop|r&b|\bmix\b|cafe|coffee|reggae|edm|instrumental music/i;
+/** "Nature sounds": one of the sounds, picked anew each time. */
+export const NATURE = 'nature';
+export type Mood = keyof typeof MOODS | typeof NATURE;
+const MOOD_ID = new RegExp(`^mood:(${[...Object.keys(MOODS), NATURE].join('|')})$`);
 export const moodOf = (id: string): Mood | null => (MOOD_ID.test(id) ? id.slice(5) as Mood : null);
 /** Search results that aren't for a grown-up's morning or night: children's, crude or noise-only. */
 const NOT_FOR_US = /baby|babies|kid|child|nursery|lullab|toddler|shit|fuck|bitch|white noise|brown noise|pink noise|fan noise|vacuum|hair ?dryer/i;
@@ -152,6 +190,14 @@ async function spotifySaved(userId: number): Promise<{ uri: string; title: strin
   return uris;
 }
 
+/** The sound "Nature sounds" played last, so the next night is a different one. */
+let lastSound: SoundMood | null = null;
+function pickSound(): SoundMood {
+  const choices = SOUND_MOODS.filter((m) => m !== lastSound);
+  lastSound = choices[Math.floor(Math.random() * choices.length)];
+  return lastSound;
+}
+
 /** The last random pick, so the same thing isn't played twice running. */
 let lastRandom: string | null = null;
 /** The same for each mood. */
@@ -161,7 +207,13 @@ const lastMood = new Map<Mood, string>();
 const moodCache = new Map<Mood, { at: number; found: { uri: string; title: string }[] }>();
 const MOOD_KEEP_MS = 12 * 60 * 60_000;
 
-async function moodPlaylists(mood: Mood, userId: number): Promise<{ uri: string; title: string }[]> {
+/** Whether a playlist's name fits a mood: for a sound, it must name that sound and not be music. */
+function fits(mood: keyof typeof MOODS, title: string): boolean {
+  if (NOT_FOR_US.test(title)) return false;
+  return !(SOUND_MOODS as readonly string[]).includes(mood) || (MOODS[mood].words.test(title) && !MUSIC.test(title));
+}
+
+async function moodPlaylists(mood: keyof typeof MOODS, userId: number): Promise<{ uri: string; title: string }[]> {
   const kept = moodCache.get(mood);
   if (kept && Date.now() - kept.at < MOOD_KEEP_MS && kept.found.length) return kept.found;
   const spotify = await import('../spotify/spotify');
@@ -171,7 +223,7 @@ async function moodPlaylists(mood: Mood, userId: number): Promise<{ uri: string;
     try {
       const r = await spotify.search(userId, q);
       for (const p of r.playlists) {
-        if (seen.has(p.uri) || NOT_FOR_US.test(p.title)) continue;
+        if (seen.has(p.uri) || !fits(mood, p.title)) continue;
         seen.add(p.uri);
         found.push({ uri: p.uri, title: p.title });
       }
@@ -188,13 +240,17 @@ async function moodPlaylists(mood: Mood, userId: number): Promise<{ uri: string;
  * the person's saved playlists and albums named for it, never the same as last time. Needs that
  * person's Spotify (`from`). A pick Sonos won't play gives way to another, once.
  */
-export async function playMood(ip: string, config: Record<string, unknown> | undefined, mood: Mood, from: number | null): Promise<{ title: string }> {
+export async function playMood(ip: string, config: Record<string, unknown> | undefined, wanted: Mood, from: number | null): Promise<{ title: string }> {
+  // Nature sounds: one of the sounds, not the one played last time.
+  const mood: keyof typeof MOODS = wanted === NATURE ? pickSound() : wanted;
+  const what = wanted === NATURE ? 'Nature sounds'
+    : (SOUND_MOODS as readonly string[]).includes(mood) ? `${MOODS[mood].title} sounds` : `${MOODS[mood].title} music`;
   const spotify = await import('../spotify/spotify');
   if (!from || !spotify.connection(from).connected) {
-    throw new SonosError(`${MOODS[mood].title} music is found on Spotify: link Spotify under Music, then save the scene again.`, 'NO_SPOTIFY');
+    throw new SonosError(`${what} are found on Spotify: link Spotify under Music, then save the scene again.`.replace(/ music are /, ' music is '), 'NO_SPOTIFY');
   }
   let saved: { uri: string; title: string }[] = [];
-  try { saved = (await spotifySaved(from)).filter((i) => MOODS[mood].words.test(i.title) && !NOT_FOR_US.test(i.title)); } catch { /* search alone */ }
+  try { saved = (await spotifySaved(from)).filter((i) => MOODS[mood].words.test(i.title) && fits(mood, i.title)); } catch { /* search alone */ }
   const pool = [...saved, ...await moodPlaylists(mood, from)].filter((p, i, all) => all.findIndex((x) => x.uri === p.uri) === i);
   const { playSpotifyOn } = await import('../sonos/play');
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -213,7 +269,7 @@ export async function playMood(ip: string, config: Record<string, unknown> | und
       pool.splice(pool.indexOf(pick), 1);
     }
   }
-  throw new SonosError(`HomeHub couldn’t find ${MOODS[mood].title.toLowerCase()} music on Spotify just now. Try again later.`, 'GONE');
+  throw new SonosError(`HomeHub couldn’t find ${MOODS[mood].title.toLowerCase()} ${what.endsWith('music') ? 'music' : 'sounds'} on Spotify just now. Try again later.`, 'GONE');
 }
 
 /**

@@ -380,6 +380,13 @@ export class ScenesComponent implements OnInit {
     { id: 'mood:coffee', title: 'Coffee & breakfast music', label: '☕ Coffee & breakfast: soft morning music, a different Spotify playlist each time' },
     { id: 'mood:cooking', title: 'Cooking music', label: '🍳 Cooking: a different dinner-time Spotify playlist each time' },
     { id: 'mood:sleep', title: 'Sleep music', label: '😴 Sleep: a different calm Spotify playlist each time' },
+    { id: 'mood:nature', title: 'Nature sounds', label: '🍃 Nature sounds: one of the sounds below, a different one each time' },
+    { id: 'mood:ocean', title: 'Ocean waves', label: '🌊 Ocean waves: a different Spotify playlist of the sound each time' },
+    { id: 'mood:rain', title: 'Rain', label: '🌧️ Rain: a different Spotify playlist of the sound each time' },
+    { id: 'mood:waterfall', title: 'Waterfall & stream', label: '💧 Waterfall & stream: a different Spotify playlist of the sound each time' },
+    { id: 'mood:thunderstorm', title: 'Thunderstorm', label: '⛈️ Thunderstorm: a different Spotify playlist of the sound each time' },
+    { id: 'mood:forest', title: 'Forest & birds', label: '🌲 Forest & birds: a different Spotify playlist of the sound each time' },
+    { id: 'mood:fireplace', title: 'Fireplace', label: '🔥 Fireplace: a different Spotify playlist of the sound each time' },
   ];
 
   /** "Turn off after", for an On action: a timer named after the scene. */

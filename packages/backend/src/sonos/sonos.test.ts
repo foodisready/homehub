@@ -728,6 +728,13 @@ describe('Sonos speakers', () => {
             { uri: `spotify:playlist:${id22('s')}`, name: 'Deep Sleep Piano', owner: { display_name: 'Calm' }, images: [] },
             { uri: `spotify:playlist:${id22('l')}`, name: 'Lullabies for Baby Sleep', owner: { display_name: 'Kids' }, images: [] },
           ]) }));
+          // The sounds of nature: one playlist of the sound, named for it, and one of music named like it.
+          const sound = ['thunder', 'ocean', 'rain', 'waterfall', 'forest', 'fire'].findIndex((w) => q.toLowerCase().includes(w));
+          const named = ['Thunderstorm', 'Ocean', 'Rain', 'Waterfall', 'Forest', 'Fireplace'][sound];
+          if (sound >= 0) return res.end(JSON.stringify({ tracks: page([]), albums: page([]), playlists: page([
+            { uri: `spotify:playlist:${id22('wxyzuv'[sound])}`, name: `${named} sounds for Sleep`, owner: { display_name: 'Nature' }, images: [] },
+            { uri: `spotify:playlist:${id22('WXYZUV'[sound])}`, name: `${named} Jazz Hits`, owner: { display_name: 'Music' }, images: [] },
+          ]) }));
           if (/live in berlin/i.test(q)) return res.end(JSON.stringify({ tracks: page([]), albums: page([{ uri: `spotify:album:${id22('b')}`, name: 'Live in Berlin', artists: [{ name: 'Depeche Mode' }], images: [] }]), playlists: page([]) }));
           return res.end(JSON.stringify({ tracks: page([]), albums: page([]), playlists: page([]) }));
         }
@@ -1181,6 +1188,26 @@ describe('Sonos speakers', () => {
       await assert.rejects(driver.playMood('127.0.0.1', { uuid: KITCHEN }, 'sleep', null), (err: Error & { code?: string }) => err.code === 'NO_SPOTIFY');
       assert.ok(driver.isPlayChoice({ id: 'mood:sleep', title: 'Sleep music' }));
       assert.ok(!driver.isPlayChoice({ id: 'mood:party', title: 'Party' }));
+    });
+
+    it('plays a sound of nature, never music named like it, and Nature sounds a different sound each time', async () => {
+      const driver = await import('../drivers/SonosDriver');
+      const user = Number(who.split(':')[1]);
+      for (const id of ['mood:nature', 'mood:ocean', 'mood:rain', 'mood:waterfall', 'mood:thunderstorm', 'mood:forest', 'mood:fireplace']) {
+        assert.ok(driver.isPlayChoice({ id, title: 'Sounds' }), id);
+      }
+      const rain = await driver.playMood('127.0.0.1', { uuid: KITCHEN }, 'rain', user);
+      assert.match(rain.title, /rain/i);
+      assert.doesNotMatch(rain.title, /jazz/i, 'music named for the rain is left out');
+      const sounds: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        const picked = await driver.playMood('127.0.0.1', { uuid: KITCHEN }, 'nature', user);
+        assert.doesNotMatch(picked.title, /jazz/i);
+        sounds.push(picked.title.split(' ')[0].toLowerCase());
+      }
+      for (let i = 1; i < sounds.length; i++) assert.notEqual(sounds[i], sounds[i - 1], `not the same sound twice running: ${sounds}`);
+      await assert.rejects(driver.playMood('127.0.0.1', { uuid: KITCHEN }, 'nature', null),
+        (err: Error & { code?: string }) => err.code === 'NO_SPOTIFY' && /Nature sounds are found on Spotify/.test(err.message));
     });
   });
 });
