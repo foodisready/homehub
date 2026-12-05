@@ -9,6 +9,7 @@
  * and every question in Cantonese, Mandarin and Vietnamese. Without it, a question was read as a
  * command (厨房灯开了吗 turned the light on), or not understood by voice.
  */
+import { say } from '../messages/say';
 import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
 import { getCachedState } from '../kasa/device.cache';
@@ -113,40 +114,17 @@ const T2S: Record<string, string> = Object.fromEntries(
 );
 const simplified = (s: string) => s.replace(/./gu, (c) => T2S[c] ?? c);
 
-function listOf(names: string[], lang: Lang): string {
-  const all = [...new Set(names)];
-  if (all.length < 2) return all.join('');
-  const and = { en: ' and ', vi: ' và ', yue: '同', zh: '和' }[lang];
-  const sep = lang === 'en' || lang === 'vi' ? ', ' : '、';
-  return all.slice(0, -1).join(sep) + and + all[all.length - 1];
-}
+/** Each name once, for a message's {names}, which joins them as the language does ("A, B and C", 「A、B同C」). */
+const listOf = (names: string[]): string[] => [...new Set(names)];
 
-const capital = (s: string) => s.charAt(0).toLocaleUpperCase('vi') + s.slice(1);
-
-/** What `names` are doing, one state, said in `lang`. */
-function stateText(names: string, now: Now, door: boolean, lang: Lang, many: boolean, all = false): string {
-  switch (lang) {
-    case 'yue': {
-      const verb = now === 'offline' ? '' : door ? (now === 'on' ? '開咗' : '閂咗') : (now === 'on' ? '開咗' : '熄咗');
-      if (now === 'offline') return `連唔到${names}，唔知${many ? '佢哋' : '佢'}${door ? '開定閂' : '開定熄'}。`;
-      return `${names}${all ? '全部' : ''}${verb}。`;
-    }
-    case 'zh': {
-      const verb = now === 'on' ? '开着' : '关着';
-      if (now === 'offline') return `连不上${names}，不知道开着还是关着。`;
-      return `${names}${all ? '都' : ''}${verb}。`;
-    }
-    case 'vi': {
-      if (now === 'offline') return `Không kết nối được ${names}, nên tôi không biết ${door ? 'đang mở hay đóng' : 'đang bật hay tắt'}.`;
-      const verb = door ? (now === 'on' ? 'đang mở' : 'đã đóng') : (now === 'on' ? 'đang bật' : 'đang tắt');
-      return `${capital(all ? `tất cả ${names}` : names)} ${verb}.`;
-    }
-    default: {
-      if (now === 'offline') return `${names} ${many ? "aren't" : "isn't"} answering, so I can't tell whether ${many ? "they're" : "it's"} ${door ? 'open or closed' : 'on or off'}.`;
-      const word = door ? (now === 'on' ? 'open' : 'closed') : now;
-      return `${all && many ? 'All of ' : ''}${names} ${many ? 'are' : 'is'} ${word}.`;
-    }
+/** What `names` are doing, one state, said in `lang` (messages/catalog/states.ts). */
+function stateText(names: string | string[], now: Now, door: boolean, lang: Lang, many: boolean, all = false): string {
+  if (now === 'offline') {
+    return say(door ? (many ? 'state.offline.door' : 'state.offline.door_one') : (many ? 'state.offline.device' : 'state.offline.device_one'), lang, { names });
   }
+  const word = door ? (now === 'on' ? 'open' : 'closed') : now;
+  // "All of" only for a group name, which always means several.
+  return all && many ? say(`state.all.${word}`, lang, { names }) : say(`state.${word}`, lang, { names, many });
 }
 
 function answer(rows: Row[], groupName: string | null, lang: Lang, text: string, mayOffer: boolean): StateAnswer {
@@ -175,7 +153,7 @@ function answer(rows: Row[], groupName: string | null, lang: Lang, text: string,
     const parts = order
       .map((now) => ({ now, rs: states.filter((s) => s.now === now).map((s) => s.r) }))
       .filter((p) => p.rs.length)
-      .map((p) => stateText(listOf(p.rs.map(say), lang), p.now, p.rs.every(isGarageDoor), lang, p.rs.length > 1));
+      .map((p) => stateText(listOf(p.rs.map(say)), p.now, p.rs.every(isGarageDoor), lang, p.rs.length > 1));
     // 客廳燈開咗，油畫燈熄咗。 as one sentence in Chinese.
     response = lang === 'yue' || lang === 'zh'
       ? parts.map((p, i) => (i < parts.length - 1 ? p.replace(/。$/, '，') : p)).join('')

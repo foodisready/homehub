@@ -6,6 +6,7 @@
  * A thermostat is found by its name and its room ("M. Bedroom Thermostat" in Master bedroom), with the
  * words people use for them: "master bedroom", "the bedroom"; "2nd floor", "upstairs", 樓上, trên lầu.
  */
+import { say } from '../messages/say';
 import { chineseLang } from '../language/lang';
 import { degrees } from './questions';
 import { writtenDegrees } from './spoken';
@@ -159,52 +160,36 @@ export function nameIn(lang: IndoorLang, v: Place): string {
   return placeName(v.alias) || placeName(v.room ?? '') || v.alias;
 }
 
-const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s;
-
-const SET: Record<IndoorLang, { heat: string; cool: string; auto: string; off: string; offline: string; unknown: string }> = {
-  en: { heat: 'The heat is set to {h}.', cool: 'The air conditioning is set to {c}.', auto: 'It’s set to keep it between {h} and {c}.', off: 'The thermostat is off.', offline: ' (its last reading: the thermostat is offline)', unknown: 'The {p} thermostat isn’t reporting a temperature right now.' },
-  yue: { heat: '暖氣設定咗{h}。', cool: '冷氣設定咗{c}。', auto: '設定咗保持喺{h}至{c}之間。', off: '恆溫器關咗。', offline: '（恆溫器離線，呢個係最後讀數）', unknown: '{p}嘅恆溫器而家冇報溫度。' },
-  zh: { heat: '暖气设定在{h}。', cool: '冷气设定在{c}。', auto: '设定保持在{h}到{c}之间。', off: '温控器关着。', offline: '（温控器离线，这是最后的读数）', unknown: '{p}的温控器现在没有报告温度。' },
-  vi: { heat: 'Máy sưởi đặt ở {h}.', cool: 'Máy lạnh đặt ở {c}.', auto: 'Đặt giữ trong khoảng {h} đến {c}.', off: 'Máy điều nhiệt đang tắt.', offline: ' (máy điều nhiệt mất kết nối, đây là lần đo cuối)', unknown: 'Máy điều nhiệt ở {p} bây giờ không báo nhiệt độ.' },
-};
-
+/** How the thermostat is set, from the message catalog (messages/catalog/states.ts). */
 function setting(lang: IndoorLang, v: ThermostatView): string {
-  const s = SET[lang];
   const h = v.heat != null ? deg(v.heat, v.unit) : null;
   const c = v.cool != null ? deg(v.cool, v.unit) : null;
-  if (v.mode === 'off') return s.off;
-  if (v.mode === 'heat' && h) return s.heat.replace('{h}', h);
-  if (v.mode === 'cool' && c) return s.cool.replace('{c}', c);
-  if (v.mode === 'auto' && h && c) return s.auto.replace('{h}', h).replace('{c}', c);
+  if (v.mode === 'off') return say('indoor.set.off', lang);
+  if (v.mode === 'heat' && h) return say('indoor.set.heat', lang, { h });
+  if (v.mode === 'cool' && c) return say('indoor.set.cool', lang, { c });
+  if (v.mode === 'auto' && h && c) return say('indoor.set.auto', lang, { h, c });
   return '';
 }
 
 /** One thermostat: "It's 70°F in the kitchen. The heat is set to 68°F." */
 function one(lang: IndoorLang, v: ThermostatView): string {
   const p = nameIn(lang, v);
-  if (v.temperature == null) return SET[lang].unknown.replace('{p}', p);
+  if (v.temperature == null) return say('indoor.unknown', lang, { place: p });
   const t = deg(v.temperature, v.unit);
-  const off = v.online ? '' : SET[lang].offline;
   const set = setting(lang, v);
-  const where = /^(?:upstairs|downstairs)$/.test(p) ? p : /\bfloor$/.test(p) ? `on the ${p}` : `in the ${p}`;
-  const now = lang === 'en' ? `It’s ${t} ${where}${off}.`
-    : lang === 'yue' ? `${p}而家${t}${off}。`
-    : lang === 'zh' ? `${p}现在${t}${off}。`
-    : `${p[0].toUpperCase()}${p.slice(1)} bây giờ ${t}${off}.`;
+  // "upstairs", "on the 2nd floor", "in the kitchen".
+  const id = /^(?:upstairs|downstairs)$/.test(p) ? 'indoor.now.bare' : /\bfloor$/.test(p) ? 'indoor.now.on' : 'indoor.now.in';
+  const now = say(id, lang, { place: p, t, offline: !v.online });
   return set ? `${now} ${set}`.replace(/。 /g, '。') : now;
 }
 
 /** Several: "Inside now: kitchen 70°F, master bedroom 68°F and 2nd floor 69°F." */
 function several(lang: IndoorLang, views: ThermostatView[]): string {
   const known = views.filter((v) => v.temperature != null);
-  if (!known.length) return lang === 'en' ? 'The thermostats aren’t reporting temperatures right now.'
-    : lang === 'yue' ? '恆溫器而家冇報溫度。' : lang === 'zh' ? '温控器现在没有报告温度。' : 'Các máy điều nhiệt bây giờ không báo nhiệt độ.';
-  const parts = known.map((v, i) => `${lang === 'en' && i === 0 ? cap(nameIn(lang, v)) : nameIn(lang, v)}${lang === 'yue' || lang === 'zh' ? '' : ' '}${deg(v.temperature!, v.unit)}`);
-  if (lang === 'yue') return `屋企而家：${parts.join('，')}。`;
-  if (lang === 'zh') return `家里现在：${parts.join('，')}。`;
-  if (lang === 'vi') return `Trong nhà bây giờ: ${parts.join(', ')}.`;
-  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
-  return `Inside now: ${list}.`;
+  if (!known.length) return say('indoor.none', lang);
+  const parts = known.map((v, i) => say(i === 0 ? 'indoor.item.first' : 'indoor.item', lang, { place: nameIn(lang, v), t: deg(v.temperature!, v.unit) }));
+  // Cantonese and Mandarin list the places with ，, not the 、 their {:and} and {:list} use.
+  return say('indoor.all', lang, { parts: lang === 'yue' || lang === 'zh' ? parts.join('，') : parts });
 }
 
 export function indoorReply(lang: IndoorLang, views: ThermostatView[], all: boolean): string {

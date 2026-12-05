@@ -3,6 +3,7 @@
  * HomeHub's own device states, instantly and exactly, so these questions
  * never depend on a small AI model reading a long list correctly.
  */
+import { say } from '../messages/say';
 import { getDb } from '../db';
 import { getCachedState } from '../kasa/device.cache';
 import { isProtectedDevice, type PowerDevice } from '../devices/power';
@@ -20,9 +21,6 @@ const LIST = new RegExp(String.raw`^(?:(?:which|what)\s+(?:${KIND}\s+)?(?:are|is
 const ONE = new RegExp(String.raw`^(?:is|are)\s+(.+?)\s+${STATE}${TIME}$`);
 
 type Row = NamedDevice & { driver_type?: string | null; is_protected?: number };
-
-const join = (names: string[]) =>
-  names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 function stateOf(d: Row): 'on' | 'off' | 'offline' {
   const c = getCachedState(d.id);
@@ -51,11 +49,10 @@ export function answerStatusQuestion(text: string): { response: string; actions:
       .filter((d) => !isCamera(d) && (!lights || isLight(d)));
     const match = all.filter((d) => stateOf(d) === wanted).map((d) => d.alias);
     const offline = all.filter((d) => stateOf(d) === 'offline').map((d) => d.alias);
-    const what = lights ? 'lights' : 'devices';
     let response = match.length
-      ? `${wanted === 'on' ? 'On' : 'Off'} now: ${join(match)}.`
-      : `No ${what} are ${wanted} right now.`;
-    if (offline.length) response += ` Offline, so not known: ${join(offline)}.`;
+      ? say(wanted === 'on' ? 'onoff.list.on' : 'onoff.list.off', 'en', { names: match })
+      : say(lights ? (wanted === 'on' ? 'onoff.none.lights_on' : 'onoff.none.lights_off') : (wanted === 'on' ? 'onoff.none.devices_on' : 'onoff.none.devices_off'), 'en');
+    if (offline.length) response += ` ${say('onoff.offline', 'en', { names: offline })}`;
     return { response, actions: [listed(all)] };
   }
 
@@ -70,11 +67,12 @@ export function answerStatusQuestion(text: string): { response: string; actions:
     if (devices.length === 1) {
       const d = devices[0];
       const s = stateOf(d);
-      return { response: s === 'offline' ? `${d.alias} is offline, so its state isn't known.` : `${d.alias} is ${s}.`, actions: [listed(devices)] };
+      return { response: say(`onoff.one.${s}`, 'en', { name: d.alias }), actions: [listed(devices)] };
     }
     const by = (s: string) => devices.filter((d) => stateOf(d) === s).map((d) => d.alias);
-    const parts = [['On', by('on')], ['Off', by('off')], ['Offline', by('offline')]]
-      .filter(([, names]) => names.length).map(([label, names]) => `${label}: ${join(names as string[])}.`);
+    const parts = (['on', 'off', 'offline'] as const)
+      .map((s) => ({ s, names: by(s) }))
+      .filter(({ names }) => names.length).map(({ s, names }) => say(`onoff.group.${s}`, 'en', { names }));
     return { response: parts.join(' '), actions: [listed(devices)] };
   }
   return null;
