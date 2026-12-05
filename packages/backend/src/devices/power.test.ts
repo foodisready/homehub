@@ -164,6 +164,22 @@ describe('power timers', () => {
     assert.equal(row.timer_off_at, null);
   });
 
+  it('a device kept off is kept off when switched off again, and isn\'t once switched on another way', () => {
+    const id = addDevice();
+    power.setOverride(id, false, 60);
+    power.cancelPowerTimer(id, false);
+    assert.equal(device(id).override_state, 0, 'off again: still kept off');
+    power.cancelPowerTimer(id, true);
+    assert.equal(device(id).override_state, null, 'on by hand or at the wall: no longer kept off');
+
+    power.setOverride(id, false, 60);
+    power.endKeptOff(id);
+    assert.equal(device(id).override_state, null, 'on by a scene');
+    power.setOverride(id, true, 60);
+    power.endKeptOff(id);
+    assert.equal(device(id).override_state, 1, 'a timer to turn it off is left as it is');
+  });
+
   it('protects a device by setting, by name or by shutoff link', () => {
     const named = addDevice('Main Valve', '10.0.0.1');
     const linked = addDevice('Water', '10.0.0.2');

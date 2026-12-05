@@ -62,6 +62,16 @@ describe('chat commands', () => {
       assert.equal(row.timer_off_at, null, 'nothing turns it on or off when the time is up');
     });
 
+    it('turning it off again keeps it kept off; turning it on ends that, so motion looks after it again', async () => {
+      await commands.runPowerCommand('turn off my office lamp for 30 minutes');
+      const held = () => (db.prepare("SELECT override_state FROM devices WHERE alias = 'My office lamp'").get() as { override_state: number | null }).override_state;
+      await commands.runPowerCommand('turn off my office lamp');
+      assert.equal(held(), 0, 'still kept off');
+      await commands.runPowerCommand('turn on my office lamp');
+      assert.equal(held(), null, 'on: no longer kept off');
+      assert.deepEqual(calls.slice(-1), [{ ip: '10.0.0.1', state: true }]);
+    });
+
   });
 
   describe('parsePowerCommand', () => {

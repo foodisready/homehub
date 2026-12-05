@@ -206,7 +206,7 @@ devicesRouter.post('/:id/on', async (req: Request, res: Response) => {
     await getDriver(device.driver_type ?? 'kasa').setPower(device.ip, true, config);
     noteState(device.id, true);
     db.prepare("UPDATE devices SET turned_on_at = datetime('now') WHERE id = ?").run(device.id);
-    cancelPowerTimer(device.id);
+    cancelPowerTimer(device.id, true);   // on: also ends a "kept off"
     emitDeviceState(device.id, device.alias, true, getCachedState(device.id)?.wattage ?? null);
     confirmStateAsync(device.id, device.alias, device.driver_type ?? 'kasa', device.ip, config, true);
     res.json({ alias: device.alias, state: true });

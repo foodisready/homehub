@@ -100,11 +100,21 @@ export function setSceneTimer(device: { id: number; driver_type?: string | null;
   setScheduleTimer(device.id, minutes, sceneName);
 }
 
-/** Switching a device by hand replaces its timer, so it can't fire later. */
-export function cancelPowerTimer(deviceId: number): void {
-  const row = getDb().prepare('SELECT timer_off_at FROM devices WHERE id = ?')
-    .get(deviceId) as { timer_off_at: string | null } | undefined;
-  if (row?.timer_off_at) clearOverride(deviceId);
+/**
+ * Switching a device by hand replaces its timer, so it can't fire later. Turning it on (`turnedOn`) also
+ * ends a "kept off" ("turn off the kitchen lights for 30 minutes", Keep off for), so motion and schedules
+ * look after it again from now. Turning it off again leaves a "kept off" as it is.
+ */
+export function cancelPowerTimer(deviceId: number, turnedOn = false): void {
+  const row = getDb().prepare('SELECT timer_off_at, override_state FROM devices WHERE id = ?')
+    .get(deviceId) as { timer_off_at: string | null; override_state: number | null } | undefined;
+  if (row?.timer_off_at || (turnedOn && row?.override_state === 0)) clearOverride(deviceId);
+}
+
+/** A "kept off" ended by turning the device on another way, such as a scene: timers are left as they are. */
+export function endKeptOff(deviceId: number): void {
+  const row = getDb().prepare('SELECT override_state FROM devices WHERE id = ?').get(deviceId) as { override_state: number | null } | undefined;
+  if (row?.override_state === 0) clearOverride(deviceId);
 }
 
 /**
@@ -118,7 +128,7 @@ export async function applyPower(device: PowerDevice, state: boolean, minutes?: 
   if (minutes && !isThermostatRow(device)) {
     setOverride(device.id, state, minutes);
   } else {
-    cancelPowerTimer(device.id);
+    cancelPowerTimer(device.id, state);
   }
 }
 

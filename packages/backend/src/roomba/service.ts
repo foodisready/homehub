@@ -117,7 +117,7 @@ export async function cleanRooms(deviceId: number, keys: string[]): Promise<{ al
   }
   noteState(device.id, true);
   getDb().prepare("UPDATE devices SET turned_on_at = datetime('now') WHERE id = ?").run(device.id);
-  cancelPowerTimer(device.id);
+  cancelPowerTimer(device.id, true);
   emitDeviceState(device.id, device.alias, true, null);
   return { alias: device.alias, names };
 }

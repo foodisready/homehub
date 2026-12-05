@@ -9,7 +9,7 @@ import { requireAdmin } from '../middleware/auth';
 import { RANDOM_PLAY, moodOf, configWithPlay, isPlayChoice, playChoiceOf, sceneVolumeOf } from '../drivers/SonosDriver';
 import { armForScene, isSceneAlarm, sceneAlarmOf } from '../alarmcom/scene-alarm';
 import { MAX_STAY_ON_MINUTES } from './schedules';
-import { setSceneTimer } from '../devices/power';
+import { setSceneTimer, endKeptOff } from '../devices/power';
 import { personalScenesOf } from '../nlp/personal-scenes';
 
 export const scenesRouter = Router();
@@ -234,6 +234,8 @@ scenesRouter.post('/:id/run', async (req: Request, res: Response) => {
       const config = configJson ? JSON.parse(configJson) : undefined;
       await getDriver(a.driver_type ?? 'kasa').setPower(a.ip, a.state === 1, config);
       withActivity({ source: 'scene', detail: scene.name }, () => noteState(a.id, a.state === 1));
+      // Turned on: a "kept off" (turn off the kitchen lights for 30 minutes) is over.
+      if (a.state === 1) endKeptOff(a.id);
       const offAfter = a.state === 1 ? offAfterOf(a.off_after) : null;
       if (offAfter) setSceneTimer(a, offAfter, scene.name);
       emitDeviceState(a.id, a.alias, a.state === 1, getCachedState(a.id)?.wattage ?? null);

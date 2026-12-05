@@ -196,8 +196,8 @@ async function readDevice(
     if (prev?.online ? prev.state !== state : lastPowerState(id) !== null && lastPowerState(id) !== state) {
       recordPower(id, state, { source: 'outside' });
       // Turned off by hand: a timer to turn it off has nothing left to do, and
-      // mustn't keep motion from turning it back on.
-      if (!state) cancelPowerTimer(id);
+      // mustn't keep motion from turning it back on. Turned on by hand: a "kept off" is over.
+      cancelPowerTimer(id, state);
     }
     if (prev && !prev.online) recordOnline(id, true);
     if (!prev?.online) noteNetMac(id, ip);
