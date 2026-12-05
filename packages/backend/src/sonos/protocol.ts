@@ -146,6 +146,15 @@ export interface NowPlaying {
   art?: string | null;
   /** A Spotify song playing: its address (spotify:track:…), for the ♡ that likes it. */
   spotify?: string;
+  /** The song's length and how far in it is, in seconds, when the speaker says (not for a station). */
+  durationS?: number;
+  positionS?: number;
+}
+
+/** "0:03:25" as seconds; undefined for none or NOT_IMPLEMENTED. */
+function seconds(t: string | null): number | undefined {
+  const m = /^(\d+):(\d{2}):(\d{2})/.exec(t ?? '');
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : undefined;
 }
 
 /** A cover the app can show: a web image upgraded to https, or a path on the speaker. Null otherwise. */
@@ -174,7 +183,10 @@ export function parseNowPlaying(positionInfo: string, mediaInfo?: string): NowPl
   }
   // A Spotify song: "x-sonos-spotify:spotify%3atrack%3a<id>?sid=12…" (not a station, album or playlist).
   const song = /spotify(?::|%3a)track(?::|%3a)([A-Za-z0-9]{22})/i.exec(decodeXml(tagOf(positionInfo, 'TrackURI') ?? ''));
-  return { title, artist, album, art, ...(song ? { spotify: `spotify:track:${song[1]}` } : {}) };
+  const durationS = stream ? undefined : seconds(tagOf(positionInfo, 'TrackDuration'));
+  const positionS = durationS ? seconds(tagOf(positionInfo, 'RelTime')) : undefined;
+  return { title, artist, album, art, ...(song ? { spotify: `spotify:track:${song[1]}` } : {}),
+    ...(durationS ? { durationS } : {}), ...(positionS !== undefined ? { positionS } : {}) };
 }
 
 export async function nowPlaying(ip: string): Promise<NowPlaying> {

@@ -1,4 +1,5 @@
 import { answerAppNamesQuestion } from './app-names';
+import { runLyricsQuestion } from './lyrics-question';
 import { say } from '../messages/say';
 import { detectLang } from '../language/lang';
 import { offerToOpen } from './offers';
@@ -807,6 +808,9 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // "I'm home", 我返嚟喇: ends Away mode.
   const home = await runHomeAgainCommand(text, who);
   if (home) return { response: home.response, actions: home.actions };
+  // "Show the lyrics", 睇吓歌詞: the lyrics of what's playing, only read (lyrics-question.ts).
+  const lyrics = await runLyricsQuestion(text, who);
+  if (lyrics) return lyrics;
   // "Play Good Riddance in the kitchen", 下一首, "volume 30": the Sonos speakers, before the device commands.
   // "Kitchen", answering "Which speaker?": the song asked for plays there.
   const music = await runMusicRoomAnswer(text, who) ?? await runMusicCommand(text, who);

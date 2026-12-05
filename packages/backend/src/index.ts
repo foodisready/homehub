@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { lyricsRouter } from './routes/lyrics';
 import { messagesRouter } from './routes/messages';
 import path from 'path';
 // Repo root .env is two levels up from packages/backend/
@@ -174,6 +175,7 @@ app.use('/api/notifications/settings', notificationSettingsRouter);
 app.use('/api/notifications/history',  notificationHistoryRouter);
 app.use('/api/system',                 systemRouter);
 app.use('/api/messages',               requireAdmin, messagesRouter);
+app.use('/api/lyrics',                 lyricsRouter);
 app.use('/api/backups',                requireAdmin, backupsRouter);
 app.use('/api/cameras',                camerasRouter);
 app.use('/api/ring',                   ringRouter);

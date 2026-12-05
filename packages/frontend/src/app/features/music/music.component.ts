@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { LyricsComponent } from '../../shared/sonos/lyrics.component';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { SonosPickerComponent } from '../../shared/sonos/sonos-picker.component';
@@ -29,7 +30,7 @@ const STEP = 2;
 @Component({
   selector: 'app-music',
   standalone: true,
-  imports: [SonosPickerComponent, RouterLink, SonosArtComponent, SonosQueueComponent, SpotifyLikeComponent, SpotifySpeakersComponent],
+  imports: [SonosPickerComponent, RouterLink, SonosArtComponent, SonosQueueComponent, SpotifyLikeComponent, SpotifySpeakersComponent, LyricsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .topbar { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
@@ -107,6 +108,11 @@ const STEP = 2;
                 <app-spotify-like [uri]="g.nowPlaying.spotify" />
               </div>
 
+              @if (g.nowPlaying.title) {
+                <button class="pick-toggle" type="button" [attr.aria-expanded]="lyricsFor() === g.id" (click)="lyricsFor.set(lyricsFor() === g.id ? null : g.id)">{{ lyricsFor() === g.id ? 'Hide lyrics' : 'Lyrics' }}</button>
+                @if (lyricsFor() === g.id) { <app-lyrics [deviceId]="g.deviceId" /> }
+              }
+
               <app-sonos-queue [deviceId]="g.deviceId" [trackKey]="g.nowPlaying.title" (changed)="refresh()" />
 
               <div>
@@ -165,6 +171,8 @@ export class MusicComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly system = signal<SoundSystem | null>(null);
+  /** The group whose lyrics are open (backend lyrics/), if any. */
+  readonly lyricsFor = signal<string | null>(null);
   readonly busy = signal(false);
   /** What went wrong with the last button: stays until the next one. */
   readonly error = signal('');

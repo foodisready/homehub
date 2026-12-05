@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { LyricsComponent } from './lyrics.component';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
@@ -20,7 +21,7 @@ const STEP = 5;
 @Component({
   selector: 'app-spotify-speakers',
   standalone: true,
-  imports: [RouterLink, SonosArtComponent, SpotifyBrowseComponent],
+  imports: [RouterLink, SonosArtComponent, SpotifyBrowseComponent, LyricsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; margin-top: 1rem; }
@@ -118,6 +119,10 @@ const STEP = 5;
               }
               <button class="pick-toggle" type="button" [attr.aria-expanded]="choosing()" (click)="choosing.set(!choosing())">{{ choosing() ? 'Close' : 'Choose music' }}</button>
               @if (choosing()) { <app-spotify-browse [deviceId]="0" [busy]="busy()" (play)="play($event)" /> }
+              @if (playingHere() && list()?.now?.item) {
+                <button class="pick-toggle" type="button" [attr.aria-expanded]="showLyrics()" (click)="showLyrics.set(!showLyrics())">{{ showLyrics() ? 'Hide lyrics' : 'Lyrics' }}</button>
+                @if (showLyrics()) { <app-lyrics [spotify]="true" /> }
+              }
             }
           }
         } @else if (!error()) {
@@ -147,6 +152,7 @@ export class SpotifySpeakersComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly choosing = signal(false);
+  readonly showLyrics = signal(false);
   readonly waking = signal(false);
   readonly wakeNote = signal('');
   /** The speaker chosen on this page; until then, the one playing, else the first. */

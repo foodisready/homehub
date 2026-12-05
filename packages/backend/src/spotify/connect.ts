@@ -44,7 +44,7 @@ function itemOf(i: SpItem | null | undefined): ConnectItem | null {
 }
 
 /** What Spotify is playing now, and where; null when nothing is. */
-export async function connectNowPlaying(userId: number): Promise<{ device: ConnectDevice; playing: boolean; item: ConnectItem | null; leftMs?: number } | null> {
+export async function connectNowPlaying(userId: number): Promise<{ device: ConnectDevice; playing: boolean; item: ConnectItem | null; leftMs?: number; positionMs?: number; durationMs?: number; album?: string } | null> {
   const p = await call<{ is_playing?: boolean; progress_ms?: number | null; device?: SpDevice; item?: SpItem | null } | undefined>(userId, '/me/player', {}, RECONNECT);
   if (!p?.device?.id || p.device.is_restricted) return null;
   const d = p.device;
@@ -55,6 +55,10 @@ export async function connectNowPlaying(userId: number): Promise<{ device: Conne
     // How long until this song ends, so the Music page can ask again then rather than up to 10 s later.
     ...(p.is_playing && typeof p.item?.duration_ms === 'number' && typeof p.progress_ms === 'number'
       ? { leftMs: Math.max(0, p.item.duration_ms - p.progress_ms) } : {}),
+    // For the lyrics: the song's length and where in it Spotify is.
+    ...(typeof p.item?.duration_ms === 'number' ? { durationMs: p.item.duration_ms } : {}),
+    ...(typeof p.progress_ms === 'number' ? { positionMs: p.progress_ms } : {}),
+    ...((p.item as { album?: { name?: string } } | null | undefined)?.album?.name ? { album: (p.item as { album: { name: string } }).album.name } : {}),
   };
 }
 
