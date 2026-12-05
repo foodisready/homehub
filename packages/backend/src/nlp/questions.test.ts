@@ -184,6 +184,8 @@ describe('time, date and weather questions', () => {
     const ask = async (text: string) => (await q.answerQuestion(text, { fetchImpl: fakeFetch(dry).impl }))?.response;
     weather.clearWeatherCache();
     assert.equal(await ask('Will it rain tomorrow?'), "Rain isn't expected tomorrow.");
+    weather.clearWeatherCache();
+    assert.equal(await ask('Will it snow tomorrow?'), "Snow isn't expected tomorrow.");
     const native = async (text: string) => { weather.clearWeatherCache(); return (await nq.answerNativeQuestion(text, { fetchImpl: fakeFetch(dry).impl }))?.response; };
     assert.equal(await native('聽日會唔會落雨'), '聽日應該唔會落雨。');
     assert.equal(await native('明天会下雨吗'), '明天应该不会下雨。');
@@ -300,6 +302,17 @@ describe('time, date and weather questions', () => {
       assert.equal(await ask('明天穿什么'), '明天最低华氏48度，最高59度。穿件外套。记得带伞，下雨概率70%。');
       assert.equal(await ask('Hôm nay mặc gì?'), 'Bây giờ cảm giác như 60 độ F, hôm nay cao nhất 68 độ. Áo len hoặc áo khoác mỏng là đủ.');
       assert.equal(await ask('Ngày mai mặc gì'), 'Ngày mai thấp nhất 48 độ F, cao nhất 59 độ. Mặc áo khoác. Nhớ mang ô, khả năng mưa 70%.');
+    });
+
+    it('says the clock and the date with each language\'s words (messages/catalog/weather.ts)', () => {
+      assert.equal(nq.clockText('yue', 0, 0), '而家係凌晨12點正。');
+      assert.equal(nq.clockText('zh', 12, 30), '现在是中午12点半。');
+      assert.equal(nq.clockText('yue', 15, 5), '而家係下晝3點05分。');
+      assert.equal(nq.clockText('vi', 23, 0), 'Bây giờ là 11 giờ đêm.');
+      assert.equal(nq.clockText('vi', 10, 30), 'Bây giờ là 10 giờ 30 phút sáng.');
+      assert.equal(nq.dateText('yue', { weekday: 0, day: 5, month: 12 }), '今日係12月5號，星期日。');
+      assert.equal(nq.dateText('vi', { weekday: 1, day: 7, month: 12 }), 'Hôm nay là thứ hai, ngày 7 tháng 12.');
+      assert.equal(nq.NOT_LOCATED.zh, 'HomeHub还不知道你家在哪里，请在设置 → Home里选择位置。');
     });
 
     it('says what is wrong in the language asked', async () => {

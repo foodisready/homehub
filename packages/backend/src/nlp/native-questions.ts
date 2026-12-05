@@ -7,11 +7,13 @@
  * the chat model answered them, and a small one makes the weather up.
  */
 import { chineseLang, detectLang } from '../language/lang';
-import { describeWeather, type DayForecast, type Weather } from '../home/weather';
-import { answerClock, answerWeather, clothing, degrees, type Warmth, type Wear, type WeatherAsked } from './questions';
+import type { Weather } from '../home/weather';
+import { answerClock, answerWeather, chanceText, clothing, conditionText, degrees, wearReply, type Wear, type WeatherAsked } from './questions';
 import { fold, hasChinese, parseChinese, parseVietnamese } from './native-commands';
 import { writtenDegrees } from './spoken';
 import type { ActionTaken } from './nlp.service';
+import { say } from '../messages/say';
+import type { MessageId } from '../messages/catalog';
 
 type Handled = { response: string; actions: ActionTaken[] };
 export type QuestionLang = 'yue' | 'zh' | 'vi';
@@ -72,110 +74,34 @@ export function questionLang(text: string): QuestionLang | 'en' {
 
 // ── Saying it ───────────────────────────────────────────────────
 
-const CONDITIONS: Record<QuestionLang, Record<string, string>> = {
-  yue: {
-    'clear': '天晴', 'mostly clear': '大致天晴', 'partly cloudy': '間中有雲', 'cloudy': '多雲', 'foggy': '有霧',
-    'drizzly': '有毛毛雨', 'light rain': '有微雨', 'rain': '有雨', 'heavy rain': '有大雨', 'freezing rain': '有凍雨',
-    'light snow': '有小雪', 'snow': '落雪', 'thunderstorms': '有雷暴', 'mixed': '天氣多變',
-  },
-  zh: {
-    'clear': '晴天', 'mostly clear': '大致晴朗', 'partly cloudy': '局部多云', 'cloudy': '多云', 'foggy': '有雾',
-    'drizzly': '有毛毛雨', 'light rain': '有小雨', 'rain': '有雨', 'heavy rain': '有大雨', 'freezing rain': '有冻雨',
-    'light snow': '有小雪', 'snow': '下雪', 'thunderstorms': '有雷暴', 'mixed': '天气多变',
-  },
-  vi: {
-    'clear': 'trời quang', 'mostly clear': 'trời khá quang', 'partly cloudy': 'có mây rải rác', 'cloudy': 'nhiều mây',
-    'foggy': 'có sương mù', 'drizzly': 'có mưa phùn', 'light rain': 'có mưa nhẹ', 'rain': 'có mưa', 'heavy rain': 'mưa to',
-    'freezing rain': 'mưa băng', 'light snow': 'có tuyết nhẹ', 'snow': 'có tuyết', 'thunderstorms': 'có giông', 'mixed': 'thời tiết thay đổi',
-  },
-};
-const WEEKDAYS_ZH = '日一二三四五六';
-const WEEKDAYS_VI = ['Chủ nhật', 'thứ hai', 'thứ ba', 'thứ tư', 'thứ năm', 'thứ sáu', 'thứ bảy'];
+const WEEKDAYS = ['date.weekday.sun', 'date.weekday.mon', 'date.weekday.tue', 'date.weekday.wed', 'date.weekday.thu', 'date.weekday.fri', 'date.weekday.sat'] as const;
 const raining = (code: number) => (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+
+/** The part of the day beside the clock: each language divides the day its own way. */
+function periodOf(lang: QuestionLang, hour: number): Extract<MessageId, `time.period.${string}`> {
+  if (lang === 'vi') {
+    return hour === 0 || hour >= 22 ? 'time.period.night' : hour < 11 ? 'time.period.morning' : hour < 13 ? 'time.period.noon'
+      : hour < 18 ? 'time.period.afternoon' : 'time.period.evening';
+  }
+  return hour < 6 ? 'time.period.early' : hour < 12 ? 'time.period.morning' : hour < 13 ? 'time.period.noon'
+    : hour < 18 ? 'time.period.afternoon' : 'time.period.evening';
+}
 
 export function clockText(lang: QuestionLang, hour: number, minute: number): string {
   const h = hour % 12 || 12;
-  if (lang === 'vi') {
-    const period = hour === 0 || hour >= 22 ? 'đêm' : hour < 11 ? 'sáng' : hour < 13 ? 'trưa' : hour < 18 ? 'chiều' : 'tối';
-    return `Bây giờ là ${h} giờ${minute ? ` ${minute} phút` : ''} ${period}.`;
-  }
-  const yue = lang === 'yue';
-  const period = hour < 6 ? '凌晨' : hour < 12 ? (yue ? '朝早' : '早上') : hour < 13 ? '中午' : hour < 18 ? (yue ? '下晝' : '下午') : (yue ? '夜晚' : '晚上');
-  const dian = yue ? '點' : '点';
-  const mins = !minute ? (yue ? '正' : '整') : minute === 30 ? '半' : `${String(minute).padStart(2, '0')}分`;
-  return `${yue ? '而家係' : '现在是'}${period}${h}${dian}${mins}。`;
+  const period = say(periodOf(lang, hour), lang);
+  if (!minute) return say('time.clock.on_the_hour', lang, { hour: h, period });
+  if (minute === 30) return say('time.clock.half', lang, { hour: h, minute, period });
+  return say('time.clock.minutes', lang, { hour: h, minute, mm: String(minute).padStart(2, '0'), period });
 }
 
 export function dateText(lang: QuestionLang, c: { weekday: number; day: number; month: number }): string {
-  if (lang === 'vi') return `Hôm nay là ${WEEKDAYS_VI[c.weekday]}, ngày ${c.day} tháng ${c.month}.`;
-  return lang === 'yue'
-    ? `今日係${c.month}月${c.day}號，星期${WEEKDAYS_ZH[c.weekday]}。`
-    : `今天是${c.month}月${c.day}号，星期${WEEKDAYS_ZH[c.weekday]}。`;
+  return say('date.today', lang, { weekday: say(WEEKDAYS[c.weekday], lang), month: c.month, day: c.day });
 }
-
-function rainText(lang: QuestionLang, day: DayForecast, tomorrow: boolean): string {
-  const n = `${day.rain}%`;
-  if (lang === 'vi') {
-    const when = tomorrow ? 'ngày mai' : 'hôm nay';
-    if (day.rain >= 60) return `Có, ${when} nhiều khả năng mưa, ${n}.`;
-    if (day.rain >= 30) return `Có thể, ${when} khả năng mưa ${n}.`;
-    // Below 10%, no number: "not likely, 0%" is clumsy to hear.
-    if (day.rain < 10) return `${when[0].toUpperCase()}${when.slice(1)} chắc không mưa.`;
-    return `${when[0].toUpperCase()}${when.slice(1)} ít khả năng mưa, ${n}.`;
-  }
-  if (lang === 'yue') {
-    const when = tomorrow ? '聽日' : '今日';
-    if (day.rain >= 60) return `會，${when}好大機會落雨，機會${n}。`;
-    if (day.rain >= 30) return `可能會，${when}落雨機會${n}。`;
-    if (day.rain < 10) return `${when}應該唔會落雨。`;
-    return `${when}唔多會落雨，機會${n}。`;
-  }
-  const when = tomorrow ? '明天' : '今天';
-  if (day.rain >= 60) return `会，${when}很可能下雨，概率${n}。`;
-  if (day.rain >= 30) return `可能会，${when}下雨的概率是${n}。`;
-  if (day.rain < 10) return `${when}应该不会下雨。`;
-  return `${when}不太会下雨，概率${n}。`;
-}
-
-const WEAR_WORDS: Record<QuestionLang, Record<Warmth, string>> = {
-  yue: {
-    heavy: '著厚羽絨，戴帽、手套同頸巾。', warm: '著厚褸，戴帽同手套。', jacket: '著件外套。',
-    light: '著件冷衫或者薄外套就夠。', tshirt: '著短袖衫就得。', hot: '著輕便啲，記得飲多啲水。',
-  },
-  zh: {
-    heavy: '穿厚羽绒服，戴帽子、手套和围巾。', warm: '穿厚外套，戴帽子和手套。', jacket: '穿件外套。',
-    light: '穿件毛衣或薄外套就够了。', tshirt: '穿短袖就可以。', hot: '穿轻薄宽松的衣服，记得多喝水。',
-  },
-  vi: {
-    heavy: 'Mặc áo khoác dày, đội mũ, đeo găng tay và quàng khăn.', warm: 'Mặc áo khoác ấm, đội mũ và đeo găng tay.',
-    jacket: 'Mặc áo khoác.', light: 'Áo len hoặc áo khoác mỏng là đủ.', tshirt: 'Mặc áo thun là được.',
-    hot: 'Mặc đồ nhẹ, thoáng và nhớ uống nhiều nước.',
-  },
-};
 
 /** What to wear, in the language asked. */
 export function wearText(lang: QuestionLang, wear: Wear, unit: 'F' | 'C'): string {
-  const deg = (n: number) => degrees(n, unit);
-  const today = wear.when === 'today';
-  if (lang === 'vi') {
-    const head = today ? `Bây giờ cảm giác như ${deg(wear.feels)}, hôm nay cao nhất ${deg(wear.high)}.` : `Ngày mai thấp nhất ${deg(wear.low)}, cao nhất ${deg(wear.high)}.`;
-    const layers = wear.warmsTo === null ? '' : ` ${today ? 'Sau đó' : 'Buổi chiều'} lên tới ${deg(wear.warmsTo)}, nên mặc nhiều lớp.`;
-    const umbrella = wear.umbrella === null ? '' : wear.raining ? ' Nhớ mang ô, trời đang mưa.' : ` Nhớ mang ô, khả năng mưa ${wear.umbrella}%.`;
-    const boots = wear.snow ? ' Có tuyết, nên đi ủng.' : '';
-    return `${head} ${WEAR_WORDS.vi[wear.warmth]}${layers}${umbrella}${boots}`;
-  }
-  if (lang === 'yue') {
-    const head = today ? `而家體感${deg(wear.feels)}，今日最高${deg(wear.high)}。` : `聽日最低${deg(wear.low)}，最高${deg(wear.high)}。`;
-    const layers = wear.warmsTo === null ? '' : `${today ? '之後' : '下晝'}會升到${deg(wear.warmsTo)}，最好著多幾層，熱就除。`;
-    const umbrella = wear.umbrella === null ? '' : wear.raining ? '記得帶遮，而家落緊雨。' : `記得帶遮，落雨機會${wear.umbrella}%。`;
-    const boots = wear.snow ? '會落雪，著靴啦。' : '';
-    return `${head}${WEAR_WORDS.yue[wear.warmth]}${layers}${umbrella}${boots}`;
-  }
-  const head = today ? `现在体感${deg(wear.feels)}，今天最高${deg(wear.high)}。` : `明天最低${deg(wear.low)}，最高${deg(wear.high)}。`;
-  const layers = wear.warmsTo === null ? '' : `${today ? '之后' : '下午'}会升到${deg(wear.warmsTo)}，最好多穿几层，热了可以脱。`;
-  const umbrella = wear.umbrella === null ? '' : wear.raining ? '记得带伞，现在正在下雨。' : `记得带伞，下雨概率${wear.umbrella}%。`;
-  const boots = wear.snow ? '会下雪，穿靴子吧。' : '';
-  return `${head}${WEAR_WORDS.zh[wear.warmth]}${layers}${umbrella}${boots}`;
+  return wearReply(wear, unit, lang);
 }
 
 /** The weather in the language asked, with the home's unit written as that language does: 華氏35度, 35 độ F. */
@@ -185,38 +111,28 @@ export function weatherText(lang: QuestionLang, w: Weather, asked: WeatherAsked)
 
 function weatherWords(lang: QuestionLang, w: Weather, asked: WeatherAsked): string {
   const deg = (n: number) => degrees(n, w.unit);
-  const cond = (code: number) => CONDITIONS[lang][describeWeather(code)] ?? CONDITIONS[lang]['mixed'];
   if (asked === 'wear-today' || asked === 'wear-tomorrow') return wearText(lang, clothing(w, asked === 'wear-today' ? 'today' : 'tomorrow'), w.unit);
-  if (asked === 'rain-today' && raining(w.now.code)) {
-    return { yue: '係，而家落緊雨。', zh: '是的，现在正在下雨。', vi: 'Có, trời đang mưa.' }[lang];
-  }
-  if (asked === 'rain-today' || asked === 'rain-tomorrow') return rainText(lang, asked === 'rain-today' ? w.today : w.tomorrow, asked === 'rain-tomorrow');
+  if (asked === 'rain-today' && raining(w.now.code)) return say('weather.raining_now', lang);
+  if (asked === 'rain-today' || asked === 'rain-tomorrow') return chanceText(asked === 'rain-today' ? w.today : w.tomorrow, false, asked === 'rain-tomorrow', lang);
 
   const day = asked === 'tomorrow' ? w.tomorrow : w.today;
-  const chance = day.rain >= 30
-    ? { yue: `落雨機會${day.rain}%。`, zh: `下雨概率${day.rain}%。`, vi: ` Khả năng mưa ${day.rain}%.` }[lang]
-    : '';
-  if (lang === 'vi') {
-    return asked === 'tomorrow'
-      ? `Ngày mai ${cond(day.code)}, cao nhất ${deg(day.high)}, thấp nhất ${deg(day.low)}.${chance}`
-      : `Bây giờ trời ${deg(w.now.temperature)}, ${cond(w.now.code)}. Hôm nay cao nhất ${deg(day.high)}, thấp nhất ${deg(day.low)}.${chance}`;
-  }
-  if (lang === 'yue') {
-    return asked === 'tomorrow'
-      ? `聽日${cond(day.code)}，最高${deg(day.high)}，最低${deg(day.low)}。${chance}`
-      : `而家${deg(w.now.temperature)}，${cond(w.now.code)}。今日最高${deg(day.high)}，最低${deg(day.low)}。${chance}`;
-  }
+  // The chance of rain is said from 30%.
+  const rain = day.rain >= 30 ? day.rain : 0;
   return asked === 'tomorrow'
-    ? `明天${cond(day.code)}，最高${deg(day.high)}，最低${deg(day.low)}。${chance}`
-    : `现在${deg(w.now.temperature)}，${cond(w.now.code)}。今天最高${deg(day.high)}，最低${deg(day.low)}。${chance}`;
+    ? say('weather.tomorrow', lang, { cond: conditionText(day.code, lang), high: deg(day.high), low: deg(day.low), rain })
+    // How warm it feels is said only in English.
+    : say('weather.today', lang, { now: deg(w.now.temperature), feels: '', cond: conditionText(w.now.code, lang), high: deg(day.high), low: deg(day.low), rain });
 }
 
-export const NOT_LOCATED = {
-  yue: 'HomeHub未知你屋企喺邊，請喺設定 → Home度揀位置。',
-  zh: 'HomeHub还不知道你家在哪里，请在设置 → Home里选择位置。',
-  vi: 'HomeHub chưa biết nhà bạn ở đâu. Hãy đặt vị trí trong Cài đặt → Home.',
-};
-export const UNREACHABLE = { yue: '而家攞唔到天氣資料。', zh: '现在获取不到天气信息。', vi: 'Hiện không lấy được thông tin thời tiết.' };
+/** A message in each of the question languages, said when asked for. */
+const inEach = (id: MessageId): Record<QuestionLang, string> => ({
+  get yue() { return say(id, 'yue'); },
+  get zh() { return say(id, 'zh'); },
+  get vi() { return say(id, 'vi'); },
+});
+
+export const NOT_LOCATED = inEach('weather.not_located');
+export const UNREACHABLE = inEach('weather.unreachable');
 
 /** The answer in the language typed, or null when the text isn't one of these questions. */
 export async function answerNativeQuestion(text: string, opts: { now?: Date; fetchImpl?: typeof fetch } = {}): Promise<Handled | null> {

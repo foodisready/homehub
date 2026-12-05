@@ -7,6 +7,9 @@
 import { getHomeSettings } from '../home/home-settings';
 import { describeWeather, getWeather, WeatherError, type DayForecast, type Place, type Weather } from '../home/weather';
 import { cleanUp } from './commands';
+import { say } from '../messages/say';
+import type { MessageId } from '../messages/catalog';
+import type { Lang } from '../language/lang';
 import type { ActionTaken } from './nlp.service';
 
 type Handled = { response: string; actions: ActionTaken[] };
@@ -44,8 +47,8 @@ export function homeClock(at = new Date(), timezone = getHomeSettings().timezone
 export function answerClock(asked: 'time' | 'date', at: Date, timezone = getHomeSettings().timezone): Handled {
   const clock = homeClock(at, timezone);
   const response = asked === 'time'
-    ? `It's ${at.toLocaleTimeString('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit' })}.`
-    : `It's ${at.toLocaleDateString('en-US', { timeZone: timezone, weekday: 'long', month: 'long', day: 'numeric' })}.`;
+    ? say('time.now', 'en', { time: at.toLocaleTimeString('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }) })
+    : say('date.now', 'en', { date: at.toLocaleDateString('en-US', { timeZone: timezone, weekday: 'long', month: 'long', day: 'numeric' }) });
   return { response, actions: [{ tool: 'get_time', args: { asked }, result: { asked, ...clock } }] };
 }
 
@@ -64,14 +67,23 @@ export function weatherQuestion(text: string): WeatherAsked | null {
   return rain ? (tomorrow ? 'rain-tomorrow' : 'rain-today') : (tomorrow ? 'tomorrow' : 'today');
 }
 
-function chance(day: DayForecast, word: string, when: string): string {
-  if (day.rain >= 60) return `Yes, ${word} is likely ${when}: a ${day.rain}% chance.`;
-  if (day.rain >= 30) return `Maybe: there's a ${day.rain}% chance of ${word} ${when}.`;
-  const Word = `${word[0].toUpperCase()}${word.slice(1)}`;
+/** Will it rain (or snow) today or tomorrow, by the chance, in `lang`. */
+export function chanceText(day: DayForecast, snow: boolean, tomorrow: boolean, lang: Lang = 'en'): string {
+  const when = say(tomorrow ? 'date.day.tomorrow' : 'date.day.today', lang);
   // Below 10%, no number: "isn't likely: a 0% chance" is clumsy to hear.
-  if (day.rain < 10) return `${Word} isn't expected ${when}.`;
-  return `${Word} isn't likely ${when}: a ${day.rain}% chance.`;
+  const level = day.rain >= 60 ? 'likely' : day.rain >= 30 ? 'maybe' : day.rain < 10 ? 'none' : 'unlikely';
+  return say(`weather.${snow ? 'snow' : 'rain'}.${level}`, lang, { when, n: day.rain });
 }
+
+const CONDITION: Record<string, Extract<MessageId, `weather.cond.${string}`>> = {
+  'clear': 'weather.cond.clear', 'mostly clear': 'weather.cond.mostly_clear', 'partly cloudy': 'weather.cond.partly_cloudy',
+  'cloudy': 'weather.cond.cloudy', 'foggy': 'weather.cond.foggy', 'drizzly': 'weather.cond.drizzly', 'light rain': 'weather.cond.light_rain',
+  'rain': 'weather.cond.rain', 'heavy rain': 'weather.cond.heavy_rain', 'freezing rain': 'weather.cond.freezing_rain',
+  'light snow': 'weather.cond.light_snow', 'snow': 'weather.cond.snow', 'thunderstorms': 'weather.cond.thunderstorms', 'mixed': 'weather.cond.mixed',
+};
+
+/** The weather for an Open-Meteo code, in words: "partly cloudy", 間中有雲. */
+export const conditionText = (code: number, lang: Lang = 'en') => say(CONDITION[describeWeather(code)] ?? 'weather.cond.mixed', lang);
 
 /** 35°F, −2°C: as written in Chat. */
 export const degrees = (n: number, unit: 'F' | 'C') => `${n < 0 ? '−' : ''}${Math.abs(n)}°${unit}`;
@@ -133,47 +145,39 @@ export function clothing(w: Weather, when: 'today' | 'tomorrow'): Wear {
   };
 }
 
-const WEAR_EN: Record<Warmth, string> = {
-  heavy: 'Wear a heavy winter coat, a hat, gloves and a scarf.',
-  warm: 'Wear a warm coat, a hat and gloves.',
-  jacket: 'Wear a jacket.',
-  light: 'A sweater or a light jacket is enough.',
-  tshirt: 'A T-shirt is fine.',
-  hot: 'Wear light, loose clothes and drink plenty of water.',
-};
-
-export function wearReply(wear: Wear, unit: 'F' | 'C'): string {
+/** What to wear, in `lang`: the day, the clothes, then layers, an umbrella and boots when needed. */
+export function wearReply(wear: Wear, unit: 'F' | 'C', lang: Lang = 'en'): string {
   const deg = (n: number) => degrees(n, unit);
-  const head = wear.when === 'today'
-    ? `It feels like ${deg(wear.feels)} now, with a high of ${deg(wear.high)} today.`
-    : `Tomorrow: a low of ${deg(wear.low)} and a high of ${deg(wear.high)}.`;
-  const layers = wear.warmsTo === null ? ''
-    : ` It warms up to ${deg(wear.warmsTo)} ${wear.when === 'today' ? 'later' : 'in the afternoon'}, so dress in layers.`;
+  const today = wear.when === 'today';
+  const head = today
+    ? say('wear.head.today', lang, { feels: deg(wear.feels), high: deg(wear.high) })
+    : say('wear.head.tomorrow', lang, { low: deg(wear.low), high: deg(wear.high) });
+  const layers = wear.warmsTo === null ? '' : say(today ? 'wear.layers.later' : 'wear.layers.afternoon', lang, { to: deg(wear.warmsTo) });
   const umbrella = wear.umbrella === null ? ''
-    : wear.raining ? " Take an umbrella: it's raining now." : ` Take an umbrella: there's a ${wear.umbrella}% chance of rain.`;
-  const boots = wear.snow ? ' Wear boots: snow is expected.' : '';
-  return `${head} ${WEAR_EN[wear.warmth]}${layers}${umbrella}${boots}`;
+    : wear.raining ? say('wear.umbrella.raining', lang) : say('wear.umbrella.chance', lang, { n: wear.umbrella });
+  const boots = wear.snow ? say('wear.boots', lang) : '';
+  return say('wear.answer', lang, { head, advice: say(`wear.${wear.warmth}`, lang), more: layers + umbrella + boots });
 }
 
 export function weatherReply(w: Weather, asked: WeatherAsked, snow = false): string {
   if (asked === 'wear-today' || asked === 'wear-tomorrow') return wearReply(clothing(w, asked === 'wear-today' ? 'today' : 'tomorrow'), w.unit);
-  const word = snow ? 'snow' : 'rain';
   if (asked === 'rain-today') {
-    if (!snow && NOW_RAINING(w.now.code)) return "Yes, it's raining now.";
-    if (snow && NOW_SNOWING(w.now.code)) return "Yes, it's snowing now.";
-    return chance(w.today, word, 'today');
+    if (!snow && NOW_RAINING(w.now.code)) return say('weather.raining_now', 'en');
+    if (snow && NOW_SNOWING(w.now.code)) return say('weather.snowing_now', 'en');
+    return chanceText(w.today, snow, false);
   }
-  if (asked === 'rain-tomorrow') return chance(w.tomorrow, word, 'tomorrow');
+  if (asked === 'rain-tomorrow') return chanceText(w.tomorrow, snow, true);
   const deg = (n: number) => degrees(n, w.unit);
+  // The chance of rain is said from 30%.
   if (asked === 'tomorrow') {
     const t = w.tomorrow;
-    const rain = t.rain >= 30 ? ` There's a ${t.rain}% chance of rain.` : '';
-    return `Tomorrow: ${describeWeather(t.code)}, with a high of ${deg(t.high)} and a low of ${deg(t.low)}.${rain}`;
+    return say('weather.tomorrow', 'en', { cond: conditionText(t.code), high: deg(t.high), low: deg(t.low), rain: t.rain >= 30 ? t.rain : 0 });
   }
   const t = w.today;
-  const feels = Math.abs(w.now.feelsLike - w.now.temperature) >= 5 ? `, feeling like ${deg(w.now.feelsLike)},` : '';
-  const rain = t.rain >= 30 ? ` There's a ${t.rain}% chance of rain.` : '';
-  return `Right now it's ${deg(w.now.temperature)}${feels} and ${describeWeather(w.now.code)}. Today's high is ${deg(t.high)} and the low is ${deg(t.low)}.${rain}`;
+  const feels = Math.abs(w.now.feelsLike - w.now.temperature) >= 5 ? deg(w.now.feelsLike) : '';
+  return say('weather.today', 'en', {
+    now: deg(w.now.temperature), feels, cond: conditionText(w.now.code), high: deg(t.high), low: deg(t.low), rain: t.rain >= 30 ? t.rain : 0,
+  });
 }
 
 const wearOf = (w: Weather, asked: WeatherAsked) =>
@@ -187,9 +191,9 @@ export async function answerWeather(asked: WeatherAsked, snow: boolean, fetchImp
       actions: [{ tool: 'get_weather', args: { asked }, result: { asked, snow, ...w, ...wearOf(w, asked) } }],
     };
   } catch (err) {
-    const message = err instanceof WeatherError ? err.message : "I can't get the weather right now.";
     const code = err instanceof WeatherError ? err.code : 'UNREACHABLE';
-    return { response: message, actions: [{ tool: 'get_weather', args: { asked }, result: { asked, error: message, code } }] };
+    const message = err instanceof WeatherError ? err.message : say('weather.unreachable', 'en');
+    return { response: say(code === 'NOT_LOCATED' ? 'weather.not_located' : 'weather.unreachable', 'en'), actions: [{ tool: 'get_weather', args: { asked }, result: { asked, error: message, code } }] };
   }
 }
 
