@@ -3,10 +3,15 @@
  * the asker's own Spotify on a Google or Echo speaker. Never someone else's Spotify: what they're listening
  * to is theirs.
  */
+import { getDb } from '../db';
 import { soundSystem } from '../sonos/system';
+import { soap, tagOf } from '../sonos/protocol';
 import { connectNowPlaying } from '../spotify/connect';
 import { connection } from '../spotify/spotify';
-import { findLyrics, type Lyrics } from './lrclib';
+import { getVoiceSettings } from '../system/voice-bridge';
+import { hasChinese } from '../language/lang';
+import { isSimplified, toTraditional } from '../language/traditional';
+import { findLyrics, type LyricLine, type Lyrics } from './lrclib';
 
 export interface Playing {
   where: string;
@@ -14,9 +19,39 @@ export interface Playing {
   artist: string | null;
   album: string | null;
   durationS: number | null;
-  /** Where in the song it was when asked, and whether it's moving on. */
+  /** Where in the song it was at `at` (ms since 1970), and whether it's moving on. */
   positionMs: number | null;
+  at: number;
   playing: boolean;
+}
+
+const relSeconds = (xml: string): number | null => {
+  const m = /^(\d+):(\d{2}):(\d{2})/.exec(tagOf(xml, 'RelTime') ?? '');
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : null;
+};
+
+/**
+ * Where a playing Sonos is, to the moment: it only says whole seconds, so it's asked again quickly until the
+ * second turns over, which is when it's exactly that many seconds in (to within a request's time). Up to
+ * about 1.3 s; null when it doesn't turn over (paused, or a station).
+ */
+export async function preciseSonosPosition(ip: string): Promise<{ positionMs: number; at: number } | null> {
+  const ask = async () => { const t0 = Date.now(); const xml = await soap(ip, 'AVTransport', 'GetPositionInfo', { InstanceID: 0 }); return { s: relSeconds(xml), t0, t1: Date.now() }; };
+  const first = await ask();
+  if (first.s === null) return null;
+  const until = Date.now() + 1300;
+  let before = first;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, 60));
+    const now = await ask();
+    if (now.s === null) return null;
+    if (now.s !== before.s) {
+      // It turned over between the last two answers: say, halfway, less half a request for the way back.
+      return { positionMs: now.s * 1000, at: Math.round((before.t1 + now.t1) / 2 - (now.t1 - now.t0) / 4) };
+    }
+    before = now;
+  }
+  return null;
 }
 
 /** What a Sonos group plays: the one with `deviceId` in it, else the first playing, else the first with a song. */
@@ -27,9 +62,11 @@ export async function playingOnSonos(deviceId?: number): Promise<Playing | null>
     : groups.find((x) => x.playing && x.nowPlaying.title) ?? groups.find((x) => x.nowPlaying.title);
   if (!g?.nowPlaying.title) return null;
   const n = g.nowPlaying;
+  const ip = g.playing && n.durationS ? (getDb().prepare('SELECT ip FROM devices WHERE id = ?').get(g.deviceId) as { ip: string } | undefined)?.ip : undefined;
+  const precise = ip ? await preciseSonosPosition(ip).catch(() => null) : null;
   return {
     where: g.rooms.map((r) => r.name).join(', '), title: n.title!, artist: n.artist, album: n.album, durationS: n.durationS ?? null,
-    positionMs: n.positionS !== undefined ? n.positionS * 1000 : null, playing: g.playing,
+    positionMs: precise?.positionMs ?? (n.positionS !== undefined ? n.positionS * 1000 : null), at: precise?.at ?? Date.now(), playing: g.playing,
   };
 }
 
@@ -40,11 +77,35 @@ export async function playingOnSpotify(userId: number): Promise<Playing | null> 
   if (!now?.item?.title) return null;
   return {
     where: now.device.name, title: now.item.title, artist: now.item.artist, album: now.album ?? null,
-    durationS: now.durationMs ? now.durationMs / 1000 : null, positionMs: now.positionMs ?? null, playing: now.playing,
+    durationS: now.durationMs ? now.durationMs / 1000 : null, positionMs: now.positionMs ?? null, at: Date.now(), playing: now.playing,
   };
 }
 
-/** The lyrics of what's playing; `lyrics` is null when LRCLIB doesn't have them. */
-export async function lyricsOf(song: Playing): Promise<{ song: Playing; lyrics: Lyrics | null }> {
-  return { song, lyrics: await findLyrics({ title: song.title, artist: song.artist, album: song.album, durationS: song.durationS }) };
+export type Script = 'traditional' | 'original';
+
+/**
+ * Lyrics in simplified characters are shown in traditional when the song is named in traditional
+ * (真的愛妳), or the household speaks Cantonese and not Mandarin. `convertible`: there's a choice to offer.
+ */
+export function scriptFor(song: Playing, lyrics: Lyrics | null, asked?: Script): { script: Script; convertible: boolean } {
+  const text = lyrics ? [...(lyrics.synced ?? []).map((l) => l.text), lyrics.plain ?? ''].join('\n') : '';
+  const convertible = isSimplified(text);
+  if (!convertible) return { script: 'original', convertible };
+  if (asked) return { script: asked, convertible };
+  const titleTraditional = hasChinese(song.title) && !isSimplified(song.title);
+  const langs = getVoiceSettings().languages;
+  const cantonese = langs.includes('yue') && !langs.includes('zh');
+  return { script: titleTraditional || cantonese ? 'traditional' : 'original', convertible };
+}
+
+function inTraditional(l: Lyrics): Lyrics {
+  const line = (x: LyricLine): LyricLine => ({ ...x, text: toTraditional(x.text), ...(x.words ? { words: x.words.map((w) => ({ ...w, text: toTraditional(w.text) })) } : {}) });
+  return { ...l, title: toTraditional(l.title), artist: toTraditional(l.artist), synced: l.synced?.map(line) ?? null, plain: l.plain ? toTraditional(l.plain) : null };
+}
+
+/** The lyrics of what's playing, in the script to show; `lyrics` is null when LRCLIB doesn't have them. */
+export async function lyricsOf(song: Playing, asked?: Script): Promise<{ song: Playing; lyrics: Lyrics | null; script: Script; convertible: boolean }> {
+  const found = await findLyrics({ title: song.title, artist: song.artist, album: song.album, durationS: song.durationS });
+  const { script, convertible } = scriptFor(song, found, asked);
+  return { song, lyrics: found && script === 'traditional' ? inTraditional(found) : found, script, convertible };
 }

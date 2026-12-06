@@ -8,7 +8,9 @@
  */
 import { logger } from '../logger';
 
-export interface LyricLine { at: number; text: string }
+/** A word (or a character) with when it's sung, when LRCLIB has word timing ("enhanced" lyrics). */
+export interface LyricWord { at: number; text: string }
+export interface LyricLine { at: number; text: string; words?: LyricWord[] }
 export interface Lyrics {
   title: string;
   artist: string;
@@ -33,18 +35,23 @@ const CLOSE_S = 4;
 
 const kept = new Map<string, { at: number; lyrics: Lyrics | null }>();
 
-/** "[01:23.45] words" lines; null when there are none. */
+const ms = (m: string, s: string, f?: string) => (Number(m) * 60 + Number(s)) * 1000 + (f ? Number(f.padEnd(3, '0').slice(0, 3)) : 0);
+
+/**
+ * "[01:23.45] words" lines; null when there are none. Word timing ("[00:12.00]<00:12.00>春<00:12.40>風…")
+ * comes with each line's words, when it's there.
+ */
 export function parseLrc(lrc: string | null | undefined): LyricLine[] | null {
   if (!lrc) return null;
   const out: LyricLine[] = [];
   for (const raw of lrc.split(/\r?\n/)) {
     const times = [...raw.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
     if (!times.length) continue;
-    const text = raw.replace(/\[[^\]]*\]/g, '').trim();
-    for (const t of times) {
-      const frac = t[3] ? Number(t[3].padEnd(3, '0').slice(0, 3)) : 0;
-      out.push({ at: (Number(t[1]) * 60 + Number(t[2])) * 1000 + frac, text });
-    }
+    const body = raw.replace(/\[[^\]]*\]/g, '');
+    const words: LyricWord[] = [];
+    for (const w of body.matchAll(/<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>([^<]*)/g)) if (w[4]) words.push({ at: ms(w[1], w[2], w[3]), text: w[4] });
+    const text = body.replace(/<[^>]*>/g, '').trim();
+    for (const t of times) out.push({ at: ms(t[1], t[2], t[3]), text, ...(words.length ? { words } : {}) });
   }
   out.sort((a, b) => a.at - b.at);
   return out.length ? out : null;

@@ -42,6 +42,22 @@ describe('Lyrics', () => {
     assert.equal(lrclib.parseLrc(''), null);
   });
 
+  it('reads word timing when the lyrics have it', () => {
+    assert.deepEqual(lrclib.parseLrc('[00:12.00]<00:12.00>春<00:12.40>风<00:12.90>化雨'), [{ at: 12_000, text: '春风化雨', words: [
+      { at: 12_000, text: '春' }, { at: 12_400, text: '风' }, { at: 12_900, text: '化雨' }] }]);
+  });
+
+  it('shows simplified lyrics in traditional for a song named in traditional, and offers the original', async () => {
+    const { toTraditional } = await import('../language/traditional');
+    assert.equal(toTraditional('春风化雨暖透我的心 头发 以后'), '春風化雨暖透我的心 頭髮 以後');
+    const { scriptFor } = await import('./now');
+    const song = (title: string) => ({ where: 'Kitchen', title, artist: 'Beyond', album: null, durationS: 200, positionMs: 0, at: 0, playing: true });
+    const lyrics = { title: '真的爱你', artist: 'Beyond', synced: [{ at: 0, text: '春风化雨暖透我的心' }], plain: null, instrumental: false, source: 'LRCLIB' as const };
+    assert.deepEqual(scriptFor(song('真的愛妳'), lyrics), { script: 'traditional', convertible: true });
+    assert.deepEqual(scriptFor(song('真的愛妳'), lyrics, 'original'), { script: 'original', convertible: true });
+    assert.deepEqual(scriptFor(song('Good Riddance'), { ...lyrics, synced: [{ at: 0, text: 'Another turning point' }] }), { script: 'original', convertible: false });
+  });
+
   it('finds the recording by its length, timed lyrics first, the artist named in another script', async () => {
     const l = await lrclib.findLyrics({ title: '总有你鼓励', artist: 'Hacken Lee, Alan Tam', durationS: 254.6 });
     assert.equal(l?.synced?.[0].text, '别离夜 像溶化了一切');
