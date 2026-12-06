@@ -106,7 +106,7 @@ const ARROW_KEYS: Record<string, Turn> = { ArrowLeft: 'left', ArrowRight: 'right
           <span><span class="title">{{ name() }}</span>@if (playing()) {<span class="live">LIVE</span>}</span>
           <button class="close" type="button" (click)="closed.emit()">Close</button>
         </div>
-        <div #wrap class="video-wrap" [class.zoomed]="zoom() > 1" [class.dragging]="dragging()"
+        <div #wrap class="video-wrap" data-own-pinch [class.zoomed]="zoom() > 1" [class.dragging]="dragging()"
              (pointerdown)="onPointerDown($event)" (pointermove)="onPointerMove($event)"
              (pointerup)="onPointerUp($event)" (pointercancel)="onPointerUp($event)"
              (dblclick)="onDoubleClick($event)">

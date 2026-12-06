@@ -182,7 +182,7 @@ function saveAll(on: boolean): void {
   template: `
     @if (room(); as r) {
       <!-- Swipe left or right for the next or previous room, as the buttons below do. -->
-      <div [class]="'hh-swipe ' + slide()" (pointerdown)="swipeStart($event)" (pointermove)="swipeMove($event)"
+      <div [class]="'hh-swipe ' + slide()" data-own-pinch (pointerdown)="swipeStart($event)" (pointermove)="swipeMove($event)"
            (pointerup)="swipeEnd($event)" (pointercancel)="swipe = null; pinchUp($event)" (animationend)="slide.set('')">
       <div class="head" [style.--lit]="r.lit" [style.view-transition-name]="vt(r.name)">
         <span class="glow"></span>
@@ -224,7 +224,7 @@ function saveAll(on: boolean): void {
         </div>
       }
     } @else if (overview()) {
-      <div class="house" (pointerdown)="pinchDown($event)" (pointermove)="pinchMove($event)" (pointerup)="pinchUp($event)" (pointercancel)="pinchUp($event)">
+      <div class="house" data-own-pinch (pointerdown)="pinchDown($event)" (pointermove)="pinchMove($event)" (pointerup)="pinchUp($event)" (pointercancel)="pinchUp($event)">
         <div class="head" [style.--lit]="houseLit()">
           <span class="glow"></span>
           <div class="bar">

@@ -539,6 +539,8 @@ Motion lights can't use an IP camera as their sensor yet.
 
 On a phone, the tabs at the bottom take you to Home, Scenes, Chat and Schedules. **More** has everything else, plus **Sign out**. On a computer, the same pages are along the top, and your name at the top right has **Sign out**.
 
+To make a page bigger on a phone or tablet, pinch it with two fingers: the page grows, up to 175%, and its words wrap to the screen, while the tabs at the bottom stay as they are. A label shows how big it is while you pinch. Pinch in to go back to normal (it snaps to 100%). Each phone remembers its size. Pinching the floor map, a room's tiles or a camera still zooms those, and the wall display keeps its own size.
+
 
 - **Dashboard:** tap a device's switch. Tap its name or timer icon for timers and details.
 - **Settings → Devices:** tap **On** or **Off** to test a light.

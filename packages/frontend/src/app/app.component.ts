@@ -1,5 +1,5 @@
 import { WallReturnService } from './core/wall-return.service';
-import { Component, computed, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
@@ -11,6 +11,7 @@ import { ReadOnlyNotice } from './core/services/read-only-notice.service';
 import { AiWarmupService } from './core/services/ai-warmup.service';
 import { LockScreenComponent } from './core/lock/lock-screen.component';
 import { watchKeyboard } from './core/keyboard';
+import { watchContentZoom } from './core/content-zoom';
 
 @Component({
   selector: 'app-root',
@@ -21,6 +22,12 @@ import { watchKeyboard } from './core/keyboard';
     @media (max-width: 899px) {
       .tab-space { padding-bottom: calc(3.6rem + env(safe-area-inset-bottom, 0px)); }
     }
+    /* The wall display keeps its own size; a pinch there does nothing. */
+    .no-zoom { zoom: 1 !important; }
+    .zoom-pill { position: fixed; top: calc(0.8rem + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 1200;
+      background: rgba(15, 23, 42, 0.86); color: #fff; border-radius: 999px; padding: 0.3rem 0.85rem; font-size: 0.85rem; font-variant-numeric: tabular-nums;
+      pointer-events: none; animation: zoom-pill 0.15s ease-out; }
+    @keyframes zoom-pill { from { opacity: 0; } }
     .paused {
       display: flex; align-items: center; justify-content: center; gap: 0.4rem 0.75rem; flex-wrap: wrap;
       padding: 0.55rem 1rem; font-size: 0.85rem; text-align: center;
@@ -121,20 +128,26 @@ import { watchKeyboard } from './core/keyboard';
     }
     }
     <!-- The wall display has the screen to itself: no menus or banners. -->
-    <div [class.tab-space]="auth.isLoggedIn() && !wall()">
+    <!-- The page itself: a pinch zooms this, never the menus (core/content-zoom.ts). -->
+    <div #content [class.tab-space]="auth.isLoggedIn() && !wall()" [class.no-zoom]="wall()">
       <router-outlet />
     </div>
+    @if (zoomShown(); as z) { <div class="zoom-pill" aria-hidden="true">{{ z }}%</div> }
     <!-- Over everything while a shared screen is locked (Wall display → ⋯ → Lock with a PIN). -->
     <app-lock-screen />
   `,
 })
-export class AppComponent {
+export class AppComponent implements AfterViewInit {
   readonly auth = inject(AuthService);
   readonly automations = inject(AutomationsService);
   readonly notice = inject(ReadOnlyNotice);
   readonly warmup = inject(AiWarmupService);
   readonly isAdmin = computed(() => this.auth.user()?.role === 'admin');
   readonly resuming = signal(false);
+  /** How big the page is, shown while it's pinched and a moment after. */
+  readonly zoomShown = signal<number | null>(null);
+  private readonly content = viewChild.required<ElementRef<HTMLElement>>('content');
+  private zoomHide?: ReturnType<typeof setTimeout>;
   private readonly router = inject(Router);
   readonly wall = toSignal(this.router.events.pipe(
     filter((e): e is NavigationEnd => e instanceof NavigationEnd),
@@ -146,6 +159,14 @@ export class AppComponent {
     inject(WallReturnService).start();
     watchKeyboard();
     this.topOfEachPage();
+  }
+
+  ngAfterViewInit(): void {
+    watchContentZoom(this.content().nativeElement, (z, live) => {
+      clearTimeout(this.zoomHide);
+      this.zoomShown.set(Math.round(z * 100));
+      if (!live) this.zoomHide = setTimeout(() => this.zoomShown.set(null), 900);
+    });
   }
 
   /**

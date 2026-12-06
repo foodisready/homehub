@@ -792,7 +792,9 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     // (interactive-widget in index.html); Safari only shrinks the visible part, so that's measured too.
     const vv = window.visualViewport;
     const viewH = vv && Math.abs(vv.scale - 1) < 0.01 ? Math.min(window.innerHeight, vv.height) : window.innerHeight;
-    const height = Math.max(240, Math.floor(viewH - top - bottomGap - tabBar));
+    // A pinched-in page (core/content-zoom.ts) makes each CSS pixel bigger: the height is given in its own.
+    const zoom = (el as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom || 1;
+    const height = Math.max(240, Math.floor((viewH - top - bottomGap - tabBar) / zoom));
     if (el.style.height === `${height}px`) return;
     // Keep the latest message in sight when the keyboard makes the chat shorter.
     const list = this.messageList?.nativeElement;

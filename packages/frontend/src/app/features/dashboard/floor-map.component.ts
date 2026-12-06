@@ -139,7 +139,7 @@ function readFloor(): number | null {
       </div>
 
       @if (floor(); as f) {
-        <div #scroller class="scroller">
+        <div #scroller class="scroller" data-own-pinch>
           <div #canvas class="canvas" [class.placing]="editing() && placing() !== null" [class.editing]="editing()"
                [style.width]="canvasWidth()" (click)="canvasTap($event)">
             @if (picture()) {
