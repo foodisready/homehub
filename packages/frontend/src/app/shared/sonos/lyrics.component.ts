@@ -2,6 +2,7 @@ import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, OnInit, comput
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { soundPieces, unitsOf, type Line, type Piece, type Unit } from './lyrics-timing';
+import { pickVoice, speakLangOf, SPEAK_NAME } from './lyrics-speak';
 
 /** How often to ask again where in the song it is (and whether the song changed). */
 const RESYNC_MS = 15_000;
@@ -23,6 +24,8 @@ interface LyricsNow {
   sounds: Sounds | null;
   soundsOffered: boolean;
   explain: boolean;
+  /** A line can be played again on this person's own phone (their Spotify is playing there). */
+  replay: boolean;
   languages: string[];
   at: number;
   now: number;
@@ -121,6 +124,13 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
     .sh-line { flex: 1; margin: 0; text-align: center; font-size: 1.3rem; font-weight: 650; line-height: 1.35; }
     .sh-line .ch .s { font-size: 0.52em; color: var(--lit); }
     .sh-song { margin: 0.35rem 0 0; text-align: center; font-size: 0.75rem; color: var(--text-muted); }
+    .say { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.4rem; margin: 0.65rem 0 0; }
+    .say button { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.8rem; cursor: pointer; }
+    .say button.on { border-color: var(--lit); color: var(--lit); }
+    .say button:disabled { opacity: 0.5; cursor: default; }
+    .say-note { margin: 0.45rem 0 0; text-align: center; font-size: 0.78rem; color: var(--text-muted); }
+    .words .wt { all: unset; cursor: pointer; font-size: 1.05rem; font-weight: 700; border-bottom: 1px dotted var(--text-muted); }
+    .words .wt.on { color: var(--lit); }
     .langs { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.35rem; margin: 0.8rem 0 0.2rem; }
     .langs button { border: 1px solid var(--border); background: transparent; color: var(--text-muted); border-radius: 999px; padding: 0.25rem 0.75rem; font-size: 0.8rem; cursor: pointer; transition: background-color 0.2s, color 0.2s, border-color 0.2s; }
     .langs button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
@@ -235,6 +245,18 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
             <button type="button" class="nav" (click)="step(1)" [disabled]="nextLine(s.i, 1) < 0" aria-label="The line after">›</button>
           </div>
           <p class="sh-song rise" style="--i: -0.5">{{ data()?.lyrics?.title }}@if (data()?.lyrics?.artist; as a) { · {{ a }}}</p>
+          @if (canSpeak || canReplay()) {
+            <div class="say rise" style="--i: -0.25" role="group" aria-label="Hear this line">
+              @if (canSpeak) {
+                <button type="button" [class.on]="speaking() === 'line:1'" (click)="sayLine(s.i, 1)">{{ speaking() === 'line:1' ? '◼ Stop' : '🔊 Say it' }}</button>
+                <button type="button" [class.on]="speaking() === 'line:slow'" (click)="sayLine(s.i, 0)">{{ speaking() === 'line:slow' ? '◼ Stop' : '🐢 Slowly' }}</button>
+              }
+              @if (canReplay()) {
+                <button type="button" (click)="replay(s.i)" [disabled]="replaying()" [title]="'On ' + data()?.song?.where">▶ Sing it again</button>
+              }
+            </div>
+          }
+          @if (sayNote()) { <p class="say-note">{{ sayNote() }}</p> }
           <div class="langs rise" style="--i: 0" role="group" aria-label="Explain in">
             @for (l of langs(); track l) {
               <button type="button" [class.on]="s.lang === l" (click)="setLang(l)" [attr.lang]="langTag[l]">{{ langName[l] }}</button>
@@ -253,7 +275,9 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
                 <ul class="words">
                   @for (w of r.words; track $index; let k = $index) {
                     <li class="rise" [style.--i]="k + 1">
-                      <b>{{ w.text }}</b>
+                      @if (canSpeak) {
+                        <button type="button" class="wt" [class.on]="speaking() === 'word:' + k" (click)="sayWord(s.i, w.text, k)" [attr.aria-label]="'Say ' + w.text">{{ w.text }}</button>
+                      } @else { <b>{{ w.text }}</b> }
                       @if (w.sound) { <span class="ws">{{ w.sound }}</span> }
                       <span class="wm" [attr.lang]="langTag[s.lang]">{{ w.meaning }}</span>
                     </li>
@@ -283,6 +307,12 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly sheetOpen = signal(false);
   readonly dragY = signal(0);
   readonly dragging = signal(false);
+  /** What this phone is saying now ('line:1', 'line:slow', 'word:<k>'), or null. */
+  readonly speaking = signal<string | null>(null);
+  readonly sayNote = signal('');
+  readonly replaying = signal(false);
+  /** This phone or browser can speak (the voice is its own: nothing plays in the house). */
+  readonly canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
   readonly langName = LANG_NAME;
   readonly langTag = LANG_TAG;
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
@@ -318,6 +348,8 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
     const l = this.data()?.lyrics;
     return l?.synced ? l.synced.map((x) => x.text) : l?.plain?.split('\n') ?? [];
   });
+  /** Played again on the person's own phone, a timed line only. */
+  readonly canReplay = computed(() => !!this.data()?.replay && !!this.data()?.lyrics?.synced);
   readonly langs = computed<Lang[]>(() => {
     const have = this.data()?.languages ?? ['en'];
     return LANG_ORDER.filter((l) => l === 'en' || have.includes(l));
@@ -325,6 +357,7 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     this.load();
+    if (this.canSpeak) window.speechSynthesis.getVoices(); // so the phone has its voices ready by the first tap
     this.resync = setInterval(() => { if (document.visibilityState === 'visible') this.load(); }, RESYNC_MS);
     this.zone.runOutsideAngular(() => { const tick = () => { this.draw(); this.frame = requestAnimationFrame(tick); }; this.frame = requestAnimationFrame(tick); });
   }
@@ -335,6 +368,7 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     clearInterval(this.resync); clearTimeout(this.closing); cancelAnimationFrame(this.frame);
     this.endDrag();
+    this.stopSaying();
     this.sheetRoot().nativeElement.remove();
   }
 
@@ -423,6 +457,7 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
     clearTimeout(this.closing);
     const lang = this.sheet()?.lang ?? this.defaultLang(this.lineTexts()[i]);
     const opening = !this.sheet();
+    this.stopSaying();
     this.sheet.set({ i, lang, loading: true, error: '', result: null });
     this.explain();
     if (opening) {
@@ -434,7 +469,7 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   step(dir: 1 | -1): void {
     const s = this.sheet();
     const k = s ? this.nextLine(s.i, dir) : -1;
-    if (s && k >= 0) { this.sheet.set({ ...s, i: k, loading: true, error: '', result: null }); this.explain(); }
+    if (s && k >= 0) { this.stopSaying(); this.sheet.set({ ...s, i: k, loading: true, error: '', result: null }); this.explain(); }
   }
 
   setLang(lang: Lang): void {
@@ -448,6 +483,7 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   closeSheet(): void {
     if (!this.sheet()) return;
     this.sheetOpen.set(false);
+    this.stopSaying();
     this.dragY.set(0);
     clearTimeout(this.closing);
     this.closing = setTimeout(() => { if (!this.sheetOpen()) this.sheet.set(null); }, SHEET_CLOSE_MS);
@@ -486,6 +522,73 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
         const now = this.sheet();
         if (now && now.i === s.i && now.lang === s.lang) this.sheet.set({ ...now, loading: false, error: e.error?.error ?? 'Couldn’t explain that line. Try again.', result: null });
       },
+    });
+  }
+
+  // ── Hearing the line, on this device only ──────────────────────
+
+  /** How line i is said: as the sounds shown over it, else as the household speaks. */
+  private speakLang(i: number) {
+    const d = this.data();
+    return speakLangOf(this.lineTexts()[i] ?? '', d?.sounds?.kind ?? null, d?.languages ?? []);
+  }
+
+  /** Line i in this phone's own voice; `rate` 0 says it slowly. Tapped again, it stops. */
+  sayLine(i: number, rate: 0 | 1): void {
+    this.say(this.lineTexts()[i] ?? '', this.speakLang(i), rate ? 0.95 : 0.6, rate ? 'line:1' : 'line:slow');
+  }
+
+  sayWord(i: number, word: string, k: number): void { this.say(word, this.speakLang(i), 0.8, `word:${k}`); }
+
+  private say(text: string, lang: ReturnType<typeof speakLangOf>, rate: number, key: string, waited = false): void {
+    if (!this.canSpeak || !text.trim()) return;
+    const synth = window.speechSynthesis;
+    const again = this.speaking() === key;
+    this.stopSaying();
+    if (again) return;
+    const voices = synth.getVoices();
+    if (!voices.length && !waited) {
+      // Some browsers list their voices only a moment after they're first asked for.
+      const go = () => { synth.removeEventListener('voiceschanged', go); clearTimeout(t); this.zone.run(() => this.say(text, lang, rate, key, true)); };
+      const t = setTimeout(go, 1000);
+      synth.addEventListener('voiceschanged', go);
+      return;
+    }
+    const voice = pickVoice(voices, lang);
+    if (!voice) {
+      this.sayNote.set(`This device has no ${SPEAK_NAME[lang]} voice. You can add one in its settings (on an iPhone: Accessibility → Spoken Content → Voices).`);
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice; u.lang = voice.lang; u.rate = rate;
+    const done = () => this.zone.run(() => { if (this.speaking() === key) this.speaking.set(null); });
+    u.onend = done; u.onerror = done;
+    this.sayNote.set('');
+    this.speaking.set(key);
+    synth.speak(u);
+  }
+
+  private stopSaying(): void {
+    if (this.speaking() && this.canSpeak) window.speechSynthesis.cancel();
+    this.speaking.set(null);
+    this.sayNote.set('');
+  }
+
+  /** The song itself, back to line i, on the person's own phone (HomeHub checks it's a phone, never a speaker). */
+  replay(i: number): void {
+    const d = this.data();
+    const s = this.sheet();
+    if (!d?.lyrics || !s || this.replaying()) return;
+    this.stopSaying();
+    this.replaying.set(true);
+    this.http.post<{ positionMs: number }>('/api/lyrics/replay', { title: d.lyrics.title, index: i, script: d.script, lang: s.lang }).subscribe({
+      next: (r) => {
+        this.replaying.set(false);
+        // Follow on from there at once; the next look agrees where it is.
+        this.position = { ms: r.positionMs, base: performance.now(), playing: true };
+        setTimeout(() => this.load(), 1500);
+      },
+      error: (e: HttpErrorResponse) => { this.replaying.set(false); this.sayNote.set(e.error?.error ?? 'Couldn’t play that line again. Try again.'); },
     });
   }
 

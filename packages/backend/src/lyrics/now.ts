@@ -24,6 +24,8 @@ export interface Playing {
   positionMs: number | null;
   at: number;
   playing: boolean;
+  /** This person's Spotify is playing on a phone: a line can be played again there, on their own device. */
+  onPhone?: boolean;
 }
 
 const relSeconds = (xml: string): number | null => {
@@ -79,6 +81,7 @@ export async function playingOnSpotify(userId: number): Promise<Playing | null> 
   return {
     where: now.device.name, title: now.item.title, artist: now.item.artist, album: now.album ?? null,
     durationS: now.durationMs ? now.durationMs / 1000 : null, positionMs: now.positionMs ?? null, at: Date.now(), playing: now.playing,
+    onPhone: now.device.type === 'Smartphone',
   };
 }
 
@@ -121,4 +124,13 @@ export async function lyricsOf(song: Playing, asked?: Script, sounds?: SoundKind
     song, lyrics, script, convertible, soundsOffered,
     sounds: kind && found && lyrics ? soundsFor(found, lyrics, kind, () => inTraditional(found)) : null,
   };
+}
+
+/** How much before a line's time to start it again, so its first word isn't clipped. */
+export const REPLAY_LEAD_MS = 300;
+
+/** Where to jump to play timed line `index` again; null when it isn't a timed line with words. */
+export function replayFrom(lyrics: Lyrics | null, index: number): number | null {
+  const line = lyrics?.synced?.[index];
+  return line && line.text.trim() ? Math.max(0, line.at - REPLAY_LEAD_MS) : null;
 }

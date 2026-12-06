@@ -162,3 +162,17 @@ describe('Lyrics: a line explained', () => {
     assert.equal(calls, e.PER_HOUR + 1, 'a line already explained, and someone else, still answered');
   });
 });
+
+describe('Lyrics: a line played again', () => {
+  it('starts a timed line a moment early, and only a timed line with words', async () => {
+    const { replayFrom, REPLAY_LEAD_MS } = await import('./now');
+    const l = { title: 't', artist: 'a', plain: null, instrumental: false, source: 'LRCLIB' as const,
+      synced: [{ at: 100, text: 'first' }, { at: 5000, text: '' }, { at: 9000, text: '第二句' }] };
+    assert.equal(replayFrom(l, 0), 0, 'never before the start');
+    assert.equal(replayFrom(l, 2), 9000 - REPLAY_LEAD_MS);
+    assert.equal(replayFrom(l, 1), null, 'a gap');
+    assert.equal(replayFrom(l, 3), null);
+    assert.equal(replayFrom({ ...l, synced: null, plain: 'words' }, 0), null, 'untimed');
+    assert.equal(replayFrom(null, 0), null);
+  });
+});

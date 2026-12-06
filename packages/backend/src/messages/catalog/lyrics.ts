@@ -55,4 +55,17 @@ export const lyricsArea = {
     zh: 'Claude暂时无法解释这一句，请稍后再试。',
     vi: 'Claude chưa giải thích được câu này. Hãy thử lại sau.',
   },
+  'lyrics.replay.not_phone': {
+    en: 'A line can be played again when your Spotify is playing on your phone. Speakers in the house aren’t changed.',
+    yue: '你嘅Spotify喺手機播緊歌先可以重播一句。屋企嘅喇叭唔會受影響。',
+    zh: '你的Spotify在手机上播放时才能重播一句。家里的音箱不会受影响。',
+    vi: 'Chỉ phát lại một câu được khi Spotify của bạn đang phát trên điện thoại. Loa trong nhà không bị thay đổi.',
+    note: 'The lyrics card’s play-again button: only the person’s own phone, never a house speaker',
+  },
+  'lyrics.replay.failed': {
+    en: 'Spotify didn’t play that line again. Try again in a moment.',
+    yue: 'Spotify重播唔到呢句，等陣再試吓。',
+    zh: 'Spotify没能重播这一句，请稍后再试。',
+    vi: 'Spotify chưa phát lại được câu này. Hãy thử lại sau.',
+  },
 } as const satisfies Record<string, Entry>;

@@ -100,6 +100,11 @@ export async function connectControl(userId: number, deviceId: string, op: Conne
   }
 }
 
+/** Jumps to `ms` into what's playing on the device (the lyrics' "play this line again"). */
+export async function connectSeek(userId: number, deviceId: string, ms: number): Promise<void> {
+  await call<void>(userId, '/me/player/seek', { device_id: deviceId, position_ms: Math.max(0, Math.round(ms)) }, RECONNECT, { method: 'PUT', no: 'What’s playing can’t jump to a line.', plain: true });
+}
+
 /**
  * Moves this account's Spotify to the device without playing anything: what's playing stays paused. It
  * refreshes Spotify's record of where the account is, which can stick on a phone and leave the Spotify
