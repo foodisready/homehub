@@ -96,22 +96,24 @@ const REFRESH_MS = 10_000;
           <div class="gesture" [class.just]="isJust(s) && s.lastGesture === g.key">
             <span class="name">{{ g.label }}</span>
             <div class="pick">
-              <select [value]="targetOf(s.gestures[g.key])" (change)="setTarget(s, g.key, $any($event.target).value)" [attr.aria-label]="g.label + ': what it does'">
-                <option value="">Does nothing</option>
+              <!-- Each option says whether it's chosen: the lights load after the sensor, and a [value] on
+                   the select set before its option exists shows "Does nothing" (2026-12-06). -->
+              <select (change)="setTarget(s, g.key, $any($event.target).value)" [attr.aria-label]="g.label + ': what it does'">
+                <option value="" [selected]="!s.gestures[g.key]">Does nothing</option>
                 <optgroup label="Lights and devices">
-                  @for (d of devices(); track d.id) { <option [value]="'d:' + d.id">{{ d.alias }}</option> }
+                  @for (d of devices(); track d.id) { <option [value]="'d:' + d.id" [selected]="targetOf(s.gestures[g.key]) === 'd:' + d.id">{{ d.alias }}</option> }
                 </optgroup>
                 @if (scenes().length) {
                   <optgroup label="Scenes">
-                    @for (sc of scenes(); track sc.id) { <option [value]="'s:' + sc.id">Run {{ sc.name }}</option> }
+                    @for (sc of scenes(); track sc.id) { <option [value]="'s:' + sc.id" [selected]="targetOf(s.gestures[g.key]) === 's:' + sc.id">Run {{ sc.name }}</option> }
                   </optgroup>
                 }
               </select>
               @if (s.gestures[g.key]?.kind === 'device') {
-                <select class="power" [value]="powerOf(s.gestures[g.key])" (change)="setPower(s, g.key, $any($event.target).value)" [attr.aria-label]="g.label + ': on or off'">
-                  <option value="on">Turn on</option>
-                  <option value="off">Turn off</option>
-                  <option value="toggle">On or off</option>
+                <select class="power" (change)="setPower(s, g.key, $any($event.target).value)" [attr.aria-label]="g.label + ': on or off'">
+                  <option value="on" [selected]="powerOf(s.gestures[g.key]) === 'on'">Turn on</option>
+                  <option value="off" [selected]="powerOf(s.gestures[g.key]) === 'off'">Turn off</option>
+                  <option value="toggle" [selected]="powerOf(s.gestures[g.key]) === 'toggle'">On or off</option>
                 </select>
               }
             </div>
