@@ -57,7 +57,7 @@
 - Communicates with backend via REST and Socket.io
 - Auth: JWT stored in `httpOnly` cookie via Angular `HttpInterceptor`
 - Views: Dashboard · Chat · Schedules · Energy · Settings
-- Pinch zooms the page content only (`core/content-zoom.ts`, CSS `zoom` on the routed content, 100–175%, kept per device): the browser's own pinch-zoom is off (viewport `maximum-scale=1`, Safari's gesture events), so the bottom tab bar stays put. Areas with their own pinch are marked `data-own-pinch`.
+- Pinch zooms the page content only (`core/content-zoom.ts`, CSS `zoom` on the routed content, 100–175%, kept per device): the browser's own pinch-zoom is off (viewport `maximum-scale=1`, Safari's gesture events), so the bottom tab bar stays put. Areas with their own pinch are marked `data-own-pinch` (the floor map, room tiles, cameras, and the lyrics, which pinch to size their own text).
 
 ### `backend` — Node.js v24 / Express
 

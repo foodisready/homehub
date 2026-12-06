@@ -4,6 +4,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { soundPieces, unitsOf, type Line, type Piece, type Unit } from './lyrics-timing';
 import { pickVoice, speakLangOf, SPEAK_NAME } from './lyrics-speak';
 import { SoundGuideComponent } from './sound-guide.component';
+import { pinchedZoom } from '../../core/content-zoom';
 
 /** How often to ask again where in the song it is (and whether the song changed). */
 const RESYNC_MS = 15_000;
@@ -46,6 +47,7 @@ const LANG_TAG: Record<Lang, string> = { en: 'en', yue: 'zh-Hant-HK', zh: 'zh-Ha
 
 const SOUNDS_KEY = 'hh.lyrics.sounds';
 const EXPLAIN_LANG_KEY = 'hh.lyrics.explainLang';
+const ZOOM_KEY = 'hh.lyrics.zoom';
 const HAN = /\p{Script=Han}/u;
 
 const stored = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -61,11 +63,14 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
  */
 @Component({
   selector: 'app-lyrics',
+  // A pinch on the lyrics sizes them, not the page (core/content-zoom.ts).
+  host: { 'data-own-pinch': '' },
   standalone: true,
   imports: [NgTemplateOutlet, SoundGuideComponent],
   styles: [`
     :host { display: block; --unsung: color-mix(in srgb, var(--text-muted) 70%, transparent); --lit: #1ed760; }
-    .box { margin-top: 0.6rem; border: 1px solid var(--border); border-radius: 14px; padding: 0.8rem 1rem 0.7rem; background: var(--bg); }
+    .zl { position: absolute; top: 0.5rem; left: 50%; transform: translateX(-50%); z-index: 2; background: rgba(15,23,42,.86); color: #fff; border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.8rem; pointer-events: none; }
+    .box { position: relative; margin-top: 0.6rem; border: 1px solid var(--border); border-radius: 14px; padding: 0.8rem 1rem 0.7rem; background: var(--bg); }
     .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.6rem; }
     .who { flex: 1 1 8rem; min-width: 0; }
     .who b { display: block; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -75,14 +80,14 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
     .seg button { background: transparent; border: none; color: var(--text-muted); font-size: 0.75rem; padding: 0.2rem 0.6rem; cursor: pointer; }
     .info { border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 0.8rem; width: 1.6rem; height: 1.6rem; padding: 0; cursor: pointer; }
     .seg button.on { background: var(--surface, rgba(255,255,255,0.08)); color: var(--text); }
-    .lines { position: relative; max-height: 24rem; overflow-y: auto; margin-top: 0.6rem; padding: 0 0.2rem; scrollbar-width: thin;
+    .lines { position: relative; font-size: calc(var(--lz, 1) * 1rem); max-height: 24rem; overflow-y: auto; margin-top: 0.6rem; padding: 0 0.2rem; scrollbar-width: thin;
       -webkit-mask-image: linear-gradient(transparent 0, #000 1.5rem, #000 calc(100% - 2rem), transparent 100%);
               mask-image: linear-gradient(transparent 0, #000 1.5rem, #000 calc(100% - 2rem), transparent 100%); }
     .lines.with-sounds { max-height: 28rem; }
     .pad { height: 1.6rem; }
-    .line { margin: 0; padding: 0.22rem 0.3rem; border-radius: 8px; font-size: 1rem; line-height: 1.55; color: var(--unsung); transition: color 0.25s, transform 0.25s, background-color 0.2s; transform-origin: left center; }
+    .line { margin: 0; padding: 0.22rem 0.3rem; border-radius: 8px; font-size: 1em; line-height: 1.55; color: var(--unsung); transition: color 0.25s, transform 0.25s, background-color 0.2s; transform-origin: left center; }
     .line.past { color: color-mix(in srgb, var(--text) 55%, transparent); }
-    .line.now { font-size: 1.12rem; font-weight: 650; color: var(--unsung); transform: translateX(0.15rem); }
+    .line.now { font-size: 1.12em; font-weight: 650; color: var(--unsung); transform: translateX(0.15rem); }
     .line.gap { min-height: 0.9rem; }
     .line.tap { cursor: pointer; -webkit-tap-highlight-color: transparent; }
     .line.tap:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
@@ -168,6 +173,7 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
     </ng-template>
 
     <div class="box" aria-live="off">
+      @if (zoomLabel()) { <div class="zl" aria-hidden="true">{{ zoomLabel() }}%</div> }
       @if (data(); as d) {
         <div class="head">
           <div class="who">
@@ -194,7 +200,7 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
         @if (!d.lyrics) {
           <p class="note">No lyrics found for this song. HomeHub never guesses them.</p>
         } @else if (d.lyrics?.synced; as lines) {
-          <div class="lines" [class.with-sounds]="!!d.sounds" #box>
+          <div class="lines" [class.with-sounds]="!!d.sounds" [style.--lz]="lyricsZoom()" #box>
             <div class="pad"></div>
             @for (l of lines; track $index; let i = $index) {
               <p class="line" [class.now]="i === current()" [class.past]="i < current()" [class.gap]="!l.text" [class.tap]="d.explain && !!l.text"
@@ -212,7 +218,7 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
             <div class="pad"></div>
           </div>
         } @else if (d.lyrics.plain) {
-          <div class="lines plain-lines" [class.with-sounds]="!!d.sounds">
+          <div class="lines plain-lines" [class.with-sounds]="!!d.sounds" [style.--lz]="lyricsZoom()">
             @for (row of plainRows(); track $index; let i = $index) {
               <p class="line" [class.gap]="!row.text" [class.tap]="d.explain && !!row.text" [class.picked]="sheet()?.i === i"
                 [attr.role]="d.explain && row.text ? 'button' : null" [attr.tabindex]="d.explain && row.text ? 0 : null"
@@ -314,6 +320,10 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly dragging = signal(false);
   /** What this phone is saying now ('line:1', 'line:slow', 'word:<k>'), or null. */
   readonly speaking = signal<string | null>(null);
+  /** How big the lyrics are (1 to 2), pinched on them; each device keeps its own. */
+  readonly lyricsZoom = signal(Math.min(2, Math.max(1, Number(stored(ZOOM_KEY)) || 1)));
+  /** Shown while they're pinched, and a moment after. */
+  readonly zoomLabel = signal<number | null>(null);
   readonly sayNote = signal('');
   readonly replaying = signal(false);
   /** This phone or browser can speak (the voice is its own: nothing plays in the house). */
@@ -369,7 +379,35 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   /** The card lives at the end of the page, so nothing around the lyrics can clip or cover it. */
-  ngAfterViewInit(): void { document.body.appendChild(this.sheetRoot().nativeElement); }
+  ngAfterViewInit(): void {
+    document.body.appendChild(this.sheetRoot().nativeElement);
+    this.watchPinch();
+  }
+
+  /** Two fingers on the lyrics make them bigger or smaller; one finger still scrolls them. */
+  private watchPinch(): void {
+    const el = this.host.nativeElement;
+    const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    let pinch: { d0: number; z0: number } | null = null;
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    el.addEventListener('touchstart', (e) => { pinch = e.touches.length === 2 ? { d0: spread(e.touches), z0: this.lyricsZoom() } : null; }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      if (!pinch || e.touches.length !== 2) return;
+      const z = pinchedZoom(pinch.z0, pinch.d0, spread(e.touches), 2);
+      if (z === this.lyricsZoom()) return;
+      this.zone.run(() => { clearTimeout(hide); this.lyricsZoom.set(z); this.zoomLabel.set(Math.round(z * 100)); });
+      // The line being sung stays in view as the lines grow.
+      if (this.shownLine >= 0) requestAnimationFrame(() => this.scrollTo(this.shownLine, true));
+    }, { passive: true });
+    const end = (e: TouchEvent) => {
+      if (!pinch || e.touches.length >= 2) return;
+      pinch = null;
+      store(ZOOM_KEY, String(this.lyricsZoom()));
+      this.zone.run(() => { clearTimeout(hide); hide = setTimeout(() => this.zoomLabel.set(null), 900); });
+    };
+    el.addEventListener('touchend', end, { passive: true });
+    el.addEventListener('touchcancel', end, { passive: true });
+  }
 
   ngOnDestroy(): void {
     clearInterval(this.resync); clearTimeout(this.closing); cancelAnimationFrame(this.frame);
@@ -433,12 +471,12 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   /** The line being sung, a third of the way down, scrolling only the lyrics. */
-  private scrollTo(i: number): void {
+  private scrollTo(i: number, now = false): void {
     const box = this.box()?.nativeElement;
     const el = box?.querySelector<HTMLElement>(`.line[data-i="${i}"]`);
     if (!box || !el) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    box.scrollTo({ top: el.offsetTop - box.clientHeight / 3, behavior: reduce ? 'auto' : 'smooth' });
+    box.scrollTo({ top: el.offsetTop - box.clientHeight / 3, behavior: reduce || now ? 'auto' : 'smooth' });
   }
 
   /** What the sounds mean: the tones of the sounds shown, else of the household's Chinese. */

@@ -14,9 +14,9 @@ export const MAX_ZOOM = 1.75;
 const KEY = 'hh.contentZoom';
 
 /** The zoom for fingers now `d` apart that started `d0` apart at `z0`: stepped by 5%, near 100% snaps to it. */
-export function pinchedZoom(z0: number, d0: number, d: number): number {
+export function pinchedZoom(z0: number, d0: number, d: number, max = MAX_ZOOM): number {
   if (!(d0 > 0) || !(d > 0)) return z0;
-  const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z0 * (d / d0)));
+  const z = Math.min(max, Math.max(MIN_ZOOM, z0 * (d / d0)));
   const stepped = Math.round(z * 20) / 20;
   return z < 1.05 ? 1 : stepped;
 }
