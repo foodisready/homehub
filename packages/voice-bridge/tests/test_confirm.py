@@ -43,12 +43,21 @@ class KindTest(unittest.TestCase):
         # Without accents, "dung" could be đúng (yes) or đừng (don't): neither.
         self.assertIsNone(confirm.kind('dung', 'vi'))
 
+    def test_vietnamese_said_twice(self):
+        # From the Pi's log, 2026-12-06: PHẢI PHẢI answered "Có phải bạn muốn tắt đèn bếp không?"
+        for t in ['PHẢI PHẢI', 'Phải, phải.', 'có có', 'Vâng vâng', 'phai phai']:
+            self.assertEqual(confirm.kind(t, 'vi'), confirm.YES, t)
+        for t in ['Không không', 'khong khong']:
+            self.assertEqual(confirm.kind(t, 'vi'), confirm.NO, t)
+
     def test_loose_straight_after(self):
         self.assertEqual(confirm.loose_kind('Yes, turn it on', 'en'), confirm.YES)
         self.assertEqual(confirm.loose_kind('No, leave it', 'en'), confirm.NO)
         self.assertEqual(confirm.loose_kind('係呀開啦', 'yue'), confirm.YES)
         self.assertEqual(confirm.loose_kind('唔係嗰個', 'yue'), confirm.NO)
         self.assertEqual(confirm.loose_kind('Có, bật đi', 'vi'), confirm.YES)
+        self.assertEqual(confirm.loose_kind('Phải, tắt đi', 'vi'), confirm.YES)
+        self.assertIsNone(confirm.loose_kind('Phải không?', 'vi'))
         self.assertEqual(confirm.loose_kind('Không, cảm ơn', 'vi'), confirm.NO)
         self.assertIsNone(confirm.loose_kind('Turn off the desk lamp in the office', 'en'))
         self.assertIsNone(confirm.loose_kind('Tell me what time it is', 'en'))

@@ -47,6 +47,11 @@ def _en(text: str) -> str:
     return re.sub(r'\s+', ' ', re.sub(r"[^a-z' ]+", ' ', text.lower().replace('’', "'"))).strip()
 
 
+def _once(words: list[str]) -> list[str]:
+    """A word said twice in a row once: "phải phải", "có có" (2026-12-06: "phải phải" wasn't taken as yes)."""
+    return [w for i, w in enumerate(words) if i == 0 or w != words[i - 1]]
+
+
 def _words(s: tuple[str, ...], particles: set[str]) -> tuple[str, ...]:
     """Without particles anywhere (好呀，唔該 → 好 唔該), since none of the answers needs one."""
     return tuple(x for x in s if x not in particles)
@@ -70,12 +75,12 @@ def kind(text: str, lang: str) -> str | None:
         s = _words(zh.syllables(text), ZH_PARTICLES)
         return YES if s in ZH_YES else NO if s in ZH_NO else None
     if vi.has_vietnamese(text) or lang == 'vi':
-        words = ' '.join(vi.words(text))
+        words = ' '.join(_once(vi.words(text)))
         if words in VI_YES:
             return YES
         if words in VI_NO:
             return NO
-        plain = vi.plain(text)
+        plain = ' '.join(_once(vi.plain(text).split()))
         if plain in VI_PLAIN_YES:
             return YES
         if plain in VI_PLAIN_NO:
@@ -112,7 +117,10 @@ def loose_kind(text: str, lang: str) -> str | None:
             return None
         if ws[0] in ('không', 'đừng', 'thôi') or vi.plain(ws[0]) == 'khong':
             return NO
-        return YES if ws[0] in ('có', 'vâng', 'dạ', 'ừ', 'đúng', 'được') else None
+        # "Phải, tắt đi" is yes; "phải không?" (isn't it?) asks back.
+        if ws[0] == 'phải' and 'không' in ws:
+            return None
+        return YES if ws[0] in ('có', 'vâng', 'dạ', 'ừ', 'đúng', 'được', 'phải', 'ok', 'oke') else None
     ws = EN_HOW_LONG.sub('', _en(text)).split()
     if not ws or len(ws) > 5:
         return None
