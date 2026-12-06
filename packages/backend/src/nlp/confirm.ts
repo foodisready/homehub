@@ -252,6 +252,16 @@ const NO = new Set(['no', 'n', 'nope', 'cancel', 'dont', 'stop', 'wrong', 'never
   '唔係', '唔系', '唔好', '唔使', '唔要', '唔啱', '錯', '错', '不', '不是', '不要', '不用', '别', '別', '取消']
   .map((w) => fold(w)));
 
+/** An answer said twice or more, once: "yes yes", "phai phai", 係係, 唔係唔係 (2026-12-06). */
+export function sayOnce(key: string): string {
+  const words = key.split(' ');
+  for (let size = 1; size <= words.length / 2; size++) {
+    if (words.length % size === 0 && words.every((w, i) => w === words[i % size])) return words.slice(0, size).join(' ');
+  }
+  // Characters, with no spaces between them: 係係, 好好好, 唔係唔係.
+  return words.length === 1 ? key.replace(/^(.+?)\1+$/u, '$1') : key;
+}
+
 /** Yes, no, or neither (then the message is a new command), for a reply to "Did you mean…?". */
 export function answerKind(text: string): 'yes' | 'no' | null {
   const key = fold(text)
@@ -259,7 +269,10 @@ export function answerKind(text: string): 'yes' | 'no' | null {
     .replace(/(?:啦|喇|呀|啊|吖|囉|咧|吧|了|嘅)+$/, '')
     .replace(/\s+(?:nhe|nha|a|di)$/, '')
     .trim().replace(/\s+/g, ' ');
-  return YES.has(key) ? 'yes' : NO.has(key) ? 'no' : null;
+  if (YES.has(key)) return 'yes';
+  if (NO.has(key)) return 'no';
+  const once = sayOnce(key);
+  return YES.has(once) ? 'yes' : NO.has(once) ? 'no' : null;
 }
 
 // "And" between two things: 同, 同埋, 和, 跟, 及, "and", "và", "&".

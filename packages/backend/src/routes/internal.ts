@@ -167,7 +167,8 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     return res.status(400).json({ error: '`text` is required', code: 'VALIDATION_ERROR' });
   }
   if (nameAlone === true) {
-    // "卓希床頭燈" alone: asked as a yes or no, "係咪要開卓希床頭燈？", the change it most likely needs. Not
+    // "卓希床頭燈", "đèn bếp" alone: asked as a yes or no, "係咪要開卓希床頭燈？", the change it most likely needs
+    // (off when any is on, on when all are off). Asked, not done, since the word for on or off was lost. Not
     // understood when that can't be guessed: the bridge then asks "on or off?" itself.
     const nameLang = (VOICE_LANGUAGES as readonly string[]).includes(String(lang)) ? (lang as VoiceLanguage) : 'en';
     const proposal = onOrOffProposal(text.trim(), nameLang);

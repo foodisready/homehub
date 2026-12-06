@@ -689,7 +689,7 @@ CONFIRMED = 'confirmed'
 
 def special_kind(text: str, lang: str, homehub: Commander) -> str | None:
     """A call for help or "cancel" (sos), or, while a reminder is waiting for one, a yes or no (ask)."""
-    if _confirming.get() and not fewer(text) and confirm.loose_kind(text, lang):
+    if _confirming.get() and not fewer(text) and confirm.loose_kind(text, lang, _confirm_verb.get()):
         return CONFIRMED
     return sos.kind(text, lang) or (ask.any_kind(text, lang, homehub) if getattr(homehub, 'asking', None) else None)
 
@@ -702,7 +702,7 @@ def special(text: str, lang: str, homehub: Commander, t0: float, where: str, jus
         return a
     # "Yes" just after HomeHub asked "Turn on …?": that question, before any reminder's.
     confirming = _confirming.get()
-    if confirming and not fewer(text) and (k := confirm.loose_kind(text, lang)):
+    if confirming and not fewer(text) and (k := confirm.loose_kind(text, lang, _confirm_verb.get())):
         t1 = time.monotonic()
         r = confirm.run(k, confirming, lang, homehub, text)
         if r is None:

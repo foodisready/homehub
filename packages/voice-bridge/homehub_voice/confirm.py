@@ -44,17 +44,26 @@ EN_NO = re.compile(r"^(?:no|nope|nah|cancel|don'?t|stop|wrong|never\s*mind|no\s+
 
 
 def _en(text: str) -> str:
-    return re.sub(r'\s+', ' ', re.sub(r"[^a-z' ]+", ' ', text.lower().replace('’', "'"))).strip()
+    """Lower case, letters only, a word said twice in a row once: "Yes, yes." is "yes"."""
+    plain = re.sub(r'\s+', ' ', re.sub(r"[^a-z' ]+", ' ', text.lower().replace('’', "'"))).strip()
+    return ' '.join(_once(plain.split()))
 
 
 def _once(words: list[str]) -> list[str]:
-    """A word said twice in a row once: "phải phải", "có có" (2026-12-06: "phải phải" wasn't taken as yes)."""
-    return [w for i, w in enumerate(words) if i == 0 or w != words[i - 1]]
+    """An answer said twice or more, once: "phải phải", "có có", 唔係唔係 (2026-12-06: "phải phải" wasn't taken as yes)."""
+    w = [x for i, x in enumerate(words) if i == 0 or x != words[i - 1]]
+    for size in range(1, len(w) // 2 + 1):
+        if len(w) % size == 0 and w == w[:size] * (len(w) // size):
+            return w[:size]
+    return w
 
 
 def _words(s: tuple[str, ...], particles: set[str]) -> tuple[str, ...]:
-    """Without particles anywhere (好呀，唔該 → 好 唔該), since none of the answers needs one."""
-    return tuple(x for x in s if x not in particles)
+    """Without particles anywhere (好呀，唔該 → 好 唔該), since none of the answers needs one, and said once:
+    係係 and 好好 are 係 and 好 (啱啱 stays: it's an answer of its own)."""
+    words = tuple(x for x in s if x not in particles)
+    once = tuple(_once(list(words)))
+    return words if words in YUE_YES else once
 
 
 def kind(text: str, lang: str) -> str | None:
@@ -97,12 +106,65 @@ EN_HOW_LONG = re.compile(r"(?:\s+for)?\s+(?:(?:\d+|an?|one|two|three|four|five|s
 VI_HOW_LONG = re.compile(r'(?:\s+trong)?(?:\s+(?:\d+|một|hai|ba|bốn|năm|lăm|sáu|bảy|tám|chín|mười|mươi|mốt|nửa)){1,3}\s+(?:phút|tiếng)$')
 
 
-def loose_kind(text: str, lang: str) -> str | None:
+# A sound before the answer: "à phải", "ờ có", 嗯係, "uh, yes" (2026-12-06).
+FILLERS = {'à', 'ờ', 'ừm', 'ơ', 'ồ', 'ô', 'uh', 'um', 'umm', 'oh', 'er', 'erm', 'hmm', 'ah', 'well'}
+ZH_FILLERS = '嗯呃哦噢誒欸啊'
+# The question's own word as the answer: "tắt đi", 熄啦, "turn it off" to "… turn off …?". Only with small words
+# around it: "tắt đèn phòng khách" names something else, and is a command of its own.
+VERB_WORDS = {
+    'on': {'vi': {'bật', 'mở'}, 'en': {'on'}, 'chars': '開开着著'},
+    'off': {'vi': {'tắt'}, 'en': {'off'}, 'chars': '熄閂关關'},
+}
+VI_SMALL = {'đi', 'nhé', 'nha', 'ạ', 'luôn', 'giùm', 'giúp', 'cho', 'tôi', 'mình', 'em', 'anh', 'chị', 'nó'} | {
+    'có', 'vâng', 'dạ', 'ừ', 'đúng', 'được', 'phải', 'ok', 'oke'}
+EN_SMALL = {'it', 'them', 'that', 'please', 'yes', 'yeah', 'yep', 'ok', 'okay', 'sure', 'turn', 'switch', 'go', 'ahead', 'now', 'just'}
+NEGATIONS = {'không', 'đừng', 'thôi', 'chưa', 'no', 'not', "don't", 'dont', 'never'}
+ZH_SMALL = set('啦喇呀吖吧了咗佢嘅啊囉嗎吗一下請请幫帮我唔該该麻煩烦你係系好是對对啱得的')
+
+
+def _without_fillers(text: str) -> str:
+    if yue.has_chinese(text):
+        return re.sub(rf'^[{ZH_FILLERS}\s，,。.]+', '', text.strip())
+    words = re.split(r'[\s,.!?]+', text.strip())
+    while words and words[0].lower().strip(" '") in FILLERS:
+        words = words[1:]
+    return ' '.join(words)
+
+
+def verb_answer(text: str, verb: str | None) -> bool:
+    """The question's own verb with only small words: "tắt đi", 熄啦, "turn it off"."""
+    if verb not in VERB_WORDS:
+        return False
+    v = VERB_WORDS[verb]
+    if yue.has_chinese(text):
+        bare = re.sub(r'[\s。，、.,!?！？]+', '', text)
+        if not any(c in bare for c in v['chars']) or any(c in bare for c in '唔不別别冇沒没'):
+            return False
+        return all(c in v['chars'] or c in ZH_SMALL for c in bare) and len(bare) <= 6
+    if vi.has_vietnamese(text):
+        ws = vi.words(text)
+        return (any(w in v['vi'] for w in ws) and not any(w in NEGATIONS for w in ws)
+                and all(w in v['vi'] or w in VI_SMALL for w in ws) and len(ws) <= 5)
+    ws = _en(text).split()
+    return (any(w in v['en'] for w in ws) and not any(w in NEGATIONS for w in ws)
+            and all(w in v['en'] or w in EN_SMALL for w in ws) and len(ws) <= 5)
+
+
+def loose_kind(text: str, lang: str, verb: str | None = None) -> str | None:
     """Straight after the question: a short answer that starts with yes or no ("yes, turn it on",
-    "không, cảm ơn", 好呀唔該), perhaps with how long after it. A longer sentence is a new command."""
+    "không, cảm ơn", 好呀唔該), perhaps with how long after it, maybe after a sound ("à phải", 嗯係), or the
+    question's own verb (`verb`: 'on' or 'off', "tắt đi" to "… tắt …?"). A longer sentence is a new command."""
+    if not text:
+        return None
     exact = kind(text, lang)
-    if exact or not text:
+    if exact:
         return exact
+    bare = _without_fillers(text)
+    if bare and bare != text.strip():
+        if (k := loose_kind(bare, lang, verb)):
+            return k
+    if verb_answer(text, verb):
+        return YES
     if yue.has_chinese(text):
         bare = ZH_HOW_LONG.sub('', re.sub(r'[\s。，、.,!?！？]+', '', text))
         if len(bare) > 6:
@@ -132,7 +194,15 @@ def loose_kind(text: str, lang: str) -> str | None:
 def asking(confirm_id: str, question: str) -> str:
     """Answer.asked for a question: its id, and 'on' or 'off' when it says "turn on" or "turn off"."""
     m = re.search(r'\bturn\s+(on|off)\b', question, re.I)
-    return f'{PREFIX}{confirm_id}' + (f'|{m.group(1).lower()}' if m else '')
+    found = m.group(1).lower() if m else None
+    # The same in HomeHub's other languages ("Có phải bạn muốn tắt …", 係咪要熄…, 要关掉…), for an answer that's
+    # the question's own verb.
+    if not found:
+        if re.search(r'muốn bật|係咪要開|要打开', question):
+            found = 'on'
+        elif re.search(r'muốn tắt|係咪要熄|要关掉', question):
+            found = 'off'
+    return f'{PREFIX}{confirm_id}' + (f'|{found}' if found else '')
 
 
 def parse(asked: str) -> tuple[str, str | None]:

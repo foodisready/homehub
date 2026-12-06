@@ -186,6 +186,74 @@ function roomLights(wanted: string, spoken: string, devices: NamedDevice[]): Nam
     && !isProtectedDevice(d as unknown as PowerDevice));
 }
 
+const AND_WORDS = new Set(['and', 'plus', 'also', 'và', 'với', 'cùng', '&']);
+/** Words around a name that don't change what's meant. */
+const FILLER_WORDS = new Set(['the', 'a', 'my', 'please', 'now', 'pls', 'thanks', 'thank', 'you', 'đi', 'nhé', 'nha', 'ạ', 'giùm', 'giúp', 'cho', 'tôi', 'mình', 'em', 'anh', 'chị', 'luôn']);
+/** Words that say when, whether or how long: never left out of a command. */
+const MEANING_WORDS = new Set([
+  'every', 'each', 'daily', 'at', 'in', 'on', 'for', 'until', 'till', 'after', 'before', 'when', 'whenever', 'if', 'unless',
+  'tomorrow', 'tonight', 'today', 'morning', 'afternoon', 'evening', 'night', 'sunset', 'sunrise', 'dusk', 'dawn',
+  'minute', 'minutes', 'hour', 'hours', 'second', 'seconds', 'am', 'pm', 'o\'clock', 'schedule', 'timer',
+  'not', "don't", 'dont', 'never', 'no', 'stop', 'is', 'are', 'was', 'were', 'what', 'why', 'how', 'which',
+  'đừng', 'không', 'chưa', 'mai', 'tối', 'sáng', 'chiều', 'đêm', 'phút', 'giờ', 'tiếng', 'lúc', 'khi', 'nếu', 'sau', 'trước',
+  'hàng', 'mỗi', 'hẹn', 'đến', 'tới', 'có',
+  // Another on or off word: "turn off, turn on …" said both.
+  'turn', 'switch', 'off', 'bật', 'tắt', 'mở', 'đóng',
+]);
+
+/**
+ * The home's name inside a longer one: "đèn bếp sầu riêng" (a word misheard after it, 2026-12-06) or
+ * "the kitchen lights please now" → "đèn bếp" and "kitchen lights". Only whole names count (a device's
+ * alias or nickname, a shared nickname, a room), never part of one, and only when every name in it means
+ * the same devices: "kitchen lights in the bedroom" names two things, so it's null. Null too when the
+ * whole name is already one.
+ */
+export function knownNameWithin(name: string): string | null {
+  const words = normalize(name).split(' ').filter(Boolean);
+  if (words.length < 2 || words.length > 12) return null;
+  // "Kitchen lights and the bedroom": two things asked for, so not just the one it knows.
+  if (words.some((w) => AND_WORDS.has(w)) || /[同和及跟]/.test(name)) return null;
+  const devices = getDb().prepare('SELECT * FROM devices').all() as NamedDevice[];
+  const rooms = new Set(devices.flatMap((d) => (typeof d.room === 'string' ? roomKeys(d.room) : [])));
+  // A guess only ever means lights and plugs: a room on its own takes in its thermostat and speaker ("turn on
+  // the kitchen like this" turned on Kitchen Thermostat and the Sonos, in the replay of 2026-12-06), and a
+  // camera, a garage door, the vacuum or a protected device is never guessed.
+  // (Cameras and garage doors are always protected; the vacuum, TVs, speakers and thermostats aren't lights.)
+  const safe = (d: NamedDevice) => !notALight(d as Parameters<typeof notALight>[0]) && !isProtectedDevice(d as unknown as PowerDevice);
+  const idsOf = (span: string): string | null => {
+    if (rooms.has(span) || ZH_ROOMS.some(([re]) => re.test(span))) return null;
+    const exact = devices.filter((d) => deviceNames(d).includes(span));
+    const found = exact.length ? exact : findDeviceGroup(span);
+    if (!found.length || !found.every(safe)) return null;
+    return found.map((d) => d.id).sort((a, b) => a - b).join(',');
+  };
+  if (idsOf(words.join(' '))) return null;
+  // Every span that's a name, then only those not inside a longer one.
+  const spans: { from: number; to: number; text: string; ids: string }[] = [];
+  for (let from = 0; from < words.length; from++) {
+    for (let to = from + 1; to <= words.length; to++) {
+      if (to - from === words.length) continue;
+      const text = words.slice(from, to).join(' ');
+      const ids = idsOf(text);
+      if (ids) spans.push({ from, to, text, ids });
+    }
+  }
+  const widest = spans.filter((s) => !spans.some((o) => o !== s && o.from <= s.from && o.to >= s.to && o.to - o.from > s.to - s.from));
+  if (!widest.length || new Set(widest.map((s) => s.ids)).size > 1) return null;
+  const best = widest.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a));
+  // What's left must be words no device's name uses ("sầu riêng", "please now"): "ceiling lights in the
+  // kitchen" isn't just "kitchen", the room, which would switch its thermostat and speaker too.
+  const vocabulary = new Set(devices.flatMap((d) => [...deviceNames(d), ...(typeof d.room === 'string' ? [normalize(d.room)] : [])])
+    .flatMap((n) => n.split(' ')));
+  const left = words.filter((_, i) => i < best.from || i >= best.to);
+  if (left.some((w) => vocabulary.has(w))) return null;
+  // And only a word or two misheard: "every day at sunset", "if it's dark", "đừng" or "lúc 7 giờ" change what's
+  // meant (when, whether), so they're left to the readers and the model that know them.
+  if (left.some((w) => MEANING_WORDS.has(w) || /\d/.test(w))) return null;
+  if (left.filter((w) => !FILLER_WORDS.has(w)).length > 2) return null;
+  return best.text;
+}
+
 /**
  * Resolve a spoken or typed name to one device. Models and people often drop
  * part of a name ("office lamp" for "My office lamp"), so a partial match of

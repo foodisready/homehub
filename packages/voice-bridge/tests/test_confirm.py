@@ -50,6 +50,13 @@ class KindTest(unittest.TestCase):
         for t in ['Không không', 'khong khong']:
             self.assertEqual(confirm.kind(t, 'vi'), confirm.NO, t)
 
+    def test_said_twice_in_every_language(self):
+        for t, lang in (('Yes, yes.', 'en'), ('yeah yeah', 'en'), ('係係', 'yue'), ('好好', 'yue'), ('係係係', 'yue'),
+                        ('啱啱', 'yue'), ('是是', 'zh'), ('对对', 'zh'), ('好好', 'zh')):
+            self.assertEqual(confirm.kind(t, lang), confirm.YES, t)
+        for t, lang in (('No no', 'en'), ('唔係唔係', 'yue'), ('不不', 'zh'), ('不是不是', 'zh')):
+            self.assertEqual(confirm.kind(t, lang), confirm.NO, t)
+
     def test_loose_straight_after(self):
         self.assertEqual(confirm.loose_kind('Yes, turn it on', 'en'), confirm.YES)
         self.assertEqual(confirm.loose_kind('No, leave it', 'en'), confirm.NO)
@@ -58,6 +65,33 @@ class KindTest(unittest.TestCase):
         self.assertEqual(confirm.loose_kind('Có, bật đi', 'vi'), confirm.YES)
         self.assertEqual(confirm.loose_kind('Phải, tắt đi', 'vi'), confirm.YES)
         self.assertIsNone(confirm.loose_kind('Phải không?', 'vi'))
+
+    def test_a_sound_before_the_answer(self):
+        for t, lang in (('À phải', 'vi'), ('ờ có', 'vi'), ('嗯係', 'yue'), ('呃，好呀', 'yue'), ('Uh, yes.', 'en'), ('oh yeah', 'en')):
+            self.assertEqual(confirm.loose_kind(t, lang), confirm.YES, t)
+        self.assertEqual(confirm.loose_kind('à không', 'vi'), confirm.NO)
+        self.assertEqual(confirm.loose_kind('嗯唔係', 'yue'), confirm.NO)
+
+    def test_the_questions_own_verb_is_a_yes(self):
+        # "Có phải bạn muốn tắt đèn bếp không?" answered "tắt đi" (2026-12-06).
+        for t, lang in (('tắt đi', 'vi'), ('Ừ, tắt đi nhé', 'vi'), ('tắt', 'vi'), ('熄啦', 'yue'), ('係，熄咗佢', 'yue'),
+                        ('关吧', 'zh'), ('Turn it off.', 'en'), ('yes, off', 'en'), ('off please', 'en')):
+            self.assertEqual(confirm.loose_kind(t, lang, 'off'), confirm.YES, t)
+        self.assertEqual(confirm.loose_kind('bật đi', 'vi', 'on'), confirm.YES)
+        self.assertEqual(confirm.loose_kind('開啦', 'yue', 'on'), confirm.YES)
+        # The other verb, a "don't", or another name: not a yes to this question.
+        for t, lang in (('bật đi', 'vi'), ('đừng tắt', 'vi'), ('唔好熄', 'yue'), ("don't turn it off", 'en'), ('turn it on', 'en'),
+                        ('tắt đèn phòng khách', 'vi'), ('熄客廳燈', 'yue'), ('turn off the porch light', 'en'), ('tắt hết', 'vi')):
+            self.assertNotEqual(confirm.loose_kind(t, lang, 'off'), confirm.YES, t)
+        # No verb known (an older question): as before.
+        self.assertIsNone(confirm.loose_kind('tắt đi', 'vi'))
+
+    def test_the_verb_is_kept_from_a_question_in_any_language(self):
+        self.assertEqual(confirm.parse(confirm.asking('a1', 'Có phải bạn muốn tắt đèn bếp không?')), ('a1', 'off'))
+        self.assertEqual(confirm.parse(confirm.asking('a2', '係咪要開卓希床頭燈？')), ('a2', 'on'))
+        self.assertEqual(confirm.parse(confirm.asking('a3', '要关掉厨房灯吗？')), ('a3', 'off'))
+        self.assertEqual(confirm.parse(confirm.asking('a4', 'Should I turn on Porch light?')), ('a4', 'on'))
+        self.assertEqual(confirm.parse(confirm.asking('a5', 'Có phải bạn muốn chạy Good night không?')), ('a5', None))
         self.assertEqual(confirm.loose_kind('Không, cảm ơn', 'vi'), confirm.NO)
         self.assertIsNone(confirm.loose_kind('Turn off the desk lamp in the office', 'en'))
         self.assertIsNone(confirm.loose_kind('Tell me what time it is', 'en'))
@@ -233,7 +267,8 @@ class PipelineTest(unittest.TestCase):
 
     def test_asking_and_parse(self):
         self.assertEqual(confirm.asking('c1', 'Should I turn off Hall Thermostat?'), 'confirm:c1|off')
-        self.assertEqual(confirm.asking('c1', '係咪要開Porch light？'), 'confirm:c1')
+        # Since 2026-12-06 the verb of a question in Cantonese, Mandarin or Vietnamese is kept too.
+        self.assertEqual(confirm.asking('c1', '係咪要開Porch light？'), 'confirm:c1|on')
         self.assertEqual(confirm.parse('confirm:c1|on'), ('c1', 'on'))
         self.assertEqual(confirm.parse('confirm:c1'), ('c1', None))
         self.assertEqual(confirm.parse('confirm:a|b'), ('a|b', None))
@@ -259,7 +294,7 @@ class PipelineTest(unittest.TestCase):
     def test_cantonese_miss_and_yes(self):
         hub = Hub()
         a = answer(AUDIO, True, Whisper(''), hub, Ears('yue', '個門口燈開大啲'))
-        self.assertEqual((a.reply, a.lang, a.asked), ('係咪要開Porch light？', 'yue', 'confirm:c1'))
+        self.assertEqual((a.reply, a.lang, a.asked), ('係咪要開Porch light？', 'yue', 'confirm:c1|on'))
         self.assertEqual(hub.sent[-1][2:], ('yue', True))
         b = answer(AUDIO, True, Whisper(''), hub, Ears('yue', '係呀'), asked=a.asked, prefer='yue')
         self.assertEqual(hub.answers, [('c1', 'yes')])

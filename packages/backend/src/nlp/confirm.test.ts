@@ -181,6 +181,9 @@ describe('Did you mean…?', () => {
       for (const yes of ['yes', 'Yes!', 'ok', 'yep', 'có', 'co', 'Vâng ạ', 'đúng rồi', 'Dạ', 'phải', 'Phẩy', '係', '係呀', '好', '是', '对', '對', '嗯']) assert.equal(c.answerKind(yes), 'yes', yes);
       for (const no of ['no', 'No.', 'nope', 'cancel', 'không', 'khong', 'sai', '唔係', '唔好', '不是', '不要', '取消']) assert.equal(c.answerKind(no), 'no', no);
       for (const other of ['turn on the kitchen', 'yes turn on the porch', 'bật đèn bếp', '開燈', '']) assert.equal(c.answerKind(other), null, other);
+      // Said twice or more (2026-12-06: "phải phải").
+      for (const yes of ['yes yes', 'Yes, yes!', 'phải phải', 'có có có', '係係', '好好', '是是', '对对']) assert.equal(c.answerKind(yes), 'yes', yes);
+      for (const no of ['no no', 'không không', '唔係唔係', '不不']) assert.equal(c.answerKind(no), 'no', no);
     });
 
     it('a yes switches, saves the words as a nickname, and the rules then act on them alone', async () => {

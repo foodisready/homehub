@@ -46,6 +46,10 @@ describe('findDeviceByName', () => {
     const add = db.prepare('INSERT INTO devices (alias, ip) VALUES (?, ?)');
     ['My office lamp', 'Long Lamp', 'Media long lamp', 'Main Valve', 'Kitchen lights']
       .forEach((alias, i) => add.run(alias, `10.0.0.${i + 1}`));
+    const named = db.prepare('INSERT INTO devices (alias, ip, nicknames, room) VALUES (?, ?, ?, ?)');
+    named.run('Kitchen ceiling lights', '10.1.0.1', '["đèn bếp","廚房燈"]', 'Kitchen');
+    named.run('Kitchen counter lights', '10.1.0.2', '["đèn bếp","廚房燈"]', 'Kitchen');
+    named.run('Bedroom lamp', '10.1.0.3', '[]', 'Bedroom');
   });
 
   after(() => {
@@ -135,8 +139,36 @@ describe('findDeviceByName', () => {
     assert.match(match.error, /not found/);
   });
 
+  it('finds the home’s name inside a longer one: a word misheard after it, or words around it', async () => {
+    const { knownNameWithin: within } = await import('./find-device');
+    // From the voice speaker, 2026-12-06: MỞ ĐÈN BẾP SẦU RIÊNG.
+    assert.equal(within('đèn bếp sầu riêng'), 'đèn bếp');
+    assert.equal(within('the bedroom lamp please now'), 'bedroom lamp');
+    // Two things named, the whole name already one, or no name in it: nothing.
+    assert.equal(within('đèn bếp and bedroom lamp'), null);
+    assert.equal(within('bedroom lamp and the kitchen'), null);
+    // Words of a device's name left over: more was meant than the room (Kitchen ceiling lights).
+    assert.equal(within('ceiling lights in the kitchen please'), null);
+    // When, whether or how long: never left out.
+    assert.equal(within('bedroom lamp every day at sunset'), null);
+    assert.equal(within('bedroom lamp if it is dark'), null);
+    assert.equal(within('đèn bếp lúc 7 giờ'), null);
+    assert.equal(within('đèn bếp sáng mai'), null);
+    // More than a word or two misheard: not a guess.
+    assert.equal(within('đèn bếp sầu riêng mùa hè ngon'), null);
+    // From the replay of real commands, 2026-12-06: a room alone is never the guess, nor two verbs.
+    assert.equal(within('the kitchen like this'), null);
+    assert.equal(within('kitchen line'), null);
+    assert.equal(within('turn on bedroom lamp'), null);
+    assert.equal(within('đèn bếp và phòng ngủ'), null);
+    assert.equal(within('bedroom lamp'), null);
+    assert.equal(within('sầu riêng'), null);
+    assert.equal(within('lights'), null);
+  });
+
   it('rejects an empty name instead of matching everything', () => {
     assert.ok('error' in find('   '));
     assert.ok('error' in find('my '));
   });
 });
+

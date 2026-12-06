@@ -3,7 +3,7 @@ import { isKind, kindOf, voicePolicy } from '../devices/kinds';
 import { answered, clockAfter, duration, joinAnd, say, type SaidMessage } from '../messages/say';
 import { offerToOpen } from './offers';
 import { reply } from './replies';
-import { findDeviceByName, findDeviceGroup, findScene, normalize, type NamedScene } from './find-device';
+import { findDeviceByName, findDeviceGroup, findScene, knownNameWithin, normalize, type NamedScene } from './find-device';
 import { getDb } from '../db';
 import type { ActionTaken } from './nlp.service';
 import { currentActivity, withActivity } from '../activity/activity';
@@ -429,6 +429,9 @@ export async function runPowerCommand(
   if ('error' in match) {
     if (cameraCommand) return null;
     if (!match.candidates) {
+      // "Mở đèn bếp sầu riêng": the verb is clear, and so is the home's name in it, with a word misheard after.
+      const within = knownNameWithin(command.name);
+      if (within) return runPowerCommand(`turn ${command.state ? 'on' : 'off'} ${within}${command.minutes ? ` for ${command.minutes} minutes` : ''}`);
       // "Turn on movie time" means the scene if no device has that name.
       const scene = command.state && !command.minutes ? findScene(command.name) : null;
       return scene ? runScene(scene) : null;

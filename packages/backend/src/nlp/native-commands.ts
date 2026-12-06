@@ -15,7 +15,7 @@
  */
 import { say, type SaidMessage } from '../messages/say';
 import { isGarageDoor, parseDuration, runPowerCommand, type ThermostatAsk } from './commands';
-import { findDeviceByName, findDeviceGroup, listDeviceNames, listSceneNames, normalize } from './find-device';
+import { findDeviceByName, findDeviceGroup, knownNameWithin, listDeviceNames, listSceneNames, normalize } from './find-device';
 import type { ActionTaken } from './nlp.service';
 import { getDb } from '../db';
 
@@ -395,6 +395,8 @@ export async function runNativeCommand(text: string): Promise<(Handled & { ask?:
   let name = homeName(command.name);
   // 客廳油畫燈: the room, then the nickname 油畫燈.
   if (command.lang !== 'vi') name = roomThenName(name) ?? name;
+  // "mở đèn bếp sầu riêng": the home's name in it, with a word misheard after, which isn't said back.
+  name = knownNameWithin(name) ?? name;
   // Vietnamese typed without accents is answered with them; Chinese keeps the characters typed.
   if (command.lang === 'vi') command.name = name;
   // "mở cửa ga-ra", "閂車房門": a garage door is closed (and never opened); anything else switched.
