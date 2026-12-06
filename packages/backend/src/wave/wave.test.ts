@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type Database from 'better-sqlite3';
-import { SseReader, gestureOf } from './sse';
+import { MAX_EVENT_BYTES, SseReader, SseTooLongError, gestureOf } from './sse';
 
 const TMP_BASE = fs.mkdtempSync(path.join(os.tmpdir(), 'homehub-wave-test-'));
 
@@ -25,6 +25,16 @@ describe('Reading the sensor’s event stream', () => {
       { event: 'ping', data: '{"a":1}' },
       { event: 'state', data: 'x\ny' },
     ]);
+  });
+
+  it('refuses an endless line or event instead of keeping it all', () => {
+    assert.throws(() => new SseReader().push('x'.repeat(MAX_EVENT_BYTES + 1)), SseTooLongError);
+    const r = new SseReader();
+    const line = `data: ${'y'.repeat(1000)}\n`;
+    assert.throws(() => { for (let i = 0; i < 100; i++) r.push(line); }, SseTooLongError);
+    // Normal events, one after another, never add up.
+    const ok = new SseReader();
+    for (let i = 0; i < 200; i++) assert.equal(ok.push(`event: ping\ndata: ${'z'.repeat(1000)}\n\n`).length, 1);
   });
 
   it('finds the gestures, and only them', () => {

@@ -5,12 +5,23 @@
  */
 export interface SseEvent { event: string; data: string }
 
+/**
+ * The most one event may hold. A sensor's events are well under 1 KB; anything at that address that
+ * sends more (an endless line, say) is refused rather than kept in memory.
+ */
+export const MAX_EVENT_BYTES = 64 * 1024;
+
+export class SseTooLongError extends Error {
+  constructor() { super(`An event from the sensor was over ${MAX_EVENT_BYTES} bytes`); }
+}
+
 export class SseReader {
   private buffer = '';
   private event = '';
   private data: string[] = [];
+  private dataLength = 0;
 
-  /** Takes the next chunk and returns the events it completed. */
+  /** Takes the next chunk and returns the events it completed. Throws SseTooLongError past MAX_EVENT_BYTES. */
   push(chunk: string): SseEvent[] {
     this.buffer += chunk;
     const out: SseEvent[] = [];
@@ -22,6 +33,7 @@ export class SseReader {
         if (this.data.length) out.push({ event: this.event || 'message', data: this.data.join('\n') });
         this.event = '';
         this.data = [];
+        this.dataLength = 0;
         continue;
       }
       if (line.startsWith(':')) continue;
@@ -29,8 +41,14 @@ export class SseReader {
       const field = colon < 0 ? line : line.slice(0, colon);
       const value = colon < 0 ? '' : line.slice(colon + 1).replace(/^ /, '');
       if (field === 'event') this.event = value;
-      else if (field === 'data') this.data.push(value);
+      else if (field === 'data') {
+        this.data.push(value);
+        this.dataLength += value.length + 1;
+        if (this.dataLength > MAX_EVENT_BYTES) throw new SseTooLongError();
+      }
     }
+    // A line still arriving.
+    if (this.buffer.length > MAX_EVENT_BYTES) throw new SseTooLongError();
     return out;
   }
 }

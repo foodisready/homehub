@@ -174,6 +174,8 @@ async function listen(link: Link): Promise<void> {
       link.status = 'unreachable';
     } finally {
       clearTimeout(idle);
+      // Closes the connection, whatever ended it (an event over the size limit, say).
+      ac.abort();
     }
     if (link.stopped) return;
     await new Promise<void>((resolve) => {
