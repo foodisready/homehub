@@ -1,0 +1,56 @@
+/**
+ * Reads a server-sent events stream (text/event-stream) as it arrives: the ESPHome web server's
+ * /events, which the wave sensor uses to say each gesture. Chunks can split a line or an event
+ * anywhere, so what's left over is kept for the next chunk.
+ */
+export interface SseEvent { event: string; data: string }
+
+export class SseReader {
+  private buffer = '';
+  private event = '';
+  private data: string[] = [];
+
+  /** Takes the next chunk and returns the events it completed. */
+  push(chunk: string): SseEvent[] {
+    this.buffer += chunk;
+    const out: SseEvent[] = [];
+    let nl: number;
+    while ((nl = this.buffer.search(/\r\n|\r|\n/)) >= 0) {
+      const line = this.buffer.slice(0, nl);
+      this.buffer = this.buffer.slice(nl + (this.buffer.startsWith('\r\n', nl) ? 2 : 1));
+      if (line === '') {
+        if (this.data.length) out.push({ event: this.event || 'message', data: this.data.join('\n') });
+        this.event = '';
+        this.data = [];
+        continue;
+      }
+      if (line.startsWith(':')) continue;
+      const colon = line.indexOf(':');
+      const field = colon < 0 ? line : line.slice(0, colon);
+      const value = colon < 0 ? '' : line.slice(colon + 1).replace(/^ /, '');
+      if (field === 'event') this.event = value;
+      else if (field === 'data') this.data.push(value);
+    }
+    return out;
+  }
+}
+
+export const GESTURES = ['swipe_right', 'swipe_left', 'hold'] as const;
+export type Gesture = typeof GESTURES[number];
+export const isGesture = (g: unknown): g is Gesture => (GESTURES as readonly unknown[]).includes(g);
+
+/**
+ * The gesture in one event from the sensor, or null. Gestures come as `state` events of the
+ * "Gesture" event entity with an `event_type`; the first one after connecting describes the
+ * entity and has none.
+ */
+export function gestureOf(e: SseEvent): Gesture | null {
+  if (e.event !== 'state') return null;
+  try {
+    const d = JSON.parse(e.data) as { id?: unknown; domain?: unknown; event_type?: unknown };
+    if (d.domain !== 'event' && !(typeof d.id === 'string' && d.id.startsWith('event'))) return null;
+    return isGesture(d.event_type) ? d.event_type : null;
+  } catch {
+    return null;
+  }
+}

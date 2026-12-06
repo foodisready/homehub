@@ -803,5 +803,26 @@ function migrate(db: Database.Database): void {
       y         REAL    NOT NULL,
       PRIMARY KEY (floor_id, room)
     );
+
+    -- Wave sensors (wave/wave.ts): a gesture sensor on the home network. password opens its web
+    -- server's event stream, where it says each gesture.
+    CREATE TABLE IF NOT EXISTS wave_sensors (
+      id              INTEGER PRIMARY KEY AUTOINCREMENT,
+      name            TEXT    NOT NULL,
+      host            TEXT    NOT NULL,
+      password        TEXT,
+      last_gesture    TEXT,
+      last_gesture_at TEXT,
+      created_at      TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+    -- What each gesture does: a device switched on, off or over (power 'on', 'off' or 'toggle'), or a scene.
+    CREATE TABLE IF NOT EXISTS wave_gestures (
+      sensor_id  INTEGER NOT NULL REFERENCES wave_sensors(id) ON DELETE CASCADE,
+      gesture    TEXT    NOT NULL,
+      device_id  INTEGER REFERENCES devices(id) ON DELETE CASCADE,
+      scene_id   INTEGER REFERENCES scenes(id) ON DELETE CASCADE,
+      power      TEXT,
+      PRIMARY KEY (sensor_id, gesture)
+    );
   `);
 }

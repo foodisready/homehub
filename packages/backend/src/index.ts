@@ -48,6 +48,7 @@ import { startRoombaUpdates } from './roomba/service';
 import { honeywellRouter } from './routes/honeywell';
 import { startHoneywell } from './honeywell/honeywell';
 import { motionEventsRouter, motionRouter } from './routes/motion';
+import { waveRouter } from './routes/wave';
 import { sensorsRouter } from './routes/sensors';
 import { firmwareApiRouter, firmwarePublicRouter } from './routes/firmware';
 import { floorsRouter } from './routes/floors';
@@ -83,6 +84,7 @@ import { getDb } from './db';
 import { refreshDevices, startPolling } from './kasa/device.cache';
 import { startPowerTimers } from './devices/power';
 import { startMotionRules } from './sensors/motion';
+import { startWaveSensors } from './wave/wave';
 import { seedAdminIfEmpty } from './auth/auth.service';
 import { applyHomeTimezone } from './home/home-settings';
 import { homeSettingsRouter } from './routes/home-settings';
@@ -175,6 +177,7 @@ app.use('/api/spotify',   spotifyRouter);
 app.use('/api/siri-keys', siriKeysRouter);
 app.use('/api/honeywell', requireAdmin, honeywellRouter);
 app.use('/api/motion',    requireAdmin, motionRouter);
+app.use('/api/wave',      requireAdmin, waveRouter);
 app.use('/api/sensors',   sensorsRouter);
 app.use('/api/firmware',  firmwareApiRouter);
 app.use('/api/notifications/settings', notificationSettingsRouter);
@@ -218,6 +221,7 @@ httpServer.listen(PORT, async () => {
   startRoombaUpdates();      // robot vacuums report what they're doing as it changes
   startPowerTimers();        // turn devices off when their timers end
   startMotionRules();        // turn lights off when a room has been empty long enough
+  startWaveSensors();        // listen for gestures over wave sensors
   startCameraWatch();        // save snapshots when Wyze cameras see motion
   startRing();               // Ring doorbell presses and motion, once someone signs in to Ring
   startIpCameras();          // motion from IP cameras added on the Cameras page

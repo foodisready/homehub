@@ -87,6 +87,11 @@ export function emitMotion(deviceId: number, occupied: boolean): void {
   _io?.emit('motion', { deviceId, occupied });
 }
 
+/** A hand made a gesture over a wave sensor: the Sensors page shows it as it happens. */
+export function emitWave(sensorId: number, gesture: string, at: string): void {
+  _io?.emit('wave', { sensorId, gesture, at });
+}
+
 /** A camera snapshot was saved (motion or manual). */
 export function emitCameraSnapshot(snapshot: { id: number; deviceId: number | null; cameraName: string; trigger: string; takenAt: string }): void {
   _io?.emit('camera:snapshot', snapshot);

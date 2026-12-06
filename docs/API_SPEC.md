@@ -401,6 +401,17 @@ Searches the network for Shelly Motion sensors. **200** `[{ "ip": "192.168.1.60"
 ### `GET /motion/:token/on` and `GET /motion/:token/off`
 Called by the sensor. The token is the auth, so these need no login. Returns `204`, or `404` for an unknown token.
 
+### `/api/wave` — `admin` only
+Wave sensors: a gesture sensor that says `swipe_right`, `swipe_left` or `hold`, and what each gesture does. HomeHub keeps the sensor's event stream (`GET http://<host>/events`, user `homehub` and the sensor's password) open, and runs the gesture's action on the active HomeHub only.
+
+- `GET /api/wave` lists sensors: `[{ "id": 1, "name": "Kitchen island", "host": "192.168.1.50", "hasPassword": true, "status": "connected", "lastGesture": "swipe_right", "lastGestureAt": "2026-12-06T21:04:57.000Z", "gestures": { "swipe_right": { "kind": "device", "deviceId": 4, "power": "on" }, "swipe_left": { "kind": "device", "deviceId": 4, "power": "off" }, "hold": null } }]`. `status` is `connecting`, `connected`, `unreachable` or `wrong-password`. The password is never returned.
+- `POST /api/wave` takes `{ name, host, password }`; `host` is an address or name, with an optional port. **201** with the sensor.
+- `PATCH /api/wave/:id` takes any of `{ name, host, password }`. A blank password keeps the saved one. A new address or password reconnects.
+- `PUT /api/wave/:id/gestures/:gesture` takes `{ deviceId, power }` (`power` is `on`, `off` or `toggle`), `{ sceneId }`, or `{}` for nothing. Protected devices are refused (`DEVICE_PROTECTED`). A scene runs as a schedule runs it: it never arms the alarm.
+- `DELETE /api/wave/:id` removes a sensor and its gestures.
+
+A gesture is sent to the app as the socket event `wave` `{ sensorId, gesture, at }`, and its switches are in Activity with source `wave` and the sensor's name as `detail`.
+
 **Response 200**
 ```json
 [

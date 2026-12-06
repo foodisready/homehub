@@ -37,6 +37,9 @@ export const BACKUP_TABLES = [
   // The dashboard's map: each floor's picture (base64 in the file), and where each room is on it.
   'floor_maps',
   'floor_pins',
+  // Wave sensors and what each gesture does.
+  'wave_sensors',
+  'wave_gestures',
 ] as const;
 type TableName = typeof BACKUP_TABLES[number];
 
@@ -92,9 +95,9 @@ function filePath(name: string): string {
   return path.join(backupDir(), name);
 }
 
-const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' ? 'floor_id' : 'id');
-/** The order rows are written in; a floor's pins have no id of their own. */
-const orderOf = (table: string) => (table === 'floor_pins' ? 'floor_id, room' : pkOf(table));
+const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' ? 'floor_id' : table === 'wave_gestures' ? 'sensor_id' : 'id');
+/** The order rows are written in; a floor's pins and a wave sensor's gestures have no id of their own. */
+const orderOf = (table: string) => (table === 'floor_pins' ? 'floor_id, room' : table === 'wave_gestures' ? 'sensor_id, gesture' : pkOf(table));
 
 function columns(db: Database.Database, table: string): Set<string> {
   return new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));

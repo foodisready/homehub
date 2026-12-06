@@ -107,6 +107,12 @@ export class SocketService implements OnDestroy {
     return () => this.socket?.off('motion', callback);
   }
 
+  /** A hand made a gesture over a wave sensor. */
+  onWave(callback: (event: { sensorId: number; gesture: string; at: string }) => void): () => void {
+    this.socket?.on('wave', callback);
+    return () => this.socket?.off('wave', callback);
+  }
+
   /** A camera snapshot was saved. */
   onCameraSnapshot(callback: (event: { id: number; deviceId: number | null; cameraName: string; trigger: string; takenAt: string }) => void): () => void {
     this.socket?.on('camera:snapshot', callback);

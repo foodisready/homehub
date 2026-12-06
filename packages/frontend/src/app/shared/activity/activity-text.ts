@@ -1,7 +1,7 @@
 /** Turning Activity entries into plain words, shared by the Activity page and the dashboard. */
 
 export type ActivitySource =
-  | 'app' | 'scene' | 'schedule' | 'timer' | 'motion' | 'chat' | 'voice' | 'assistant' | 'shutoff' | 'away' | 'linked' | 'outside' | 'homehub';
+  | 'app' | 'scene' | 'schedule' | 'timer' | 'motion' | 'wave' | 'chat' | 'voice' | 'assistant' | 'shutoff' | 'away' | 'linked' | 'outside' | 'homehub';
 
 export interface LastChange {
   state: boolean;
@@ -31,7 +31,7 @@ export function actionWord(driverType: string | null, state: boolean): string {
   return state ? 'turned on' : 'turned off';
 }
 
-const VIA: Partial<Record<ActivitySource, string>> = { chat: 'from Chat', voice: 'by voice', app: 'in the app', assistant: 'by the AI assistant', schedule: 'on a schedule' };
+const VIA: Partial<Record<ActivitySource, string>> = { chat: 'from Chat', voice: 'by voice', app: 'in the app', assistant: 'by the AI assistant', schedule: 'on a schedule', wave: 'by a wave' };
 
 /** What caused it, e.g. "by schedule Evening", "outside HomeHub", "by alice". */
 export function causeText(c: Pick<LastChange, 'source' | 'detail' | 'via' | 'userName'>): string {
@@ -42,6 +42,7 @@ export function causeText(c: Pick<LastChange, 'source' | 'detail' | 'via' | 'use
     case 'schedule': return c.detail ? `by schedule ${c.detail}` : 'by a schedule';
     case 'timer': return 'when its timer ended';
     case 'motion': return c.detail ? `by motion (${c.detail})` : 'by motion';
+    case 'wave': return c.detail ? `by a wave (${c.detail})` : 'by a wave';
     case 'chat': return `from Chat${who}`;
     case 'voice': return 'by voice';
     case 'assistant': return 'by the AI assistant';

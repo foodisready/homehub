@@ -20,6 +20,7 @@ export type ActivitySource =
   | 'shutoff'    // automatic water shutoff
   | 'away'       // Away mode: lived-in lights, resumed cameras
   | 'linked'     // Apple Home, Google Home or Alexa, through the Matter bridge; detail names which
+  | 'wave'       // a gesture over a wave sensor; detail names the sensor
   | 'outside'    // a wall switch, the device's own app, or anything else
   | 'homehub';   // HomeHub itself, with no more specific cause
 

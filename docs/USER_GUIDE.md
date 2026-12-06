@@ -54,6 +54,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 - [Motion lights](#motion-lights)
   - [Several lights from one sensor](#several-lights-from-one-sensor)
   - [Only when it's dark](#only-when-its-dark)
+- [Wave sensors](#wave-sensors)
 - [Protected devices](#protected-devices)
 - [Backups](#backups)
   - [Moving to another HomeHub](#moving-to-another-homehub)
@@ -946,6 +947,31 @@ This only stops motion turning the light on. The light still turns off after no 
 After the sensor detects motion, it ignores new motion for about a minute. If you turn the light off in HomeHub during that time, HomeHub resets the sensor so your next movement counts, usually within about 5 seconds. A wall switch can't do this, so wait about a minute before motion will turn the light back on.
 
 A light on a keep-on timer stays on, and protected devices can't be used. If a sensor's battery runs out, HomeHub isn't told, so the light still turns off after the set time. If HomeHub moves to a new address, select **Connect sensor** again.
+
+## Wave sensors
+
+A wave sensor switches a light or runs a scene when you wave your hand over it, like a touchless tap. It's a small infrared gesture sensor on an ESP32 board running HomeHub's wave sensor firmware, powered over USB and connected to your Wi-Fi. It has no camera: it only sees a hand a few centimetres away.
+
+It knows three gestures, made 3–5 cm above the sensor without touching it:
+
+- **Swipe left to right**: pass your flat hand across it at a normal wiping speed.
+- **Swipe right to left**.
+- **Hold your hand over it**: come down from above, keep still for about two seconds, then lift straight up.
+
+Swipes toward or away from you aren't read reliably, so they aren't used.
+
+To set one up:
+
+1. Open **Sensors**, and under **Wave sensors** select **+ Add wave sensor**.
+2. Enter a name, the sensor's address on your network (like `192.168.1.50`) and its password, which was set when its firmware was made.
+3. For each gesture, choose a light or device and **Turn on**, **Turn off** or **On or off**, or a scene to run, or **Does nothing**.
+
+Make a gesture and it shows on the sensor's card as **Last gesture**, so you can try each one. Each switch appears in **Activity** as "by a wave" with the sensor's name.
+
+- A scene run by a wave never arms the alarm.
+- Gestures still work while automations are paused (**Settings → Preferences**), because a wave is someone's own action. A backup HomeHub shows them but doesn't act on them.
+- Protected devices can't be chosen.
+- **Can't reach it** means HomeHub can't connect: check the sensor has power and its address is right. **It refused the password** means the password is wrong: enter it again under **Sensor address and password**.
 
 ## Protected devices
 

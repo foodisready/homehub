@@ -5,7 +5,7 @@ import { KEEP_DAYS, keepDays, listActivity, setKeepDays, type ActivitySource } f
 /** Activity: device changes and their causes. Anyone signed in can read it. */
 export const activityRouter = Router();
 
-const SOURCES: ActivitySource[] = ['app', 'scene', 'schedule', 'timer', 'motion', 'chat', 'voice', 'assistant', 'shutoff', 'away', 'linked', 'outside', 'homehub'];
+const SOURCES: ActivitySource[] = ['app', 'scene', 'schedule', 'timer', 'motion', 'wave', 'chat', 'voice', 'assistant', 'shutoff', 'away', 'linked', 'outside', 'homehub'];
 
 // GET /api/activity?deviceId=&room=&source=&kind=&before=&limit=
 activityRouter.get('/', (req: Request, res: Response) => {
