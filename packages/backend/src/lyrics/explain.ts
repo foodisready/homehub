@@ -46,9 +46,9 @@ Explain the given line only. Never quote, add or complete any other lyrics.
 
 - translation: what the line means, written naturally as a person would say it, not word for word. If the line is already in the language asked for, say it again in plain everyday words instead.
 - words: up to 4 words or short phrases from the line that a learner may not know, each copied exactly as written in the line, with a meaning of a few words. Leave out the easy ones; an empty list is fine.
-- note: one short sentence on slang, an idiom, wordplay or a cultural reference in the line, if there is one; otherwise an empty string.
+- note: one short sentence on slang, an idiom, wordplay or a cultural reference in the line. Most lines have none: then the note is an empty string. Never write a note saying there is none, and never just repeat the translation.
 
-Write the translation, the meanings and the note in the language asked for.`;
+Write everything you write (the translation, every meaning and the note) in the language asked for, even when the line is in another language. Only the words copied from the line stay as they are.`;
 
 const SCHEMA = {
   type: 'object',
@@ -104,7 +104,7 @@ export async function explainLine(q: LineAsked, who: string, opts: { client?: Cl
     q.before ? `Line before: ${q.before}` : null,
     `Line to explain: ${q.line}`,
     q.after ? `Line after: ${q.after}` : null,
-    `Explain it in ${IN_LANGUAGE[q.lang]}.`,
+    `Write the translation, every meaning and the note in ${IN_LANGUAGE[q.lang]}.`,
   ].filter(Boolean).join('\n');
 
   let res: any;

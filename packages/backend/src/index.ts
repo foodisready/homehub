@@ -2,6 +2,12 @@ import dotenv from 'dotenv';
 import { lyricsRouter } from './routes/lyrics';
 import { messagesRouter } from './routes/messages';
 import path from 'path';
+import net from 'net';
+// Connections to the internet (Claude, lyrics, Spotify…): Node tries each of a name's addresses for only
+// 250 ms before the next. The first connection from the box often takes longer than that, and with no IPv6
+// route the IPv6 try fails at once, so the call failed ("Couldn't reach Anthropic", 2026-12-05). A few
+// seconds each, as before Node raced them.
+net.setDefaultAutoSelectFamilyAttemptTimeout(3000);
 // Repo root .env is two levels up from packages/backend/
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 

@@ -137,7 +137,7 @@ describe('Lyrics: a line explained', () => {
     assert.deepEqual(got, { translation: 'All my life’s effort, wasted', note: null, words: [
       { text: '枉費', sound: 'wong2 fai3', meaning: 'wasted (effort)' }, { text: '一生', sound: 'jat1 sang1', meaning: 'a lifetime' },
     ] });
-    assert.match(bodies[0].messages[0].content, /Line to explain: 枉費我一生的努力[\s\S]*Explain it in English\./);
+    assert.match(bodies[0].messages[0].content, /Line to explain: 枉費我一生的努力[\s\S]*Write the translation, every meaning and the note in English\./);
     assert.equal(bodies[0].output_config.format.type, 'json_schema');
     await e.explainLine(asked, 'user:1', { client });
     assert.equal(bodies.length, 1, 'the same line again is kept, not asked again');
