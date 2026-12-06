@@ -93,3 +93,60 @@ describe('Chat: show the lyrics', () => {
     assert.equal(await q.runLyricsQuestion('turn on the kitchen light', 'user:1'), null);
   });
 });
+
+describe('Lyrics: how to say each character', () => {
+  it('gives Jyutping or pinyin a character at a time, from the words around it, nothing for letters', async () => {
+    const { soundsOf } = await import('./sounds');
+    assert.deepEqual(soundsOf('我哋行過長街 ok', 'jyutping'), ['ngo5', 'dei6', 'haang4', 'gwo3', 'coeng4', 'gaai1', null, null, null]);
+    assert.deepEqual(soundsOf('银行行长', 'pinyin'), ['yín', 'háng', 'háng', 'zhǎng'], 'a character with two readings, read by the word');
+    assert.deepEqual(soundsOf('Good Riddance', 'pinyin'), Array(13).fill(null));
+  });
+
+  it('works Jyutping out from traditional characters, pinyin from the original, for the lyrics as shown', async () => {
+    const { soundsFor, hasSounds } = await import('./sounds');
+    const original = { title: 'x', artist: 'y', synced: [{ at: 0, text: '总有你鼓励' }], plain: '总有你\nla la', instrumental: false, source: 'LRCLIB' as const };
+    const traditional = { ...original, synced: [{ at: 0, text: '總有你鼓勵' }], plain: '總有你\nla la' };
+    assert.deepEqual(soundsFor(original, traditional, 'jyutping', () => traditional), {
+      kind: 'jyutping', synced: [['zung2', 'jau5', 'nei5', 'gu2', 'lai6']], plain: [['zung2', 'jau5', 'nei5'], [null, null, null, null, null]],
+    });
+    assert.deepEqual(soundsFor(original, original, 'pinyin', () => traditional).synced, [['zǒng', 'yǒu', 'nǐ', 'gǔ', 'lì']]);
+    assert.equal(hasSounds(original), true);
+    assert.equal(hasSounds({ ...original, synced: [{ at: 0, text: 'Another turning point' }], plain: null }), false);
+  });
+});
+
+describe('Lyrics: a line explained', () => {
+  const asked = { title: '總有你鼓勵', artist: '譚詠麟', line: '枉費我一生的努力', before: null, after: null, lang: 'en' as const, sounds: 'jyutping' as const };
+  const answer = (o: object, stop = 'end_turn') => ({ stop_reason: stop, usage: { input_tokens: 300, output_tokens: 80 }, content: [{ type: 'text', text: JSON.stringify(o) }] });
+
+  it('needs Claude', async () => {
+    const e = await import('./explain');
+    e.forgetExplanations();
+    await assert.rejects(e.explainLine(asked), (err: unknown) => err instanceof e.ExplainError && err.reason === 'no_claude');
+  });
+
+  it('gives the meaning, the words that are really in the line with their sounds, and keeps the answer', async () => {
+    const e = await import('./explain');
+    e.forgetExplanations();
+    const bodies: any[] = [];
+    const client = { messages: { create: async (b: any) => { bodies.push(b); return answer({
+      translation: 'All my life’s effort, wasted', note: '',
+      words: [{ text: '枉費', meaning: 'wasted (effort)' }, { text: '一生', meaning: 'a lifetime' }, { text: '鼓勵', meaning: 'not in this line' }],
+    }); } } };
+    const got = await e.explainLine(asked, { client });
+    assert.deepEqual(got, { translation: 'All my life’s effort, wasted', note: null, words: [
+      { text: '枉費', sound: 'wong2 fai3', meaning: 'wasted (effort)' }, { text: '一生', sound: 'jat1 sang1', meaning: 'a lifetime' },
+    ] });
+    assert.match(bodies[0].messages[0].content, /Line to explain: 枉費我一生的努力[\s\S]*Explain it in English\./);
+    assert.equal(bodies[0].output_config.format.type, 'json_schema');
+    await e.explainLine(asked, { client });
+    assert.equal(bodies.length, 1, 'the same line again is kept, not asked again');
+  });
+
+  it('says it couldn’t when Claude declines', async () => {
+    const e = await import('./explain');
+    e.forgetExplanations();
+    const client = { messages: { create: async () => answer({}, 'refusal') } };
+    await assert.rejects(e.explainLine({ ...asked, lang: 'yue' }, { client }), (err: unknown) => err instanceof e.ExplainError && err.reason === 'failed');
+  });
+});

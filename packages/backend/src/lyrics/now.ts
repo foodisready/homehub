@@ -12,6 +12,7 @@ import { getVoiceSettings } from '../system/voice-bridge';
 import { hasChinese } from '../language/lang';
 import { isSimplified, toTraditional } from '../language/traditional';
 import { findLyrics, type LyricLine, type Lyrics } from './lrclib';
+import { defaultSoundKind, hasSounds, soundsFor, type SoundKind, type Sounds } from './sounds';
 
 export interface Playing {
   where: string;
@@ -103,9 +104,21 @@ function inTraditional(l: Lyrics): Lyrics {
   return { ...l, title: toTraditional(l.title), artist: toTraditional(l.artist), synced: l.synced?.map(line) ?? null, plain: l.plain ? toTraditional(l.plain) : null };
 }
 
-/** The lyrics of what's playing, in the script to show; `lyrics` is null when LRCLIB doesn't have them. */
-export async function lyricsOf(song: Playing, asked?: Script): Promise<{ song: Playing; lyrics: Lyrics | null; script: Script; convertible: boolean }> {
+/**
+ * The lyrics of what's playing, in the script to show; `lyrics` is null when LRCLIB doesn't have them.
+ * `sounds`: how each Chinese character is said (lyrics/sounds.ts), as asked, else the household's way;
+ * 'off' for none. `soundsOffered`: the lyrics have Chinese in them, so there's a choice to offer.
+ */
+export async function lyricsOf(song: Playing, asked?: Script, sounds?: SoundKind | 'off'): Promise<{
+  song: Playing; lyrics: Lyrics | null; script: Script; convertible: boolean; sounds: Sounds | null; soundsOffered: boolean;
+}> {
   const found = await findLyrics({ title: song.title, artist: song.artist, album: song.album, durationS: song.durationS });
   const { script, convertible } = scriptFor(song, found, asked);
-  return { song, lyrics: found && script === 'traditional' ? inTraditional(found) : found, script, convertible };
+  const lyrics = found && script === 'traditional' ? inTraditional(found) : found;
+  const soundsOffered = hasSounds(found);
+  const kind = sounds === 'off' || !found || !soundsOffered ? null : sounds ?? defaultSoundKind(found);
+  return {
+    song, lyrics, script, convertible, soundsOffered,
+    sounds: kind && found && lyrics ? soundsFor(found, lyrics, kind, () => inTraditional(found)) : null,
+  };
 }

@@ -23,4 +23,23 @@ export const lyricsArea = {
     en: 'The lyrics service isn’t answering right now. Try again in a moment.', yue: '歌詞服務而家冇回應，等陣再試吓。',
     zh: '歌词服务现在没有响应，请稍后再试。', vi: 'Dịch vụ lời bài hát hiện không trả lời. Hãy thử lại sau.',
   },
+  'lyrics.explain.no_claude': {
+    en: 'Explaining a line needs Claude. An admin can add the household’s Anthropic key in Settings → AI for Chat and voice.',
+    yue: '解釋歌詞要用Claude。管理員可以喺「Settings → AI for Chat and voice」加入屋企嘅Anthropic密鑰。',
+    zh: '解释歌词需要Claude。管理员可以在“Settings → AI for Chat and voice”中添加家里的Anthropic密钥。',
+    vi: 'Cần Claude để giải thích lời bài hát. Quản trị viên có thể thêm khóa Anthropic của gia đình trong Settings → AI for Chat and voice.',
+    note: 'The lyrics card: a line is tapped but no Claude key is saved',
+  },
+  'lyrics.explain.over_limit': {
+    en: 'This month’s Claude limit is used up, so lines can’t be explained until next month.',
+    yue: '今個月嘅Claude用量上限已經用晒，下個月先可以再解釋歌詞。',
+    zh: '本月的Claude用量上限已经用完，下个月才能再解释歌词。',
+    vi: 'Đã dùng hết hạn mức Claude của tháng này, nên không thể giải thích lời bài hát cho đến tháng sau.',
+  },
+  'lyrics.explain.failed': {
+    en: 'Claude couldn’t explain that line just now. Try again in a moment.',
+    yue: 'Claude暫時解釋唔到呢句，等陣再試吓。',
+    zh: 'Claude暂时无法解释这一句，请稍后再试。',
+    vi: 'Claude chưa giải thích được câu này. Hãy thử lại sau.',
+  },
 } as const satisfies Record<string, Entry>;
