@@ -461,7 +461,7 @@ HomeHub switches cameras through your Wyze account, using the sign-in you saved,
 
 ### Snapshots
 
-Select **Snapshot** to save a picture yourself. Snapshots appear on the Cameras page's **Snapshots** tab, newest first, and you can filter them by camera. Tap one to see it full size, then swipe left for older pictures and right for newer ones; on a computer, use the arrow keys. They're saved as JPG files in HomeHub's data folder, under `snapshots/<camera>/<date>/`, and deleted after 30 days, which administrators can change on the **Setup** tab.
+Select **Snapshot** to save a picture yourself. Snapshots appear on the Cameras page's **Snapshots** tab, newest first, and you can filter them by camera. Tap one to see it full size, then swipe left for older pictures and right for newer ones; on a computer, use the arrow keys. To look closer, pinch the picture or double-tap where you want to see (on a computer, double-click), then drag to move around; double-tap again, or pinch back, for the whole picture. Swiping to the next picture works again once it's back to normal size. They're saved as JPG files in HomeHub's data folder, under `snapshots/<camera>/<date>/`, and deleted after 30 days, which administrators can change on the **Setup** tab.
 
 To send pictures to someone, open one and select **Share**, or select **Select** above the snapshots, tap the pictures you want (up to 20) and select **Share**. Your phone's own share menu opens, for Messages, email, Photos and so on. The pictures go only where you send them.
 

@@ -466,7 +466,8 @@ const SEEN_KEY = 'homehub.cameras.seenSnapshot';
     }
 
     @if (shot(); as s) {
-      <div class="lightbox" (click)="closeShot()">
+      <!-- Pinching here zooms the picture (the swiper), never the page behind. -->
+      <div class="lightbox" data-own-pinch (click)="closeShot()">
         <div class="lightbox-frame" (click)="$event.stopPropagation()" role="dialog" [attr.aria-label]="'Snapshot from ' + s.cameraName">
           <div class="lightbox-bar">
             <span><strong>{{ s.cameraName }}</strong> · {{ dateTime(s.takenAt) }}{{ triggerText(s) }}</span>

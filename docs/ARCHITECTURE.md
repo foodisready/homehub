@@ -57,7 +57,7 @@
 - Communicates with backend via REST and Socket.io
 - Auth: JWT stored in `httpOnly` cookie via Angular `HttpInterceptor`
 - Views: Dashboard · Chat · Schedules · Energy · Settings
-- Pinch zooms the page content only (`core/content-zoom.ts`, CSS `zoom` on the routed content, 100–175%, kept per device): the browser's own pinch-zoom is off (viewport `maximum-scale=1`, Safari's gesture events), so the bottom tab bar stays put. Areas with their own pinch are marked `data-own-pinch` (the floor map, room tiles, cameras, and the lyrics, which pinch to size their own text).
+- Pinch zooms the page content only (`core/content-zoom.ts`, CSS `zoom` on the routed content, 100–175%, kept per device): the browser's own pinch-zoom is off (viewport `maximum-scale=1`, Safari's gesture events), so the bottom tab bar stays put. Areas with their own pinch are marked `data-own-pinch` (the floor map, room tiles, cameras, the snapshot viewer, and the lyrics, which pinch to size their own text). The snapshot viewer (`features/cameras/snapshot-swiper.component.ts`, math in `snapshot-zoom.ts`) zooms the picture showing up to 5×: pinch, double tap or double-click, trackpad pinch; zoomed, one finger or the mouse moves around it instead of swiping, and each picture starts at 1×.
 
 ### `backend` — Node.js v24 / Express
 
