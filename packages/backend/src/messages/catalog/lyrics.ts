@@ -36,6 +36,19 @@ export const lyricsArea = {
     zh: '本月的Claude用量上限已经用完，下个月才能再解释歌词。',
     vi: 'Đã dùng hết hạn mức Claude của tháng này, nên không thể giải thích lời bài hát cho đến tháng sau.',
   },
+  'lyrics.explain.too_many': {
+    en: 'That’s a lot of lines explained this hour. Try again a little later.',
+    yue: '呢個鐘頭已經解釋咗好多句，遲啲再試吓。',
+    zh: '这一小时已经解释了很多句，请稍后再试。',
+    vi: 'Giờ này đã giải thích rất nhiều câu. Hãy thử lại sau một lúc.',
+    note: 'Each person may have a set number of new lines explained by Claude an hour, so the household key can’t be run up',
+  },
+  'lyrics.explain.song_changed': {
+    en: 'The song has changed. Tap a line of the new one.',
+    yue: '已經轉咗歌，揀新歌嘅一句再試吓。',
+    zh: '歌曲已经换了，请点新歌的一句。',
+    vi: 'Bài hát đã đổi. Hãy chạm vào một câu của bài mới.',
+  },
   'lyrics.explain.failed': {
     en: 'Claude couldn’t explain that line just now. Try again in a moment.',
     yue: 'Claude暫時解釋唔到呢句，等陣再試吓。',

@@ -6,8 +6,10 @@
  * `sounds=jyutping|pinyin|off` how each Chinese character is said, over it (lyrics/sounds.ts).
  * 404 when nothing is playing there.
  *
- * POST /api/lyrics/explain  { title, artist?, line, before?, after?, lang, sounds? }
- * One line explained by Claude in `lang` (lyrics/explain.ts). 409 when there's no Claude to ask.
+ * POST /api/lyrics/explain  { device? | spotify?, script?, title, index, lang, sounds? }
+ * Line `index` of what's playing there explained by Claude in `lang` (lyrics/explain.ts): the line is taken
+ * from its lyrics here, so only song lines reach Claude. 409 when there's no Claude to ask or the song changed,
+ * 429 past a person's hourly cap.
  */
 import { Router, type Request, type Response } from 'express';
 import { lyricsOf, playingOnSonos, playingOnSpotify } from '../lyrics/now';
@@ -40,21 +42,40 @@ lyricsRouter.get('/now', async (req: Request, res: Response) => {
   }
 });
 
-const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null);
+/** Where to look for what's playing, as GET /now takes it. */
+async function playingFor(req: Request, where: Record<string, unknown>) {
+  if (where['spotify']) return playingOnSpotify(Number(req.user!.sub));
+  const device = where['device'] !== undefined && where['device'] !== null ? Number(where['device']) : undefined;
+  if (device !== undefined && !Number.isInteger(device)) return null;
+  return playingOnSonos(device);
+}
 
+/** The nearest line with words before (-1) or after (1) line i. */
+function beside(lines: string[], i: number, dir: 1 | -1): string | null {
+  for (let k = i + dir; k >= 0 && k < lines.length; k += dir) if (lines[k].trim()) return lines[k].trim();
+  return null;
+}
+
+// Only lines of what's playing, taken from its lyrics here: never text sent to be passed on to Claude.
 lyricsRouter.post('/explain', async (req: Request, res: Response) => {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const lang = (LANGS as readonly unknown[]).includes(b['lang']) ? b['lang'] as Lang : null;
-  const title = text(b['title'], 300), line = text(b['line'], 400);
-  if (!lang || !title || !line) return res.status(400).json({ error: 'title, line and lang (en, yue, zh or vi) are needed', code: 'VALIDATION_ERROR' });
+  const index = typeof b['index'] === 'number' && Number.isInteger(b['index']) && b['index'] >= 0 ? b['index'] : null;
+  if (!lang || index === null || typeof b['title'] !== 'string') return res.status(400).json({ error: 'title, index and lang (en, yue, zh or vi) are needed', code: 'VALIDATION_ERROR' });
   const sounds = (SOUND_KINDS as readonly unknown[]).includes(b['sounds']) ? b['sounds'] as SoundKind : null;
+  const script = b['script'] === 'original' || b['script'] === 'traditional' ? b['script'] : undefined;
   try {
-    const explained = await explainLine({ title, artist: text(b['artist'], 300), line, before: text(b['before'], 400), after: text(b['after'], 400), lang, sounds });
+    const song = await playingFor(req, b);
+    const { lyrics } = song ? await lyricsOf(song, script, 'off') : { lyrics: null };
+    const lines = lyrics?.synced ? lyrics.synced.map((l) => l.text) : lyrics?.plain?.split('\n') ?? [];
+    const line = lines[index]?.trim();
+    if (!lyrics || lyrics.title !== b['title'] || !line) return res.status(409).json({ error: say('lyrics.explain.song_changed', lang), code: 'SONG_CHANGED' });
+    const explained = await explainLine({ title: lyrics.title, artist: lyrics.artist || null, line, before: beside(lines, index, -1), after: beside(lines, index, 1), lang, sounds }, `user:${req.user!.sub}`);
     res.json({ line, lang, ...explained });
   } catch (err) {
     const reason = err instanceof ExplainError ? err.reason : 'failed';
     if (reason === 'failed') logger.warn({ err: (err as Error).message }, 'Lyrics line not explained');
-    const id = reason === 'no_claude' ? 'lyrics.explain.no_claude' : reason === 'over_limit' ? 'lyrics.explain.over_limit' : 'lyrics.explain.failed';
-    res.status(reason === 'failed' ? 503 : 409).json({ error: say(id, lang), code: reason.toUpperCase() });
+    const id = ({ no_claude: 'lyrics.explain.no_claude', over_limit: 'lyrics.explain.over_limit', too_many: 'lyrics.explain.too_many', failed: 'lyrics.explain.failed' } as const)[reason];
+    res.status(reason === 'failed' ? 503 : reason === 'too_many' ? 429 : 409).json({ error: say(id, lang), code: reason.toUpperCase() });
   }
 });

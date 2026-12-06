@@ -122,7 +122,7 @@ describe('Lyrics: a line explained', () => {
   it('needs Claude', async () => {
     const e = await import('./explain');
     e.forgetExplanations();
-    await assert.rejects(e.explainLine(asked), (err: unknown) => err instanceof e.ExplainError && err.reason === 'no_claude');
+    await assert.rejects(e.explainLine(asked, 'user:1'), (err: unknown) => err instanceof e.ExplainError && err.reason === 'no_claude');
   });
 
   it('gives the meaning, the words that are really in the line with their sounds, and keeps the answer', async () => {
@@ -133,13 +133,13 @@ describe('Lyrics: a line explained', () => {
       translation: 'All my life’s effort, wasted', note: '',
       words: [{ text: '枉費', meaning: 'wasted (effort)' }, { text: '一生', meaning: 'a lifetime' }, { text: '鼓勵', meaning: 'not in this line' }],
     }); } } };
-    const got = await e.explainLine(asked, { client });
+    const got = await e.explainLine(asked, 'user:1', { client });
     assert.deepEqual(got, { translation: 'All my life’s effort, wasted', note: null, words: [
       { text: '枉費', sound: 'wong2 fai3', meaning: 'wasted (effort)' }, { text: '一生', sound: 'jat1 sang1', meaning: 'a lifetime' },
     ] });
     assert.match(bodies[0].messages[0].content, /Line to explain: 枉費我一生的努力[\s\S]*Explain it in English\./);
     assert.equal(bodies[0].output_config.format.type, 'json_schema');
-    await e.explainLine(asked, { client });
+    await e.explainLine(asked, 'user:1', { client });
     assert.equal(bodies.length, 1, 'the same line again is kept, not asked again');
   });
 
@@ -147,6 +147,18 @@ describe('Lyrics: a line explained', () => {
     const e = await import('./explain');
     e.forgetExplanations();
     const client = { messages: { create: async () => answer({}, 'refusal') } };
-    await assert.rejects(e.explainLine({ ...asked, lang: 'yue' }, { client }), (err: unknown) => err instanceof e.ExplainError && err.reason === 'failed');
+    await assert.rejects(e.explainLine({ ...asked, lang: 'yue' }, 'user:1', { client }), (err: unknown) => err instanceof e.ExplainError && err.reason === 'failed');
+  });
+
+  it('lets one person have only so many new lines explained an hour; lines already explained stay free', async () => {
+    const e = await import('./explain');
+    e.forgetExplanations();
+    let calls = 0;
+    const client = { messages: { create: async () => { calls++; return answer({ translation: 'x', words: [], note: '' }); } } };
+    for (let n = 0; n < e.PER_HOUR; n++) await e.explainLine({ ...asked, line: `line ${n}` }, 'user:2', { client });
+    await assert.rejects(e.explainLine({ ...asked, line: 'one more' }, 'user:2', { client }), (err: unknown) => err instanceof e.ExplainError && err.reason === 'too_many');
+    await e.explainLine({ ...asked, line: 'line 0' }, 'user:2', { client });
+    await e.explainLine({ ...asked, line: 'one more' }, 'user:3', { client });
+    assert.equal(calls, e.PER_HOUR + 1, 'a line already explained, and someone else, still answered');
   });
 });

@@ -29,7 +29,7 @@ export interface Explanation {
 }
 
 export class ExplainError extends Error {
-  constructor(readonly reason: 'no_claude' | 'over_limit' | 'failed', message: string = reason) { super(message); }
+  constructor(readonly reason: 'no_claude' | 'over_limit' | 'too_many' | 'failed', message: string = reason) { super(message); }
 }
 
 /** How each language is to be written in the answer. */
@@ -67,12 +67,27 @@ const SCHEMA = {
 const MAX_KEPT = 400;
 const kept = new Map<string, Explanation>();
 
+/** Lines a person may have explained by Claude in an hour (ones already explained are free). */
+export const PER_HOUR = 60;
+const HOUR_MS = 3_600_000;
+const asked = new Map<string, number[]>();
+
 /** For tests. */
-export function forgetExplanations(): void { kept.clear(); }
+export function forgetExplanations(): void { kept.clear(); asked.clear(); }
+
+/** Whether `who` may ask Claude again now; counts the ask when so. */
+function allowed(who: string, now = Date.now()): boolean {
+  const recent = (asked.get(who) ?? []).filter((t) => now - t < HOUR_MS);
+  if (recent.length >= PER_HOUR) { asked.set(who, recent); return false; }
+  recent.push(now);
+  asked.set(who, recent);
+  return true;
+}
 
 type Client = { messages: { create: (body: any) => Promise<any> } };
 
-export async function explainLine(q: LineAsked, opts: { client?: Client } = {}): Promise<Explanation> {
+/** `who`: the person asking, for the hourly cap. */
+export async function explainLine(q: LineAsked, who: string, opts: { client?: Client } = {}): Promise<Explanation> {
   const key = JSON.stringify([q.title, q.artist, q.line, q.before, q.after, q.lang]);
   const had = kept.get(key);
   if (had) return withSounds(had, q);
@@ -80,6 +95,7 @@ export async function explainLine(q: LineAsked, opts: { client?: Client } = {}):
   const apiKey = claudeKey();
   if (!apiKey && !opts.client) throw new ExplainError('no_claude');
   if (overLimit()) throw new ExplainError('over_limit');
+  if (!allowed(who)) throw new ExplainError('too_many');
 
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   const client: Client = opts.client ?? new Anthropic({ apiKey: apiKey!, timeout: 20_000, maxRetries: 1 });

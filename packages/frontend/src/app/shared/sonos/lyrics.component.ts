@@ -471,10 +471,10 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
     const had = this.explained.get(key);
     if (had) { this.sheet.set({ ...s, loading: false, error: '', result: had }); return; }
     if (!s.loading) this.sheet.set({ ...s, loading: true, error: '', result: null });
-    const before = this.nextLine(s.i, -1), after = this.nextLine(s.i, 1);
+    // Which line of what's playing where: HomeHub takes the words from the song's own lyrics.
     this.http.post<Explanation>('/api/lyrics/explain', {
-      title: d.lyrics.title, artist: d.lyrics.artist, line, lang: s.lang, sounds: d.sounds?.kind ?? null,
-      before: before >= 0 ? lines[before] : null, after: after >= 0 ? lines[after] : null,
+      ...(this.spotify() ? { spotify: true } : this.deviceId() !== null ? { device: this.deviceId() } : {}),
+      script: d.script, title: d.lyrics.title, index: s.i, lang: s.lang, sounds: d.sounds?.kind ?? null,
     }).subscribe({
       next: (r) => {
         this.explained.set(key, r);
