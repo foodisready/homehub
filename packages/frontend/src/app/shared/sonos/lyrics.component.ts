@@ -3,6 +3,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { soundPieces, unitsOf, type Line, type Piece, type Unit } from './lyrics-timing';
 import { pickVoice, speakLangOf, SPEAK_NAME } from './lyrics-speak';
+import { SoundGuideComponent } from './sound-guide.component';
 
 /** How often to ask again where in the song it is (and whether the song changed). */
 const RESYNC_MS = 15_000;
@@ -61,7 +62,7 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
 @Component({
   selector: 'app-lyrics',
   standalone: true,
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, SoundGuideComponent],
   styles: [`
     :host { display: block; --unsung: color-mix(in srgb, var(--text-muted) 70%, transparent); --lit: #1ed760; }
     .box { margin-top: 0.6rem; border: 1px solid var(--border); border-radius: 14px; padding: 0.8rem 1rem 0.7rem; background: var(--bg); }
@@ -72,6 +73,7 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
     .tools { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; }
     .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
     .seg button { background: transparent; border: none; color: var(--text-muted); font-size: 0.75rem; padding: 0.2rem 0.6rem; cursor: pointer; }
+    .info { border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-muted); font-size: 0.8rem; width: 1.6rem; height: 1.6rem; padding: 0; cursor: pointer; }
     .seg button.on { background: var(--surface, rgba(255,255,255,0.08)); color: var(--text); }
     .lines { position: relative; max-height: 24rem; overflow-y: auto; margin-top: 0.6rem; padding: 0 0.2rem; scrollbar-width: thin;
       -webkit-mask-image: linear-gradient(transparent 0, #000 1.5rem, #000 calc(100% - 2rem), transparent 100%);
@@ -179,6 +181,7 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
                 <button type="button" [class.on]="d.sounds?.kind === 'pinyin'" (click)="setSounds('pinyin')" lang="zh" title="Mandarin (pinyin)">拼音</button>
                 <button type="button" [class.on]="!d.sounds" (click)="setSounds('off')">Off</button>
               </div>
+              <button type="button" class="info" (click)="openGuide()" aria-label="How the sounds and tones work" title="How the sounds and tones work">ⓘ</button>
             }
             @if (d.convertible) {
               <div class="seg" role="group" aria-label="Characters">
@@ -230,6 +233,8 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
         <p class="note">Looking for the lyrics…</p>
       }
     </div>
+
+    <app-sound-guide #guide />
 
     <div class="sheet-root" #sheetRoot [class.shown]="!!sheet()" [class.open]="sheetOpen()">
       <div class="scrim" (click)="closeSheet()"></div>
@@ -316,6 +321,7 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly langName = LANG_NAME;
   readonly langTag = LANG_TAG;
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
+  private readonly guide = viewChild.required<SoundGuideComponent>('guide');
   private readonly sheetRoot = viewChild.required<ElementRef<HTMLElement>>('sheetRoot');
   private readonly sheetEl = viewChild.required<ElementRef<HTMLElement>>('sheetEl');
   private script?: 'traditional' | 'original';
@@ -433,6 +439,13 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!box || !el) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     box.scrollTo({ top: el.offsetTop - box.clientHeight / 3, behavior: reduce ? 'auto' : 'smooth' });
+  }
+
+  /** What the sounds mean: the tones of the sounds shown, else of the household's Chinese. */
+  openGuide(): void {
+    const d = this.data();
+    const langs = d?.languages ?? [];
+    this.guide().open(d?.sounds?.kind ?? (langs.includes('zh') && !langs.includes('yue') ? 'pinyin' : 'jyutping'));
   }
 
   // ── The line card ──────────────────────────────────────────────
