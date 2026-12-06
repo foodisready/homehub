@@ -254,7 +254,7 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
             <div class="say rise" style="--i: -0.25" role="group" aria-label="Hear this line">
               @if (canSpeak) {
                 <button type="button" [class.on]="speaking() === 'line:1'" (click)="sayLine(s.i, 1)">{{ speaking() === 'line:1' ? '◼ Stop' : '🔊 Say it' }}</button>
-                <button type="button" [class.on]="speaking() === 'line:slow'" (click)="sayLine(s.i, 0)">{{ speaking() === 'line:slow' ? '◼ Stop' : '🐢 Slowly' }}</button>
+                <button type="button" [class.on]="speaking() === 'line:slow'" (click)="sayLine(s.i, 0)">{{ speaking() === 'line:slow' ? '◼ Stop' : '🐢 Say it slowly' }}</button>
               }
               @if (canReplay()) {
                 <button type="button" (click)="replay(s.i)" [disabled]="replaying()" [title]="'On ' + data()?.song?.where">▶ Sing it again</button>
