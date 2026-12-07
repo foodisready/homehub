@@ -412,6 +412,14 @@ Wave sensors: a gesture sensor that says `swipe_right`, `swipe_left` or `hold`, 
 
 A gesture is sent to the app as the socket event `wave` `{ sensorId, gesture, at }`, and its switches are in Activity with source `wave` and the sensor's name as `detail`.
 
+### `/api/family/checkins` — `admin` only to change
+Daily check-ins. `GET /api/family` lists them as `checkins`; `POST /api/family/checkins` adds one, `PUT /api/family/checkins/:id` changes any of its fields, `DELETE` removes it, and `POST /api/family/checkins/preview` shows the last two weeks for settings not yet saved.
+
+- Fields: `{ name, enabled, from, by, days, devices, motion, appUsers, voice, water, askFirst, askLang, pausedUntil, quietHours, quietFrom, quietTo }`. Times are local `HH:MM`; `days` are weekdays, 0 = Sunday.
+- **Quiet spell:** `quietHours` is `3`, `4` or `6`, or `null` for off (the default); `quietFrom` and `quietTo` (default `08:00` and `21:00`) must be at least that many hours apart. With no sign for that long, all between those times and after the morning's check, the family is told (after asking at home with `askFirst`), once a spell.
+- Read only: `lastDay`, `lastResult`, `lastSignAt`, `lastSign`, `alertedAt`, `lastAsk`, and for the quiet spell `quietState` (`asking`, `alerted` or `null`), `quietSpell` (when it began) and `quietAlertedAt`.
+- A wave at a wave sensor (Activity source `wave`), or a scene one started, counts as a sign, like a wall switch.
+
 **Response 200**
 ```json
 [

@@ -472,7 +472,7 @@ export function runSetupTool(name: string, args: Record<string, unknown>, ctx: S
     case 'list_checkins':
       return {
         result: listCheckins().map((c) => ({
-          id: c.id, name: c.name, from: c.from, by: c.by, days: dayWords(c.days, 'en'), enabled: c.enabled, asksAtHomeFirst: c.askFirst, pausedUntil: c.pausedUntil,
+          id: c.id, name: c.name, from: c.from, by: c.by, days: dayWords(c.days, 'en'), enabled: c.enabled, asksAtHomeFirst: c.askFirst, quietSpellHours: c.quietHours, pausedUntil: c.pausedUntil,
         })),
       };
     case 'who_gets_alerts': {

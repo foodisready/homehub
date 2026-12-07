@@ -768,6 +768,17 @@ function migrate(db: Database.Database): void {
   // A check-in can ask at home before telling the family: "亞娘，你冇事吖嘛？"
   try { db.exec('ALTER TABLE checkins ADD COLUMN ask_first INTEGER NOT NULL DEFAULT 0'); } catch {}
   try { db.exec("ALTER TABLE checkins ADD COLUMN ask_lang TEXT NOT NULL DEFAULT 'auto'"); } catch {}
+  // A quiet spell: no sign for quiet_hours (3, 4 or 6; null: off) between quiet_from and quiet_to, after the
+  // morning's check. quiet_state: null, 'asking' or 'alerted'; quiet_spell: when the reported quiet began;
+  // quiet_since: quiet counts from no earlier than this (after "I'm OK" with nothing else seen).
+  try { db.exec('ALTER TABLE checkins ADD COLUMN quiet_hours INTEGER'); } catch {}
+  try { db.exec("ALTER TABLE checkins ADD COLUMN quiet_from TEXT NOT NULL DEFAULT '08:00'"); } catch {}
+  try { db.exec("ALTER TABLE checkins ADD COLUMN quiet_to TEXT NOT NULL DEFAULT '21:00'"); } catch {}
+  try { db.exec('ALTER TABLE checkins ADD COLUMN quiet_state TEXT'); } catch {}
+  try { db.exec('ALTER TABLE checkins ADD COLUMN quiet_spell TEXT'); } catch {}
+  try { db.exec('ALTER TABLE checkins ADD COLUMN quiet_since TEXT'); } catch {}
+  try { db.exec('ALTER TABLE checkins ADD COLUMN quiet_ask_id INTEGER'); } catch {}
+  try { db.exec('ALTER TABLE checkins ADD COLUMN quiet_alerted_at TEXT'); } catch {}
   db.exec(`
     -- A check-in's question at home, one row a day: answer 'yes' (I'm OK) or 'no' (I'm not).
     CREATE TABLE IF NOT EXISTS checkin_asks (

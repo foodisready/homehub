@@ -11,6 +11,10 @@ export interface Checkin {
   lastSignAt: string | null; lastSign: string | null; alertedAt: string | null;
   /** The question asked at home on lastDay, if it asked. */
   lastAsk: { firstAt: string; asks: number; said: number; answer: 'yes' | 'no' | null; answeredAt: string | null; closed: boolean } | null;
+  /** A quiet spell later in the day: 3, 4 or 6 hours with no sign between quietFrom and quietTo; null for off. */
+  quietHours: number | null; quietFrom: string; quietTo: string;
+  /** The spell now: asking at home, or the family told; when it began; when the family was last told of one. */
+  quietState: 'asking' | 'alerted' | null; quietSpell: string | null; quietAlertedAt: string | null;
 }
 
 export type VoiceLanguage = 'en' | 'yue' | 'zh' | 'vi';

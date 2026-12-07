@@ -81,12 +81,18 @@ type Tone = 'good' | 'bad' | 'warn' | 'plain';
             <div class="card">
               <div class="who">
                 <h3>{{ c.name }}</h3>
-                <span class="muted">{{ c.enabled ? 'Checked by ' + clock(c.by) + ' · ' + days(c.days) + (c.askFirst ? ' · Asks at home first' : '') : 'Turned off' }}</span>
+                <span class="muted">{{ c.enabled ? 'Checked by ' + clock(c.by) + ' · ' + days(c.days) + (c.askFirst ? ' · Asks at home first' : '') + (c.quietHours ? ' · Quiet spells of ' + c.quietHours + ' hours, ' + clock(c.quietFrom) + '–' + clock(c.quietTo) : '') : 'Turned off' }}</span>
               </div>
               @if (today(c); as t) {
                 <div class="today" [class]="'today ' + t.tone">
                   <span class="mark" aria-hidden="true">{{ t.tone === 'good' ? '✓' : t.tone === 'bad' ? '!' : t.tone === 'warn' ? '!' : '…' }}</span>
                   <span>{{ t.text }}</span>
+                </div>
+              }
+              @if (quietNow(c); as q) {
+                <div [class]="'today ' + q.tone">
+                  <span class="mark" aria-hidden="true">!</span>
+                  <span>{{ q.text }}</span>
                 </div>
               }
               @if (admin()) {
@@ -257,6 +263,15 @@ export class FamilyComponent implements OnInit, OnDestroy {
   });
 
   /** How today went, or what happens next. */
+  /** A quiet spell now: asking at home, or the family told. */
+  quietNow(c: Checkin): { tone: Tone; text: string } | null {
+    if (!c.enabled || !c.quietHours || !c.quietState) return null;
+    const tz = this.data()!.timezone;
+    const since = c.quietSpell ? timeIn(c.quietSpell, tz) : '';
+    if (c.quietState === 'asking') return { tone: 'warn', text: `Quiet since ${since}, so HomeHub is asking at home. The family is told if nobody says they’re OK.` };
+    return { tone: 'bad', text: `Quiet since ${since}. The family was told at ${c.quietAlertedAt ? timeIn(c.quietAlertedAt, tz) : ''}. HomeHub will say when it sees activity.` };
+  }
+
   today(c: Checkin): { tone: Tone; text: string } {
     const tz = this.data()!.timezone;
     const today = this.todayDate();

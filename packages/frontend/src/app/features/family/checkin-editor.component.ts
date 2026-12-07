@@ -39,6 +39,9 @@ interface DeviceLite { id: number; alias: string; room: string | null; power?: {
     .ask { margin: 0.5rem 0 0 1.55rem; display: flex; flex-direction: column; gap: 0.4rem; }
     .ask .f { max-width: 16rem; }
     .ask .hint { margin-left: 0; }
+    .quiet-f { max-width: 16rem; }
+    .quiet-times { margin-top: 0.6rem; max-width: 22rem; }
+    .quiet-times + .hint { margin-left: 0; }
     .hint.warn { color: #fcd34d; }
     .question { margin: 0; padding: 0.55rem 0.75rem; border-radius: 0.5rem; background: var(--bg); font-size: 0.95rem; line-height: 1.45; }
 
@@ -153,6 +156,31 @@ interface DeviceLite { id: number; alias: string; room: string | null; power?: {
           </fieldset>
 
           <fieldset>
+            <legend>The rest of the day</legend>
+            <label class="f quiet-f">Tell the family if it’s quiet for
+              <select [(ngModel)]="quietHours" name="quietHours">
+                <option [ngValue]="null">Off</option>
+                @for (h of quietChoices; track h) { <option [ngValue]="h">{{ h }} hours</option> }
+              </select>
+            </label>
+            @if (quietHours) {
+              <div class="grid quiet-times">
+                <label class="f">Between
+                  <input type="time" [(ngModel)]="quietFrom" name="quietFrom" required />
+                </label>
+                <label class="f">and
+                  <input type="time" [(ngModel)]="quietTo" name="quietTo" required />
+                </label>
+              </div>
+              @if (quietProblem(); as p) {
+                <p class="hint warn">{{ p }}</p>
+              } @else {
+                <p class="hint">After the morning’s check, on the same days: if nothing above shows {{ who() }} is about for {{ quietHours }} hours, all between those times, the family is told{{ askFirst ? ', after asking at home' : '' }}. Once each quiet spell, then again at the next sign. A TV being on doesn’t count.</p>
+              }
+            }
+          </fieldset>
+
+          <fieldset>
             <legend>Before telling the family</legend>
             <label class="check">
               <input type="checkbox" [(ngModel)]="askFirst" name="askFirst" [disabled]="!data().voice.enabled && !askFirst" />
@@ -208,7 +236,7 @@ interface DeviceLite { id: number; alias: string; room: string | null; power?: {
 
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <div class="form-foot">
-            <button type="submit" class="btn-primary" [disabled]="saving() || !name.trim()">{{ existing() ? 'Save' : 'Turn on check-in' }}</button>
+            <button type="submit" class="btn-primary" [disabled]="saving() || !name.trim() || !!quietProblem()">{{ existing() ? 'Save' : 'Turn on check-in' }}</button>
             <button type="button" class="btn-ghost" (click)="closed.emit()">Cancel</button>
             @if (existing()) {
               @if (confirmDelete()) {
@@ -244,6 +272,10 @@ export class CheckinEditorComponent implements OnInit {
   water = true;
   askFirst = false;
   askLang: 'auto' | VoiceLanguage = 'auto';
+  readonly quietChoices = [3, 4, 6];
+  quietHours: number | null = null;
+  quietFrom = '08:00';
+  quietTo = '21:00';
   /** The question the speakers would ask, from the preview: null when its language is off. */
   readonly question = signal<{ lang: VoiceLanguage; text: string } | null>(null);
   readonly days = signal<number[]>([0, 1, 2, 3, 4, 5, 6]);
@@ -272,6 +304,7 @@ export class CheckinEditorComponent implements OnInit {
       this.name = c.name; this.from = c.from; this.by = c.by; this.days.set(c.days);
       this.voice = c.voice; this.water = c.water;
       this.askFirst = c.askFirst; this.askLang = c.askLang;
+      this.quietHours = c.quietHours ?? null; this.quietFrom = c.quietFrom ?? '08:00'; this.quietTo = c.quietTo ?? '21:00';
       this.useDevices = !(c.devices && c.devices.length === 0);
       if (c.devices?.length) { this.devices.set(c.devices); this.pickDevices.set(true); }
       if (c.appUsers) this.appUsers.set(c.appUsers);
@@ -355,10 +388,23 @@ export class CheckinEditorComponent implements OnInit {
     return `It would have alerted on ${bad.length} of the last ${p.length} days (${names}). If someone was home those days, a later check time would avoid false alarms.`;
   });
 
+  /** Why the quiet spell's times won't do, or null. */
+  quietProblem(): string | null {
+    if (!this.quietHours) return null;
+    if (!this.quietFrom || !this.quietTo) return 'Choose both times.';
+    if (this.quietFrom >= this.quietTo) return 'The second time needs to be after the first.';
+    const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    if (mins(this.quietTo) - mins(this.quietFrom) < this.quietHours * 60) return `The times need to be at least ${this.quietHours} hours apart.`;
+    return null;
+  }
+
   save(): void {
     this.saving.set(true);
     this.error.set('');
-    const body = { name: this.name.trim(), days: this.days(), ...this.settings(), askFirst: this.askFirst, askLang: this.askLang };
+    const body = {
+      name: this.name.trim(), days: this.days(), ...this.settings(), askFirst: this.askFirst, askLang: this.askLang,
+      quietHours: this.quietHours, quietFrom: this.quietFrom, quietTo: this.quietTo,
+    };
     const c = this.existing();
     const req = c ? this.http.put(`/api/family/checkins/${c.id}`, body) : this.http.post('/api/family/checkins', body);
     req.subscribe({

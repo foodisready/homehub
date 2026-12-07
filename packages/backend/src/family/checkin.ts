@@ -26,6 +26,10 @@ import { announce, announcementStatus, voiceFor, type ReminderLanguage } from '.
  * once; no answer, and it asks once more 5 minutes later, then tells them. Any other sign while it
  * waits counts too. Speakers that can't listen straight after need the wake word first.
  *
+ * A quiet spell watches the rest of the day: with none of the same signs for 3, 4 or 6 hours between two
+ * times (08:00 to 21:00 to start), it asks at home the same way, then tells the family; once a spell, until
+ * the next sign. A TV being on isn't a sign: it's often on with nobody watching. See quietCheck.
+ *
  * Checked by the active server only, so a paired backup doesn't send the same alert again.
  * Days and times are local: the process clock runs in the home's time zone.
  */
@@ -54,6 +58,17 @@ export interface Checkin {
   alertedAt: string | null;
   /** The question asked at home on lastDay, if it asked. */
   lastAsk: CheckinAsk | null;
+  /** A quiet spell: hours with no sign that tell the family (3, 4 or 6), or null for off. */
+  quietHours: number | null;
+  /** The hours a quiet spell is watched for, "HH:MM". */
+  quietFrom: string;
+  quietTo: string;
+  /** The quiet spell now: asking at home, or the family told; null when there's none. */
+  quietState: 'asking' | 'alerted' | null;
+  /** When the quiet spell now began (the last sign, or the start of its hours). */
+  quietSpell: string | null;
+  /** When the family was last told of a quiet spell. */
+  quietAlertedAt: string | null;
 }
 
 interface Row {
@@ -61,6 +76,8 @@ interface Row {
   devices: string | null; motion: string | null; app_users: string | null; voice: number; water: number;
   ask_first: number; ask_lang: string; paused_until: string | null; last_day: string | null; last_result: string | null;
   last_sign_at: string | null; last_sign: string | null; alerted_at: string | null;
+  quiet_hours: number | null; quiet_from: string; quiet_to: string; quiet_state: string | null; quiet_spell: string | null;
+  quiet_since: string | null; quiet_ask_id: number | null; quiet_alerted_at: string | null;
 }
 
 export interface Sign { at: string; what: string }
@@ -73,9 +90,9 @@ const LATE_LIMIT_MS = 3 * 60 * 60 * 1000;
 const MOSTLY_RUNNING = 0.9;
 const TICK_MS = 60_000;
 
-const PERSON_SOURCES = ['outside', 'voice', 'chat', 'assistant'];
+const PERSON_SOURCES = ['outside', 'voice', 'chat', 'assistant', 'wave'];
 const APP_SOURCES = ['app'];
-const STARTED_BY_PERSON = ['app', 'voice', 'chat', 'assistant'];
+const STARTED_BY_PERSON = ['app', 'voice', 'chat', 'assistant', 'wave'];
 
 const json = <T>(s: string | null): T | null => { try { return s ? JSON.parse(s) as T : null; } catch { return null; } };
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -99,6 +116,8 @@ function toCheckin(r: Row): Checkin {
     pausedUntil: r.paused_until, lastDay: r.last_day, lastResult: r.last_result as Checkin['lastResult'],
     lastSignAt: r.last_sign_at, lastSign: r.last_sign, alertedAt: r.alerted_at,
     lastAsk: r.last_day ? todaysAsk(r.id, r.last_day) : null,
+    quietHours: r.quiet_hours ?? null, quietFrom: r.quiet_from || '08:00', quietTo: r.quiet_to || '21:00',
+    quietState: (r.quiet_state as Checkin['quietState']) ?? null, quietSpell: r.quiet_state ? r.quiet_spell : null, quietAlertedAt: r.quiet_alerted_at,
   };
 }
 
@@ -162,12 +181,14 @@ export function saveCheckin(input: unknown, id?: number): Checkin {
   if (askFirst && !askLanguage(name, askLang)) {
     throw new CheckinError('To ask at home, turn on voice control and the language to ask in, in Settings → Voice control');
   }
+  const q = readQuiet(b, existing ?? undefined);
   const paused = 'pausedUntil' in b ? b['pausedUntil'] : existing?.pausedUntil ?? null;
   if (paused !== null && (typeof paused !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(paused))) throw new CheckinError('pausedUntil must be a day, YYYY-MM-DD, or null');
   const values = [
     name, enabled ? 1 : 0, s.from, s.by, [...new Set(days as number[])].sort().join(''),
     s.devices ? JSON.stringify(s.devices) : null, s.motion ? JSON.stringify(s.motion) : null,
     s.appUsers ? JSON.stringify(s.appUsers) : null, s.voice ? 1 : 0, s.water ? 1 : 0, paused, askFirst ? 1 : 0, askLang,
+    q.quietHours, q.quietFrom, q.quietTo,
   ];
   const db = getDb();
   if (existing) {
@@ -175,15 +196,34 @@ export function saveCheckin(input: unknown, id?: number): Checkin {
     const recheck = existing.lastDay === dayKey(new Date()) && existing.lastResult !== 'alerted' && existing.lastResult !== 'all-clear'
       && existing.lastResult !== 'asking' && (existing.by !== s.by || existing.from !== s.from);
     db.prepare(`UPDATE checkins SET name = ?, enabled = ?, from_time = ?, by_time = ?, days = ?, devices = ?, motion = ?,
-      app_users = ?, voice = ?, water = ?, paused_until = ?, ask_first = ?, ask_lang = ?${recheck ? ', last_day = NULL, last_result = NULL' : ''} WHERE id = ?`).run(...values, existing.id);
+      app_users = ?, voice = ?, water = ?, paused_until = ?, ask_first = ?, ask_lang = ?, quiet_hours = ?, quiet_from = ?, quiet_to = ?${recheck ? ', last_day = NULL, last_result = NULL' : ''} WHERE id = ?`).run(...values, existing.id);
     return getCheckin(existing.id)!;
   }
   // A new check-in starts tomorrow if today's check time has passed: no alert for a morning it wasn't watching.
   const today = dayKey(new Date());
   const startsLater = Date.now() >= localTime(today, s.by);
   const r = db.prepare(`INSERT INTO checkins (name, enabled, from_time, by_time, days, devices, motion, app_users, voice, water, paused_until,
-    ask_first, ask_lang, last_day, last_result) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, startsLater ? today : null, null);
+    ask_first, ask_lang, quiet_hours, quiet_from, quiet_to, last_day, last_result) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(...values, startsLater ? today : null, null);
   return getCheckin(Number(r.lastInsertRowid))!;
+}
+
+export const QUIET_HOURS = [3, 4, 6];
+
+/** A quiet spell's settings, checked: off (null) or 3, 4 or 6 hours, between two times far enough apart. */
+export function readQuiet(input: Record<string, unknown>, base?: Pick<Checkin, 'quietHours' | 'quietFrom' | 'quietTo'>): Pick<Checkin, 'quietHours' | 'quietFrom' | 'quietTo'> {
+  const hours = 'quietHours' in input ? input['quietHours'] ?? null : base?.quietHours ?? null;
+  if (hours !== null && (typeof hours !== 'number' || !QUIET_HOURS.includes(hours))) throw new CheckinError(`quietHours must be ${QUIET_HOURS.join(', ')} or null for off`);
+  const from = input['quietFrom'] ?? base?.quietFrom ?? '08:00';
+  const to = input['quietTo'] ?? base?.quietTo ?? '21:00';
+  if (typeof from !== 'string' || !HHMM.test(from)) throw new CheckinError('quietFrom must be a time, HH:MM');
+  if (typeof to !== 'string' || !HHMM.test(to)) throw new CheckinError('quietTo must be a time, HH:MM');
+  const [fh, fm] = from.split(':').map(Number);
+  const [th, tm] = to.split(':').map(Number);
+  if (from >= to) throw new CheckinError('The quiet spell must end after it starts');
+  if (hours !== null && (th * 60 + tm) - (fh * 60 + fm) < hours * 60) {
+    throw new CheckinError(`The quiet spell's hours must be at least ${hours} hours apart`);
+  }
+  return { quietHours: hours as number | null, quietFrom: from, quietTo: to };
 }
 
 export function deleteCheckin(id: number): boolean {
@@ -201,7 +241,7 @@ function countedRules(s: CheckinSettings): { id: number; name: string }[] {
 }
 
 const HOW: Record<string, string> = {
-  outside: 'at the switch', voice: 'by voice', chat: 'from Chat', assistant: 'by the AI assistant', app: 'in the app',
+  outside: 'at the switch', voice: 'by voice', chat: 'from Chat', assistant: 'by the AI assistant', app: 'in the app', wave: 'by a wave',
 };
 
 /** Every sign between two times, earliest first. `limit` stops at the first few. */
@@ -462,24 +502,153 @@ async function whileAsking(c: Checkin, today: string, now: number): Promise<'ask
     closeAsk(a.id, now);
     return alert(c, today, now, ` When HomeHub asked at home at ${clock(first)}, ${c.name} said they're not OK.`, `${c.name} said they're not OK`);
   }
+  const done = askAgainOrGiveUp(a, c.name, now);
+  return done === null ? 'asking' : alert(c, today, now, done);
+}
+
+/**
+ * A question at home with no answer and no sign yet: null while it waits (asking again after 5 minutes,
+ * twice in all), or, once it's done asking, why the family is told.
+ */
+function askAgainOrGiveUp(a: AskRow, name: string, now: number): string | null {
   const said = lastSaid(a);
   const saidAny = a.said + (said ? 1 : 0) > 0;
   if (said === false && !saidAny) {
     closeAsk(a.id, now);
-    return alert(c, today, now, ' HomeHub tried to ask at home first, but no speaker could say it.');
+    return ' HomeHub tried to ask at home first, but no speaker could say it.';
   }
-  if (now - Date.parse(a.last_at) < CHECKIN_ASK_AGAIN_MS) return 'asking';
+  if (now - Date.parse(a.last_at) < CHECKIN_ASK_AGAIN_MS) return null;
   if (a.asks < CHECKIN_MAX_ASKS) {
     const lang = a.lang as VoiceLanguage;
     getDb().prepare('UPDATE checkin_asks SET asks = asks + 1, last_at = ? WHERE id = ?').run(new Date(now).toISOString(), a.id);
-    saying.set(a.id, announce(askText(c.name, lang), lang, null, Date.now(), a.id, 'checkin'));
-    return 'asking';
+    saying.set(a.id, announce(askText(name, lang), lang, null, Date.now(), a.id, 'checkin'));
+    return null;
   }
   closeAsk(a.id, now);
-  const times = [first, Date.parse(a.last_at)].filter((t, i, all) => all.indexOf(t) === i).map(clock).join(' and ');
-  return alert(c, today, now, saidAny
+  const times = [Date.parse(a.first_at), Date.parse(a.last_at)].filter((t, i, all) => all.indexOf(t) === i).map(clock).join(' and ');
+  return saidAny
     ? ` HomeHub asked at home at ${times} and nobody answered.`
-    : ' HomeHub tried to ask at home first, but it isn\'t known whether a speaker said it.');
+    : ' HomeHub tried to ask at home first, but it isn\'t known whether a speaker said it.';
+}
+
+// ── Quiet spells: the rest of the day ───────────────────────────
+
+const HOUR_MS = 3600_000;
+/** A spell that ends at the last minute is still seen by a check a little after it. */
+const QUIET_END_GRACE_MS = 2 * TICK_MS;
+
+interface QuietRow { quiet_state: string | null; quiet_spell: string | null; quiet_since: string | null; quiet_ask_id: number | null }
+
+function quietRow(id: number): QuietRow {
+  return getDb().prepare('SELECT quiet_state, quiet_spell, quiet_since, quiet_ask_id FROM checkins WHERE id = ?').get(id) as QuietRow;
+}
+
+function setQuiet(id: number, fields: Partial<Record<'quiet_state' | 'quiet_spell' | 'quiet_since' | 'quiet_ask_id' | 'quiet_alerted_at', string | number | null>>): void {
+  const keys = Object.keys(fields);
+  getDb().prepare(`UPDATE checkins SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => fields[k as keyof typeof fields] ?? null), id);
+}
+
+/** Stop a quiet spell's question, if it's asking, and forget the spell. */
+function endQuiet(c: Checkin, q: QuietRow, now: number, since: string | null = null): void {
+  if (q.quiet_ask_id) closeAsk(q.quiet_ask_id, now);
+  setQuiet(c.id, { quiet_state: null, quiet_spell: null, quiet_ask_id: null, quiet_since: since });
+}
+
+/**
+ * The quiet spell's check, after the morning's: with no sign for `quietHours` hours, all between `quietFrom`
+ * and `quietTo` today, it asks at home (when the check-in asks first) and then tells the family.
+ *
+ * - Only after the morning's check is done, and not while it asks or has told the family.
+ * - Once a spell: after asking or telling, nothing more until a sign, which ends the spell (and after an
+ *   alert, tells the family all is well). "I'm OK" with nothing else seen starts the count again from then.
+ * - Only hours HomeHub was running count: after a restart it hasn't seen what happened.
+ * - Not on days the check-in skips, paused days, or in Away mode.
+ */
+export async function quietCheck(c: Checkin, now = Date.now()): Promise<'off' | 'skipped' | 'waiting' | 'asking' | 'ok' | 'alerted' | 'all-clear'> {
+  const q = quietRow(c.id);
+  if (!q) return 'off';
+  if (!c.enabled || c.quietHours === null) {
+    if (q.quiet_state) endQuiet(c, q, now);
+    return 'off';
+  }
+  const today = dayKey(new Date(now));
+  if (q.quiet_state === 'alerted') {
+    const sign = signsBetween(c, Date.parse(q.quiet_spell ?? c.quietAlertedAt ?? new Date(now).toISOString()), now, 1)[0];
+    if (!sign) return 'waiting';
+    endQuiet(c, q, now);
+    await tell(`${c.name}: activity at home`, `Activity at home at ${clock(Date.parse(sign.at))}: ${sign.what}.`);
+    logger.info({ checkin: c.name, sign: sign.what }, 'Quiet spell: activity after the alert');
+    return 'all-clear';
+  }
+  const resting = !c.days.includes(new Date(now).getDay()) || (!!c.pausedUntil && c.pausedUntil >= today) || awayPausesFamily(now);
+  if (resting) {
+    if (q.quiet_state) endQuiet(c, q, now);
+    return 'skipped';
+  }
+  if (q.quiet_state === 'asking') return whileQuietAsking(c, q, now);
+  // The morning's check comes first.
+  if (c.lastDay !== today || c.lastResult === 'asking' || c.lastResult === 'alerted') return 'waiting';
+  const hours = c.quietHours * HOUR_MS;
+  const start = now - hours;
+  if (start < localTime(today, c.quietFrom) || now > localTime(today, c.quietTo) + QUIET_END_GRACE_MS) return 'waiting';
+  if (q.quiet_since && Date.parse(q.quiet_since) > start) return 'waiting';
+  if (runningShare(start, now) < MOSTLY_RUNNING) return 'waiting';
+  if (signsBetween(c, start, now, 1).length) return 'waiting';
+  // Quiet since the last sign today, the start of its hours, or "I'm OK", whichever was latest.
+  const from = Math.max(localTime(today, c.quietFrom), q.quiet_since ? Date.parse(q.quiet_since) : 0);
+  const last = signsBetween(c, from, start, 2000).at(-1);
+  const since = Math.max(from, last ? Date.parse(last.at) : 0);
+  setQuiet(c.id, { quiet_spell: new Date(since).toISOString() });
+  if (c.askFirst) {
+    const lang = askLanguage(c.name, c.askLang);
+    if (lang) {
+      const at = new Date(now).toISOString();
+      // One row a spell; its day is told apart from the morning's question by the time after it.
+      const db = getDb();
+      const day = `${today} quiet ${new Date(now).toTimeString().slice(0, 5)}`;
+      db.prepare('DELETE FROM checkin_asks WHERE checkin_id = ? AND day = ?').run(c.id, day);
+      const id = Number(db.prepare('INSERT INTO checkin_asks (checkin_id, day, lang, first_at, last_at) VALUES (?, ?, ?, ?, ?)')
+        .run(c.id, day, lang, at, at).lastInsertRowid);
+      saying.set(id, announce(askText(c.name, lang), lang, null, Date.now(), id, 'checkin'));
+      setQuiet(c.id, { quiet_state: 'asking', quiet_ask_id: id });
+      logger.info({ checkin: c.name, lang, since: new Date(since).toISOString() }, 'Quiet spell: asking at home first');
+      return 'asking';
+    }
+    return quietAlert(c, since, now, ' HomeHub couldn\'t ask at home: voice control, or the language to ask in, is off.');
+  }
+  return quietAlert(c, since, now);
+}
+
+async function whileQuietAsking(c: Checkin, q: QuietRow, now: number): Promise<'asking' | 'ok' | 'alerted'> {
+  const since = Date.parse(q.quiet_spell ?? new Date(now).toISOString());
+  const a = q.quiet_ask_id ? getDb().prepare('SELECT * FROM checkin_asks WHERE id = ?').get(q.quiet_ask_id) as AskRow | undefined : undefined;
+  if (!a) return quietAlert(c, since, now);
+  const sign = signsBetween(c, since, now, 1)[0];
+  if (sign || a.answer === 'yes') {
+    // "I'm OK" with nothing else seen: the next spell is counted from the answer.
+    endQuiet(c, q, now, sign ? null : a.answered_at);
+    logger.info({ checkin: c.name, sign: sign?.what ?? 'said OK' }, 'Quiet spell: fine after asking at home');
+    return 'ok';
+  }
+  if (a.answer === 'no') {
+    closeAsk(a.id, now);
+    return quietAlert(c, since, now, ` When HomeHub asked at home at ${clock(Date.parse(a.first_at))}, ${c.name} said they're not OK.`, `${c.name} said they're not OK`);
+  }
+  const done = askAgainOrGiveUp(a, c.name, now);
+  return done === null ? 'asking' : quietAlert(c, since, now, done);
+}
+
+async function quietAlert(c: Checkin, since: number, now: number, note = '', title?: string): Promise<'alerted'> {
+  const share = runningShare(since, now);
+  const off = share < MOSTLY_RUNNING ? ' HomeHub was off for part of that time, so it may have missed something.' : '';
+  setQuiet(c.id, { quiet_state: 'alerted', quiet_ask_id: null, quiet_spell: new Date(since).toISOString(), quiet_alerted_at: new Date(now).toISOString() });
+  logger.warn({ checkin: c.name, since: new Date(since).toISOString(), note: note.trim() || undefined }, 'Quiet spell: no activity, telling the family');
+  await tell(
+    title ?? `No sign of ${c.name} since ${clock(since)}`,
+    `Nothing at home since ${clock(since)}: ${nothingSeen(c)}.${off}${note} You may want to call ${c.name}. HomeHub will tell you when it sees activity.`,
+    true,
+  );
+  return 'alerted';
 }
 
 /** Questions waiting for an answer, for the bridge: "冇事" or "唔舒服" heard now answers one. */
@@ -504,6 +673,8 @@ export function checkAll(now?: number): Promise<void> {
     if (!isActiveServer()) return;
     for (const c of listCheckins()) {
       try { await checkOne(c, now ?? Date.now()); } catch (err) { logger.error({ err, checkin: c.name }, 'Check-in failed'); }
+      // Read again: the morning's check may have just finished.
+      try { const fresh = getCheckin(c.id); if (fresh) await quietCheck(fresh, now ?? Date.now()); } catch (err) { logger.error({ err, checkin: c.name }, 'Quiet spell check failed'); }
     }
   });
   return checking;

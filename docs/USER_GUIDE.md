@@ -44,6 +44,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 - [Away mode](#away-mode)
 - [Daily check-in](#daily-check-in)
   - [Ask at home first](#ask-at-home-first)
+  - [Quiet spells during the day](#quiet-spells-during-the-day)
   - [Make the alert hard to miss](#make-the-alert-hard-to-miss)
 - [Intercom](#intercom)
 - [Call for help (SOS)](#call-for-help-sos)
@@ -792,7 +793,7 @@ The day back is in your home's time zone, even when you set it from a phone some
 
 For someone who lives alone. Open **Family**, then **Daily check-in**, enter who it's for, a time to start looking and a time to check by, and the days. If nothing at home shows they're up by that time, everyone with HomeHub notifications on, and the email addresses for alerts, are told. They're told again at the first sign of activity after that.
 
-Signs they're up: lights and plugs switched by a person (at the wall, by voice or in an app, not by schedules or timers), voice commands HomeHub understood, water used (with a water sensor) and motion sensors. The last two weeks show what the check-in would have done each day, so you can pick a time that wouldn't have raised a false alarm.
+Signs they're up: lights and plugs switched by a person (at the wall, by voice, by a wave at a wave sensor or in an app, not by schedules or timers), voice commands HomeHub understood, water used (with a water sensor) and motion sensors. The last two weeks show what the check-in would have done each day, so you can pick a time that wouldn't have raised a false alarm.
 
 ### Ask at home first
 
@@ -804,6 +805,17 @@ Tick **Ask at home first** and, at the check time, the speakers ask before anyon
 - If no speaker could say the question, the family is told straight away.
 
 On a speaker that can listen straight after speaking, the person just answers. It waits up to 8 seconds for them to start, longer than after a wake word, because people often pause before answering. On others, they say the wake word first, then the answer.
+
+### Quiet spells during the day
+
+The morning check only covers the morning. To watch the rest of the day too, edit the check-in and, under **The rest of the day**, choose **Tell the family if it's quiet for** 3, 4 or 6 hours, and the times it applies (8:00 AM to 9:00 PM to start with). It's off until you choose.
+
+- **The same signs count** as for the morning. A TV being on doesn't: it's often on with nobody watching.
+- **Only within those times:** with 4 hours and 8:00 AM to 9:00 PM, a lamp at 6 PM and nothing after isn't reported, since 4 hours would end after 9 PM. The next morning's check takes over.
+- **After the morning's check**, on the same days, and not while it's asking or has told the family.
+- **With Ask at home first**, the speakers ask first, as in the morning. "I'm OK" with nothing else seen counts the next quiet spell from the answer.
+- **Once each quiet spell:** after the family is told, nothing more until the next sign of activity, which they're told about.
+- **Not in Away mode or on paused days**, and only hours HomeHub was running count: after it's been off, it waits until it has seen enough.
 
 ### Make the alert hard to miss
 

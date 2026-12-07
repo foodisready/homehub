@@ -336,4 +336,149 @@ describe('daily check-in', () => {
       assert.deepEqual(c.preview({ ...base, by: '11:00' }, undefined, 14, now).filter((d) => d.alert), []);
     });
   });
+
+  describe('quiet spells', () => {
+    let r: typeof import('./reminders');
+    const voice = (on: boolean, languages = ['en', 'yue']) => db.prepare("INSERT INTO settings (key, value) VALUES ('voice_settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .run(JSON.stringify({ enabled: on, languages }));
+    const asked = () => r.pendingAnnouncements().filter((a) => a.askKind === 'checkin');
+    const sayIt = (said: string[] = ['Living room']) => { for (const a of asked()) r.announcementDone(a.id, { said }); };
+    /** A check-in with a 4-hour quiet spell, its morning already checked: a lamp at 7:00. */
+    const morningDone = async (s: Record<string, unknown> = {}) => {
+      const made = c.saveCheckin({ name: 'Mom', ...base, quietHours: 4, ...s });
+      db.prepare('UPDATE checkins SET last_day = NULL, last_result = NULL WHERE id = ?').run(made.id);
+      event(2, 'outside', at(16, 7));
+      assert.equal(await c.checkOne(c.getCheckin(made.id)!, at(16, 10)), 'ok');
+      return made.id;
+    };
+    const quiet = (id: number, t: number) => c.quietCheck(c.getCheckin(id)!, t);
+
+    before(async () => { r = await import('./reminders'); });
+    beforeEach(() => { voice(true); r.clearQueueForTests(); db.exec('DELETE FROM checkin_asks'); running(at(16, 0), at(16, 23, 59)); });
+
+    it('is off by default, 08:00 to 21:00, and takes 3, 4 or 6 hours within its times', () => {
+      const made = c.saveCheckin({ name: 'Mom', ...base });
+      assert.deepEqual([made.quietHours, made.quietFrom, made.quietTo, made.quietState], [null, '08:00', '21:00', null]);
+      const on = c.saveCheckin({ quietHours: 6, quietFrom: '09:00', quietTo: '20:00' }, made.id);
+      assert.deepEqual([on.quietHours, on.quietFrom, on.quietTo], [6, '09:00', '20:00']);
+      assert.equal(c.saveCheckin({ name: 'Mom' }, made.id).quietHours, 6, 'kept when not sent');
+      assert.equal(c.saveCheckin({ quietHours: null }, made.id).quietHours, null);
+      assert.throws(() => c.saveCheckin({ quietHours: 5 }, made.id), /quietHours must be 3, 4, 6/);
+      assert.throws(() => c.saveCheckin({ quietHours: 4, quietFrom: '21:00', quietTo: '08:00' }, made.id), /must end after it starts/);
+      assert.throws(() => c.saveCheckin({ quietHours: 6, quietFrom: '18:00', quietTo: '21:00' }, made.id), /at least 6 hours apart/);
+      assert.throws(() => c.saveCheckin({ quietTo: '25:00' }, made.id), /HH:MM/);
+    });
+
+    it('tells the family after 4 quiet hours, once, then at the first sign; the next spell counts from it', async () => {
+      const id = await morningDone();
+      assert.equal(await quiet(id, at(16, 11, 59)), 'waiting');
+      assert.equal(await quiet(id, at(16, 12)), 'alerted');
+      assert.equal(told.length, 1);
+      assert.match(told[0].title, /^No sign of Mom since 8:00\sAM$/);
+      assert.match(told[0].body, /^Nothing at home since 8:00\sAM: no lights or plugs switched, no voice commands, no water used, no motion\. You may want to call Mom\./);
+      assert.equal(c.getCheckin(id)!.quietState, 'alerted');
+      assert.equal(await quiet(id, at(16, 13)), 'waiting');
+      assert.equal(told.length, 1, 'once a spell');
+      event(1, 'outside', at(16, 14));
+      assert.equal(await quiet(id, at(16, 14, 1)), 'all-clear');
+      assert.match(told[1].body, /^Activity at home at 2:00\sPM: Kitchen light turned on at the switch\.$/);
+      assert.equal(c.getCheckin(id)!.quietState, null);
+      assert.equal(await quiet(id, at(16, 17, 59)), 'waiting');
+      assert.equal(await quiet(id, at(16, 18, 1)), 'alerted');
+      assert.match(told[2].title, /since 2:00\sPM$/);
+    });
+
+    it('counts from the last sign: a lamp at 9:30 means nothing until 1:30', async () => {
+      const id = await morningDone();
+      event(1, 'outside', at(16, 9, 30));
+      assert.equal(await quiet(id, at(16, 12)), 'waiting');
+      assert.equal(await quiet(id, at(16, 13, 31)), 'alerted');
+      assert.match(told[0].title, /since 9:30\sAM$/);
+    });
+
+    it('a wave at the sensor is a sign, and so is a scene started by one', async () => {
+      const id = await morningDone();
+      event(1, 'wave', at(16, 11));
+      assert.equal(await quiet(id, at(16, 12)), 'waiting');
+      event(2, 'scene', at(16, 15), { via: 'wave', detail: 'Reading' });
+      assert.equal(await quiet(id, at(16, 18)), 'waiting');
+      assert.deepEqual(c.signsBetween(base, at(16, 10), at(16, 16)).map((x) => x.what), ['Kitchen light turned on by a wave', 'Bedside lamp turned on by the scene Reading']);
+    });
+
+    it('waits for the morning check, and says nothing while it asks or after it told the family', async () => {
+      const made = c.saveCheckin({ name: 'Mom', ...base, by: '13:00', quietHours: 4 });
+      db.prepare('UPDATE checkins SET last_day = NULL, last_result = NULL WHERE id = ?').run(made.id);
+      assert.equal(await quiet(made.id, at(16, 12, 30)), 'waiting', 'the morning check is at 1:00');
+      assert.equal(await c.checkOne(c.getCheckin(made.id)!, at(16, 13)), 'alerted');
+      assert.equal(await quiet(made.id, at(16, 13, 1)), 'waiting');
+      assert.equal(told.length, 1);
+    });
+
+    it('says nothing for a spell that would end after its hours, or that HomeHub was off for', async () => {
+      const id = await morningDone();
+      event(1, 'outside', at(16, 18));
+      assert.equal(await quiet(id, at(16, 21)), 'waiting');
+      assert.equal(await quiet(id, at(16, 22, 1)), 'waiting', 'after 9:00 PM: the next morning takes over');
+      assert.equal(told.length, 0);
+
+      db.exec('DELETE FROM homehub_uptime');
+      running(at(15, 0), at(15, 23, 59));
+      running(at(16, 11), at(16, 23, 59));
+      const other = await morningDone({ name: 'Dad' });
+      assert.equal(await quiet(other, at(16, 12)), 'waiting', 'HomeHub was off until 11:00');
+      assert.equal(await quiet(other, at(16, 15)), 'alerted');
+    });
+
+    it('rests in Away mode, on paused days and days not chosen, and when turned off', async () => {
+      const id = await morningDone();
+      c.saveCheckin({ pausedUntil: '2026-11-16' }, id);
+      assert.equal(await quiet(id, at(16, 12)), 'skipped');
+      c.saveCheckin({ pausedUntil: null, quietHours: null }, id);
+      assert.equal(await quiet(id, at(16, 12)), 'off');
+      c.saveCheckin({ quietHours: 4, days: [0] }, id);   // 2026-11-16 is a Monday
+      assert.equal(await quiet(id, at(16, 12)), 'skipped');
+      db.prepare("INSERT INTO settings (key, value) VALUES ('away_family_until', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(iso(at(17, 0))));
+      c.saveCheckin({ days: [1] }, id);
+      assert.equal(await quiet(id, at(16, 12)), 'skipped');
+      db.prepare("DELETE FROM settings WHERE key = 'away_family_until'").run();
+      assert.equal(await quiet(id, at(16, 12)), 'alerted');
+    });
+
+    it('asks at home first; "I\'m OK" counts the next spell from the answer', async () => {
+      const id = await morningDone({ name: '亞娘', askFirst: true });
+      assert.equal(await quiet(id, at(16, 12)), 'asking');
+      assert.equal(told.length, 0);
+      assert.deepEqual(asked().map((a) => [a.text, a.lang]), [['亞娘，你冇事吖嘛？冇事就講「冇事」。', 'yue']]);
+      const open = c.openCheckinAsks();
+      assert.equal(open.length, 1);
+      sayIt();
+      assert.equal(c.answerCheckinAsk(open[0].id, 'yes', at(16, 12, 2)), true);
+      assert.equal(await quiet(id, at(16, 12, 3)), 'ok');
+      assert.deepEqual(c.openCheckinAsks(), []);
+      assert.equal(await quiet(id, at(16, 13)), 'waiting');
+      assert.equal(await quiet(id, at(16, 16, 1)), 'waiting');
+      assert.equal(await quiet(id, at(16, 16, 3)), 'asking', '4 hours after the answer');
+      assert.equal(told.length, 0);
+      assert.equal(c.getCheckin(id)!.lastAsk, null, "the morning's question is its own");
+    });
+
+    it('"I\'m not OK", or no answer twice, tells the family', async () => {
+      const id = await morningDone({ name: '亞娘', askFirst: true });
+      assert.equal(await quiet(id, at(16, 12)), 'asking');
+      sayIt();
+      c.answerCheckinAsk(c.openCheckinAsks()[0].id, 'no', at(16, 12, 1));
+      assert.equal(await quiet(id, at(16, 12, 2)), 'alerted');
+      assert.equal(told[0].title, "亞娘 said they're not OK");
+
+      told.length = 0;
+      const other = await morningDone({ name: 'Mom', askFirst: true, askLang: 'en' });
+      assert.equal(await quiet(other, at(16, 12)), 'asking');
+      sayIt();
+      assert.equal(await quiet(other, at(16, 12, 1)), 'asking');
+      assert.equal(await quiet(other, at(16, 12, 5)), 'asking', 'asked again');
+      sayIt();
+      assert.equal(await quiet(other, at(16, 12, 10)), 'alerted');
+      assert.match(told[0].body, /HomeHub asked at home at 12:00\sPM and 12:05\sPM and nobody answered\./);
+    });
+  });
 });
