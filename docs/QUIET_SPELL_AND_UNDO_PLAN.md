@@ -1,6 +1,6 @@
 # Plan: quiet spells, and "undo that" by voice
 
-Status: quiet spells built 2026-12-07 (not released); undo and follow-ups not started.
+Status: quiet spells released in v0.4.30 (2026-12-07); undo and follow-ups built 2026-12-07, not released.
 
 ## 1. Quiet spells: a check during the day, not just the morning
 

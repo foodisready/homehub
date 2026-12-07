@@ -412,6 +412,9 @@ Wave sensors: a gesture sensor that says `swipe_right`, `swipe_left` or `hold`, 
 
 A gesture is sent to the app as the socket event `wave` `{ sensorId, gesture, at }`, and its switches are in Activity with source `wave` and the sensor's name as `detail`.
 
+### Undo and follow-ups (voice and Chat)
+Within 2 minutes of a command, `POST /internal/voice/command` (by `speaker`) and `POST /api/nlp` (by the signed-in person) read "undo that", 唔係呀，返返轉頭, 不对，恢复, "không phải, trả lại", a length of time alone ("for 20 minutes", 半個鐘), "and the porch light too" and "not that one, the porch light" as about the last command from the same speaker or person (`nlp/undo.ts`). Undo puts back only devices nothing else has switched since, never a scene that armed the alarm, and answers `undo.done`, `undo.changed`, `undo.nothing` or `undo.alarm`. A yes to a question asked at a speaker (`/internal/voice/confirm/:id`) counts as that speaker's command. Undone switches are in Activity with `detail` `undo`.
+
 ### `/api/family/checkins` — `admin` only to change
 Daily check-ins. `GET /api/family` lists them as `checkins`; `POST /api/family/checkins` adds one, `PUT /api/family/checkins/:id` changes any of its fields, `DELETE` removes it, and `POST /api/family/checkins/preview` shows the last two weeks for settings not yet saved.
 

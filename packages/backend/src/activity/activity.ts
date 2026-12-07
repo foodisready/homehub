@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from 'async_hooks';
+import { randomUUID } from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { getDb } from '../db';
 import { logger } from '../logger';
+import { noteChange } from './undo-journal';
 
 /**
  * Activity: a record of every device change and what caused it, kept for a
@@ -37,6 +39,13 @@ export interface ActivityContext {
    * the assistant, then a scene). Kept through nesting, so nothing it starts can arm the alarm.
    */
   fromAssistant?: boolean;
+  /**
+   * Whose commands these are, for "undo that" (activity/undo-journal.ts): a speaker ("voice:Kitchen") or a
+   * person's Chat ("chat:3"). Kept through nesting; '' stops it, for an undo's own switches.
+   */
+  undo?: string;
+  /** Which command, so a new one's switches replace the last one's. */
+  command?: string;
 }
 
 const als = new AsyncLocalStorage<ActivityContext>();
@@ -53,6 +62,8 @@ export function withActivity<T>(ctx: ActivityContext, fn: () => T): T {
     userName: ctx.userName ?? outer?.userName ?? null,
     via: ctx.via ?? (outer && outer.source !== ctx.source ? outer.source : null),
     fromAssistant: outer?.fromAssistant === true || ctx.fromAssistant === true || ctx.source === 'assistant',
+    undo: 'undo' in ctx ? ctx.undo : outer?.undo,
+    command: ctx.command ?? outer?.command,
   };
   return als.run(merged, fn);
 }
@@ -65,10 +76,13 @@ export function currentActivity(): ActivityContext {
 export function activityMiddleware(source: ActivitySource | ((req: Request) => ActivitySource)) {
   return (req: Request, _res: Response, next: NextFunction) => {
     const user = req.user;
+    const src = typeof source === 'function' ? source(req) : source;
     withActivity({
-      source: typeof source === 'function' ? source(req) : source,
+      source: src,
       userId: user?.sub ?? null,
       userName: user?.name ?? null,
+      // Each Chat message is a command its sender can undo (nlp/undo.ts).
+      ...(src === 'chat' && user?.sub ? { undo: `chat:${user.sub}`, command: randomUUID() } : {}),
     }, next);
   };
 }
@@ -85,10 +99,16 @@ function insert(deviceId: number, kind: 'power' | 'online', state: boolean, ctx:
   const last = db.prepare('SELECT state FROM device_events WHERE device_id = ? AND kind = ? ORDER BY id DESC LIMIT 1')
     .get(deviceId, kind) as LastRow | undefined;
   if (last && last.state === (state ? 1 : 0)) return;
-  db.prepare(`
+  const row = db.prepare(`
     INSERT INTO device_events (device_id, device_alias, kind, state, source, detail, via, user_name)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(deviceId, device.alias, kind, state ? 1 : 0, ctx.source, ctx.detail ?? null, ctx.via ?? null, ctx.userName ?? null);
+  if (kind === 'power' && ctx.undo && ctx.command) {
+    noteChange(ctx.undo, ctx.command, {
+      deviceId, alias: device.alias, before: last ? last.state === 1 : !state, after: state,
+      eventId: Number(row.lastInsertRowid), source: ctx.source, detail: ctx.detail ?? null,
+    });
+  }
 }
 
 /** Records a device turning on or off. Never throws: the switch itself mustn't fail over a log. */

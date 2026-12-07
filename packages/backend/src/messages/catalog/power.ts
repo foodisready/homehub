@@ -66,4 +66,24 @@ export const power = {
     en: 'Sending {devices:and} home.', yue: '叫咗{devices:list}返去。', zh: '已让{devices:list}回去。', vi: 'Đã cho {devices:list} về.',
     params: ['devices'],
   },
+  // "Undo that", 唔係呀，返返轉頭, 不对，恢复, "không phải, trả lại" (nlp/undo.ts)
+  'undo.done': {
+    en: 'OK, I put {devices:and} back.', yue: '好，{devices:list}已經還原。',
+    zh: '好的，{devices:list}已恢复原样。', vi: 'Được, đã trả {devices:list} lại như cũ.',
+    params: ['devices'],
+  },
+  'undo.nothing': {
+    en: "There's nothing to undo.", yue: '冇嘢要還原。', zh: '没有可以恢复的。', vi: 'Không có gì để trả lại.',
+  },
+  'undo.changed': {
+    en: 'Something else switched {devices:and} since, so I left {devices:them} alone.',
+    yue: '{devices:list}之後再郁過，所以冇改。', zh: '{devices:list}之后又被改过，所以没动。',
+    vi: '{devices:list} đã được bật tắt lại sau đó, nên tôi để nguyên.',
+    params: ['devices'],
+  },
+  'undo.alarm': {
+    en: 'That was {scene}, which arms the alarm, so put things back in the app.', yue: '嗰個係{scene}，會開警報，請喺app度改返。',
+    zh: '那是{scene}，会开启警报，请在应用里改回来。', vi: 'Đó là {scene}, có bật báo động, nên hãy đổi lại trong ứng dụng.',
+    params: ['scene'], safety: true,
+  },
 } as const satisfies Record<string, Entry>;

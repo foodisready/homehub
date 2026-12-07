@@ -1272,6 +1272,15 @@ To turn it on, an administrator opens **Settings → Voice control**, ticks **Vo
 
 **Answering a spoken reminder:** after a reminder asks "食咗藥未呀？" or "Đã uống thuốc chưa?", say yes or no in any language, such as 食咗, 未, rồi, chưa or "yes". The speaker listens straight after asking, with no wake word needed. If it hears something else, such as people talking nearby or near silence, it says nothing and asks again 10 minutes later, up to three times, before the family is told. A daily check-in is different: it says it didn't understand and listens once more, since it asks after someone's safety.
 
+**Undo and follow-ups:** within 2 minutes of a command, at the same speaker, you can put it right or add to it without saying it all again:
+
+- **Undo:** "undo that", "put it back", 唔係呀，返返轉頭, 不对，恢复 or "không phải, trả lại" puts back what that command switched, and says so. Anything switched again since, by a wall switch, the app or a schedule, is left as it is. A scene that armed the alarm isn't undone this way: change things back in the app. Saying undo again doesn't switch it back again.
+- **For a while:** "for 20 minutes", 半個鐘, 二十分钟 or "hai mươi phút" puts a timer on what was just switched.
+- **Another one too:** "and the porch light too", 仲有門口燈, 还有门口灯 or "cả đèn hiên nữa" does the same, on or off, for another light.
+- **That one instead:** "not that one, the porch light", 唔係呢個，門口燈 or "không phải cái đó, đèn hiên" puts the last one back and switches the one named instead.
+
+Only a length of time said on its own counts: 皇帝燈二十分鐘 is still a command for that lamp. After a command the speaker didn't understand, "for 20 minutes", "…too" and "not that one" aren't taken as about the one before it, since they may be about the one it missed: say the whole command. Another speaker can't undo what this one did, so two rooms don't undo each other. The same works in Chat, for your own last message.
+
 **Speaker's room:** choose the room each speaker is in on the card (**Room**). Then "turn on the light", 開燈 or "mở đèn", with no room or light named, means that room's lights: its lights and lamps only, never its thermostat, speaker or a protected device. Naming a room or a light, such as "mở đèn phòng khách", always wins. With no room set, the speaker asks which light, as before.
 
 A Home Assistant Voice speaker (Voice PE) shows its **wake words** on the card: tick the ones it should answer to, such as 老友, Xin Chào or Okay Nabu. One always stays on, and at most three can be on at once: change that with **Most wake words on at once**, from 1 to 5. Each one is listened for all the time, so more can slow the speaker and gives the TV more chances to wake it. **Sensitivity** sets how readily they wake it: if the TV wakes it by itself, choose **Slightly sensitive**; if it misses you, choose **Very sensitive**. The card says "Setting it on the speaker…" for the few seconds until the speaker has it. Android phones and tablets with Ava choose their wake word in the Ava app instead. See the [voice control plan](./VOICE_CONTROL.md) for what's still to come.

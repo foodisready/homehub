@@ -36,6 +36,8 @@ import { commandIn, pickedFromTalk } from '../nlp/voice-clean';
 import { answerVoiceAsk, askForVoice, musicOrPageForVoice, thermostatProposal } from '../nlp/nlp.service';
 import { askText, onOrOffProposal, sceneProposal, setPending } from '../nlp/confirm';
 import { randomUUID } from 'crypto';
+import { runFollowUp } from '../nlp/undo';
+import { noteMiss } from '../activity/undo-journal';
 import { recordVoiceCommand } from '../nlp/command-log';
 import { withActivity } from '../activity/activity';
 import { issueTokens, serviceUser } from '../auth/auth.service';
@@ -166,6 +168,16 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // The wake word it was woken with, kept with the command so false wakes can be counted per word;
   // none when the speaker listened again after a question (bridges after HomeHub v0.4.9 say so).
   const woken = typeof wake === 'string' && wake.trim() ? wake.trim().slice(0, 40) : null;
+  // What this command switches can be undone, or followed up, at the same speaker (nlp/undo.ts); so can a
+  // yes to a question it asks, answered later at /voice/confirm.
+  const undoKey = `voice:${typeof speakerName === 'string' ? speakerName.slice(0, 80) : ''}`;
+  const command = randomUUID();
+  const sendJson = res.json.bind(res);
+  res.json = ((body: { confirmId?: unknown; handled?: unknown }) => {
+    if (body && typeof body.confirmId === 'string') rememberAsker(body.confirmId, undoKey);
+    else if (body && body.handled === false) noteMiss(undoKey);
+    return sendJson(body);
+  }) as typeof res.json;
   const text = typeof sent === 'string' ? commandIn(sent) : sent;
   const heard = typeof sentHeard === 'string' ? commandIn(sentHeard) : sentHeard;
   if (typeof text !== 'string' || !text.trim()) {
@@ -243,6 +255,12 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     if (canSay || home.lang === 'en') return res.json(sayIt(home, home.lang as VoiceLanguage));
     return res.json({ handled: true, response: home.response, actions: home.actions });
   }
+  // "Undo that", 唔係呀，返返轉頭, "for 20 minutes", "and the porch light too": after the last command here.
+  const followed = await withActivity({ source: 'voice', undo: undoKey, command }, () => runFollowUp(said ?? spoken, undoKey, language));
+  if (followed) {
+    recordVoiceCommand(said ?? text.trim(), true, woken);
+    return res.json(sayIt(followed, followed.lang as VoiceLanguage));
+  }
   // "Kitchen", 廚房, answering "Which speaker?": the song asked for plays there.
   const music = await runMusicRoomAnswer(said ?? spoken, 'voice', language) ?? await runMusicCommand(said ?? spoken, 'voice', undefined, language);
   if (music) {
@@ -279,7 +297,7 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   const room = speakerRoom(speakerName);
   const inSpeakerRoom = room ? inRoom(spoken, room) : null;
   if (roomOnly === true && !inSpeakerRoom) return res.json({ handled: false, response: reply('not_understood', {}), actions: [] });
-  let ruled = await withActivity({ source: 'voice' }, async () => inSpeakerRoom
+  let ruled = await withActivity({ source: 'voice', undo: undoKey, command }, async () => inSpeakerRoom
     ? await runPowerCommand(inSpeakerRoom.text)
     : await runVacuumCommand(spoken) ?? await runPowerCommand(spoken));
   // 開燈 heard as it was said (no `spoken` from the bridge): the answer in its language, 開咗燈。
@@ -346,6 +364,15 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   return res.json({ handled: false, response: reply('not_understood', {}), actions: [] });
 });
 
+/** The speaker each question was asked at, so what a yes switches can be undone there. Kept 10 minutes. */
+const askers = new Map<string, { key: string; at: number }>();
+function rememberAsker(confirmId: string, key: string): void {
+  const now = Date.now();
+  for (const [k, v] of askers) if (now - v.at > 10 * 60_000) askers.delete(k);
+  askers.set(confirmId, { key, at: now });
+}
+function askerOf(confirmId: string): string | null { return askers.get(confirmId)?.key ?? null; }
+
 /** An answer for the bridge to say as it is, in `lang`. */
 function sayIt(answer: { response: string; actions: unknown[] }, lang: VoiceLanguage) {
   const say = spokenAnswer(answer.response, lang);
@@ -359,7 +386,9 @@ internalRouter.post('/voice/confirm/:id', async (req: Request, res: Response) =>
   const { answer, heard } = (req.body ?? {}) as { answer?: unknown; heard?: unknown };
   if (answer !== 'yes' && answer !== 'no') return res.status(400).json({ error: '`answer` must be yes or no', code: 'VALIDATION_ERROR' });
   const said = typeof heard === 'string' ? heard.slice(0, 200) : undefined;
-  const done = await withActivity({ source: 'voice' }, () => answerVoiceAsk(String(req.params['id']), answer, said));
+  const id = String(req.params['id']);
+  const asker = askerOf(id);
+  const done = await withActivity({ source: 'voice', ...(asker ? { undo: asker, command: randomUUID() } : {}) }, () => answerVoiceAsk(id, answer, said));
   if (!done) return res.status(404).json({ error: 'Not asking', code: 'NOT_FOUND' });
   const ok = answer === 'no' || done.actions.some((a) => (a.result as { success?: boolean } | undefined)?.success);
   res.json({ handled: ok, response: done.response, lang: done.lang, actions: done.actions });

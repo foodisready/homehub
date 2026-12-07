@@ -1,4 +1,6 @@
 import { answerAppNamesQuestion } from './app-names';
+import { currentActivity } from '../activity/activity';
+import { runFollowUp } from './undo';
 import { runLyricsQuestion } from './lyrics-question';
 import { say } from '../messages/say';
 import { detectLang } from '../language/lang';
@@ -808,6 +810,9 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // "I'm home", 我返嚟喇: ends Away mode.
   const home = await runHomeAgainCommand(text, who);
   if (home) return { response: home.response, actions: home.actions };
+  // "Undo that", 唔係呀，返返轉頭, "for 20 minutes", "and the porch light too": after this person's last command (undo.ts).
+  const followed = await runFollowUp(text, currentActivity().undo);
+  if (followed) return followed;
   // "Show the lyrics", 睇吓歌詞: the lyrics of what's playing, only read (lyrics-question.ts).
   const lyrics = await runLyricsQuestion(text, who);
   if (lyrics) return lyrics;
