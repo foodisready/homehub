@@ -66,6 +66,14 @@ _listening: ContextVar[bool] = ContextVar('listening', default=False)
 # The wake word the speaker was woken with, while its command is answered: HomeHub's Claude is told,
 # since speech recognition can catch its end at the start of the command (老友 heard as 冇有).
 _woken: ContextVar[str] = ContextVar('woken', default='')
+# The speaker's name, sent with each command so HomeHub knows its room ("turn on the light": that room's).
+_where: ContextVar[str] = ContextVar('where', default='')
+
+
+def _speaker(homehub: Commander) -> dict:
+    """The speaker's name for HomeHub's command, when it takes one."""
+    where = _where.get()
+    return {'speaker': where} if where and getattr(homehub, 'sends_speaker', False) is True else {}
 
 
 def spoken_of(command) -> dict | None:
@@ -83,11 +91,11 @@ def to_homehub(homehub: Commander, text: str, lang: str, retry: bool = False, ma
     chosen in Settings), when may_ask and HomeHub can. `spoken`: a command read here, as heard, so HomeHub
     says its answer in `lang` (stage 4 of docs/MESSAGE_CATALOG_PLAN.md)."""
     if spoken and getattr(homehub, 'says_heard', False) is True:
-        return homehub.command(text, retry, lang=lang, spoken=spoken)
+        return homehub.command(text, retry, lang=lang, spoken=spoken, **_speaker(homehub))
     if may_ask and getattr(homehub, 'can_ask', False) is True:
         wake = _woken.get()
-        return homehub.command(text, retry=retry, lang=lang, ask=True, **({'wake': wake} if wake else {}))
-    return homehub.command(text, retry) if retry else homehub.command(text)
+        return homehub.command(text, retry=retry, lang=lang, ask=True, **({'wake': wake} if wake else {}), **_speaker(homehub))
+    return homehub.command(text, retry, **_speaker(homehub)) if retry else homehub.command(text, **_speaker(homehub))
 
 
 def ask_on_or_off(homehub: Commander, name: str, lang: str) -> CommandResult | None:
@@ -229,11 +237,13 @@ def answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander,
     token = _confirming.set(confirm_id)
     verb_token = _confirm_verb.set(verb)
     woken = _woken.set(wake or '')
+    where_token = _where.set(where or '')
     listening = _listening.set(asked == LISTEN)
     try:
         a = _answer(audio, spoke, listener, homehub, ears, asked, vi_ears, prefer, where)
     finally:
         _listening.reset(listening)
+        _where.reset(where_token)
         _woken.reset(woken)
         _confirm_verb.reset(verb_token)
         _confirming.reset(token)
@@ -788,6 +798,18 @@ def answer_vietnamese(text: str, homehub: Commander, t0: float, asked: str | Non
 def send_vietnamese(text: str, command: vi.Command | None, homehub: Commander, t0: float) -> Answer:
     t1 = time.monotonic()
     if command is not None and command.action == 'which':
+        # "Mở đèn" said to a speaker whose room is set: that room's lights (2026-12-06: "mở đèn bếp" heard as "mở đèn").
+        if vi.plain(command.name or '') == 'den' and (where := _speaker(homehub)):
+            action = 'on' if command.verb in vi.ON_VERBS else 'off'
+            try:
+                res = homehub.command(f'turn {action} lights', lang='vi', spoken={'name': 'đèn', 'action': action, 'verb': command.verb,
+                                      **({'minutes': command.minutes} if command.minutes else {})}, room_only=True, **where)
+            except HomeHubError as e:
+                log.warning('%s', e)
+                res = None
+            if res is not None and res.handled:
+                said = res.say or vi.reply(vi.Command(action, 'đèn', 1.0, command.minutes, command.verb), True, res.response, res.failed)
+                return Answer(f'{text} → {action} the room\'s lights', said, True, t1 - t0, time.monotonic() - t1, lang='vi')
         # "Bật đèn": the name was lost. Ask which, and listen for it.
         return Answer(text, vi.reply(command, False, '', []), False, t1 - t0, lang='vi', asked=vi.which_asked(command))
     # A name alone switches nothing: HomeHub can't know whether on or off was meant. Answering HomeHub's

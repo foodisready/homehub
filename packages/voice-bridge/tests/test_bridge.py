@@ -251,6 +251,38 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(answer(b'x', True, FakeListener('Sick.'), Miss(), wake='Okay Nabu').reply, NOT_CAUGHT)
         self.assertEqual(answer(b'x', True, FakeListener('Sick.'), Miss()).reply, NOT_CAUGHT)
 
+    def test_mo_den_said_to_a_speaker_with_a_room_is_that_rooms_lights(self):
+        # "Mở đèn bếp" heard as "MỞ ĐÈN" was asked "Mở đèn nào?" (2026-12-06).
+        from homehub_voice.pipeline import send_vietnamese, _where
+        from homehub_voice import vietnamese as vi
+
+        class RoomHub(FakeHomeHub):
+            sends_speaker = True
+
+            def __init__(self, known):
+                super().__init__()
+                self.known, self.calls = known, []
+
+            def command(self, text, retry=False, **kw):
+                self.calls.append((text, kw))
+                if self.known:
+                    return CommandResult(True, 'Turned on Island pendant.', say='Đã mở đèn.', say_lang='vi')
+                return CommandResult(False, NOT_CAUGHT)
+        command = vi.Command('which', 'đèn', 1.0, None, 'mở')
+        token = _where.set('Kitchen speaker')
+        try:
+            hub = RoomHub(True)
+            a = send_vietnamese('MỞ ĐÈN', command, hub, time.monotonic())
+            self.assertEqual((a.reply, a.handled, a.asked), ('Đã mở đèn.', True, None))
+            text, kw = hub.calls[0]
+            self.assertEqual((text, kw['speaker'], kw['room_only'], kw['spoken']['verb']), ('turn on lights', 'Kitchen speaker', True, 'mở'))
+            # No room set on HomeHub: asks which light, as before.
+            a = send_vietnamese('MỞ ĐÈN', command, RoomHub(False), time.monotonic())
+            self.assertFalse(a.handled)
+            self.assertTrue(a.asked.startswith(vi.WHICH_PREFIX))
+        finally:
+            _where.reset(token)
+
     def test_homehub_down(self):
         a = answer(b'x', True, FakeListener('turn on the lamp'), FakeHomeHub(fail=True))
         self.assertEqual(a.reply, NO_HOMEHUB)

@@ -53,6 +53,8 @@ class HomeHub:
         self.can_ask = True
         # Sends how a command it read was heard (`spoken`), so HomeHub answers in the language heard.
         self.says_heard = True
+        # Sends the speaker's name (`speaker`), so "turn on the light" means its room's lights (HomeHub after v0.4.28).
+        self.sends_speaker = True
 
     def _call(self, path: str, body: dict | None = None) -> dict:
         req = urllib.request.Request(
@@ -144,7 +146,7 @@ class HomeHub:
 
     def command(self, text: str, retry: bool = False, lang: str | None = None, ask: bool = False,
                 heard: str | None = None, wake: str | None = None, name_alone: bool = False,
-                spoken: dict | None = None) -> CommandResult:
+                spoken: dict | None = None, speaker: str | None = None, room_only: bool = False) -> CommandResult:
         """retry: if this isn't understood, the bridge will try again, so HomeHub doesn't list it as missed yet.
         ask: HomeHub may answer a command its rules don't know with a question (with Claude chosen), which the
         speaker can ask and listen for. lang: the language heard. heard: what was said, when `text` is the
@@ -159,6 +161,9 @@ class HomeHub:
         minutes, verb): HomeHub then answers in that language, from its message catalog, in `say` (HomeHub
         after v0.4.16; an older one ignores it and the bridge makes its own reply, as before).
 
+        speaker: the speaker's name, so HomeHub reads "turn on the light" as its room's lights (Settings → Voice
+        control). room_only: only that, for "mở đèn" (which light?): not understood when its room isn't set.
+
         name_alone: `text` is a device's name heard with no on or off word, which HomeHub asks about as a yes
         or no ("係咪要開卓希床頭燈？"), from whether it's on now (HomeHub v0.3.40 and later).
 
@@ -170,7 +175,9 @@ class HomeHub:
                                       **({'heard': heard} if heard else {}),
                                       **({'wake': wake} if wake and ask else {}),
                                       **({'nameAlone': True} if name_alone and ask else {}),
-                                      **({'spoken': spoken} if spoken else {})})
+                                      **({'spoken': spoken} if spoken else {}),
+                                      **({'speaker': speaker} if speaker else {}),
+                                      **({'roomOnly': True} if room_only else {})})
         failed = [str((a.get('args') or {}).get('alias', '')) for a in res.get('actions') or []
                   if isinstance(a, dict) and isinstance(a.get('result'), dict) and a['result'].get('error')]
         info = next((a['result'] for a in res.get('actions') or [] if isinstance(a, dict)

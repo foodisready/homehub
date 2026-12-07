@@ -29,8 +29,10 @@ export interface SpeakerWakeWord { id: string; name: string; on: boolean }
  * What an admin chose for a speaker in Settings → Voice control, by its name. The bridge applies it.
  * announceVolume: reminders, check-ins and pages are said at this volume (0 to 100) when it's louder than
  * the speaker's own, which comes back afterwards; null or left out, at the speaker's own volume.
+ * room: the room it's in (a room devices are in), so "turn on the light" said to it means that room's lights
+ * (nlp/speaker-room.ts); null or left out, it isn't known.
  */
-export interface SpeakerChoice { wakeWords?: string[]; sensitivity?: string; announceVolume?: number | null }
+export interface SpeakerChoice { wakeWords?: string[]; sensitivity?: string; announceVolume?: number | null; room?: string | null }
 
 /** The quietest volume that can be chosen for reminders and pages: anything lower wouldn't be louder. */
 export const ANNOUNCE_VOLUME_MIN = 30;
@@ -201,6 +203,9 @@ export interface SettingsSpeaker {
   /** Its own volume (0 to 100), and the volume chosen for reminders and pages, or null for its own. */
   volume?: number;
   announceVolume?: number | null;
+  /** The room it's in, and the rooms there are to choose from (the rooms devices are in); left out with no rooms. */
+  room?: string | null;
+  rooms?: string[];
   /** What was chosen in Settings isn't on the speaker yet: the bridge applies it within about 10 seconds. */
   applying?: boolean;
 }
@@ -279,15 +284,31 @@ export function chooseForSpeaker(name: unknown, body: unknown): SpeakerChoice {
       choice.announceVolume = v as number;
     }
   }
+  if (b['room'] !== undefined) {
+    const r = b['room'];
+    if (r === null || r === '') choice.room = null;
+    else {
+      const room = typeof r === 'string' ? roomsOfDevices().find((x) => x.toLowerCase() === r.trim().toLowerCase()) : undefined;
+      if (!room) throw new SpeakerChoiceError('room: one of the rooms your devices are in, or null');
+      choice.room = room;
+    }
+  }
   const all = { ...speakerChoices(), [speaker.name]: choice };
   getDb().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
     .run(CHOICES_KEY, JSON.stringify(all));
   return choice;
 }
 
+/** The rooms devices are in, as named in the app: what a speaker's room is chosen from. */
+export function roomsOfDevices(): string[] {
+  const rows = getDb().prepare("SELECT DISTINCT room FROM devices WHERE room IS NOT NULL AND trim(room) <> '' ORDER BY room").all() as { room: string }[];
+  return rows.map((r) => r.room);
+}
+
 function settingsSpeaker(sp: BridgeSpeaker): SettingsSpeaker {
-  const out: SettingsSpeaker = { name: sp.name, connected: sp.connected };
   const want = speakerChoices()[sp.name] ?? {};
+  const rooms = roomsOfDevices();
+  const out: SettingsSpeaker = { name: sp.name, connected: sp.connected, ...(rooms.length ? { room: rooms.find((r) => r === want.room) ?? null, rooms } : {}) };
   if (sp.volume !== null && sp.announce !== false) { out.volume = sp.volume; out.announceVolume = want.announceVolume ?? null; }
   if (!sp.wakeWords && !sp.sensitivity) return out;
   // As chosen, while the bridge is still setting it, so Settings doesn't flick back.

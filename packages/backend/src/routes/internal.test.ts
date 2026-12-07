@@ -327,6 +327,54 @@ describe('/internal/voice', () => {
     }
   });
 
+  it("'the light' said to a speaker means its room's lights, and only its lights", async () => {
+    // "Mở đèn bếp" heard as "mở đèn" was asked "Mở đèn nào?" (2026-12-06): said to the kitchen's speaker, it's the kitchen.
+    const add = getDb().prepare('INSERT INTO devices (alias, ip, room, driver_type, driver_config) VALUES (?, ?, ?, ?, ?)');
+    const lamp = Number(add.run('Island pendant', '10.9.1.1', 'Kitchen', 'kasa', null).lastInsertRowid);
+    const heat = Number(add.run('Kitchen Thermostat', '10.9.1.2', 'Kitchen', 'kasa', '{"kind":"thermostat"}').lastInsertRowid);
+    const den = Number(add.run('Den lamp', '10.9.1.3', 'Den', 'kasa', null).lastInsertRowid);
+    const said = async (body: object) => (await fetch(`${baseUrl}/internal/voice/command`, {
+      method: 'POST', headers: key, body: JSON.stringify({ questions: true, ...body }),
+    })).json() as Promise<any>;
+    const choose = (room: string | null) => getDb().prepare("INSERT INTO settings (key, value) VALUES ('voice_speaker_choices', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .run(JSON.stringify({ 'Kitchen speaker': room ? { room } : {} }));
+    try {
+      choose('Kitchen');
+      calls.length = 0;
+      const on = await said({ text: 'turn on the light', speaker: 'Kitchen speaker' });
+      assert.equal(on.handled, true);
+      assert.deepEqual(calls, [{ ip: '10.9.1.1', state: true }], 'the pendant, not the thermostat');
+
+      // In Cantonese, as heard: answered in Cantonese.
+      calls.length = 0;
+      const yue = await said({ text: '熄燈', lang: 'yue', speaker: 'Kitchen speaker' });
+      assert.equal(yue.lang, 'yue');
+      assert.match(yue.say, /熄/);
+      assert.deepEqual(calls, [{ ip: '10.9.1.1', state: false }]);
+
+      // "Mở đèn", which the bridge asks about itself unless the room is known: only that.
+      calls.length = 0;
+      const vi = await said({ text: 'turn on lights', lang: 'vi', speaker: 'Kitchen speaker', roomOnly: true, spoken: { name: 'đèn', action: 'on', verb: 'mở' } });
+      assert.equal(vi.handled, true);
+      assert.deepEqual(calls, [{ ip: '10.9.1.1', state: true }]);
+
+      // A light named wins over the room.
+      calls.length = 0;
+      await said({ text: 'turn on the den lamp', speaker: 'Kitchen speaker' });
+      assert.deepEqual(calls, [{ ip: '10.9.1.3', state: true }]);
+
+      // No room set, or another speaker: as before, and roomOnly is not understood.
+      choose(null);
+      calls.length = 0;
+      const none = await said({ text: 'turn on lights', speaker: 'Kitchen speaker', roomOnly: true });
+      assert.equal(none.handled, false);
+      assert.deepEqual(calls, []);
+    } finally {
+      getDb().prepare("DELETE FROM settings WHERE key = 'voice_speaker_choices'").run();
+      getDb().prepare('DELETE FROM devices WHERE id IN (?, ?, ?)').run(lamp, heat, den);
+    }
+  });
+
   it('runs a command the rules understand, including trailing punctuation', async () => {
     const { body } = await say('Turn on my office lamp.');
     assert.equal(body.handled, true);

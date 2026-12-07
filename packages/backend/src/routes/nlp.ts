@@ -173,8 +173,9 @@ nlpRouter.get('/voice/chime/:name', requireAdmin, async (req: Request, res: Resp
   }
 });
 
-// PUT /api/nlp/voice/speakers { name, wakeWords?, sensitivity?, announceVolume? } — a speaker's wake words
-// (the ones on), how sensitive they are, and the volume reminders and pages are said at (null: its own).
+// PUT /api/nlp/voice/speakers { name, wakeWords?, sensitivity?, announceVolume?, room? } — a speaker's wake words
+// (the ones on), how sensitive they are, the volume reminders and pages are said at (null: its own), and the room
+// it's in (null: not set), so "turn on the light" said to it means that room's lights.
 // The voice bridge sets them on the speaker within about 10 seconds.
 nlpRouter.put('/voice/speakers', requireAdmin, (req: Request, res: Response) => {
   try {

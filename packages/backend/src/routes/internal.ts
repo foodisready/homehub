@@ -48,6 +48,8 @@ import { scheduledClean } from '../roomba/service';
 import { RoomError } from '../roomba/rooms';
 import { configWithPlay, playChoiceOf } from '../drivers/SonosDriver';
 import { sendPushToUsers } from '../push/push.service';
+import { inRoom, speakerRoom } from '../nlp/speaker-room';
+import { inLanguage } from '../nlp/native-commands';
 
 export const internalRouter = Router();
 
@@ -153,8 +155,11 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   // nameAlone: `text` is a device's name the bridge heard with no on or off word (bridges from v0.3.40).
   // spoken: a command the bridge read itself, as heard (name, on, off or a scene, minutes, Vietnamese verb), so
   // the answer is said in the language heard from the catalog (nlp/voice-words.ts; bridges after HomeHub v0.4.16).
-  const { text: sent, retry, ask, lang, heard: sentHeard, questions, wake, nameAlone, spoken: sentSpoken } = req.body as
-    { text?: unknown; retry?: unknown; ask?: unknown; lang?: unknown; heard?: unknown; questions?: unknown; wake?: unknown; nameAlone?: unknown; spoken?: unknown };
+  // speaker: the speaker's name, for its room (Settings → Voice control): "turn on the light" said to it means that
+  // room's lights. roomOnly: only that ("mở đèn", which the bridge otherwise asks "Mở đèn nào?" about itself);
+  // not understood when the speaker's room isn't set. Bridges after HomeHub v0.4.28.
+  const { text: sent, retry, ask, lang, heard: sentHeard, questions, wake, nameAlone, spoken: sentSpoken, speaker: speakerName, roomOnly } = req.body as
+    { text?: unknown; retry?: unknown; ask?: unknown; lang?: unknown; heard?: unknown; questions?: unknown; wake?: unknown; nameAlone?: unknown; spoken?: unknown; speaker?: unknown; roomOnly?: unknown };
   // Speech recognition can write a short command twice or more ("Good night. Good night."), catch a sound
   // or the wake word first (呃開廚房燈, 位老友熄油畫燈), or talk before it ("Mm-hmm. Turn on living room
   // lights."): the command in it (voice-clean.ts).
@@ -269,7 +274,18 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     const say = askText(proposal);
     return res.json({ handled: true, response: say, say, lang: proposal.lang, actions: [], confirmId });
   }
-  const ruled = await withActivity({ source: 'voice' }, async () => await runVacuumCommand(spoken) ?? runPowerCommand(spoken));
+  // "Mở đèn", 開燈, "turn on the light" said to a speaker whose room is set: that room's lights, never its thermostat
+  // or speaker (nlp/speaker-room.ts). A room or light named is read as before.
+  const room = speakerRoom(speakerName);
+  const inSpeakerRoom = room ? inRoom(spoken, room) : null;
+  if (roomOnly === true && !inSpeakerRoom) return res.json({ handled: false, response: reply('not_understood', {}), actions: [] });
+  let ruled = await withActivity({ source: 'voice' }, async () => inSpeakerRoom
+    ? await runPowerCommand(inSpeakerRoom.text)
+    : await runVacuumCommand(spoken) ?? await runPowerCommand(spoken));
+  // 開燈 heard as it was said (no `spoken` from the bridge): the answer in its language, 開咗燈。
+  if (ruled && !ruled.ask && inSpeakerRoom?.native && !sentSpoken) {
+    ruled = { ...inLanguage(ruled, inSpeakerRoom.native), said: { lang: inSpeakerRoom.native.lang } } as typeof ruled;
+  }
   if (ruled?.ask) {
     // Turning a thermostat off: the speaker asks first and listens for the yes, on the bridge's
     // quick first hearing too (it sends ask only on its careful second one, but listens for a
