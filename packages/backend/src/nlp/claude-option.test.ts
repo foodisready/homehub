@@ -33,6 +33,7 @@ const anthropic = {
   questions: [] as any[],
   keys: [] as string[],
   status: 200,
+  errorMessage: 'invalid x-api-key',
   form: { action: 'on', target: 'Porch light', scene: null, minutes: null, lang: 'en' } as Record<string, unknown>,
   chat: [] as any[],   // answers to chat requests, in order
 };
@@ -58,7 +59,7 @@ function startFake(): Promise<number> {
         anthropic.keys.push(String(req.headers['x-api-key'] ?? req.headers.authorization ?? '').replace(/^Bearer /, ''));
         if (anthropic.status !== 200) {
           res.writeHead(anthropic.status, { 'content-type': 'application/json' });
-          return res.end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }));
+          return res.end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: anthropic.errorMessage } }));
         }
         res.writeHead(200, { 'content-type': 'application/json' });
         if (json.output_config?.format) return res.end(JSON.stringify(message([{ type: 'text', text: JSON.stringify(anthropic.form) }])));
@@ -117,11 +118,12 @@ describe('Claude Haiku option', () => {
   });
 
   beforeEach(() => {
-    anthropic.requests = []; anthropic.questions = []; anthropic.keys = []; anthropic.status = 200; anthropic.chat = [];
+    anthropic.requests = []; anthropic.questions = []; anthropic.keys = []; anthropic.status = 200; anthropic.chat = []; anthropic.errorMessage = 'invalid x-api-key';
+    delete process.env.HOMEHUB_RELAY_URL;
     anthropic.form = { action: 'on', target: 'Porch light', scene: null, minutes: null, lang: 'en' };
     ollama.requests = [];
     switched.length = 0;
-    db.prepare("DELETE FROM settings WHERE key IN ('ai_choice', 'anthropic_api_key', 'ai_usage')").run();
+    db.prepare("DELETE FROM settings WHERE key IN ('ai_choice', 'anthropic_api_key', 'ai_usage', 'homehub_plan_key')").run();
   });
 
   const send = async (method: string, url: string, body?: unknown, role = 'admin') => {
@@ -159,6 +161,68 @@ describe('Claude Haiku option', () => {
     assert.equal(r.body.mode, 'local');
     assert.equal(r.body.keyHint, null);
     assert.equal(choice.claudeInUse(), null);
+  });
+
+  // ── The HomeHub plan: Claude through the relay, with the box's plan code ──
+
+  const PLAN = 'hhp_' + 'p'.repeat(43);
+  const relayOn = () => { process.env.HOMEHUB_RELAY_URL = process.env.ANTHROPIC_BASE_URL; };
+
+  it('the plan is offered only once this HomeHub knows its relay, which checks the code before it’s saved', async () => {
+    const { setPlanChecker } = await import('../routes/ai');
+    assert.deepEqual((await send('GET', '')).body.plan, { offered: false, linked: false, hint: null });
+    assert.equal((await send('PUT', '', { mode: 'plan' })).body.code, 'NO_PLAN');
+    relayOn();
+    setPlanChecker(async (t) => (t === PLAN ? { plan: { active: true, month: '2026-12', requests: 3, costUsd: 0.01, capUsd: 1.5 } } : { problem: 'The HomeHub plan code isn’t recognized. Enter it again in Settings → AI.' }));
+    assert.equal((await send('PUT', '', { mode: 'plan' })).body.code, 'NO_PLAN', 'no code yet');
+    assert.equal((await send('PUT', '', { planCode: 'sk-ant-nope' })).status, 400);
+    const bad = await send('PUT', '', { planCode: 'hhp_' + 'q'.repeat(43), mode: 'plan' });
+    assert.equal(bad.body.code, 'PLAN_REJECTED');
+    assert.equal(choice.aiMode(), 'local');
+    const r = await send('PUT', '', { planCode: PLAN, mode: 'plan' });
+    assert.equal(r.body.mode, 'plan');
+    assert.deepEqual(r.body.plan, { offered: true, linked: true, hint: '…pppp' });
+    assert.ok(!JSON.stringify(r.body).includes(PLAN));
+    assert.deepEqual((await send('GET', '/plan')).body, { active: true, month: '2026-12', requests: 3, costUsd: 0.01, capUsd: 1.5 });
+  });
+
+  it('with the plan: Claude is asked through the relay with the plan’s code, never the own key', async () => {
+    relayOn();
+    choice.setClaudeKey(KEY); choice.setPlanToken(PLAN); choice.setAiMode('plan');
+    const r = await nlp.processMessage('make the front brighter', [], 'tp1');
+    assert.equal(anthropic.requests.length, 1);
+    assert.equal(anthropic.keys[0], PLAN);
+    assert.match(r.response, /Porch light/);
+    choice.setMonthlyLimit(0.1);
+    db.prepare("INSERT INTO settings (key, value) VALUES ('ai_usage', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .run(JSON.stringify({ month: choice.aiUsage().month, requests: 999, inputTokens: 10_000_000, outputTokens: 0, fallbacks: 0 }));
+    assert.equal(choice.claudeInUse(), PLAN, 'the own key’s limit isn’t the plan’s: the relay keeps the plan’s');
+  });
+
+  it('with the plan: past its monthly use, the Pi answers and Settings says so', async () => {
+    relayOn();
+    choice.setPlanToken(PLAN); choice.setAiMode('plan');
+    anthropic.status = 429; anthropic.errorMessage = 'plan_limit: this month’s HomeHub plan use is reached; back on the 1st';
+    const r = await nlp.processMessage('make the front brighter', [], 'tp2');
+    assert.ok(ollama.requests.length > 0, 'the Pi’s model took over');
+    assert.match(r.response, /Porch light/);
+    assert.match(usage().lastError ?? '', /This month’s HomeHub plan use is reached/);
+  });
+
+  it('removing the plan’s code goes back to this HomeHub; removing the own key leaves the plan', async () => {
+    relayOn();
+    choice.setClaudeKey(KEY); choice.setPlanToken(PLAN); choice.setAiMode('plan');
+    assert.equal((await send('DELETE', '/key')).body.mode, 'plan');
+    const r = await send('DELETE', '/plan');
+    assert.equal(r.body.mode, 'local');
+    assert.equal(r.body.plan.linked, false);
+    assert.equal(choice.claudeInUse(), null);
+  });
+
+  it('without the relay, a plan chosen earlier answers on this HomeHub', () => {
+    choice.setPlanToken(PLAN); choice.setAiMode('plan');
+    assert.equal(choice.claudeInUse(), null);
+    assert.deepEqual(choice.anthropicOptions(KEY), { apiKey: KEY });
   });
 
   it('is for admins only', async () => {

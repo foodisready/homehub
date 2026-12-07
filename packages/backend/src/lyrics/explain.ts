@@ -5,7 +5,7 @@
  * line, the lines beside it, and the song's title and artist are sent. Answers are kept, so a line tapped
  * again is free.
  */
-import { CLAUDE_MODEL, claudeKey, overLimit, recordClaudeUse } from '../nlp/ai-choice';
+import { aiMode, anthropicOptions, CLAUDE_MODEL, explainKey, overLimit, recordClaudeUse } from '../nlp/ai-choice';
 import type { Lang } from '../language/lang';
 import { soundsOf, type SoundKind } from './sounds';
 
@@ -92,13 +92,14 @@ export async function explainLine(q: LineAsked, who: string, opts: { client?: Cl
   const had = kept.get(key);
   if (had) return withSounds(had, q);
 
-  const apiKey = claudeKey();
+  const apiKey = explainKey();
   if (!apiKey && !opts.client) throw new ExplainError('no_claude');
-  if (overLimit()) throw new ExplainError('over_limit');
+  // The plan's cap is the relay's to keep; the household's own limit is for its own key.
+  if (aiMode() !== 'plan' && overLimit()) throw new ExplainError('over_limit');
   if (!allowed(who)) throw new ExplainError('too_many');
 
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  const client: Client = opts.client ?? new Anthropic({ apiKey: apiKey!, timeout: 20_000, maxRetries: 1 });
+  const client: Client = opts.client ?? new Anthropic({ ...anthropicOptions(apiKey!), timeout: 20_000, maxRetries: 1 });
   const ask = [
     `Song: ${q.title}${q.artist ? ` by ${q.artist}` : ''}`,
     q.before ? `Line before: ${q.before}` : null,

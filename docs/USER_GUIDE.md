@@ -1112,8 +1112,9 @@ Ask Chat for a list of what you can say: "show me some useful commands" or "what
 
 When HomeHub's own rules don't understand a message typed in Chat, an AI model works out what was meant. In **Settings → AI for Chat and voice** (admins), choose which one:
 
+- **HomeHub plan: Claude Haiku** (shown first when this HomeHub offers it): Claude, as below, with nothing to set up: no Anthropic account or key. Messages go through HomeHub's service to Claude on Amazon Bedrock, which keeps none of them. Each month has a generous share of use; past it, the model on this HomeHub answers until the 1st.
 - **This HomeHub (free):** the model runs on the HomeHub computer. It's private and works without the internet, but on a Pi 4 it's slow (about 15 seconds for a command, longer for a question) and less accurate. In a test of 166 real household commands in English, Cantonese and Vietnamese, it understood 121 and often asked about the wrong device.
-- **Claude Haiku (your own Anthropic key):** understood 156 of the same 166, rarely asks about the wrong device, and answers in a second or two. It also answers questions HomeHub can't answer itself, such as energy use or setting up a schedule.
+- **Claude Haiku (your own Anthropic key)**, under **Advanced** when the plan is offered: understood 156 of the same 166, rarely asks about the wrong device, and answers in a second or two. It also answers questions HomeHub can't answer itself, such as energy use or setting up a schedule.
 
 Either way, HomeHub answers what it can itself first, asks before switching anything the model picked ("Should I turn on Porch light?"), and never opens a garage door from words: in Chat, it shows a button to tap instead.
 
@@ -1136,7 +1137,9 @@ With Claude Haiku, you can set up reminders and check-ins by typing in Chat, in 
 
 With the model on this HomeHub, Chat can't set up reminders or check-ins or look up Activity, and says to use the Family and Activity pages instead.
 
-To use Claude Haiku:
+To use the HomeHub plan: select **HomeHub plan: Claude Haiku**, enter the plan code that came with it (it starts with `hhp_`), and select **Save and use the plan**. HomeHub checks the code before saving it, and never shows it again. The card shows this month's requests and how much of the plan's monthly use they are. **Remove** forgets the code and goes back to this HomeHub.
+
+To use Claude Haiku with your own key:
 
 1. Make an API key at [console.anthropic.com](https://console.anthropic.com/settings/keys), and set a monthly spending limit there, such as $5.
 2. In **Settings → AI for Chat and voice**, select **Claude Haiku**, paste the key, and select **Save and use Claude**. HomeHub checks the key with Anthropic before saving it, and never shows it again.

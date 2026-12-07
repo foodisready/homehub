@@ -1,4 +1,4 @@
-import { CLAUDE_MODEL } from './ai-choice';
+import { anthropicOptions, CLAUDE_MODEL } from './ai-choice';
 
 /**
  * Chat with Claude Haiku, for what the rules and the form didn't settle: questions, schedules,
@@ -47,7 +47,7 @@ export async function chatWithClaude(
   },
 ): Promise<ClaudeChatResult> {
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  const client = opts.client ?? new Anthropic({ apiKey: opts.apiKey, timeout: opts.timeoutMs ?? TIMEOUT_MS, maxRetries: 1 });
+  const client = opts.client ?? new Anthropic({ ...anthropicOptions(opts.apiKey), timeout: opts.timeoutMs ?? TIMEOUT_MS, maxRetries: 1 });
   const tools = opts.tools.map((t) => ({
     name: t.function.name, description: t.function.description, input_schema: t.function.parameters as { type: 'object' },
   }));

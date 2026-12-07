@@ -412,6 +412,14 @@ Wave sensors: a gesture sensor that says `swipe_right`, `swipe_left` or `hold`, 
 
 A gesture is sent to the app as the socket event `wave` `{ sensorId, gesture, at }`, and its switches are in Activity with source `wave` and the sensor's name as `detail`.
 
+### `/api/ai` — `admin` only
+Which AI reads what the rules don't. `GET /api/ai` gives `{ mode, keyHint, plan: { offered, linked, hint }, model, price, usage, monthlyLimitUsd, overLimit }`; `mode` is `local`, `plan` (the HomeHub plan: Claude Haiku through the relay, with the box's plan code) or `claude` (the household's own Anthropic key). `plan.offered` is true when the backend has `HOMEHUB_RELAY_URL` (HTTPS).
+
+- `PUT /api/ai` takes any of `{ mode, apiKey, planCode, monthlyLimitUsd }`. `planCode` (`hhp_…`) is checked with the relay's `GET /v1/plan` before it's saved (`PLAN_REJECTED` with the reason); `mode: 'plan'` needs a saved code (`NO_PLAN`). Neither the code nor the key is ever sent back, only `…` and the last four characters.
+- `GET /api/ai/plan` gives this month's use from the relay: `{ active, month, requests, costUsd, capUsd }` (502 `PLAN_UNAVAILABLE` if it can't be asked).
+- `DELETE /api/ai/plan` forgets the code (with the plan chosen, back to `local`); `DELETE /api/ai/key` forgets the own key (with it chosen, back to `local`). `POST /api/ai/check` asks Anthropic about the own key.
+- With the plan, Claude requests go to the relay exactly as they would to Anthropic (its `POST /v1/messages`, the plan code as `x-api-key`). The relay's errors read as Anthropic's: 401 unknown code, 403 plan not active, 429 `plan_limit` (this month's use reached) or `rate`, 503 paused. On any error, this HomeHub's model answers, as with an own key. The own key's monthly limit doesn't apply to the plan; the relay keeps the plan's.
+
 ### Undo and follow-ups (voice and Chat)
 Within 2 minutes of a command, `POST /internal/voice/command` (by `speaker`) and `POST /api/nlp` (by the signed-in person) read "undo that", 唔係呀，返返轉頭, 不对，恢复, "không phải, trả lại", a length of time alone ("for 20 minutes", 半個鐘), "and the porch light too" and "not that one, the porch light" as about the last command from the same speaker or person (`nlp/undo.ts`). Undo puts back only devices nothing else has switched since, never a scene that armed the alarm, and answers `undo.done`, `undo.changed`, `undo.nothing` or `undo.alarm`. A yes to a question asked at a speaker (`/internal/voice/confirm/:id`) counts as that speaker's command. Undone switches are in Activity with `detail` `undo`.
 

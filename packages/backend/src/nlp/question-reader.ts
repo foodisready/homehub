@@ -14,7 +14,7 @@
 import { byLang, say } from '../messages/say';
 import { findPlace, WeatherError, type Place, type Weather } from '../home/weather';
 import { logger } from '../logger';
-import { claudeErrorText, claudeInUse, CLAUDE_MODEL, recordClaudeFailure, recordClaudeUse } from './ai-choice';
+import { anthropicOptions, claudeErrorText, claudeInUse, CLAUDE_MODEL, recordClaudeFailure, recordClaudeUse } from './ai-choice';
 import type { Lang } from './confirm';
 import type { ActionTaken } from './nlp.service';
 import { answerNativeQuestion, clockText, dateText, nativeQuestion, NOT_LOCATED, questionLang, UNREACHABLE, weatherText } from './native-questions';
@@ -90,7 +90,7 @@ export interface ReadResult { reading: Reading | null; ms: number; inputTokens?:
 export async function readQuestion(text: string, before: string[], opts: { apiKey: string; timeoutMs: number; model?: string }): Promise<ReadResult> {
   const t0 = Date.now();
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
-  const client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.timeoutMs, maxRetries: 1 });
+  const client = new Anthropic({ ...anthropicOptions(opts.apiKey), timeout: opts.timeoutMs, maxRetries: 1 });
   try {
     // One deadline for the whole read, its retry included: someone is waiting at a speaker.
     const res = await client.messages.create({

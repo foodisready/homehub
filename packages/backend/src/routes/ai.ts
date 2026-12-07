@@ -2,7 +2,8 @@ import { Router, Request, Response } from 'express';
 import { requireAdmin } from '../middleware/auth';
 import {
   aiMode, aiUsage, CLAUDE_MODEL, claudeErrorText, claudeKey, clearClaudeError, costUsd, keyHint, LIMIT_RANGE,
-  looksLikeKey, monthlyLimitUsd, overLimit, PRICE_PER_MTOK, removeClaudeKey, setAiMode, setClaudeKey, setMonthlyLimit,
+  looksLikeKey, looksLikePlanToken, monthlyLimitUsd, overLimit, planToken, PRICE_PER_MTOK, relayUrl, removeClaudeKey,
+  removePlanToken, setAiMode, setClaudeKey, setMonthlyLimit, setPlanToken,
 } from '../nlp/ai-choice';
 
 /**
@@ -19,17 +20,38 @@ let verifyKey = async (key: string): Promise<string | null> => {
     await new Anthropic({ apiKey: key, timeout: 10_000, maxRetries: 1 }).models.retrieve(CLAUDE_MODEL);
     return null;
   } catch (err) {
-    if (err instanceof Anthropic.APIError) return claudeErrorText(err.status, err.message);
-    return claudeErrorText(undefined, (err as Error).message);
+    if (err instanceof Anthropic.APIError) return claudeErrorText(err.status, err.message, false);
+    return claudeErrorText(undefined, (err as Error).message, false);
   }
 };
 export function setKeyVerifier(fn: typeof verifyKey): void { verifyKey = fn; }
+
+/** The plan's state at the relay, for this box's token: this month's use against its cap. */
+export interface PlanStatus { active: boolean; month: string; requests: number; costUsd: number; capUsd: number }
+
+/** Asks the relay about this token: its plan, or why it can't be used. Replaced in tests. */
+let checkPlan = async (token: string): Promise<{ plan: PlanStatus } | { problem: string }> => {
+  const relay = relayUrl();
+  if (!relay) return { problem: 'The HomeHub plan isn’t offered on this HomeHub yet.' };
+  try {
+    const r = await fetch(`${relay}/v1/plan`, { headers: { 'x-api-key': token }, signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) return { problem: claudeErrorText(r.status, await r.text().catch(() => ''), true) };
+    const p = await r.json() as PlanStatus;
+    if (!p.active) return { problem: claudeErrorText(403, '', true) };
+    return { plan: { active: true, month: String(p.month), requests: Number(p.requests) || 0, costUsd: Number(p.costUsd) || 0, capUsd: Number(p.capUsd) || 0 } };
+  } catch {
+    return { problem: claudeErrorText(undefined, '', true) };
+  }
+};
+export function setPlanChecker(fn: typeof checkPlan): void { checkPlan = fn; }
 
 function view() {
   const usage = aiUsage();
   return {
     mode:    aiMode(),
     keyHint: keyHint(claudeKey()),
+    // The HomeHub plan: offered when this HomeHub knows the relay; linked once its code is entered.
+    plan:    { offered: !!relayUrl(), linked: !!planToken(), hint: keyHint(planToken()) },
     model:   CLAUDE_MODEL,
     price:   PRICE_PER_MTOK,
     usage:   { ...usage, costUsd: costUsd(usage) },
@@ -41,11 +63,23 @@ function view() {
 // GET /api/ai
 aiRouter.get('/', (_req: Request, res: Response) => { res.json(view()); });
 
-// PUT /api/ai  { mode?: 'local' | 'claude', apiKey?: string, monthlyLimitUsd?: number | null }
+// PUT /api/ai  { mode?: 'local' | 'plan' | 'claude', apiKey?: string, planCode?: string, monthlyLimitUsd?: number | null }
 aiRouter.put('/', async (req: Request, res: Response) => {
-  const { mode, apiKey, monthlyLimitUsd: limit } = (req.body ?? {}) as { mode?: unknown; apiKey?: unknown; monthlyLimitUsd?: unknown };
-  if (mode !== undefined && mode !== 'local' && mode !== 'claude') {
-    return res.status(400).json({ error: 'Choose this HomeHub or Claude Haiku.', code: 'VALIDATION_ERROR' });
+  const { mode, apiKey, planCode, monthlyLimitUsd: limit } = (req.body ?? {}) as { mode?: unknown; apiKey?: unknown; planCode?: unknown; monthlyLimitUsd?: unknown };
+  if (mode !== undefined && mode !== 'local' && mode !== 'claude' && mode !== 'plan') {
+    return res.status(400).json({ error: 'Choose this HomeHub, the HomeHub plan or your own Anthropic key.', code: 'VALIDATION_ERROR' });
+  }
+  if (planCode !== undefined) {
+    if (typeof planCode !== 'string' || !looksLikePlanToken(planCode)) {
+      return res.status(400).json({ error: 'That doesn’t look like a HomeHub plan code. It starts with hhp_.', code: 'VALIDATION_ERROR' });
+    }
+    const checked = await checkPlan(planCode.trim());
+    if ('problem' in checked) return res.status(400).json({ error: checked.problem, code: 'PLAN_REJECTED' });
+    setPlanToken(planCode);
+    clearClaudeError();
+  }
+  if (mode === 'plan' && (!relayUrl() || !planToken())) {
+    return res.status(400).json({ error: relayUrl() ? 'Enter the HomeHub plan code first.' : 'The HomeHub plan isn’t offered on this HomeHub yet.', code: 'NO_PLAN' });
   }
   if (limit !== undefined && limit !== null &&
       (typeof limit !== 'number' || !Number.isFinite(limit) || limit < LIMIT_RANGE.min || limit > LIMIT_RANGE.max)) {
@@ -75,6 +109,21 @@ aiRouter.post('/check', async (_req: Request, res: Response) => {
   const problem = await verifyKey(key);
   if (problem) return res.status(400).json({ error: problem, code: 'KEY_REJECTED' });
   clearClaudeError();
+  res.json(view());
+});
+
+// GET /api/ai/plan — this month's use of the HomeHub plan, from the relay
+aiRouter.get('/plan', async (_req: Request, res: Response) => {
+  const token = planToken();
+  if (!token) return res.status(404).json({ error: 'No HomeHub plan code is saved.', code: 'NO_PLAN' });
+  const checked = await checkPlan(token);
+  if ('problem' in checked) return res.status(502).json({ error: checked.problem, code: 'PLAN_UNAVAILABLE' });
+  res.json(checked.plan);
+});
+
+// DELETE /api/ai/plan — forget the plan's code; with the plan chosen, this HomeHub's model answers from now on
+aiRouter.delete('/plan', (_req: Request, res: Response) => {
+  removePlanToken();
   res.json(view());
 });
 

@@ -3,10 +3,12 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { SecretInputDirective } from '../../shared/secret-input/secret-input.directive';
 
-type Mode = 'local' | 'claude';
+type Mode = 'local' | 'claude' | 'plan';
 interface AiView {
   mode: Mode;
   keyHint: string | null;
+  /** The HomeHub plan: offered once this HomeHub knows its relay; linked once its code is entered. */
+  plan?: { offered: boolean; linked: boolean; hint: string | null };
   model: string;
   price: { input: number; output: number };
   usage: { month: string; requests: number; inputTokens: number; outputTokens: number; fallbacks: number; costUsd: number; lastError?: string; lastErrorAt?: string };
@@ -14,9 +16,13 @@ interface AiView {
   overLimit: boolean;
 }
 
+/** This month's use of the HomeHub plan, from its relay. */
+interface PlanUse { month: string; requests: number; costUsd: number; capUsd: number }
+
 /**
  * Settings → AI for Chat and voice: which model works out what the rules don't understand.
- * This HomeHub's own (default) or Claude Haiku with the household's Anthropic key. Admin only.
+ * The HomeHub plan (Claude with nothing to set up, shown first when offered), this HomeHub's own (the default),
+ * or, under Advanced, Claude Haiku with the household's own Anthropic key. Admin only.
  * The figures come from the household test set (homehub-business/evals, 2026-11-16).
  */
 @Component({
@@ -53,6 +59,8 @@ interface AiView {
     .msg { font-size:0.82rem; margin:0.4rem 0 0; }
     .msg.ok { color:var(--green); }
     .msg.err { color:var(--red); overflow-wrap:anywhere; }
+    .fact.pick { border-color:var(--accent); color:var(--accent); }
+    .advanced { background:none; border:none; padding:0.2rem 0; color:var(--accent); font-size:0.8rem; margin:0.1rem 0 0.5rem; }
     a { color:var(--accent); }
   `],
   template: `
@@ -63,6 +71,52 @@ interface AiView {
     </p>
 
     @if (view(); as v) {
+      @if (v.plan?.offered) {
+        <label class="option" [class.on]="choice() === 'plan'">
+          <input type="radio" name="ai-choice" value="plan" [checked]="choice() === 'plan'" (change)="choose('plan')" [disabled]="busy()" />
+          <div>
+            <h3>HomeHub plan: Claude Haiku</h3>
+            <p>
+              Understood 156 of 166 real household commands in English, Cantonese and Vietnamese, and rarely asks about the
+              wrong device, in Chat and by voice. Nothing to set up: no Anthropic account or key. Messages the rules don't
+              understand, with your device and room names, go through HomeHub's service to Claude, which keeps none of them.
+              If the internet is down, this HomeHub answers instead.
+            </p>
+            <div class="facts">
+              <span class="fact pick">Recommended</span><span class="fact good">156 of 166 understood</span><span class="fact good">1–2 s</span>
+              <span class="fact good">No key needed</span><span class="fact">Needs the internet</span>
+            </div>
+          </div>
+        </label>
+
+        @if (choice() === 'plan') {
+          <div class="key">
+            @if (v.plan?.linked && !replacingPlan()) {
+              <div class="row saved">
+                <span>Plan code saved: <code>{{ v.plan?.hint }}</code></span>
+                <button class="btn-sm btn-ghost" type="button" (click)="replacingPlan.set(true)" [disabled]="busy()">Replace</button>
+                <button class="btn-sm btn-ghost" type="button" (click)="removePlan()" [disabled]="busy()">Remove</button>
+              </div>
+              @if (planUse(); as u) {
+                <p class="hint">This month: {{ u.requests }} {{ u.requests === 1 ? 'request' : 'requests' }} to Claude, {{ share(u) }} of the plan's monthly use.</p>
+              }
+            } @else {
+              <label for="plan-code">HomeHub plan code</label>
+              <div class="row">
+                <input id="plan-code" class="secret" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                       data-lpignore="true" data-1p-ignore placeholder="hhp_…"
+                       [ngModel]="planInput()" (ngModelChange)="planInput.set($event)" (keyup.enter)="savePlan()" />
+                <button class="btn-sm" type="button" (click)="savePlan()" [disabled]="busy() || !planInput().trim()">
+                  {{ busy() ? 'Checking…' : 'Save and use the plan' }}
+                </button>
+                @if (v.plan?.linked) { <button class="btn-sm btn-ghost" type="button" (click)="replacingPlan.set(false); planInput.set('')">Cancel</button> }
+              </div>
+              <p class="hint">The code that came with the plan. HomeHub keeps it on this box and never shows it again.</p>
+            }
+          </div>
+        }
+      }
+
       <label class="option" [class.on]="choice() === 'local'">
         <input type="radio" name="ai-choice" value="local" [checked]="choice() === 'local'" (change)="choose('local')" [disabled]="busy()" />
         <div>
@@ -79,6 +133,9 @@ interface AiView {
         </div>
       </label>
 
+      @if (v.plan?.offered && !showAdvanced()) {
+        <button class="advanced" type="button" (click)="advanced.set(true)">Advanced: use your own Anthropic key ▸</button>
+      } @else {
       <label class="option" [class.on]="choice() === 'claude'">
         <input type="radio" name="ai-choice" value="claude" [checked]="choice() === 'claude'" (change)="choose('claude')" [disabled]="busy()" />
         <div>
@@ -90,10 +147,11 @@ interface AiView {
           </p>
           <div class="facts">
             <span class="fact good">156 of 166 understood</span><span class="fact good">1–2 s</span>
-            <span class="fact">About $0.0003 a message</span><span class="fact">Needs the internet</span>
+            <span class="fact">For those with an Anthropic account</span><span class="fact">Needs the internet</span>
           </div>
         </div>
       </label>
+      }
 
       @if (choice() === 'claude') {
         <div class="key">
@@ -147,7 +205,7 @@ interface AiView {
 
       @if (message()) { <p class="msg" [class.err]="isError()" [class.ok]="!isError()">{{ message() }}</p> }
 
-      @if (v.keyHint || v.usage.requests) {
+      @if (v.mode === 'claude' || (v.keyHint && choice() === 'claude')) {
         <div class="usage">
           This month: <strong>{{ v.usage.requests }}</strong> {{ v.usage.requests === 1 ? 'request' : 'requests' }} to Claude,
           about <strong>{{ dollars(v.usage.costUsd) }}</strong>{{ v.monthlyLimitUsd !== null ? ' of your ' + dollars(v.monthlyLimitUsd) + ' limit' : '' }}.
@@ -172,6 +230,11 @@ export class AiChoiceComponent implements OnInit {
   /** What's ticked: Claude can be ticked before a key is saved, while the key is entered. */
   readonly choice = signal<Mode>('local');
   readonly keyInput = signal('');
+  readonly planInput = signal('');
+  readonly replacingPlan = signal(false);
+  readonly planUse = signal<PlanUse | null>(null);
+  /** Your own key, shown under Advanced when the plan is offered: open when it's in use or saved. */
+  readonly advanced = signal(false);
   readonly replacing = signal(false);
   readonly editingLimit = signal(false);
   readonly limitInput = signal<number | null>(5);
@@ -191,10 +254,40 @@ export class AiChoiceComponent implements OnInit {
     this.message.set('');
     this.choice.set(mode);
     const v = this.view();
-    // Claude without a key waits for the key; everything else is saved now.
+    // Claude without a key, or the plan without its code, waits for it; everything else is saved now.
     if (mode === 'claude' && !v?.keyHint) return;
+    if (mode === 'plan' && !v?.plan?.linked) return;
     if (v?.mode === mode) return;
-    this.send({ mode }, mode === 'claude' ? 'Claude Haiku answers from now on.' : 'This HomeHub answers from now on.');
+    this.send({ mode }, mode === 'local' ? 'This HomeHub answers from now on.' : 'Claude Haiku answers from now on.');
+  }
+
+  showAdvanced(): boolean {
+    const v = this.view();
+    return this.advanced() || v?.mode === 'claude' || !!v?.keyHint || this.choice() === 'claude';
+  }
+
+  savePlan(): void {
+    const planCode = this.planInput().trim();
+    if (!planCode) return;
+    this.send({ planCode, mode: 'plan' }, 'Plan code checked and saved. Claude Haiku answers from now on.', () => {
+      this.planInput.set('');
+      this.replacingPlan.set(false);
+    });
+  }
+
+  removePlan(): void {
+    this.busy.set(true);
+    this.http.delete<AiView>('/api/ai/plan').subscribe({
+      next: (v) => { this.busy.set(false); this.choice.set(v.mode); this.set(v); this.show('Plan code removed. This HomeHub answers from now on.'); },
+      error: (err: HttpErrorResponse) => { this.busy.set(false); this.show(err.error?.error ?? 'Could not remove the plan code', true); },
+    });
+  }
+
+  /** This month's use as a share of the plan's, not in dollars: the plan's price is what the household pays. */
+  share(u: PlanUse): string {
+    if (!u.capUsd) return 'none';
+    const pct = (u.costUsd / u.capUsd) * 100;
+    return pct < 1 ? 'under 1%' : `${Math.min(100, Math.round(pct))}%`;
   }
 
   saveKey(): void {
@@ -252,14 +345,14 @@ export class AiChoiceComponent implements OnInit {
     return new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
 
-  private send(body: { mode?: Mode; apiKey?: string; monthlyLimitUsd?: number | null }, ok: string, done?: () => void): void {
+  private send(body: { mode?: Mode; apiKey?: string; planCode?: string; monthlyLimitUsd?: number | null }, ok: string, done?: () => void): void {
     this.busy.set(true);
     this.http.put<AiView>('/api/ai', body).subscribe({
       next: (v) => { this.busy.set(false); this.set(v); done?.(); this.show(ok); },
       error: (err: HttpErrorResponse) => {
         this.busy.set(false);
-        // A rejected key stays on Claude so it can be corrected; anything else goes back to what's saved.
-        this.choice.set(body.apiKey || body.monthlyLimitUsd !== undefined ? 'claude' : (this.view()?.mode ?? 'local'));
+        // A rejected key or plan code stays ticked so it can be corrected; anything else goes back to what's saved.
+        this.choice.set(body.planCode ? 'plan' : body.apiKey || body.monthlyLimitUsd !== undefined ? 'claude' : (this.view()?.mode ?? 'local'));
         this.show(err.error?.error ?? 'Could not save', true);
       },
     });
@@ -267,8 +360,13 @@ export class AiChoiceComponent implements OnInit {
 
   private set(v: AiView): void {
     this.view.set(v);
-    // Keep Claude ticked while a key is being entered.
-    if (!(this.choice() === 'claude' && !v.keyHint)) this.choice.set(v.mode);
+    // Keep Claude, or the plan, ticked while its key or code is being entered.
+    if (!(this.choice() === 'claude' && !v.keyHint) && !(this.choice() === 'plan' && !v.plan?.linked)) this.choice.set(v.mode);
+    if (v.plan?.linked) {
+      this.http.get<PlanUse>('/api/ai/plan').subscribe({ next: (u) => this.planUse.set(u), error: () => this.planUse.set(null) });
+    } else {
+      this.planUse.set(null);
+    }
   }
 
   private show(text: string, error = false): void {

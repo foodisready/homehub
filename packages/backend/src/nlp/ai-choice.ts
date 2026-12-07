@@ -2,7 +2,8 @@ import { getDb } from '../db';
 
 /**
  * Which AI understands what the rules don't: the model on this HomeHub (the default; free,
- * private, works without the internet), or Claude Haiku with the household's own Anthropic key.
+ * private, works without the internet), Claude Haiku through the HomeHub plan (the relay, with the box's
+ * plan token: no Anthropic account needed), or Claude Haiku with the household's own Anthropic key.
  *
  * Stored in the settings table. The key's row name contains "key", so backups hide it
  * (db/json-backup.ts SECRET_SETTING) and it's never sent back to the browser.
@@ -17,7 +18,16 @@ export const CLAUDE_LABEL = 'Claude Haiku';
 /** US dollars per million tokens, prompts up to 100,000 tokens (HomeHub's are about 2,000). */
 export const PRICE_PER_MTOK = { input: 0.10, output: 0.50 };
 
-export type AiMode = 'local' | 'claude';
+export type AiMode = 'local' | 'claude' | 'plan';
+
+/** The HomeHub plan's token for this box ("hhp_…"). Its row name contains "key", so backups hide it too. */
+export const PLAN_KEY_SETTING = 'homehub_plan_key';
+/** The relay's address: set where HomeHub runs (HOMEHUB_RELAY_URL) until the plan is offered to everyone. */
+export function relayUrl(): string | null {
+  const u = (process.env['HOMEHUB_RELAY_URL'] ?? '').trim();
+  // HTTPS only: the plan's token goes with every request. Plain HTTP only to this machine, for tests.
+  return /^https:\/\/\S+$/.test(u) || /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/\S*)?$/.test(u) ? u.replace(/\/+$/, '') : null;
+}
 
 function read<T>(key: string): T | null {
   try {
@@ -36,7 +46,8 @@ function write(key: string, value: unknown): void {
 interface Choice { mode?: string; monthlyLimitUsd?: number | null }
 
 export function aiMode(): AiMode {
-  return read<Choice>(AI_CHOICE_KEY)?.mode === 'claude' ? 'claude' : 'local';
+  const mode = read<Choice>(AI_CHOICE_KEY)?.mode;
+  return mode === 'claude' || mode === 'plan' ? mode : 'local';
 }
 
 /** The household's own monthly limit on Claude, in US dollars, or null for none. */
@@ -58,9 +69,36 @@ export function claudeKey(): string | null {
   return typeof k === 'string' && k.trim() ? k.trim() : null;
 }
 
-/** The key to use for this message, or null to use the model on this HomeHub. */
+/**
+ * The key to use for this message, or null to use the model on this HomeHub. With the plan, the plan's token:
+ * its monthly cap is the relay's to keep, and past it the relay says so and this HomeHub answers.
+ */
 export function claudeInUse(now = new Date()): string | null {
-  return aiMode() === 'claude' && !overLimit(now) ? claudeKey() : null;
+  const mode = aiMode();
+  if (mode === 'plan') return relayUrl() ? planToken() : null;
+  return mode === 'claude' && !overLimit(now) ? claudeKey() : null;
+}
+
+/** For lyrics explained: the plan's token with the plan, else the household's own key, if either. */
+export function explainKey(): string | null {
+  return aiMode() === 'plan' ? claudeInUse() : claudeKey();
+}
+
+/** How to reach Claude with this key: Anthropic for the household's own, the relay for the plan's. */
+export function anthropicOptions(key: string): { apiKey: string; baseURL?: string } {
+  const relay = relayUrl();
+  return relay && key === planToken() ? { apiKey: key, baseURL: relay } : { apiKey: key };
+}
+
+export function planToken(): string | null {
+  const t = read<string>(PLAN_KEY_SETTING);
+  return typeof t === 'string' && t.trim() ? t.trim() : null;
+}
+export function looksLikePlanToken(t: string): boolean { return /^hhp_[A-Za-z0-9_-]{30,}$/.test(t.trim()); }
+export function setPlanToken(t: string): void { write(PLAN_KEY_SETTING, t.trim()); }
+export function removePlanToken(): void {
+  getDb().prepare('DELETE FROM settings WHERE key = ?').run(PLAN_KEY_SETTING);
+  if (aiMode() === 'plan') setAiMode('local');
 }
 
 export function setAiMode(mode: AiMode): void { write(AI_CHOICE_KEY, { ...read<Choice>(AI_CHOICE_KEY), mode }); }
@@ -70,7 +108,7 @@ export function setMonthlyLimit(usd: number | null): void {
 export function setClaudeKey(key: string): void { write(ANTHROPIC_KEY_SETTING, key.trim()); }
 export function removeClaudeKey(): void {
   getDb().prepare('DELETE FROM settings WHERE key = ?').run(ANTHROPIC_KEY_SETTING);
-  setAiMode('local');
+  if (aiMode() === 'claude') setAiMode('local');
 }
 
 /** The last characters of the key, so a person can tell which one is saved. */
@@ -137,8 +175,18 @@ export function costUsd(u: Pick<AiUsage, 'inputTokens' | 'outputTokens'>): numbe
   return (u.inputTokens * PRICE_PER_MTOK.input + u.outputTokens * PRICE_PER_MTOK.output) / 1_000_000;
 }
 
-/** A short reason a person can act on, from an Anthropic error. Never includes the key. */
-export function claudeErrorText(status: number | undefined, message: string): string {
+/** A short reason a person can act on, from an Anthropic or relay error. Never includes the key. */
+export function claudeErrorText(status: number | undefined, message: string, plan = aiMode() === 'plan'): string {
+  if (plan) {
+    if (status === 401) return 'The HomeHub plan code isn’t recognized. Enter it again in Settings → AI.';
+    if (status === 403) return 'The HomeHub plan isn’t active.';
+    if (status === 429 && /plan_limit/.test(message)) return 'This month’s HomeHub plan use is reached. Claude answers again on the 1st.';
+    if (status === 429) return 'Too many requests at once to the HomeHub plan.';
+    if (status === 503) return 'The HomeHub plan is paused for now.';
+    if (status !== undefined && status >= 500) return 'The HomeHub plan had a problem answering.';
+    if (status === undefined) return 'Couldn’t reach the HomeHub plan. Is the internet down?';
+    return `The HomeHub plan answered with an error (${status}).`;
+  }
   if (status === 401) return 'Anthropic rejected the key. Check it was copied whole, or make a new one.';
   if (status === 403) return 'The key isn’t allowed to use Claude Haiku.';
   if (status === 429) return 'Anthropic is limiting requests, or the account’s spending limit was reached.';

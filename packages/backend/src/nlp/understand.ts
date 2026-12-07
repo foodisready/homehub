@@ -10,6 +10,7 @@
  *
  * A prototype for the command test set (homehub-business/evals); not used by Chat or voice yet.
  */
+import { anthropicOptions } from './ai-choice';
 
 export const ACTIONS = ['on', 'off', 'open', 'close', 'scene', 'question', 'unclear'] as const;
 export const LANGS = ['en', 'yue', 'zh', 'vi'] as const;
@@ -209,7 +210,7 @@ export async function understandWithClaude(
   const { default: Anthropic } = await import('@anthropic-ai/sdk');
   // A person is waiting: one quick retry, then this HomeHub's own model takes over.
   const client = new Anthropic({
-    ...(opts.apiKey ? { apiKey: opts.apiKey } : {}),
+    ...(opts.apiKey ? anthropicOptions(opts.apiKey) : {}),
     ...(opts.timeoutMs ? { timeout: opts.timeoutMs, maxRetries: 1 } : {}),
   });
   // Number limits aren't needed for the API's structured output; HomeHub checks them anyway.

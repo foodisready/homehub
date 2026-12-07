@@ -20,7 +20,7 @@ import { lyricsOf, playingOnSonos, playingOnSpotify, replayFrom } from '../lyric
 import { connectNowPlaying, connectSeek } from '../spotify/connect';
 import { SOUND_KINDS, type SoundKind } from '../lyrics/sounds';
 import { ExplainError, explainLine } from '../lyrics/explain';
-import { claudeKey } from '../nlp/ai-choice';
+import { explainKey } from '../nlp/ai-choice';
 import { getVoiceSettings } from '../system/voice-bridge';
 import { LANGS, type Lang } from '../language/lang';
 import { say } from '../messages/say';
@@ -41,7 +41,7 @@ lyricsRouter.get('/now', async (req: Request, res: Response) => {
     // now: HomeHub's clock as it answers, so the app counts from `at` whatever its own clock says.
     // explain: a line can be explained (there's a Claude key); languages: the household's, to explain in.
     // replay: a line can be played again on the person's own phone (POST /replay).
-    res.json({ ...found, explain: !!claudeKey(), replay: !!song.onPhone && !!found.lyrics?.synced, languages: getVoiceSettings().languages, at: song.at, now: Date.now() });
+    res.json({ ...found, explain: !!explainKey(), replay: !!song.onPhone && !!found.lyrics?.synced, languages: getVoiceSettings().languages, at: song.at, now: Date.now() });
   } catch (err) {
     logger.warn({ err }, 'Lyrics not looked up');
     res.status(503).json({ error: 'The lyrics service didn’t answer. Try again in a moment.', code: 'LYRICS_UNREACHABLE' });
