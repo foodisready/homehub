@@ -1112,7 +1112,7 @@ Ask Chat for a list of what you can say: "show me some useful commands" or "what
 
 When HomeHub's own rules don't understand a message typed in Chat, an AI model works out what was meant. In **Settings → AI for Chat and voice** (admins), choose which one:
 
-- **HomeHub plan: Claude Haiku** (shown first when this HomeHub offers it): Claude, as below, with nothing to set up: no Anthropic account or key. Messages go through HomeHub's service to Claude on Amazon Bedrock, which keeps none of them. Each month has a generous share of use; past it, the model on this HomeHub answers until the 1st.
+- **HomeHub plan: Claude Haiku** (shown first when this HomeHub offers it): Claude, as below, with nothing to set up: no Anthropic account or key. Messages go through HomeHub's service to Anthropic's Claude, which doesn't train on them, and HomeHub's service doesn't keep them. Each month has a generous share of use; past it, the model on this HomeHub answers until the 1st.
 - **This HomeHub (free):** the model runs on the HomeHub computer. It's private and works without the internet, but on a Pi 4 it's slow (about 15 seconds for a command, longer for a question) and less accurate. In a test of 166 real household commands in English, Cantonese and Vietnamese, it understood 121 and often asked about the wrong device.
 - **Claude Haiku (your own Anthropic key)**, under **Advanced** when the plan is offered: understood 156 of the same 166, rarely asks about the wrong device, and answers in a second or two. It also answers questions HomeHub can't answer itself, such as energy use or setting up a schedule.
 
