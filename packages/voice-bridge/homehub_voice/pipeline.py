@@ -166,6 +166,16 @@ CANTONESE = {'yue', 'zh'}
 CHINESE = ('yue', 'zh')
 
 
+def miss_language(wake: str) -> str | None:
+    """The language to say "didn't understand" in after this wake word, when what was heard read as English:
+    Vietnamese after Xin Chào, Cantonese after 老友 (a Cantonese word, though Mandarin speakers may use it
+    too, so commands after it are read either way). None for an English wake word."""
+    if '老友' in (wake or ''):
+        return 'yue'
+    lang = wake_language(wake)
+    return lang if lang in ('yue', 'zh', 'vi') else None
+
+
 def wake_language(wake: str, languages: list[str] | None = None) -> str | None:
     """The language a wake word is in, from how its name is written: Chinese characters (老友) are
     the Chinese language that's on, Vietnamese letters (Xin Chào) are Vietnamese. None when it
@@ -232,6 +242,11 @@ def answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander,
     if (not a.handled and asked and asked.startswith(ask.PREFIX) and prefer in WAYS and prefer in ('yue', 'zh')
             and getattr(a, 'lang', 'en') == 'en' and a.asked is None):
         a.reply, a.lang = WAYS[prefer].not_understood, prefer
+    # Not understood after a Cantonese or Vietnamese wake word, heard as English (a cut-off 熄 heard as "Sick.",
+    # 2026-12-06): "didn't understand" in the wake word's language, the one the person speaks.
+    elif (not a.handled and wake and not asked and getattr(a, 'lang', 'en') == 'en' and a.asked is None
+            and (said_in := miss_language(wake)) and (prefer in (None, said_in))):
+        a.reply, a.lang = msg.say('voice.not_understood', said_in), said_in
     names = list(getattr(homehub, 'names', []))
     if not a.handled and a.asked is None and not asked and (looks_like_chatter(a.heard, names) or lone_filler(a.heard)):
         a.chatter = True

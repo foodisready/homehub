@@ -237,6 +237,20 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(answer(b'x', True, FakeListener(' . '), h).reply, NOT_CAUGHT)
         self.assertEqual(h.sent, [])
 
+    def test_not_understood_after_a_cantonese_or_vietnamese_wake_word_is_said_in_it(self):
+        # From the speaker, 2026-12-06: 老友, then a cut-off 熄 heard as "Sick.", answered in English.
+        class Miss(FakeHomeHub):
+            def command(self, text, retry=False, **_):
+                self.sent.append(text)
+                return CommandResult(False, NOT_CAUGHT)
+        a = answer(b'x', True, FakeListener('Sick.'), Miss(), prefer='yue', wake='老友')
+        self.assertEqual((a.reply, a.lang), (msg.say('voice.not_understood', 'yue'), 'yue'))
+        a = answer(b'x', True, FakeListener('I got it.'), Miss(), prefer='vi', wake='Xin Chào')
+        self.assertEqual((a.reply, a.lang), (msg.say('voice.not_understood', 'vi'), 'vi'))
+        # Woken in English, or with no wake word: as before.
+        self.assertEqual(answer(b'x', True, FakeListener('Sick.'), Miss(), wake='Okay Nabu').reply, NOT_CAUGHT)
+        self.assertEqual(answer(b'x', True, FakeListener('Sick.'), Miss()).reply, NOT_CAUGHT)
+
     def test_homehub_down(self):
         a = answer(b'x', True, FakeListener('turn on the lamp'), FakeHomeHub(fail=True))
         self.assertEqual(a.reply, NO_HOMEHUB)
@@ -1910,3 +1924,58 @@ class EchoWakeTest(unittest.TestCase):
         one.replying('yue', 5.0, interruptible=True)
         self.assertFalse(one.echo('yue'))
         self.assertTrue(one.echo('vi'))
+
+
+class RestOfReplyTest(unittest.TestCase):
+    """The rest of a split reply waits for the speaker to finish the first sentence (2026-12-06: a Cantonese
+    reply's next sentence, sent by the clock while the first still played, cut it off mid-sentence)."""
+
+    def link(self):
+        from homehub_voice import speakers
+        return speakers.SpeakerLink(cfg.Speaker('10.0.0.9'), lambda a, sp: None, lambda t, h, lang='en': '', listed=True)
+
+    def test_waits_while_the_speaker_still_plays_after_the_expected_end(self):
+        link = self.link()
+        link.player_busy = True
+        link.player_started = time.monotonic()
+
+        async def go():
+            async def stop_later():
+                await asyncio.sleep(0.4)
+                link.player_busy = False
+            asyncio.get_running_loop().create_task(stop_later())
+            t = time.monotonic()
+            await link._until_quiet(time.monotonic(), longest=5.0, since=t - 1)
+            return time.monotonic() - t
+        waited = asyncio.run(go())
+        self.assertGreaterEqual(waited, 0.4)
+        self.assertLess(waited, 1.5)
+
+    def test_waits_for_a_late_start_before_judging_it_finished(self):
+        link = self.link()
+        link.player_busy = False
+        link.player_started = 0.0
+        since = time.monotonic()
+
+        async def go():
+            async def play_then_stop():
+                await asyncio.sleep(0.3)
+                link.player_started = time.monotonic()
+                link.player_busy = True
+                await asyncio.sleep(0.4)
+                link.player_busy = False
+            asyncio.get_running_loop().create_task(play_then_stop())
+            t = time.monotonic()
+            await link._until_quiet(time.monotonic(), longest=5.0, since=since)
+            return time.monotonic() - t
+        self.assertGreaterEqual(asyncio.run(go()), 0.7)
+
+    def test_by_time_alone_for_a_speaker_that_does_not_say(self):
+        link = self.link()
+        link.player_busy = None
+
+        async def go():
+            t = time.monotonic()
+            await link._until_quiet(time.monotonic() + 0.2, longest=5.0)
+            return time.monotonic() - t
+        self.assertLess(asyncio.run(go()), 0.5)

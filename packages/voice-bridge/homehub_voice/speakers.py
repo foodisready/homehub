@@ -104,6 +104,11 @@ ANNOUNCE_TIMEOUT_S = 60.0
 # Between the first sentence of a reply and the next: the speaker starts playing a moment after the run
 # ends, and an announcement sent while it still plays would cut it off.
 NEXT_SENTENCE_GAP_S = 0.8
+# Once it has finished a sentence, a breath before the next; and the longest to wait past its expected end.
+QUIET_GAP_S = 0.3
+REST_WAIT_S = 6.0
+# How long after the expected end to wait for a speaker that hasn't started yet.
+START_WAIT_S = 2.5
 
 
 def sentences(text: str) -> list[str]:
@@ -295,6 +300,9 @@ class SpeakerLink:
         # Settings for reminders and pages (0 to 100), or None to say them at that volume as well.
         self._player_key: int | None = None
         self.player_volume: float | None = None
+        # Whether it's saying or playing something now (its media player's state), or None if it doesn't say.
+        self.player_busy: bool | None = None
+        self.player_started = 0.0   # when it last started saying or playing something
         self.announce_volume: int | None = None
         # While turned up for announcements: how many are being said, and the volume to go back to after the last.
         self._loud = 0
@@ -378,6 +386,7 @@ class SpeakerLink:
             self._sensitivity_key = None
             self._player_key = None
             self.player_volume = None
+            self.player_busy = None
             self._loud, self._quiet_volume = 0, None
             self._set_connected(False)
             if self.run:
@@ -416,6 +425,10 @@ class SpeakerLink:
                     self.sensitivity = state.state
                     self.on_change()
             elif key == self._player_key and isinstance(state, api.MediaPlayerEntityState):
+                busy = state.state in (api.MediaPlayerState.PLAYING, api.MediaPlayerState.ANNOUNCING)
+                if busy and not self.player_busy:
+                    self.player_started = time.monotonic()
+                self.player_busy = busy
                 volume = round(float(state.volume), 2)
                 if volume != self.player_volume:
                     self.player_volume = volume
@@ -555,9 +568,27 @@ class SpeakerLink:
         except Exception as e:  # noqa: BLE001
             log.warning('%s: could not put its volume back to %d: %s', self.who, round(was * 100), e)
 
-    async def _say_rest(self, c: api.APIClient, rest: list[str], lang: str, first_done: float, n: int) -> None:
-        """The rest of a reply, a sentence at a time, each made while the one before plays. Given up if
-        the speaker is woken again meanwhile, or disconnects."""
+    async def _until_quiet(self, not_before: float, longest: float, since: float = 0.0) -> None:
+        """Waits until `not_before`, then until the speaker has started saying the reply (after `since`) and
+        finished: it can start a second or more after its run ends, and the next sentence, sent while it still
+        played, cut it off mid-sentence (Cantonese, 2026-12-06). By time alone for a speaker that doesn't say
+        what it's doing."""
+        await asyncio.sleep(max(0.0, not_before - time.monotonic()))
+        if self.player_busy is None:
+            return
+        start_by = time.monotonic() + START_WAIT_S
+        while not self.player_busy and self.player_started < since and time.monotonic() < start_by:
+            await asyncio.sleep(0.1)
+        until = time.monotonic() + longest
+        while self.player_busy and time.monotonic() < until:
+            await asyncio.sleep(0.1)
+        if self.player_busy is False:
+            await asyncio.sleep(QUIET_GAP_S)
+
+    async def _say_rest(self, c: api.APIClient, rest: list[str], lang: str, first_done: float, n: int, first_said: float = 0.0) -> None:
+        """The rest of a reply, a sentence at a time, each made while the one before plays, once the speaker has
+        finished the first (`first_said`: when its run ended). Given up if the speaker is woken again meanwhile,
+        or disconnects."""
         loop = asyncio.get_running_loop()
         making = loop.run_in_executor(None, self._speak(rest[0], lang))
         for i, sentence in enumerate(rest):
@@ -569,7 +600,8 @@ class SpeakerLink:
             if i + 1 < len(rest):
                 making = loop.run_in_executor(None, self._speak(rest[i + 1], lang))
             if i == 0:
-                await asyncio.sleep(max(0.0, first_done - time.monotonic()))
+                await self._until_quiet(first_done, longest=PLAY_START_S + getattr(self.speak, 'seconds', lambda _u: 0.0)(url) + REST_WAIT_S,
+                                        since=first_said)
             if self.run is not None or self.client is not c:
                 log.info('%s #%d: woken again, so the rest of the reply isn\'t said', self.who, n)
                 return
@@ -583,6 +615,7 @@ class SpeakerLink:
                 log.warning('%s #%d could not say %r: %s', self.who, n, sentence, e)
                 return
             self.said_until = time.monotonic()
+            log.info('%s #%d then said %r', self.who, n, sentence)
 
     def _subscribe(self, c: api.APIClient) -> None:
         loop = asyncio.get_running_loop()
@@ -704,6 +737,8 @@ class SpeakerLink:
                 self.said_until = time.monotonic() + 30.0   # until it's made and its length is known
                 url = await self._unless_stuck(loop.run_in_executor(None, self._speak(now, lang)), run.n, f'making the reply {now!r}')
                 event(E.VOICE_ASSISTANT_TTS_END, {'url': url})
+                # The speaker starts playing once it has the reply's address, which may be before the run ends.
+                tts_sent = time.monotonic()
                 plays = getattr(self.speak, 'seconds', lambda _u: 0.0)(url) + PLAY_START_S
                 self.said_until = time.monotonic() + max(plays, 0.0)
                 self.one_answers.replying(lang, plays)
@@ -712,7 +747,7 @@ class SpeakerLink:
                     loop.run_in_executor(None, self.speak.prepare, a.reply, lang)
                 if rest:
                     seconds = getattr(self.speak, 'seconds', lambda _u: 0.0)(url)
-                    later = (rest, lang, seconds, run.n)
+                    later = (rest, lang, seconds, run.n, tts_sent)
                 if follow_up:
                     self.asked = (follow_up, time.monotonic(), lang)
                 if try_again:
@@ -749,8 +784,8 @@ class SpeakerLink:
                 if self.run is run:
                     self.run = None
                 if later:
-                    rest, lang, seconds, n = later
-                    asyncio.create_task(self._say_rest(c, rest, lang, time.monotonic() + seconds + NEXT_SENTENCE_GAP_S, n))
+                    rest, lang, seconds, n, sent = later
+                    asyncio.create_task(self._say_rest(c, rest, lang, time.monotonic() + seconds + NEXT_SENTENCE_GAP_S, n, first_said=sent))
 
         async def on_start(conversation: str, flags: int, settings, wake_word: str | None) -> int:
             self.count += 1
