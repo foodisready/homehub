@@ -73,6 +73,11 @@ Fill in:
 - list_item_id: when a line is clearly the same thing as an item on the household's shopping list (given below), that item's id; else null. Never the same id twice.
 - is_receipt: false if the photos aren't a shopping receipt, or are too blurred or cut off to read; then leave items empty.
 
+Reading the lines:
+- A price is printed on the same line as its item's name. A weight or count line ("3.23 lb @ $2.39/lb", "2 @ $1.19 each") isn't an item: it belongs to the item whose price it multiplies out to (3.23 × 2.39 = 7.72), which some shops print below that item and some above it. Use it for quantity.
+- Every priced line is an item, even one printed only as a department ("PRODUCE", "GROCERY"); keep it, named as printed.
+- Before answering, add up the items: they should come to the subtotal before tax (the total less the tax). If they don't, read the lines again for a price that was missed or put on the wrong item.
+
 Leave out the subtotal, tax and total lines, payments, change, card numbers, member or loyalty numbers, barcodes, and any person's name, phone number or address. Don't guess a price you can't read: leave that item out.`;
 
 const SCHEMA = {
@@ -133,7 +138,8 @@ export async function readReceipt(photos: Photo[], who: string, opts: { client?:
   try {
     res = await client.messages.create({
       model: CLAUDE_MODEL,
-      max_tokens: 4096,
+      // Haiku 5.5 thinks first (about 2,000 tokens for 30 lines), then writes out every line.
+      max_tokens: 16_000,
       system: SYSTEM,
       messages: [{
         role: 'user',
