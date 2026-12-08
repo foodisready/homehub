@@ -32,7 +32,7 @@ import { notify } from '../notifications/router';
 import { maybeFireShutoff } from '../sensors/shutoff';
 import { realInvoker, realNotifier } from '../sensors/shutoff-runtime';
 import { notifyStaleRecovery } from '../sensors/stale-check';
-import { runPowerCommand, runScheduledScene, sceneArmsAlarm, sceneFromText } from '../nlp/commands';
+import { runPowerCommand, runScheduledScene, sceneArmsAlarm, sceneFromText, sceneWordsSaid } from '../nlp/commands';
 import { commandIn, pickedFromTalk } from '../nlp/voice-clean';
 import { answerVoiceAsk, askForVoice, musicOrPageForVoice, thermostatProposal } from '../nlp/nlp.service';
 import { askText, onOrOffProposal, sceneProposal, setPending } from '../nlp/confirm';
@@ -335,7 +335,12 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
   if (handled) {
     recordVoiceCommand(said ?? text.trim(), true, woken);
     // A command the bridge read in Cantonese, Mandarin or Vietnamese: the rules' answer in that language.
-    const asHeard = handled === ruled && language && canSay ? readSpoken(sentSpoken) : null;
+    // A scene named in Cantonese, Mandarin or Vietnamese that the bridge didn't read itself ("run 廚房晚上好"): said
+    // as it was named, 搞掂，廚房晚上好。, not the English "Ran Kitchen good evening." read by a Chinese voice.
+    const sceneSaid = handled === ruled && language && language !== 'en' && canSay && !readSpoken(sentSpoken) && !inSpeakerRoom ? sceneWordsSaid(spoken) : null;
+    const asHeard = handled === ruled && language && canSay
+      ? readSpoken(sentSpoken) ?? (sceneSaid ? { action: 'scene' as const, name: sceneSaid } : null)
+      : null;
     const inLang = asHeard && language ? sayAsHeard(ruled as Parameters<typeof sayAsHeard>[0], asHeard, language) : null;
     if (inLang && language) return res.json(sayIt(inLang, language));
     const own = (handled as Answered).said;

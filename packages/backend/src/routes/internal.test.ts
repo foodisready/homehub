@@ -497,6 +497,13 @@ describe('/internal/voice', () => {
       db.prepare('INSERT INTO scene_actions (scene_id, device_id, state) VALUES (?, ?, 0)').run(scene, lamp);
       b = await post({ text: 'run 熄燈', lang: 'yue', questions: true, spoken: { name: '熄燈', action: 'scene' } });
       assert.equal(b.say, '搞掂，熄燈。');
+      // Named in Cantonese but not read by the bridge ("run 廚房晚上好", 2026-12-08): said as it was named, not the
+      // English "Ran Lamp off." read by a Chinese voice.
+      b = await post({ text: 'run 熄燈', lang: 'yue', questions: true });
+      assert.equal(b.say, '搞掂，熄燈。');
+      assert.equal(b.lang, 'yue');
+      b = await post({ text: 'run lamp off', lang: 'yue', questions: true });
+      assert.equal(b.say, undefined, 'an English name: the English, as before');
       db.prepare('DELETE FROM scene_actions WHERE scene_id = ?').run(scene);
       db.prepare('DELETE FROM scenes WHERE id = ?').run(scene);
       // A bridge that doesn't say how it heard it gets the English, as before, to make its own.

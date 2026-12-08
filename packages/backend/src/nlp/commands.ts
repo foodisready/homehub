@@ -382,6 +382,16 @@ export async function runConfirmedScene(sceneId: number): Promise<CommandResult 
   return scene ? runScene(scene) : null;
 }
 
+/**
+ * The words a scene was named by, when they're in Chinese or Vietnamese ("run 廚房晚上好": 廚房晚上好), so the answer
+ * can say it as it was said. Null for an English name, or when no scene is named.
+ */
+export function sceneWordsSaid(text: string): string | null {
+  const match = cleanUp(text).match(/^(?:(?:run|start|activate|trigger|set)\s+)?(?:the\s+)?(?:scene\s+)?(.+?)(?:\s+scene)?$/);
+  const words = match?.[1]?.trim();
+  return words && /[^\x00-\x7f]/.test(words) && findScene(words) ? words : null;
+}
+
 /** Reads "run goodnight", "activate the movie scene" or just "goodnight". Exported so "I'm home" leaves a scene of that name to run. */
 export function sceneFromText(text: string): NamedScene | null {
   const match = cleanUp(text).match(
