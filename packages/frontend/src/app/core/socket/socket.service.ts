@@ -101,6 +101,12 @@ export class SocketService implements OnDestroy {
     return () => this.socket?.off('alarm:state', callback);
   }
 
+  /** The shopping list or its trips changed, here or on another phone: load them again. */
+  onShopping(callback: () => void): () => void {
+    this.socket?.on('shopping:changed', callback);
+    return () => this.socket?.off('shopping:changed', callback);
+  }
+
   /** A motion sensor reported. */
   onMotion(callback: (event: { deviceId: number; occupied: boolean }) => void): () => void {
     this.socket?.on('motion', callback);

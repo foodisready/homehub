@@ -57,7 +57,12 @@ export function emitAlarmState(view: object): void {
   _io?.emit('alarm:state', view);
 }
 
-type StateListener = (deviceId: number, change: { state?: boolean; online?: boolean }) => void;
+/** The shopping list or its trips changed: the Shopping page loads them again (family/shopping.ts). */
+export function emitShopping(): void {
+  _io?.emit('shopping:changed');
+}
+
+type StateListener =(deviceId: number, change: { state?: boolean; online?: boolean }) => void;
 const stateListeners = new Set<StateListener>();
 
 /** Also told whenever open pages are told a device's on/off or online changed (the Matter bridge). */

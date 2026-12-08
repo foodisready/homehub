@@ -35,6 +35,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'shopping',
+    loadComponent: () => import('./features/shopping/shopping.component').then((m) => m.ShoppingComponent),
+    canActivate: [authGuard],
+  },
+  {
     path: 'chat',
     loadComponent: () => import('./features/chat/chat.component').then((m) => m.ChatComponent),
     canActivate: [authGuard],

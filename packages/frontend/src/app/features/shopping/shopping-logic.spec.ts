@@ -1,0 +1,50 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { ago, dayName, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems } from './shopping-logic.ts';
+
+describe('shopping page logic', () => {
+  it('money, both ways', () => {
+    assert.equal(money(123450), '$1,234.50');
+    assert.equal(money(-100), '−$1.00');
+    assert.equal(parseMoney('12.5'), 1250);
+    assert.equal(parseMoney('$12.50'), 1250);
+    assert.equal(parseMoney(' 1,234 '), 123400);
+    assert.equal(parseMoney('.99'), 99);
+    assert.equal(parseMoney('-1.00'), null, 'no negative total');
+    assert.equal(parseMoney('-1.00', true), -100);
+    assert.equal(parseMoney('−$2', true), -200);
+    for (const bad of ['', 'abc', '12.345', '1.2.3', '$', null, undefined]) assert.equal(parseMoney(bad as string), null, String(bad));
+  });
+
+  it('months and days', () => {
+    assert.equal(monthName('2026-12'), 'December 2026');
+    assert.equal(monthName('2026-01', true), 'Jan');
+    assert.equal(shiftMonth('2026-12', 1), '2027-01');
+    assert.equal(shiftMonth('2026-01', -1), '2025-12');
+    assert.equal(dayName('2026-12-05'), 'Sat, Dec 5');
+    const now = Date.parse('2026-12-08T12:00:00Z');
+    assert.equal(ago('2026-12-08T11:59:40Z', now), 'just now');
+    assert.equal(ago('2026-12-08T11:30:00Z', now), '30 min ago');
+    assert.equal(ago('2026-12-08T09:00:00Z', now), '3 h ago');
+    assert.equal(ago('2026-12-07T09:00:00Z', now), 'yesterday');
+  });
+
+  it('a receipt adds up, give or take a few cents', () => {
+    assert.deepEqual(receiptCheck([399, 1200, -100], 150, 1649), { sum: 1649, off: 0 });
+    assert.deepEqual(receiptCheck([399, 1200], 150, 1752), { sum: 1749, off: 0 }, 'rounding');
+    assert.deepEqual(receiptCheck([399], null, 1649), { sum: 399, off: 1250 }, 'a line missing');
+    assert.deepEqual(receiptCheck([399], null, null), { sum: 399, off: null });
+  });
+
+  it('photos are sent no bigger than Claude reads them', () => {
+    assert.deepEqual(photoSize(3024, 4032), { width: 929, height: 1238 });
+    assert.deepEqual(photoSize(1000, 3000), { width: 523, height: 1568 });
+    assert.deepEqual(photoSize(800, 600), { width: 800, height: 600 });
+  });
+
+  it('items typed with commas', () => {
+    assert.deepEqual(typedItems('milk, eggs ,bread'), ['milk', 'eggs', 'bread']);
+    assert.deepEqual(typedItems('mac and cheese'), ['mac and cheese']);
+    assert.deepEqual(typedItems('牛奶、雞蛋'), ['牛奶', '雞蛋']);
+  });
+});

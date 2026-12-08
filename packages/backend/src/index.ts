@@ -95,6 +95,7 @@ import { matterBridgeRouter } from './routes/matter-bridge';
 import { sharingOn } from './matter/bridge/shared';
 import { energyUsageRouter } from './routes/energy-usage';
 import { familyRouter, sosButtonRouter } from './routes/family';
+import { shoppingRouter } from './routes/shopping';
 import { startSos } from './family/sos';
 import { startCheckins } from './family/checkin';
 import { startReminders } from './family/reminders';
@@ -202,6 +203,7 @@ app.use('/api/openings',               openingsRouter);
 app.use('/api/ai',                     aiRouter);
 app.use('/api/energy',                 energyUsageRouter);
 app.use('/api/family',                 familyRouter);
+app.use('/api/shopping',               shoppingRouter);
 app.use('/api/floors',                 floorsRouter);
 
 // ── Global error handler ───────────────────────────────────────

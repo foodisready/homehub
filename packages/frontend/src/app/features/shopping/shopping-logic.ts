@@ -1,0 +1,92 @@
+/** The Shopping page's plain logic: money, months, a receipt's sums and photo sizes. No Angular, so Node tests it. */
+
+export type Category = 'produce' | 'meat' | 'dairy' | 'bakery' | 'pantry' | 'frozen' | 'snacks' | 'household' | 'personal' | 'other';
+
+export const CATEGORY_NAME: Record<Category, string> = {
+  produce: 'Fruit & vegetables', meat: 'Meat & fish', dairy: 'Dairy & eggs', bakery: 'Bakery', pantry: 'Pantry',
+  frozen: 'Frozen', snacks: 'Snacks & drinks', household: 'Household', personal: 'Personal care', other: 'Other',
+};
+
+/** "$1,234.50" from cents; "−$1.00" for a saving. */
+export function money(cents: number): string {
+  const s = (Math.abs(cents) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+  return cents < 0 ? `−${s}` : s;
+}
+
+/** Cents from what was typed: "12.5", "$12.50", "1,234", "-1.00". Null when it isn't an amount. */
+export function parseMoney(typed: string | number | null | undefined, allowNegative = false): number | null {
+  if (typed === null || typed === undefined) return null;
+  const t = String(typed).trim().replace(/^\$|\s|,(?=\d{3}\b)/g, '').replace(/^(-|−)\$/, '-');
+  if (!/^[-−]?\d+(?:\.\d{1,2})?$|^[-−]?\.\d{1,2}$/.test(t)) return null;
+  const n = Math.round(Number(t.replace('−', '-')) * 100);
+  if (!Number.isFinite(n) || (!allowNegative && n < 0) || Math.abs(n) > 10_000_000) return null;
+  return n;
+}
+
+/** The amount as typed into a box: "12.50", or "" for none. */
+export const moneyInput = (cents: number | null): string => (cents === null ? '' : (cents / 100).toFixed(2));
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "December 2026" from "2026-12"; short: "Dec". */
+export function monthName(month: string, short = false): string {
+  const [y, m] = month.split('-').map(Number);
+  const name = MONTHS[m - 1] ?? month;
+  return short ? name.slice(0, 3) : `${name} ${y}`;
+}
+
+/** The month `n` months after (or before, when negative) "YYYY-MM". */
+export function shiftMonth(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Today as YYYY-MM-DD, on this phone's clock. */
+export function today(now = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/** "Fri, Dec 5" from "2026-12-05". */
+export function dayName(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+/** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", or the day. */
+export function ago(iso: string, now = Date.now()): string {
+  const min = Math.floor((now - Date.parse(iso)) / 60_000);
+  if (!Number.isFinite(min) || min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h ago`;
+  const days = Math.floor(h / 24);
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days} days ago`;
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/**
+ * Whether a receipt's lines and tax add up to its total. A few cents either way is rounding; more means a line
+ * was cut off or misread, and the household should look.
+ */
+export function receiptCheck(lineCents: (number | null)[], taxCents: number | null, totalCents: number | null): { sum: number; off: number | null } {
+  const sum = lineCents.reduce<number>((s, c) => s + (c ?? 0), 0) + (taxCents ?? 0);
+  if (totalCents === null) return { sum, off: null };
+  const off = totalCents - sum;
+  return { sum, off: Math.abs(off) <= 5 ? 0 : off };
+}
+
+/**
+ * The size to send a photo at: what Claude reads anyway (the long side at most 1568 pixels, and about 1.15
+ * million pixels), so nothing bigger is uploaded for nothing. Never larger than the photo.
+ */
+export function photoSize(width: number, height: number): { width: number; height: number } {
+  const scale = Math.min(1, 1568 / Math.max(width, height), Math.sqrt(1_150_000 / (width * height)));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** Splits "milk, eggs, bread" typed in the box; one item when there's no comma. */
+export function typedItems(typed: string): string[] {
+  return typed.split(/[,，、;\n]/).map((s) => s.trim()).filter(Boolean);
+}

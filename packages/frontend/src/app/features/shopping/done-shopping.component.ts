@@ -1,0 +1,425 @@
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { CATEGORY_NAME, money, moneyInput, parseMoney, photoSize, receiptCheck, today, type Category } from './shopping-logic';
+
+export interface ShoppingItem { id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null }
+
+interface Line { name: string; price: string; quantity: number | null; category: Category }
+interface Draft {
+  store: string | null; day: string | null; totalCents: number | null; taxCents: number | null;
+  items: { name: string; priceCents: number; quantity: number | null; category: Category; listItemId: number | null }[];
+  bought: number[];
+}
+interface Photo { url: string; data: string; type: string; bytes: number }
+
+type Step = 'choose' | 'typed' | 'photos' | 'reading' | 'review';
+
+const MAX_PHOTOS = 4;
+
+/** A photo as sent: no bigger than Claude reads it, as JPEG, well under the upload limit. */
+async function shrink(file: File): Promise<Photo> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    await img.decode();
+    let { width, height } = photoSize(img.naturalWidth, img.naturalHeight);
+    for (let quality = 0.85; ; quality -= 0.1) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('no canvas');
+      ctx.drawImage(img, 0, 0, width, height);
+      const dataUrl = canvas.toDataURL('image/jpeg', quality);
+      const data = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      const bytes = Math.floor(data.length * 3 / 4);
+      if (bytes <= 1_000_000 || quality < 0.5) return { url: dataUrl, data, type: 'image/jpeg', bytes };
+      if (quality < 0.6) { width = Math.round(width * 0.8); height = Math.round(height * 0.8); }
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Done shopping: what the trip cost, typed in or read from the receipt, and what comes off the list. A receipt
+ * read by Claude is shown to check and fix before it's saved.
+ */
+@Component({
+  selector: 'app-done-shopping',
+  standalone: true,
+  imports: [FormsModule, RouterLink],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    .popup-card { max-width: 620px; }
+    .sub { color: var(--text-muted); font-size: 0.88rem; margin: 0 0 0.9rem; line-height: 1.45; }
+    .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0.5rem 0 0.25rem; }
+    .way { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; text-align: left; padding: 1rem; border-radius: var(--radius);
+      border: 1px solid var(--border); background: var(--bg); color: var(--text); min-height: 7rem; }
+    .way:hover:not(:disabled) { border-color: var(--accent); }
+    .way strong { font-size: 1rem; }
+    .way span { font-size: 0.82rem; color: var(--text-muted); line-height: 1.4; }
+    .way svg { width: 26px; height: 26px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .way:disabled svg { stroke: var(--text-muted); }
+    .needs { font-size: 0.82rem; color: var(--text-muted); margin: 0.6rem 0 0; }
+    .grid { display: grid; grid-template-columns: 1fr 9rem; gap: 0.75rem; }
+    .grid .wide { grid-column: 1 / -1; }
+    .grid > * { min-width: 0; }
+    .money { position: relative; }
+    .money input { padding-left: 1.6rem; font-variant-numeric: tabular-nums; }
+    .money::before { content: '$'; position: absolute; left: 0.7rem; bottom: 0.62rem; color: var(--text-muted); font-size: 1rem; }
+    label.f { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
+    label.check { display: flex; gap: 0.55rem; align-items: center; font-size: 0.9rem; padding: 0.35rem 0; color: var(--text); }
+    label.check input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); flex: none; }
+    h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 1.2rem 0 0.4rem; }
+    .photos { display: flex; gap: 0.6rem; flex-wrap: wrap; margin: 0.3rem 0 0.8rem; }
+    .thumb { position: relative; width: 5.5rem; height: 7.5rem; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: var(--bg); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .thumb button { position: absolute; top: 0.25rem; right: 0.25rem; width: 1.6rem; height: 1.6rem; padding: 0; border-radius: 50%; background: rgba(15,23,42,0.85); color: #fff; font-size: 0.9rem; line-height: 1; }
+    .thumb .n { position: absolute; bottom: 0.2rem; left: 0.35rem; font-size: 0.72rem; color: #fff; text-shadow: 0 1px 2px #000; }
+    .add-photo { width: 5.5rem; height: 7.5rem; border-radius: 8px; border: 1px dashed var(--border); background: transparent; color: var(--text-muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.3rem; font-size: 0.78rem; padding: 0.3rem; }
+    .add-photo svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    input[type=file] { display: none; }
+    .tips { font-size: 0.82rem; color: var(--text-muted); margin: 0; padding-left: 1.1rem; line-height: 1.6; }
+    .reading { display: flex; flex-direction: column; align-items: center; gap: 0.8rem; padding: 2.2rem 0 1.6rem; text-align: center; }
+    .spinner { width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+    .lines { display: flex; flex-direction: column; gap: 0.4rem; }
+    .line { display: grid; grid-template-columns: minmax(0, 1fr) 6.2rem 8.6rem 2rem; gap: 0.4rem; align-items: center; }
+    .line input, .line select { min-width: 0; width: 100%; font-size: 0.9rem; padding: 0.45rem 0.55rem; }
+    .line .money input { padding-left: 1.35rem; }
+    .line .money::before { left: 0.55rem; bottom: 0.5rem; font-size: 0.9rem; }
+    .x { width: 2rem; height: 2rem; padding: 0; border-radius: 50%; background: transparent; color: var(--text-muted); font-size: 1.1rem; }
+    .x:hover { background: var(--bg); color: var(--text); }
+    .link { background: none; border: none; color: var(--accent); padding: 0.35rem 0; font-size: 0.88rem; }
+    .sum { margin-top: 0.8rem; padding: 0.6rem 0.8rem; border-radius: var(--radius); background: var(--bg); font-size: 0.88rem; line-height: 1.45; }
+    .sum.warn { border-left: 3px solid #f59e0b; }
+    .sum.ok { border-left: 3px solid var(--green); }
+    .err { color: var(--red); font-size: 0.88rem; margin: 0.6rem 0 0; }
+    .privacy { font-size: 0.78rem; color: var(--text-muted); margin: 0.8rem 0 0; line-height: 1.45; }
+    .privacy a { color: var(--accent); }
+    input[type=date] { color-scheme: dark; }
+    .cap { display: inline-block; }
+    .cap::first-letter { text-transform: uppercase; }
+    @media (max-width: 599px) {
+      .ways { grid-template-columns: 1fr; }
+      .way { min-height: 0; }
+      .grid { grid-template-columns: minmax(0, 1fr) minmax(0, 8rem); }
+      .line { grid-template-columns: minmax(0, 1fr) 5.6rem 2rem; }
+      .line select { grid-column: 1 / 3; grid-row: 2; }
+      .line { padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }
+    }
+  `],
+  template: `
+    <div class="popup-overlay" (click)="close()">
+      <div class="popup-card card" role="dialog" aria-modal="true" aria-labelledby="done-title" tabindex="-1" #card (click)="$event.stopPropagation()">
+        <div class="form-head">
+          <div>
+            <h2 id="done-title">{{ title() }}</h2>
+          </div>
+          <button type="button" class="close" (click)="close()" aria-label="Close">✕</button>
+        </div>
+
+        @switch (step()) {
+          @case ('choose') {
+            <p class="sub">Record what it cost{{ tickedIds().length ? ', and take what you bought off the list' : '' }}.</p>
+            <div class="ways">
+              <button type="button" class="way" (click)="pickPhotos()" [disabled]="!canRead()">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>
+                <strong>Read the receipt</strong>
+                <span>Take a photo: the shop, total and every item are filled in for you to check.</span>
+              </button>
+              <button type="button" class="way" (click)="step.set('typed')">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7M17 14v6M14 17h6"/></svg>
+                <strong>Type the total</strong>
+                <span>Just the shop and what it cost.</span>
+              </button>
+            </div>
+            @if (!canRead()) {
+              <p class="needs">Reading receipts uses Claude: it needs the HomeHub plan or your own Claude key, in
+                <a routerLink="/settings" (click)="close()">Settings → AI for Chat and voice</a>.</p>
+            }
+          }
+
+          @case ('typed') {
+            <form (submit)="$event.preventDefault(); saveTyped()">
+              <div class="grid">
+                <label class="f">Shop
+                  <input [(ngModel)]="store" name="store" list="shops" maxlength="60" placeholder="e.g. Kroger" autocomplete="off" #first />
+                  <datalist id="shops">@for (s of stores(); track s) { <option [value]="s"></option> }</datalist>
+                </label>
+                <label class="f">Total
+                  <span class="money"><input [(ngModel)]="total" name="total" inputmode="decimal" placeholder="0.00" autocomplete="off" /></span>
+                </label>
+                <label class="f">Day
+                  <input type="date" [(ngModel)]="day" name="day" [max]="todayIs" />
+                </label>
+              </div>
+              @if (tickedIds().length) {
+                <label class="check"><input type="checkbox" [(ngModel)]="clearTicked" name="clear" /> Take the {{ tickedIds().length }} item{{ tickedIds().length === 1 ? '' : 's' }} in the cart off the list</label>
+              }
+              @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+              <div class="form-foot">
+                <button type="submit" class="btn-primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+                <button type="button" class="btn-ghost" (click)="back()">Back</button>
+              </div>
+            </form>
+          }
+
+          @case ('photos') {
+            <p class="sub">Lay the receipt flat in good light. For a long one, take two or three photos from the top down, each overlapping the last a little.</p>
+            <div class="photos">
+              @for (p of photos(); track p.url; let i = $index) {
+                <div class="thumb">
+                  <img [src]="p.url" [alt]="'Photo ' + (i + 1) + ' of the receipt'" />
+                  <span class="n">{{ i + 1 }}</span>
+                  <button type="button" (click)="removePhoto(i)" [attr.aria-label]="'Remove photo ' + (i + 1)">✕</button>
+                </div>
+              }
+              @if (photos().length < maxPhotos) {
+                <button type="button" class="add-photo" (click)="fileInput().nativeElement.click()">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                  {{ photos().length ? 'Add another' : 'Take a photo' }}
+                </button>
+              }
+            </div>
+            <input #file type="file" accept="image/*" capture="environment" multiple (change)="addPhotos($event)" />
+            @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+            <p class="privacy">The photos go to Claude to be read, and aren’t kept. Only the shop, day, amounts and items are saved, here on your HomeHub.
+              <a [href]="privacyUrl()" target="_blank" rel="noopener">Privacy</a></p>
+            <div class="form-foot">
+              <button type="button" class="btn-primary" (click)="read()" [disabled]="!photos().length || preparing()">{{ preparing() ? 'Preparing…' : 'Read receipt' }}</button>
+              <button type="button" class="btn-ghost" (click)="back()">Back</button>
+            </div>
+          }
+
+          @case ('reading') {
+            <div class="reading" role="status" aria-live="polite">
+              <div class="spinner" aria-hidden="true"></div>
+              <strong>Reading the receipt…</strong>
+              <span class="sub">Usually 10 to 20 seconds; a long receipt can take a minute.</span>
+            </div>
+          }
+
+          @case ('review') {
+            <form (submit)="$event.preventDefault(); saveReceipt()">
+              <p class="sub">Check what was read, and fix anything that’s wrong before saving.</p>
+              <div class="grid">
+                <label class="f">Shop
+                  <input [(ngModel)]="store" name="store" list="shops2" maxlength="60" autocomplete="off" />
+                  <datalist id="shops2">@for (s of stores(); track s) { <option [value]="s"></option> }</datalist>
+                </label>
+                <label class="f">Day
+                  <input type="date" [(ngModel)]="day" name="day" [max]="todayIs" />
+                </label>
+                <label class="f">Total
+                  <span class="money"><input [(ngModel)]="total" name="total" inputmode="decimal" autocomplete="off" (ngModelChange)="touch()" /></span>
+                </label>
+                <label class="f">Tax
+                  <span class="money"><input [(ngModel)]="tax" name="tax" inputmode="decimal" autocomplete="off" placeholder="0.00" (ngModelChange)="touch()" /></span>
+                </label>
+              </div>
+
+              <h3>{{ lines().length }} item{{ lines().length === 1 ? '' : 's' }}</h3>
+              <div class="lines">
+                @for (l of lines(); track $index; let i = $index) {
+                  <div class="line">
+                    <input [(ngModel)]="l.name" [name]="'n' + i" maxlength="80" [attr.aria-label]="'Item ' + (i + 1)" />
+                    <span class="money"><input [(ngModel)]="l.price" [name]="'p' + i" inputmode="decimal" [attr.aria-label]="'Price of ' + l.name" (ngModelChange)="touch()" /></span>
+                    <select [(ngModel)]="l.category" [name]="'c' + i" [attr.aria-label]="'Kind of ' + l.name">
+                      @for (c of categories; track c) { <option [value]="c">{{ categoryName[c] }}</option> }
+                    </select>
+                    <button type="button" class="x" (click)="removeLine(i)" [attr.aria-label]="'Remove ' + l.name">×</button>
+                  </div>
+                }
+              </div>
+              <button type="button" class="link" (click)="addLine()">+ Add an item</button>
+
+              @if (sumCheck(); as c) {
+                @if (c.off === null) {
+                  <div class="sum">Items and tax come to {{ money(c.sum) }}. Enter the receipt’s total to check it.</div>
+                } @else if (c.off === 0) {
+                  <div class="sum ok">Items and tax add up to the total, {{ money(c.sum) }}.</div>
+                } @else {
+                  <div class="sum warn">Items and tax come to {{ money(c.sum) }}, but the total is {{ total ? money(totalCents() ?? 0) : '' }}:
+                    {{ money(c.off > 0 ? c.off : -c.off) }} {{ c.off > 0 ? 'more' : 'less' }}. A line may have been cut off or misread: check against the receipt.</div>
+                }
+              }
+
+              @if (listItems().length) {
+                <h3>Take off the shopping list</h3>
+                @for (i of listItems(); track i.id) {
+                  <label class="check"><input type="checkbox" [checked]="clearIds().has(i.id)" (change)="toggleClear(i.id)" /> <span class="cap">{{ i.name }}</span></label>
+                }
+              }
+              @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+              <div class="form-foot">
+                <button type="submit" class="btn-primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
+                <button type="button" class="btn-ghost" (click)="close()">Cancel</button>
+              </div>
+            </form>
+          }
+        }
+      </div>
+    </div>
+  `,
+})
+export class DoneShoppingComponent {
+  private http = inject(HttpClient);
+
+  readonly listItems = input.required<ShoppingItem[]>();
+  readonly stores = input<string[]>([]);
+  readonly canRead = input(false);
+  readonly privacyUrl = input<string>('');
+  /** Straight to the photos (Spending → Add a receipt). */
+  readonly start = input<'choose' | 'photos' | 'typed'>('choose');
+  readonly closed = output<void>();
+  readonly saved = output<void>();
+
+  readonly categories = Object.keys(CATEGORY_NAME) as Category[];
+  readonly categoryName = CATEGORY_NAME;
+  readonly money = money;
+  readonly maxPhotos = MAX_PHOTOS;
+  readonly todayIs = today();
+
+  readonly step = signal<Step>('choose');
+  readonly photos = signal<Photo[]>([]);
+  readonly preparing = signal(false);
+  readonly saving = signal(false);
+  readonly error = signal<string | null>(null);
+  readonly lines = signal<Line[]>([]);
+  readonly clearIds = signal<Set<number>>(new Set());
+  /** Bumped when an amount is typed, so the sum check is worked out again. */
+  private readonly edits = signal(0);
+
+  store = '';
+  total = '';
+  tax = '';
+  day = today();
+  clearTicked = true;
+
+  readonly card = viewChild<ElementRef<HTMLElement>>('card');
+  readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('file');
+  readonly first = viewChild<ElementRef<HTMLInputElement>>('first');
+
+  readonly tickedIds = computed(() => this.listItems().filter((i) => i.ticked).map((i) => i.id));
+  readonly title = computed(() => ({ choose: 'Done shopping', typed: 'What did it cost?', photos: 'Photos of the receipt', reading: 'Reading the receipt', review: 'Check the receipt' })[this.step()]);
+  readonly sumCheck = computed(() => {
+    this.edits();
+    this.lines();
+    return receiptCheck(this.lines().map((l) => parseMoney(l.price, true)), parseMoney(this.tax), this.totalCents());
+  });
+
+  constructor() {
+    afterNextRender(() => {
+      const s = this.start();
+      if (s === 'photos' && this.canRead()) this.pickPhotos();
+      else if (s === 'typed' || (s === 'photos' && !this.canRead())) this.step.set('typed');
+      this.card()?.nativeElement.focus();
+      setTimeout(() => this.first()?.nativeElement.focus(), 0);
+    });
+  }
+
+  @HostListener('document:keydown.escape') onEscape(): void { if (this.step() !== 'reading') this.close(); }
+
+  totalCents(): number | null { return parseMoney(this.total); }
+  touch(): void { this.edits.update((n) => n + 1); }
+
+  close(): void { this.closed.emit(); }
+
+  back(): void {
+    this.error.set(null);
+    this.step.set('choose');
+  }
+
+  pickPhotos(): void {
+    this.error.set(null);
+    this.step.set('photos');
+    // The camera straight away, when there's no photo yet.
+    if (!this.photos().length) setTimeout(() => this.fileInput()?.nativeElement.click(), 0);
+  }
+
+  async addPhotos(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files = [...(input.files ?? [])].slice(0, MAX_PHOTOS - this.photos().length);
+    input.value = '';
+    if (!files.length) return;
+    this.preparing.set(true);
+    this.error.set(null);
+    try {
+      const shrunk = await Promise.all(files.map(shrink));
+      this.photos.update((p) => [...p, ...shrunk]);
+    } catch {
+      this.error.set('A photo couldn’t be opened. Try taking it again.');
+    } finally {
+      this.preparing.set(false);
+    }
+  }
+
+  removePhoto(i: number): void { this.photos.update((p) => p.filter((_, n) => n !== i)); }
+
+  read(): void {
+    this.error.set(null);
+    this.step.set('reading');
+    this.http.post<Draft>('/api/shopping/receipt', { photos: this.photos().map((p) => ({ data: p.data, type: p.type })) }).subscribe({
+      next: (d) => {
+        this.store = d.store ?? '';
+        this.day = d.day ?? today();
+        this.total = moneyInput(d.totalCents);
+        this.tax = moneyInput(d.taxCents);
+        this.lines.set(d.items.map((i) => ({ name: i.name, price: moneyInput(i.priceCents), quantity: i.quantity, category: i.category })));
+        // What the receipt shows was bought, and what's already in the cart.
+        this.clearIds.set(new Set([...d.bought, ...this.tickedIds()]));
+        this.step.set('review');
+      },
+      error: (e) => {
+        this.error.set(e?.error?.error ?? 'The receipt couldn’t be read. Try again, or type the total.');
+        this.step.set('photos');
+      },
+    });
+  }
+
+  addLine(): void { this.lines.update((l) => [...l, { name: '', price: '', quantity: null, category: 'other' }]); }
+  removeLine(i: number): void { this.lines.update((l) => l.filter((_, n) => n !== i)); }
+  toggleClear(id: number): void {
+    this.clearIds.update((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  }
+
+  saveTyped(): void {
+    const totalCents = this.totalCents();
+    if (totalCents === null) { this.error.set('Enter the total, such as 42.50.'); return; }
+    if (!this.day) { this.error.set('Choose the day.'); return; }
+    this.post({ day: this.day, store: this.store.trim() || null, totalCents, source: 'typed', bought: this.clearTicked ? this.tickedIds() : [] });
+  }
+
+  saveReceipt(): void {
+    const totalCents = this.totalCents();
+    if (totalCents === null) { this.error.set('Enter the receipt’s total, such as 42.50.'); return; }
+    if (!this.day) { this.error.set('Choose the day.'); return; }
+    const tax = this.tax.trim() ? parseMoney(this.tax) : null;
+    if (this.tax.trim() && tax === null) { this.error.set('The tax isn’t an amount.'); return; }
+    const items = [];
+    for (const l of this.lines()) {
+      if (!l.name.trim() && !l.price.trim()) continue;
+      const priceCents = parseMoney(l.price, true);
+      if (!l.name.trim()) { this.error.set('Each item needs a name.'); return; }
+      if (priceCents === null) { this.error.set(`${l.name}’s price isn’t an amount.`); return; }
+      items.push({ name: l.name.trim(), priceCents, quantity: l.quantity, category: l.category });
+    }
+    this.post({ day: this.day, store: this.store.trim() || null, totalCents, taxCents: tax, source: 'receipt', items, bought: [...this.clearIds()] });
+  }
+
+  private post(body: Record<string, unknown>): void {
+    this.saving.set(true);
+    this.error.set(null);
+    this.http.post('/api/shopping/trips', body).subscribe({
+      next: () => { this.saving.set(false); this.saved.emit(); },
+      error: (e) => { this.saving.set(false); this.error.set(e?.error?.error ?? 'It couldn’t be saved. Try again.'); },
+    });
+  }
+}

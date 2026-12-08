@@ -1,4 +1,5 @@
 import { readPage } from '../family/page';
+import { readShopping } from '../family/shopping';
 import { readImHome } from './home-again';
 import { readMusic } from './music';
 import { readTemperatureCommand } from './thermostat-command';
@@ -30,7 +31,7 @@ export function withoutLead(text: string): string {
 /** Whether HomeHub's rules read this as a command: the readers the voice speaker's route asks, read-only. */
 export function rulesRead(text: string): boolean {
   try {
-    return !!(readPage(text) || readImHome(text) || readMusic(text) || readTemperatureCommand(text, thermostatPlaces())
+    return !!(readPage(text) || readShopping(text) || readImHome(text) || readMusic(text) || readTemperatureCommand(text, thermostatPlaces())
       || readVacuumCommand(text) || sceneFromText(text) || readCommand(text));
   } catch {
     return false;
@@ -43,7 +44,7 @@ export function rulesRead(text: string): boolean {
  */
 function plainlyCommand(text: string): boolean {
   try {
-    if (readPage(text) || readImHome(text) || readMusic(text) || readTemperatureCommand(text, thermostatPlaces())
+    if (readPage(text) || readShopping(text) || readImHome(text) || readMusic(text) || readTemperatureCommand(text, thermostatPlaces())
       || readVacuumCommand(text) || sceneFromText(text)) return true;
     const c = readCommand(text);
     return !!c && (findDeviceGroup(c.name).length > 0 || 'device' in findDeviceByName(c.name));

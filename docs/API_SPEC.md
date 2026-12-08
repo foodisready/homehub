@@ -434,6 +434,19 @@ Daily check-ins. `GET /api/family` lists them as `checkins`; `POST /api/family/c
 - Read only: `lastDay`, `lastResult`, `lastSignAt`, `lastSign`, `alertedAt`, `lastAsk`, and for the quiet spell `quietState` (`asking`, `alerted` or `null`), `quietSpell` (when it began) and `quietAlertedAt`.
 - A wave at a wave sensor (Activity source `wave`), or a scene one started, counts as a sign, like a wall switch.
 
+### `/api/shopping` — everyone in the household
+The shopping list and what shopping cost (`family/shopping.ts`, `family/receipts.ts`). Each change is sent to every open app as the Socket.io event `shopping:changed` (no payload): load again.
+
+- `GET /api/shopping` → `{ items, usual, stores, categories, receipts: { canRead, plan, privacy } }`. `items`: `{ id, name, addedBy, addedAt, ticked, tickedBy }`, in the order added; `addedBy` is a person's name, `"voice"`, or `null`. `usual`: names bought on two trips or more in six months, not on the list. `stores`: shops used, latest first. `receipts.canRead`: Claude is in use (the plan or the household's own key); `privacy`: the plan's privacy page, with the plan.
+- `POST /api/shopping/items` `{ names: string[] }` or `{ text: "milk, eggs and bread" }` → `{ added, already, ...view }`. A name already on the list (case and plural aside) isn't added again.
+- `PATCH /api/shopping/items/:id` `{ ticked?: boolean, name?: string }` → the view. `DELETE /api/shopping/items/:id` → the view.
+- `POST /api/shopping/receipt` `{ photos: [{ data: base64, type: "image/jpeg" | "image/png" | "image/webp" }] }`, 1 to 4 photos, 1.2 MB each and 3.2 MB in all → a draft to check: `{ store, day, totalCents, taxCents, items: [{ name, priceCents, quantity, category, listItemId }], bought: [list item ids] }`. Read by Claude; nothing is saved. Errors: `409 NO_CLAUDE`, `429 TOO_MANY` (20 an hour a person) or `OVER_LIMIT`, `400 NOT_RECEIPT` or `BAD_PHOTO`, `502 FAILED`.
+- `POST /api/shopping/trips` `{ day: "YYYY-MM-DD", store, totalCents, taxCents?, source: "typed" | "receipt", items?, bought? }` → `201 { trip, ...view }`. `items`: `[{ name, priceCents, quantity, category }]` (a saving has a negative price); left out, the list items in `bought`, without prices. The list items in `bought` come off the list.
+- `GET /api/shopping/spending?month=YYYY-MM` (default this month) → `{ month, totalCents, trips, byStore: [{ store, cents, trips }], byCategory: [{ category, cents }], taxCents, notItemizedCents, months: [{ month, totalCents, trips }] }`. `byCategory` is from receipts' items; trips without priced items are in `notItemizedCents`. `months`: up to 12, oldest first, from the first with a trip.
+- `DELETE /api/shopping/trips/:id` → `204`.
+- Categories: `produce`, `meat`, `dairy`, `bakery`, `pantry`, `frozen`, `snacks`, `household`, `personal`, `other`. Money is in cents.
+- By voice (`POST /internal/voice/command`) and in Chat (`POST /api/nlp`), the rules read adding, taking off and reading the list in English, Cantonese, Mandarin and Vietnamese, answering `shopping.added`, `shopping.already`, `shopping.added_already`, `shopping.removed`, `shopping.not_on`, `shopping.list`, `shopping.list_more` or `shopping.empty`, with the action tool `shopping_list`. With Claude, Chat also has the `shopping_list` tool (`add`, `remove`, `read`).
+
 **Response 200**
 ```json
 [

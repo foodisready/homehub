@@ -6,6 +6,7 @@ import { runBatteryQuestion } from '../nlp/battery-question';
 import { runVacuumQuestion } from '../nlp/vacuum-question';
 import { runHomeAgainCommand } from '../nlp/home-again';
 import { runPageCommand } from '../family/page';
+import { runShoppingCommand } from '../family/shopping';
 import { announcementDone, answerAsk, openAsks, pendingAnnouncements } from '../family/reminders';
 import { runVacuumCommand } from '../nlp/vacuum-rooms';
 import { cancel as cancelSos, openAlert as openSos, raise as raiseSos, reach as sosReach } from '../family/sos';
@@ -247,6 +248,13 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     recordVoiceCommand(said ?? text.trim(), true, woken);
     if (canSay || paged.lang === 'en') return res.json(sayIt(paged, paged.lang as VoiceLanguage));
     return res.json({ handled: true, response: paged.response, actions: paged.actions });
+  }
+  // "Add milk to the shopping list", 加牛奶落購物清單, "đọc danh sách mua sắm": the household's list.
+  const shopping = runShoppingCommand(said ?? spoken, 'voice', language);
+  if (shopping) {
+    recordVoiceCommand(said ?? text.trim(), true, woken);
+    if (canSay || shopping.lang === 'en') return res.json(sayIt(shopping, shopping.lang as VoiceLanguage));
+    return res.json({ handled: true, response: shopping.response, actions: shopping.actions });
   }
   // "I'm home", 我返嚟喇, "Tôi về rồi": ends Away mode (never disarms).
   const home = await runHomeAgainCommand(said ?? spoken, 'voice', language);

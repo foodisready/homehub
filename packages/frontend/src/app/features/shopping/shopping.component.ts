@@ -1,0 +1,439 @@
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { SocketService } from '../../core/socket/socket.service';
+import { DoneShoppingComponent, type ShoppingItem } from './done-shopping.component';
+import { CATEGORY_NAME, ago, dayName, money, monthName, shiftMonth, today, typedItems, type Category } from './shopping-logic';
+
+interface View {
+  items: ShoppingItem[];
+  usual: string[];
+  stores: string[];
+  receipts: { canRead: boolean; plan: boolean; privacy: string | null };
+}
+interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null }
+interface Trip { id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[] }
+interface Spending {
+  month: string; totalCents: number; trips: Trip[];
+  byStore: { store: string | null; cents: number; trips: number }[];
+  byCategory: { category: Category; cents: number }[];
+  taxCents: number; notItemizedCents: number;
+  months: { month: string; totalCents: number; trips: number }[];
+}
+
+type Tab = 'list' | 'spending';
+const TAB_KEY = 'homehub.shopping.tab';
+
+/**
+ * Shopping: the household's list, shared by everyone and by voice, ticked off in the shop; Done shopping
+ * records what it cost, typed or read from the receipt; Spending shows each month by shop and by kind.
+ */
+@Component({
+  selector: 'app-shopping',
+  standalone: true,
+  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    .page { max-width: 720px; padding-bottom: 7rem; }
+    h1 { font-size: 1.4rem; font-weight: 700; margin: 0 0 0.9rem; }
+    .tabs { display: inline-flex; gap: 0.2rem; padding: 0.2rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); margin-bottom: 1.1rem; }
+    .tabs button { padding: 0.4rem 1.1rem; border-radius: 999px; background: transparent; color: var(--text-muted); font-weight: 600; min-height: 36px; }
+    .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+
+    .add { display: flex; gap: 0.5rem; }
+    .add input { flex: 1; min-width: 0; font-size: 1.05rem; padding: 0.7rem 0.9rem; }
+    .add button { flex: none; min-height: 46px; padding: 0 1.2rem; }
+    .usual { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; margin: 0.75rem 0 0; }
+    .usual-label { font-size: 0.75rem; color: var(--text-muted); margin-right: 0.15rem; }
+    .chip { font-size: 0.85rem; padding: 0.3rem 0.7rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text); min-height: 32px; }
+    .chip:hover { border-color: var(--accent); }
+    .chip b { color: var(--accent); font-weight: 700; margin-right: 0.2rem; }
+
+    .list { list-style: none; margin: 1.1rem 0 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .item { display: flex; align-items: center; gap: 0.75rem; padding: 0.35rem 0.5rem 0.35rem 0.75rem; border-top: 1px solid var(--border); min-height: 3.4rem; }
+    .item:first-child { border-top: none; }
+    .tick { flex: none; width: 2.75rem; height: 2.75rem; margin: -0.2rem 0 -0.2rem -0.4rem; padding: 0; background: transparent; display: grid; place-items: center; border-radius: 50%; }
+    .tick span { width: 1.55rem; height: 1.55rem; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; transition: background 0.12s, border-color 0.12s; }
+    .tick:hover span { border-color: var(--accent); }
+    .tick svg { width: 0.95rem; height: 0.95rem; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+    .item.done .tick span { background: var(--green); border-color: var(--green); }
+    .item.done .tick svg { opacity: 1; }
+    .what { flex: 1; min-width: 0; }
+    .name { font-size: 1.05rem; overflow-wrap: anywhere; background: none; border: none; color: var(--text); padding: 0; text-align: left; font: inherit; font-size: 1.05rem; cursor: text; }
+    .item.done .name { color: var(--text-muted); text-decoration: line-through; }
+    .meta { display: block; font-size: 0.75rem; color: var(--text-muted); margin-top: 0.05rem; }
+    .rename { width: 100%; font-size: 1rem; padding: 0.35rem 0.5rem; }
+    .del { flex: none; width: 2.4rem; height: 2.4rem; padding: 0; border-radius: 50%; background: transparent; color: var(--text-muted); font-size: 1.15rem; }
+    .del:hover { background: var(--bg); color: var(--text); }
+    .cart-head { display: flex; align-items: center; justify-content: space-between; padding: 0.55rem 0.9rem; background: var(--bg); border-top: 1px solid var(--border);
+      font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-muted); }
+    .cart-head button { background: none; border: none; color: var(--accent); font-size: 0.8rem; text-transform: none; letter-spacing: 0; padding: 0.2rem 0; font-weight: 500; }
+    .empty { margin: 1.1rem 0 0; padding: 1.6rem 1.2rem; border: 1px dashed var(--border); border-radius: var(--radius); text-align: center; color: var(--text-muted); line-height: 1.55; }
+    .empty strong { display: block; color: var(--text); font-size: 1.05rem; margin-bottom: 0.25rem; }
+    .voice { font-size: 0.8rem; color: var(--text-muted); margin: 1rem 0 0; line-height: 1.6; }
+    .voice q { color: var(--text); quotes: '“' '”'; }
+
+    .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+      background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(8px); border-top: 1px solid var(--border); }
+    .bar-inner { max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 0.75rem; }
+    .bar-inner .count { flex: 1; font-size: 0.88rem; color: var(--text-muted); }
+    .bar-inner .count strong { color: var(--text); }
+    .bar-inner button { min-height: 46px; padding: 0 1.4rem; font-size: 0.95rem; }
+    @media (max-width: 899px) { .bar { bottom: calc(3.6rem + env(safe-area-inset-bottom, 0px)); padding-bottom: 0.75rem; } .page { padding-bottom: 11rem; } }
+
+    .month-nav { display: flex; align-items: center; gap: 0.5rem; }
+    .month-nav h2 { flex: 1; font-size: 1.05rem; font-weight: 600; margin: 0; text-align: center; }
+    .arrow { width: 2.6rem; height: 2.6rem; padding: 0; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 1.1rem; }
+    .total { text-align: center; margin: 0.6rem 0 1rem; }
+    .total strong { display: block; font-size: 2.3rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+    .total span { color: var(--text-muted); font-size: 0.88rem; }
+    .chart { display: flex; align-items: flex-end; gap: 0.3rem; height: 6.5rem; padding: 0 0.2rem; margin-bottom: 0.3rem; }
+    .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 0.25rem; background: none; border: none; padding: 0; min-width: 0; }
+    .col i { display: block; width: 100%; max-width: 2rem; border-radius: 4px 4px 1px 1px; background: var(--border); min-height: 2px; }
+    .col.on i { background: var(--accent); }
+    .col span { font-size: 0.68rem; color: var(--text-muted); }
+    .col.on span { color: var(--text); font-weight: 600; }
+    .card { padding: 1rem 1.15rem; margin-top: 1rem; }
+    .card h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0 0 0.6rem; }
+    .rows { display: flex; flex-direction: column; gap: 0.55rem; }
+    .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 0.75rem; font-size: 0.92rem; }
+    .row .amt { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+    .row .meter { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; }
+    .row .meter i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+    .row small { color: var(--text-muted); font-size: 0.78rem; }
+    .row.plain { color: var(--text-muted); font-size: 0.85rem; }
+    .trips { list-style: none; margin: 0; padding: 0; }
+    .trip { border-top: 1px solid var(--border); }
+    .trip:first-child { border-top: none; }
+    .trip > button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.75rem; text-align: left; padding: 0.65rem 0; background: none; color: var(--text); border-radius: 0; }
+    .trip .shop { font-weight: 600; overflow-wrap: anywhere; }
+    .trip .amt { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+    .trip small { color: var(--text-muted); font-size: 0.78rem; }
+    .trip-items { list-style: none; margin: 0 0 0.75rem; padding: 0.6rem 0.75rem; background: var(--bg); border-radius: 8px; font-size: 0.86rem; }
+    .trip-items li { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.15rem 0; }
+    .trip-items li span:last-child { font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+    .trip-foot { display: flex; justify-content: space-between; align-items: center; margin: -0.25rem 0 0.75rem; }
+    .trip-foot button { font-size: 0.8rem; padding: 0.3rem 0.7rem; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text-muted); }
+    .trip-foot button.danger { border-color: var(--red); color: var(--red); }
+    .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; }
+    .actions button { min-height: 42px; padding: 0 1.1rem; }
+    .muted { color: var(--text-muted); font-size: 0.88rem; }
+    /* Names are kept as said ("milk"); written here with a capital. */
+    .cap { display: inline-block; }
+    .cap::first-letter { text-transform: uppercase; }
+    .err { color: var(--red); font-size: 0.88rem; margin: 0.6rem 0 0; }
+  `],
+  template: `
+    <div class="page">
+      <h1>Shopping</h1>
+      <div class="tabs" role="tablist" aria-label="Shopping">
+        <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">List</button>
+        <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">Spending</button>
+      </div>
+
+      @if (tab() === 'list') {
+        <form class="add" (submit)="$event.preventDefault(); add()">
+          <input [(ngModel)]="typed" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Add to the list" />
+          <button type="submit" class="btn-primary" [disabled]="!typed.trim()">Add</button>
+        </form>
+        @if (view()?.usual?.length) {
+          <div class="usual" aria-label="Often bought">
+            <span class="usual-label">Often bought</span>
+            @for (u of view()!.usual; track u) { <button type="button" class="chip" (click)="addOne(u)" [attr.aria-label]="'Add ' + u"><b>+</b><span class="cap">{{ u }}</span></button> }
+          </div>
+        }
+        @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+
+        @if (view(); as v) {
+          @if (v.items.length) {
+            <ul class="list">
+              @for (i of open(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
+              @if (inCart().length) {
+                <li class="cart-head"><span>In the cart · {{ inCart().length }}</span><button type="button" (click)="untickAll()">Untick all</button></li>
+                @for (i of inCart(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
+              }
+            </ul>
+          } @else {
+            <div class="empty"><strong>The list is empty</strong>Add what you need above, or say it to a voice speaker.</div>
+          }
+          <p class="voice">By voice or in Chat: <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, and <q>what’s on the shopping list?</q></p>
+        } @else {
+          <p class="muted" style="margin-top:1rem">Loading…</p>
+        }
+
+        <div class="bar">
+          <div class="bar-inner">
+            <span class="count">
+              @if (inCart().length) { <strong>{{ inCart().length }}</strong> in the cart{{ open().length ? ', ' + open().length + ' to get' : '' }} }
+              @else if (open().length) { {{ open().length }} to get. Tap each as it goes in the cart. }
+              @else { Back from the shops? }
+            </span>
+            <button type="button" class="btn-primary" (click)="openDone('choose')">Done shopping</button>
+          </div>
+        </div>
+      }
+
+      @if (tab() === 'spending') {
+        <div class="month-nav">
+          <button type="button" class="arrow" (click)="go(-1)" aria-label="The month before">‹</button>
+          <h2>{{ monthName(month()) }}</h2>
+          <button type="button" class="arrow" (click)="go(1)" [disabled]="month() >= thisMonth" aria-label="The month after">›</button>
+        </div>
+        @if (spending(); as s) {
+          <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ s.trips.length }} trip{{ s.trips.length === 1 ? '' : 's' }}</span></div>
+          @if (s.months.length > 1) {
+            <div class="chart" role="img" [attr.aria-label]="chartLabel(s)">
+              @for (m of s.months; track m.month) {
+                <button type="button" class="col" [class.on]="m.month === s.month" (click)="setMonth(m.month)" [attr.aria-label]="monthName(m.month) + ': ' + money(m.totalCents)">
+                  <i [style.height.%]="barHeight(s, m.totalCents)"></i>
+                  <span>{{ monthName(m.month, true) }}</span>
+                </button>
+              }
+            </div>
+          }
+
+          @if (s.trips.length) {
+            @if (s.byCategory.length) {
+              <div class="card">
+                <h3>By kind, from receipts</h3>
+                <div class="rows">
+                  @for (c of s.byCategory; track c.category) {
+                    <div class="row"><span>{{ categoryName[c.category] }}</span><span class="amt">{{ money(c.cents) }}</span>
+                      <span class="meter"><i [style.width.%]="share(c.cents, s.byCategory[0].cents)"></i></span></div>
+                  }
+                  @if (s.taxCents) { <div class="row plain"><span>Tax</span><span class="amt">{{ money(s.taxCents) }}</span></div> }
+                  @if (s.notItemizedCents) { <div class="row plain"><span>Trips without a receipt</span><span class="amt">{{ money(s.notItemizedCents) }}</span></div> }
+                </div>
+              </div>
+            }
+            <div class="card">
+              <h3>By shop</h3>
+              <div class="rows">
+                @for (b of s.byStore; track $index) {
+                  <div class="row"><span>{{ b.store || 'Shop not given' }} <small>· {{ b.trips }} trip{{ b.trips === 1 ? '' : 's' }}</small></span><span class="amt">{{ money(b.cents) }}</span>
+                    <span class="meter"><i [style.width.%]="share(b.cents, s.byStore[0].cents)"></i></span></div>
+                }
+              </div>
+            </div>
+            <div class="card">
+              <h3>Trips</h3>
+              <ul class="trips">
+                @for (t of s.trips; track t.id) {
+                  <li class="trip">
+                    <button type="button" (click)="toggleTrip(t.id)" [attr.aria-expanded]="openTrip() === t.id">
+                      <span class="shop">{{ t.store || 'Shop not given' }}</span><span class="amt">{{ money(t.totalCents) }}</span>
+                      <small>{{ dayName(t.day) }} · {{ t.source === 'receipt' ? t.items.length + ' items from the receipt' : t.items.length ? t.items.length + ' from the list' : 'total only' }}{{ t.addedBy ? ' · ' + t.addedBy : '' }}</small>
+                    </button>
+                    @if (openTrip() === t.id) {
+                      @if (t.items.length) {
+                        <ul class="trip-items">
+                          @for (i of t.items; track $index) {
+                            <li><span class="cap">{{ i.name }}</span><span>{{ i.priceCents === null ? '' : money(i.priceCents) }}</span></li>
+                          }
+                          @if (t.taxCents) { <li><span>Tax</span><span>{{ money(t.taxCents) }}</span></li> }
+                        </ul>
+                      }
+                      <div class="trip-foot">
+                        <span class="muted"></span>
+                        @if (confirmDelete() === t.id) {
+                          <span><button type="button" class="danger" (click)="deleteTrip(t.id)">Delete this trip</button> <button type="button" (click)="confirmDelete.set(null)">Keep</button></span>
+                        } @else {
+                          <button type="button" (click)="confirmDelete.set(t.id)">Delete</button>
+                        }
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
+            </div>
+          } @else {
+            <div class="empty"><strong>Nothing recorded {{ month() === thisMonth ? 'this month yet' : 'that month' }}</strong>
+              After shopping, tap <b>Done shopping</b> on the list, or add a trip here.</div>
+          }
+        } @else {
+          <p class="muted" style="margin-top:1rem">Loading…</p>
+        }
+        @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+        <div class="actions">
+          @if (view()?.receipts?.canRead) {
+            <button type="button" class="btn-primary" (click)="openDone('photos')">Add a receipt</button>
+            <button type="button" class="btn-ghost" (click)="openDone('typed')">Add a trip</button>
+          } @else {
+            <button type="button" class="btn-primary" (click)="openDone('typed')">Add a trip</button>
+          }
+        </div>
+      }
+    </div>
+
+    <ng-template #row let-i>
+      <li class="item" [class.done]="i.ticked">
+        <button type="button" class="tick" (click)="tick(i)" [attr.aria-pressed]="i.ticked" [attr.aria-label]="(i.ticked ? 'Take ' : 'Put ') + i.name + (i.ticked ? ' out of the cart' : ' in the cart')">
+          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+        </button>
+        <div class="what">
+          @if (renaming() === i.id) {
+            <input class="rename" [value]="i.name" (keydown.enter)="rename(i, $any($event.target).value)" (keydown.escape)="renaming.set(null)"
+                   (blur)="rename(i, $any($event.target).value)" maxlength="80" aria-label="Item name" autofocus />
+          } @else {
+            <button type="button" class="name cap" (click)="renaming.set(i.id)" [attr.aria-label]="'Rename ' + i.name">{{ i.name }}</button>
+            <span class="meta">{{ meta(i) }}</span>
+          }
+        </div>
+        <button type="button" class="del" (click)="remove(i)" [attr.aria-label]="'Remove ' + i.name">×</button>
+      </li>
+    </ng-template>
+
+    @if (done(); as start) {
+      <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead"
+        [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null)" (saved)="saved()" />
+    }
+  `,
+})
+export class ShoppingComponent implements OnInit, OnDestroy {
+  private http = inject(HttpClient);
+  private socket = inject(SocketService);
+
+  readonly money = money;
+  readonly monthName = monthName;
+  readonly dayName = dayName;
+  readonly categoryName = CATEGORY_NAME;
+  readonly thisMonth = today().slice(0, 7);
+
+  readonly tab = signal<Tab>(this.savedTab());
+  readonly view = signal<View | null>(null);
+  readonly spending = signal<Spending | null>(null);
+  readonly month = signal(this.thisMonth);
+  readonly error = signal<string | null>(null);
+  readonly done = signal<'choose' | 'photos' | 'typed' | null>(null);
+  readonly renaming = signal<number | null>(null);
+  readonly openTrip = signal<number | null>(null);
+  readonly confirmDelete = signal<number | null>(null);
+  typed = '';
+
+  readonly open = computed(() => (this.view()?.items ?? []).filter((i) => !i.ticked));
+  readonly inCart = computed(() => (this.view()?.items ?? []).filter((i) => i.ticked));
+
+  private offs: (() => void)[] = [];
+
+  ngOnInit(): void {
+    this.load();
+    if (this.tab() === 'spending') this.loadSpending();
+    // Another phone, Chat or a voice speaker changed it.
+    this.offs.push(this.socket.onShopping(() => { this.load(); if (this.tab() === 'spending') this.loadSpending(); }));
+    this.offs.push(this.socket.onReconnect(() => { this.load(); if (this.tab() === 'spending') this.loadSpending(); }));
+  }
+
+  ngOnDestroy(): void { this.offs.forEach((off) => off()); }
+
+  private savedTab(): Tab {
+    try { return localStorage.getItem(TAB_KEY) === 'spending' ? 'spending' : 'list'; } catch { return 'list'; }
+  }
+
+  setTab(t: Tab): void {
+    this.tab.set(t);
+    this.error.set(null);
+    try { localStorage.setItem(TAB_KEY, t); } catch { /* private browsing */ }
+    if (t === 'spending') this.loadSpending();
+  }
+
+  load(): void {
+    this.http.get<View>('/api/shopping').subscribe({
+      next: (v) => this.view.set(v),
+      error: () => this.error.set('The list couldn’t be loaded. Is HomeHub running?'),
+    });
+  }
+
+  loadSpending(): void {
+    this.http.get<Spending>(`/api/shopping/spending?month=${this.month()}`).subscribe({
+      next: (s) => this.spending.set(s),
+      error: () => this.error.set('Spending couldn’t be loaded.'),
+    });
+  }
+
+  private fail = (e: unknown) => {
+    this.error.set((e as { error?: { error?: string } })?.error?.error ?? 'That didn’t work. Try again.');
+    this.load();
+  };
+
+  add(): void {
+    const names = typedItems(this.typed);
+    if (!names.length) return;
+    this.error.set(null);
+    this.http.post<View>('/api/shopping/items', { names }).subscribe({
+      next: (v) => { this.view.set(v); this.typed = ''; },
+      error: this.fail,
+    });
+  }
+
+  addOne(name: string): void {
+    this.http.post<View>('/api/shopping/items', { names: [name] }).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+  }
+
+  tick(i: ShoppingItem): void {
+    // At once on screen: in the shop, a tap shouldn't wait for the network.
+    this.view.update((v) => v && { ...v, items: v.items.map((x) => (x.id === i.id ? { ...x, ticked: !i.ticked } : x)) });
+    this.http.patch<View>(`/api/shopping/items/${i.id}`, { ticked: !i.ticked }).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+  }
+
+  untickAll(): void {
+    for (const i of this.inCart()) this.tick(i);
+  }
+
+  rename(i: ShoppingItem, name: string): void {
+    if (this.renaming() !== i.id) return;
+    this.renaming.set(null);
+    const n = name.trim();
+    if (!n || n === i.name) return;
+    this.http.patch<View>(`/api/shopping/items/${i.id}`, { name: n }).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+  }
+
+  remove(i: ShoppingItem): void {
+    this.view.update((v) => v && { ...v, items: v.items.filter((x) => x.id !== i.id) });
+    this.http.delete<View>(`/api/shopping/items/${i.id}`).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+  }
+
+  meta(i: ShoppingItem): string {
+    const by = i.addedBy === 'voice' ? 'by voice' : i.addedBy ?? '';
+    if (i.ticked) return `In the cart${i.tickedBy ? ` · ${i.tickedBy}` : ''}`;
+    return [by, ago(i.addedAt)].filter(Boolean).join(' · ');
+  }
+
+  openDone(start: 'choose' | 'photos' | 'typed'): void { this.error.set(null); this.done.set(start); }
+
+  saved(): void {
+    this.done.set(null);
+    this.load();
+    this.month.set(this.thisMonth);
+    this.loadSpending();
+  }
+
+  go(n: number): void { this.setMonth(shiftMonth(this.month(), n)); }
+
+  setMonth(m: string): void {
+    if (m > this.thisMonth) return;
+    this.month.set(m);
+    this.openTrip.set(null);
+    this.loadSpending();
+  }
+
+  toggleTrip(id: number): void { this.confirmDelete.set(null); this.openTrip.set(this.openTrip() === id ? null : id); }
+
+  deleteTrip(id: number): void {
+    this.http.delete(`/api/shopping/trips/${id}`).subscribe({
+      next: () => { this.confirmDelete.set(null); this.openTrip.set(null); this.loadSpending(); },
+      error: () => this.error.set('The trip couldn’t be deleted.'),
+    });
+  }
+
+  barHeight(s: Spending, cents: number): number {
+    const top = Math.max(...s.months.map((m) => m.totalCents), 1);
+    return Math.max(2, (cents / top) * 100);
+  }
+
+  share(cents: number, top: number): number { return top > 0 ? Math.max(2, (cents / top) * 100) : 0; }
+
+  chartLabel(s: Spending): string {
+    return `Spending by month: ${s.months.map((m) => `${monthName(m.month)} ${money(m.totalCents)}`).join(', ')}`;
+  }
+}

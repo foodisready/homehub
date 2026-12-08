@@ -40,6 +40,10 @@ export const BACKUP_TABLES = [
   // Wave sensors and what each gesture does.
   'wave_sensors',
   'wave_gestures',
+  // The shopping list, and the trips that record what was spent and bought.
+  'shopping_items',
+  'shopping_trips',
+  'shopping_trip_items',
 ] as const;
 type TableName = typeof BACKUP_TABLES[number];
 

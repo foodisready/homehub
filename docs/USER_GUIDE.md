@@ -48,6 +48,9 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Make the alert hard to miss](#make-the-alert-hard-to-miss)
 - [Intercom](#intercom)
 - [Call for help (SOS)](#call-for-help-sos)
+- [Shopping list](#shopping-list)
+  - [Done shopping](#done-shopping)
+  - [Spending](#spending)
 - [Scenes](#scenes)
   - [Arm the alarm with a scene](#arm-the-alarm-with-a-scene)
   - [Each person's own scene](#each-persons-own-scene)
@@ -856,6 +859,31 @@ It goes out at once, with no "are you sure?". Everyone with HomeHub notification
 
 An administrator sets it up under **Call for help → Settings**: the name the alerts use ("Mum asked for help"), texts and calls, and the buttons. **Test it** there sends a test alert the same ways, labelled as a test. To make the alert ring through Do Not Disturb, see [Make the alert hard to miss](#make-the-alert-hard-to-miss). HomeHub doesn't call 911 and isn't a monitored service.
 
+## Shopping list
+
+Open **Shopping** (under **More** on a phone). Everyone in the household shares one list, and a change shows on every phone at once.
+
+- **Add:** type an item, or a few with commas ("milk, eggs, bread"), and select **Add**. **Often bought** offers what's been bought on two trips or more in the last six months: one tap adds it.
+- **By voice or in Chat:** "add milk and eggs to the shopping list", 加牛奶同雞蛋落購物清單, 把鸡蛋加到购物清单, "thêm sữa vào danh sách mua sắm". "Take milk off the list", 將牛奶由購物清單剔走, "xóa sữa khỏi danh sách mua sắm". "What's on the shopping list?", 購物清單有咩？, 购物清单上有什么？, "danh sách mua sắm có gì?" reads it out, the first 12 and how many more. With Claude (see [AI for Chat and voice](#ai-for-chat-and-voice)), Chat also understands "we're out of eggs" or 冇晒豉油.
+- **In the shop:** tap the circle by each item as it goes in the cart. It moves to **In the cart** at the bottom; tap again to put it back. Tap a name to change it, and **×** to remove it.
+
+An item is kept as it was said, and the list shows who added it ("by voice" for a speaker) and when. The same item isn't added twice: "eggs" and "Egg" are one.
+
+### Done shopping
+
+Back from the shops, select **Done shopping**:
+
+- **Type the total:** the shop, what it cost and the day. The items in the cart come off the list.
+- **Read the receipt:** take a photo of the receipt, flat and in good light; for a long one, two or three photos from the top down, each overlapping the last. Claude reads the shop, the day, the total and tax, and every item with its price, in plain words ("KRO 2% MLK GL" becomes "Milk, 2%, gallon"), sorted into kinds such as produce, meat and fish, or household. Items on the list that the receipt shows were bought are ticked to come off it. Check what was read before selecting **Save**: fix a name or price, change a kind, or add or remove an item. HomeHub says whether the items and tax add up to the total; if they don't, a line was probably cut off or misread.
+
+Reading receipts needs Claude: the HomeHub plan or your own Claude key. Each receipt costs well under a cent of the plan's monthly share, and a person can read 20 an hour. The photos go to Claude to be read and aren't kept; only the shop, day, amounts and items are saved, on your HomeHub. Without Claude, type the total.
+
+### Spending
+
+**Spending** shows a month's total and trips, with the months before as bars (tap one to see it), what was spent at each shop, and, from receipts, what was spent on each kind of thing, with tax and trips without a receipt shown apart. Tap a trip to see its items; **Delete** removes a trip recorded by mistake. **Add a receipt** and **Add a trip** record one afterwards. Amounts are in US dollars.
+
+The list and trips are in the daily backup.
+
 ## Scenes
 
 A scene sets several devices at once, and each one can do something different. For example, "Goodnight" could turn off the living room but turn on the porch light.
@@ -993,7 +1021,7 @@ Garage doors, devices with "valve" in their name, and devices used for automatic
 
 ## Backups
 
-Open **Settings → Backups** and select **Back up now**, with an optional note such as "before moving to the Pi". HomeHub saves your devices, rooms, schedules, scenes, motion rules, the floor map (its pictures and where each room is), users and logins as a JSON file in its `data/backups` folder. Energy history isn't included. A floor picture shows as `<hidden>` in **View / Edit**, like a password, and stays as it is when you save an edit.
+Open **Settings → Backups** and select **Back up now**, with an optional note such as "before moving to the Pi". HomeHub saves your devices, rooms, schedules, scenes, motion rules, the floor map (its pictures and where each room is), the shopping list and its trips, users and logins as a JSON file in its `data/backups` folder. Energy history isn't included. A floor picture shows as `<hidden>` in **View / Edit**, like a password, and stays as it is when you save an edit.
 
 Each backup has three buttons: the pencil (**View / Edit**), the arrow (**Download**), and **⋯**, which holds **Email**, **Restore** and **Delete**.
 

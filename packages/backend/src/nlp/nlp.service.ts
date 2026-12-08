@@ -29,6 +29,7 @@ import { runVacuumQuestion } from './vacuum-question';
 import { runThermostatCommand, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
 import { writtenDegrees } from './spoken';
 import { langOf, runPageCommand, runPageTool } from '../family/page';
+import { runShoppingCommand, runShoppingTool, SHOPPING_TOOL } from '../family/shopping';
 import SunCalc from 'suncalc';
 import { solarLocation } from '../home/home-settings';
 import { getDb } from '../db';
@@ -807,6 +808,9 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // "Tell the kitchen dinner is ready", 叫Ethan落嚟食飯, "reply I'm coming": the intercom.
   const paged = await runPageCommand(text, who);
   if (paged) return { response: paged.response, actions: paged.actions, lang: paged.lang };
+  // "Add milk and eggs to the shopping list", 加牛奶落購物清單, "what's on the shopping list?": the household's list.
+  const shopping = runShoppingCommand(text, who);
+  if (shopping) return { response: shopping.response, actions: shopping.actions, lang: shopping.lang };
   // "I'm home", 我返嚟喇: ends Away mode.
   const home = await runHomeAgainCommand(text, who);
   if (home) return { response: home.response, actions: home.actions };
@@ -1119,6 +1123,14 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
       asked = { response: r.response, actions: r.actions };
       return { success: true, note: r.response };
     }
+    if (name === SHOPPING_TOOL.function.name) {
+      // The shopping list: done at once, as when the rules read it, and HomeHub's own answer is the reply.
+      if (asked) return { error: 'HomeHub is already answering about one thing. Wait for the user.' };
+      const r = runShoppingTool(args, who, lang ?? langOf(text));
+      if ('error' in r) return r;
+      asked = { response: r.response, actions: r.actions };
+      return { success: true, note: r.response };
+    }
     if (name === 'set_thermostat' && !asksForLater(text)) {
       // A temperature too: "Should I set Kitchen Thermostat to 69 degrees?", done on the yes.
       if (asked) return { error: 'HomeHub is already asking the user about one change. Wait for their answer.' };
@@ -1148,7 +1160,7 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
   };
   try {
     const r = await chatWithClaude(text, history, {
-      apiKey: key, system: buildSystemPrompt() + claudeStyle() + extra, tools: [...TOOLS, ...SETUP_TOOLS, HISTORY_TOOL], execute, stop: () => asked !== null,
+      apiKey: key, system: buildSystemPrompt() + claudeStyle() + extra, tools: [...TOOLS, ...SETUP_TOOLS, HISTORY_TOOL, SHOPPING_TOOL], execute, stop: () => asked !== null,
     });
     recordClaudeUse(r.inputTokens, r.outputTokens);
     if (asked) return asked;

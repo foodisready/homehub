@@ -1,0 +1,455 @@
+/**
+ * The household's shopping list, and what the shopping cost.
+ *
+ * Anyone adds to the list: on the Shopping page, in Chat, or by voice in any of HomeHub's languages,
+ * "add milk and eggs to the shopping list", 加牛奶落購物清單, 把鸡蛋加到购物清单, "thêm sữa vào danh sách mua sắm".
+ * At the shop, items are ticked as they go in the cart; Done shopping records the trip (what it cost, typed in or
+ * read from the receipt: family/receipts.ts) and takes what was bought off the list.
+ *
+ * Trips are kept, so the Shopping page can show each month's spending by shop and, for receipts, by kind of
+ * thing, and suggest what's bought often. Money is kept in cents.
+ */
+import { getDb } from '../db';
+import { logger } from '../logger';
+import { say } from '../messages/say';
+import { fold } from '../nlp/fold';
+import { asHeard } from '../nlp/heard';
+import { userIdOf } from '../nlp/help';
+import type { Lang } from '../nlp/confirm';
+import type { ActionTaken } from '../nlp/nlp.service';
+import { emitShopping } from '../socket';
+import { dayKey } from './checkin';
+import { langOf, spokenName } from './page';
+
+// ── What's kept ─────────────────────────────────────────────────
+
+/** Kinds of thing bought, for spending by kind. Receipts are sorted into these (family/receipts.ts). */
+export const CATEGORIES = ['produce', 'meat', 'dairy', 'bakery', 'pantry', 'frozen', 'snacks', 'household', 'personal', 'other'] as const;
+export type Category = typeof CATEGORIES[number];
+
+export interface ShoppingItem { id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null }
+export interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null }
+export interface Trip {
+  id: number; day: string; store: string | null; totalCents: number; taxCents: number | null;
+  source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[];
+}
+export interface NewTrip {
+  day: string; store: string | null; totalCents: number; taxCents?: number | null; source: 'typed' | 'receipt';
+  /** What was bought; left out, the list items in `bought`, without prices. */
+  items?: TripItem[];
+  /** List items bought on this trip: they come off the list. */
+  bought?: number[];
+}
+
+export class ShoppingError extends Error {}
+
+export const LIMITS = { name: 80, items: 200, perAdd: 20, tripItems: 200, store: 60, maxCents: 10_000_000 };
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH = /^\d{4}-\d{2}$/;
+
+interface ItemRow { id: number; name: string; added_by: string | null; added_at: string; ticked_at: string | null; ticked_by: string | null }
+const toItem = (r: ItemRow): ShoppingItem => ({ id: r.id, name: r.name, addedBy: r.added_by, addedAt: r.added_at, ticked: !!r.ticked_at, tickedBy: r.ticked_by });
+
+/** Who did it, as the list shows it: a person's name; "voice" for a voice speaker. */
+export function byWho(who: string): string | null {
+  if (who === 'voice') return 'voice';
+  const id = userIdOf(who);
+  if (id === null) return null;
+  const row = getDb().prepare('SELECT name FROM users WHERE id = ?').get(id) as { name: string } | undefined;
+  return row ? spokenName(row.name) : null;
+}
+
+/** An item's name as it's kept: as said, trimmed, without "some" or "a". The Shopping page writes it with a capital. */
+export function cleanName(said: string): string {
+  let n = said.replace(/\s+/g, ' ').trim()
+    .replace(/^(?:some|a|an|the|more|a few|a couple of|a bit of)\s+/i, '')
+    .replace(/^(?:一啲|啲|一些|些|多啲|多些|一點|一点)/, '')
+    .replace(/^(?:một ít|ít|thêm)\s+/i, '')
+    .replace(/[\s。.!！?？,，、;；]+$/u, '')
+    .replace(/^[\s"“”'‘’「」]+|[\s"“”'‘’「」]+$/gu, '');
+  if (n.length > LIMITS.name) n = n.slice(0, LIMITS.name).trim();
+  return n;
+}
+
+/** Two names for the same thing: "Eggs" and "egg", 雞蛋 and 鸡蛋. */
+export function sameKey(name: string): string {
+  return fold(name).replace(/[^\p{L}\p{N} %]/gu, '').replace(/\s+/g, ' ').trim()
+    .split(' ').map((w) => (/^[a-z]{4,}$/.test(w) ? w.replace(/(?:es|s)$/, '') : w)).join(' ');
+}
+
+export function listItems(): ShoppingItem[] {
+  return (getDb().prepare('SELECT * FROM shopping_items ORDER BY id').all() as ItemRow[]).map(toItem);
+}
+
+/** Adds what isn't on the list yet. Names already on it (in the cart too) are left as they are. */
+export function addItems(names: string[], who: string): { added: string[]; already: string[] } {
+  const db = getDb();
+  const on = new Map(listItems().map((i) => [sameKey(i.name), i.name]));
+  const added: string[] = [], already: string[] = [];
+  const by = byWho(who);
+  const now = new Date().toISOString();
+  const insert = db.prepare('INSERT INTO shopping_items (name, added_by, added_at) VALUES (?, ?, ?)');
+  db.transaction(() => {
+    for (const said of names.slice(0, LIMITS.perAdd)) {
+      const name = cleanName(said);
+      const key = sameKey(name);
+      if (!key) continue;
+      if (on.has(key)) { already.push(on.get(key)!); continue; }
+      if (on.size >= LIMITS.items) throw new ShoppingError(`The list can hold ${LIMITS.items} items.`);
+      insert.run(name, by, now);
+      on.set(key, name);
+      added.push(name);
+    }
+  })();
+  if (added.length) { logger.info({ count: added.length, by: who }, 'Shopping list: added'); emitShopping(); }
+  return { added, already };
+}
+
+export function tickItem(id: number, ticked: boolean, who: string): ShoppingItem {
+  const r = getDb().prepare('UPDATE shopping_items SET ticked_at = ?, ticked_by = ? WHERE id = ?')
+    .run(ticked ? new Date().toISOString() : null, ticked ? byWho(who) : null, id);
+  if (!r.changes) throw new ShoppingError('That item isn’t on the list any more.');
+  emitShopping();
+  return toItem(getDb().prepare('SELECT * FROM shopping_items WHERE id = ?').get(id) as ItemRow);
+}
+
+export function renameItem(id: number, name: string): ShoppingItem {
+  const n = cleanName(name);
+  if (!sameKey(n)) throw new ShoppingError('Give the item a name.');
+  const r = getDb().prepare('UPDATE shopping_items SET name = ? WHERE id = ?').run(n, id);
+  if (!r.changes) throw new ShoppingError('That item isn’t on the list any more.');
+  emitShopping();
+  return toItem(getDb().prepare('SELECT * FROM shopping_items WHERE id = ?').get(id) as ItemRow);
+}
+
+export function deleteItem(id: number): void {
+  if (getDb().prepare('DELETE FROM shopping_items WHERE id = ?').run(id).changes) emitShopping();
+}
+
+/** Takes these off the list, by name: the same name, or the only item whose name has it in it ("milk": "Oat milk"). */
+export function removeByNames(names: string[]): { removed: string[]; notOn: string[] } {
+  const items = listItems();
+  const removed: string[] = [], notOn: string[] = [];
+  const del = getDb().prepare('DELETE FROM shopping_items WHERE id = ?');
+  const gone = new Set<number>();
+  for (const said of names.slice(0, LIMITS.perAdd)) {
+    const name = cleanName(said);
+    const key = sameKey(name);
+    if (!key) continue;
+    const left = items.filter((i) => !gone.has(i.id));
+    const exact = left.filter((i) => sameKey(i.name) === key);
+    const partly = exact.length ? exact : left.filter((i) => ` ${sameKey(i.name)} `.includes(` ${key} `));
+    const hit = exact.length ? exact : partly.length === 1 ? partly : [];
+    if (!hit.length) { notOn.push(name); continue; }
+    for (const i of hit) { del.run(i.id); gone.add(i.id); removed.push(i.name); }
+  }
+  if (removed.length) emitShopping();
+  return { removed, notOn };
+}
+
+/**
+ * What's often bought and isn't on the list now: names on two or more trips in the last six months, most
+ * bought first. One tap on the Shopping page adds one back.
+ */
+export function usualItems(limit = 12): string[] {
+  const since = dayKey(new Date(Date.now() - 183 * 86_400_000));
+  const rows = getDb().prepare(`
+    SELECT i.name, t.day, t.id AS trip FROM shopping_trip_items i JOIN shopping_trips t ON t.id = i.trip_id
+    WHERE t.day >= ? AND (i.price_cents IS NULL OR i.price_cents > 0) ORDER BY t.day DESC, i.id DESC`).all(since) as { name: string; day: string; trip: number }[];
+  const on = new Set(listItems().map((i) => sameKey(i.name)));
+  const seen = new Map<string, { name: string; trips: Set<number>; last: string }>();
+  for (const r of rows) {
+    const key = sameKey(r.name);
+    if (!key || on.has(key)) continue;
+    const s = seen.get(key) ?? { name: r.name, trips: new Set<number>(), last: r.day };
+    s.trips.add(r.trip);
+    seen.set(key, s);
+  }
+  return [...seen.values()].filter((s) => s.trips.size >= 2)
+    .sort((a, b) => b.trips.size - a.trips.size || b.last.localeCompare(a.last))
+    .slice(0, limit).map((s) => s.name);
+}
+
+/** Shops already used, most recent first, for the Done shopping form. */
+export function recentStores(limit = 10): string[] {
+  return (getDb().prepare(`SELECT store, MAX(day) AS last FROM shopping_trips WHERE store IS NOT NULL AND store != ''
+    GROUP BY lower(store) ORDER BY last DESC LIMIT ?`).all(limit) as { store: string }[]).map((r) => r.store);
+}
+
+// ── Trips ───────────────────────────────────────────────────────
+
+const cents = (v: unknown, what: string, allowNegative = false): number => {
+  const n = Number(v);
+  if (!Number.isInteger(n) || Math.abs(n) > LIMITS.maxCents || (!allowNegative && n < 0)) throw new ShoppingError(`${what} isn’t an amount.`);
+  return n;
+};
+
+function tripItems(items: unknown): TripItem[] {
+  if (!Array.isArray(items)) throw new ShoppingError('items must be a list.');
+  if (items.length > LIMITS.tripItems) throw new ShoppingError(`A trip can have ${LIMITS.tripItems} items.`);
+  return items.map((raw) => {
+    const i = (raw ?? {}) as Record<string, unknown>;
+    const name = cleanName(String(i['name'] ?? ''));
+    if (!name) throw new ShoppingError('Each item needs a name.');
+    const category = CATEGORIES.includes(i['category'] as Category) ? (i['category'] as Category) : null;
+    const quantity = i['quantity'] === null || i['quantity'] === undefined || i['quantity'] === '' ? null : Number(i['quantity']);
+    return {
+      name,
+      priceCents: i['priceCents'] === null || i['priceCents'] === undefined || i['priceCents'] === '' ? null : cents(i['priceCents'], `${name}’s price`, true),
+      quantity: quantity !== null && Number.isFinite(quantity) && quantity > 0 && quantity < 10_000 ? quantity : null,
+      category,
+    };
+  });
+}
+
+/** Records a trip, and takes what was bought off the list. */
+export function saveTrip(trip: NewTrip, who: string): Trip {
+  if (typeof trip.day !== 'string' || !DAY.test(trip.day) || Number.isNaN(Date.parse(trip.day))) throw new ShoppingError('The day isn’t a date.');
+  if (trip.day > dayKey(new Date(Date.now() + 86_400_000))) throw new ShoppingError('The day is in the future.');
+  const totalCents = cents(trip.totalCents, 'The total');
+  const taxCents = trip.taxCents === null || trip.taxCents === undefined ? null : cents(trip.taxCents, 'The tax');
+  const store = typeof trip.store === 'string' && trip.store.trim() ? trip.store.trim().slice(0, LIMITS.store) : null;
+  const source = trip.source === 'receipt' ? 'receipt' : 'typed';
+  const bought = Array.isArray(trip.bought) ? [...new Set(trip.bought.map(Number).filter(Number.isInteger))] : [];
+  const db = getDb();
+  const onList = bought.length
+    ? db.prepare(`SELECT * FROM shopping_items WHERE id IN (${bought.map(() => '?').join(',')})`).all(...bought) as ItemRow[]
+    : [];
+  const items = trip.items !== undefined ? tripItems(trip.items) : onList.map((r) => ({ name: r.name, priceCents: null, quantity: null, category: null }));
+  const by = byWho(who);
+  const id = db.transaction(() => {
+    const tripId = Number(db.prepare('INSERT INTO shopping_trips (day, store, total_cents, tax_cents, source, added_by) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(trip.day, store, totalCents, taxCents, source, by).lastInsertRowid);
+    const add = db.prepare('INSERT INTO shopping_trip_items (trip_id, name, price_cents, quantity, category) VALUES (?, ?, ?, ?, ?)');
+    for (const i of items) add.run(tripId, i.name, i.priceCents, i.quantity, i.category);
+    const del = db.prepare('DELETE FROM shopping_items WHERE id = ?');
+    for (const r of onList) del.run(r.id);
+    return tripId;
+  })();
+  logger.info({ trip: id, source, items: items.length, cleared: onList.length }, 'Shopping trip recorded');
+  emitShopping();
+  return getTrip(id)!;
+}
+
+interface TripRow { id: number; day: string; store: string | null; total_cents: number; tax_cents: number | null; source: 'typed' | 'receipt'; added_by: string | null }
+interface TripItemRow { trip_id: number; name: string; price_cents: number | null; quantity: number | null; category: string | null }
+
+function withItems(rows: TripRow[]): Trip[] {
+  if (!rows.length) return [];
+  const items = getDb().prepare(`SELECT * FROM shopping_trip_items WHERE trip_id IN (${rows.map(() => '?').join(',')}) ORDER BY id`)
+    .all(...rows.map((r) => r.id)) as TripItemRow[];
+  return rows.map((r) => ({
+    id: r.id, day: r.day, store: r.store, totalCents: r.total_cents, taxCents: r.tax_cents, source: r.source, addedBy: r.added_by,
+    items: items.filter((i) => i.trip_id === r.id).map((i) => ({
+      name: i.name, priceCents: i.price_cents, quantity: i.quantity,
+      category: CATEGORIES.includes(i.category as Category) ? (i.category as Category) : null,
+    })),
+  }));
+}
+
+export function getTrip(id: number): Trip | null {
+  return withItems(getDb().prepare('SELECT * FROM shopping_trips WHERE id = ?').all(id) as TripRow[])[0] ?? null;
+}
+
+export function deleteTrip(id: number): void {
+  if (getDb().prepare('DELETE FROM shopping_trips WHERE id = ?').run(id).changes) emitShopping();
+}
+
+export interface MonthSpending {
+  month: string;
+  totalCents: number;
+  trips: Trip[];
+  byStore: { store: string | null; cents: number; trips: number }[];
+  /** From receipts' items, by kind; the rest of the month's total is in notItemizedCents and taxCents. */
+  byCategory: { category: Category; cents: number }[];
+  taxCents: number;
+  notItemizedCents: number;
+  /** The months before and including this one, oldest first: up to 12. */
+  months: { month: string; totalCents: number; trips: number }[];
+}
+
+const monthAfter = (m: string) => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
+const monthBefore = (m: string, n: number) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 - n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+
+export function spending(month = dayKey(new Date()).slice(0, 7)): MonthSpending {
+  if (!MONTH.test(month)) throw new ShoppingError('month must be YYYY-MM.');
+  const db = getDb();
+  const trips = withItems(db.prepare('SELECT * FROM shopping_trips WHERE day >= ? AND day < ? ORDER BY day DESC, id DESC')
+    .all(`${month}-01`, `${monthAfter(month)}-01`) as TripRow[]);
+  const stores = new Map<string, { store: string | null; cents: number; trips: number }>();
+  const kinds = new Map<Category, number>();
+  let taxCents = 0, notItemizedCents = 0;
+  for (const t of trips) {
+    const key = (t.store ?? '').toLowerCase();
+    const s = stores.get(key) ?? { store: t.store, cents: 0, trips: 0 };
+    s.cents += t.totalCents; s.trips += 1;
+    stores.set(key, s);
+    const priced = t.items.filter((i) => i.priceCents !== null);
+    if (!priced.length) { notItemizedCents += t.totalCents; continue; }
+    taxCents += t.taxCents ?? 0;
+    for (const i of priced) kinds.set(i.category ?? 'other', (kinds.get(i.category ?? 'other') ?? 0) + i.priceCents!);
+  }
+  const first = monthBefore(month, 11);
+  const months = db.prepare(`SELECT substr(day, 1, 7) AS month, SUM(total_cents) AS total, COUNT(*) AS trips FROM shopping_trips
+    WHERE day >= ? AND day < ? GROUP BY month ORDER BY month`).all(`${first}-01`, `${monthAfter(month)}-01`) as { month: string; total: number; trips: number }[];
+  const byMonth = new Map(months.map((m) => [m.month, m]));
+  const series: MonthSpending['months'] = [];
+  for (let n = 11; n >= 0; n--) {
+    const m = monthBefore(month, n);
+    const row = byMonth.get(m);
+    if (row || series.length) series.push({ month: m, totalCents: row?.total ?? 0, trips: row?.trips ?? 0 });
+  }
+  return {
+    month,
+    totalCents: trips.reduce((s, t) => s + t.totalCents, 0),
+    trips,
+    byStore: [...stores.values()].sort((a, b) => b.cents - a.cents),
+    byCategory: [...kinds.entries()].filter(([, c]) => c > 0).map(([category, c]) => ({ category, cents: c })).sort((a, b) => b.cents - a.cents),
+    taxCents,
+    notItemizedCents,
+    months: series.length ? series : [{ month, totalCents: 0, trips: 0 }],
+  };
+}
+
+// ── Voice and Chat ──────────────────────────────────────────────
+
+export type ShoppingAsk = { op: 'add' | 'remove'; items: string[]; lang: Lang } | { op: 'read'; lang: Lang };
+export interface ShoppingAnswer { response: string; actions: ActionTaken[]; lang: Lang }
+
+// Kept together when a list is split on "and".
+const ONE_THING = /\b(mac(?:aroni)? and cheese|half and half|salt and pepper|sweet and sour|bread and butter|fish and chips|chips and salsa|pork and beans|peanut butter and jelly|black and white)\b/gi;
+
+/** "milk, eggs and bread", 牛奶、雞蛋同麵包, "sữa và trứng": each thing. */
+export function splitItems(said: string): string[] {
+  const kept: string[] = [];
+  const t = said.replace(ONE_THING, (m) => { kept.push(m); return `\u0000${kept.length - 1}\u0000`; });
+  return t.split(/\s*(?:,|，|、|;|；|&|(?<!\p{L})(?:and|plus|và|với)(?!\p{L})|同埋|仲有|還有|还有|以及|同|和|及|跟)\s*/iu)
+    .map((p) => p.replace(/\u0000(\d+)\u0000/g, (_, n) => kept[Number(n)]))
+    .map(cleanName).filter((p) => p && sameKey(p));
+}
+
+const EN_LIST = String.raw`(?:the\s+|our\s+|my\s+)?(?:shopping|grocery|groceries)(?:\s+list)?`;
+const ZH_LIST = '(?:個|个|張|张)?(?:購物清單|购物清单|購物單|购物单|購物列表|购物列表|買嘢清單|买东西清单|買餸清單|买菜清单|買菜清單|清單|清单)';
+const ZH_IN = '(?:度|入面|裡面|里面|裡|里|上面|上)?';
+const ZH_TAIL = '(?:啦|吧|呀|喇|啊|先|唔該|唔该|謝謝|谢谢)*';
+const VI_LIST = String.raw`danh\s+sách(?:\s+(?:mua\s+sắm|đi\s+chợ|mua\s+đồ|đồ\s+cần\s+mua|đi\s+siêu\s+thị))?`;
+
+/** A shopping-list command, if that's what this is. */
+export function readShopping(text: string): ShoppingAsk | null {
+  const t = text.trim().replace(/[\s。.!！?？]+$/u, '');
+  if (!t || t.length > 300) return null;
+  const lang = langOf(t);
+  const items = (said: string, op: 'add' | 'remove'): ShoppingAsk | null => {
+    const list = splitItems(said);
+    return list.length ? { op, items: list, lang } : null;
+  };
+
+  if (lang === 'en') {
+    const s = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?(?:please\s+|can you\s+|could you\s+|would you\s+)?/i, '').replace(/\s+please$/i, '');
+    let m = new RegExp(String.raw`^(?:add|put|write)\s+(.+?)\s+(?:to|on|onto|in|into)\s+(?:${EN_LIST}|the\s+list|our\s+list|my\s+list)$`, 'i').exec(s);
+    if (m) return items(m[1], 'add');
+    m = new RegExp(String.raw`^add\s+to\s+${EN_LIST}\s*[:,]?\s+(.+)$`, 'i').exec(s);
+    if (m) return items(m[1], 'add');
+    m = /^(?:remove|delete|take|cross|scratch|tick)\s+(.+?)\s+(?:off(?:\s+of)?|from)\s+(?:the\s+|our\s+|my\s+)?(?:(?:shopping|grocery)\s+)?list$/i.exec(s);
+    if (m) return items(m[1], 'remove');
+    if (/^(?:what(?:'s|’s|\s+is|\s+are)\s+(?:on|in)|read(?:\s+me|\s+out)?|tell\s+me|show(?:\s+me)?|check)\s+(?:the\s+|our\s+|my\s+)?(?:shopping|grocery)\s+list$/i.test(s)
+      || /^what\s+(?:do|should)\s+(?:we|i)\s+(?:need\s+to\s+)?(?:buy|get)(?:\s+(?:at|from)\s+the\s+(?:store|supermarket|shops?|grocery store))?$/i.test(s)
+      || /^what\s+do\s+we\s+need\s+(?:from|at)\s+the\s+(?:store|supermarket|shops?|grocery store)$/i.test(s)) {
+      return { op: 'read', lang };
+    }
+    return null;
+  }
+
+  if (lang === 'vi') {
+    const s = t.replace(/^(?:làm ơn|vui lòng|hãy)\s+/i, '').replace(/\s+(?:giùm|giúp|dùm)(?:\s+(?:tôi|mình|con|em))?$/i, '');
+    let m = new RegExp(String.raw`^(?:thêm|ghi|bỏ|cho)\s+(.+?)\s+vào\s+${VI_LIST}$`, 'iu').exec(s);
+    if (m) return items(m[1], 'add');
+    m = new RegExp(String.raw`^(?:xóa|xoá|bỏ|gạch(?:\s+bỏ)?|gỡ)\s+(.+?)\s+(?:khỏi|ra\s+khỏi)\s+${VI_LIST}$`, 'iu').exec(s);
+    if (m) return items(m[1], 'remove');
+    if (new RegExp(String.raw`^${VI_LIST}\s+(?:có\s+gì|có\s+những\s+gì|gồm\s+những\s+gì|gồm\s+gì)(?:\s+(?:vậy|thế|không|nhỉ))?$`, 'iu').test(s)
+      || new RegExp(String.raw`^(?:đọc|xem)\s+${VI_LIST}$`, 'iu').test(s)
+      || /^(?:cần|phải)\s+mua\s+(?:những\s+)?gì(?:\s+(?:vậy|thế|nhỉ))?$/iu.test(s)) {
+      return { op: 'read', lang };
+    }
+    return null;
+  }
+
+  // Cantonese and Mandarin.
+  // Speech recognition puts spaces between characters; a name in letters keeps its own (加 oat milk 落購物清單).
+  const s = t.replace(/^(?:幫我|帮我|請|请|麻煩你|麻烦你|麻煩|麻烦|唔該|唔该)+/u, '')
+    .replace(/(?<=[\u3400-\u9fff，、])\s+|\s+(?=[\u3400-\u9fff，、])/gu, '');
+  let m = new RegExp(`^(?:加|添|放|寫|写|記|记)(?:返|多|埋)?(.+?)(?:落|入|進|进|到|喺|在)${ZH_LIST}${ZH_IN}${ZH_TAIL}$`, 'u').exec(s);
+  if (m) return items(m[1], 'add');
+  m = new RegExp(`^(?:將|将|把)(.+?)(?:加|添|放|寫|写|記|记)(?:落|入|進|进|到)${ZH_LIST}${ZH_IN}${ZH_TAIL}$`, 'u').exec(s);
+  if (m) return items(m[1], 'add');
+  m = new RegExp(`^${ZH_LIST}${ZH_IN}(?:加|添)(?:返|多|埋|上)?(.+?)${ZH_TAIL}$`, 'u').exec(s);
+  if (m) return items(m[1], 'add');
+  const OUT = '(?:剔走|剔除|剔咗|刪除|删除|刪咗|删咗|删掉|刪掉|拿掉|攞走|攞咗|去掉|移除|劃走|划掉)';
+  m = new RegExp(`^(?:將|将|把)?(.+?)(?:由|從|从)${ZH_LIST}${ZH_IN}${OUT}${ZH_TAIL}$`, 'u').exec(s);
+  if (m) return items(m[1], 'remove');
+  m = new RegExp(`^(?:喺|在)?${ZH_LIST}${ZH_IN}${OUT}(.+?)${ZH_TAIL}$`, 'u').exec(s);
+  if (m) return items(m[1], 'remove');
+  if (new RegExp(`^${ZH_LIST}${ZH_IN}(?:有|有啲|有些)(?:咩|乜嘢|乜|什麼|什么|啲咩|哪些|啲乜)(?:嘢|東西|东西)?(?:呀|啊|嘅|的|呢)?$`, 'u').test(s)
+    || new RegExp(`^(?:讀|读|睇|看|念|講|讲)(?:吓|下|一下)?${ZH_LIST}${ZH_TAIL}$`, 'u').test(s)
+    || /^(?:要|需要|仲要|还要|還要)買(?:啲)?(?:咩|乜嘢|乜|什麼|什么)(?:嘢|東西|东西)?(?:呀|啊|呢)?$/u.test(s)) {
+    return { op: 'read', lang };
+  }
+  return null;
+}
+
+const READ_AT_MOST = 12;
+
+export function runShoppingAsk(ask: ShoppingAsk, who: string): ShoppingAnswer {
+  const { lang } = ask;
+  const action = (args: Record<string, unknown>, result: Record<string, unknown>): ActionTaken => ({ tool: 'shopping_list', args, result });
+  if (ask.op === 'read') {
+    const open = listItems().filter((i) => !i.ticked).map((i) => i.name);
+    if (!open.length) return { response: say('shopping.empty', lang), actions: [], lang };
+    const response = open.length > READ_AT_MOST + 1
+      ? say('shopping.list_more', lang, { items: open.slice(0, READ_AT_MOST), more: open.length - READ_AT_MOST })
+      : say('shopping.list', lang, { items: open });
+    return { response, actions: [], lang };
+  }
+  if (ask.op === 'remove') {
+    const { removed, notOn } = removeByNames(ask.items);
+    if (!removed.length) return { response: say('shopping.not_on', lang, { items: notOn }), actions: [], lang };
+    return { response: say('shopping.removed', lang, { items: removed }), actions: [action({ remove: removed }, { success: true })], lang };
+  }
+  const { added, already } = addItems(ask.items, who);
+  if (!added.length) return { response: say('shopping.already', lang, { items: already }), actions: [], lang };
+  const response = already.length ? say('shopping.added_already', lang, { added, already }) : say('shopping.added', lang, { items: added });
+  return { response, actions: [action({ add: added }, { success: true })], lang };
+}
+
+/** heard: the language a voice speaker heard, which decides between Cantonese and Mandarin. */
+export function runShoppingCommand(text: string, who: string, heard?: Lang | null): ShoppingAnswer | null {
+  const ask = readShopping(text);
+  return ask ? runShoppingAsk({ ...ask, lang: asHeard(ask.lang, heard) }, who) : null;
+}
+
+/** Claude's tool in Chat, for what the rules don't read: "we're out of eggs and milk", 冇晒豉油. */
+export const SHOPPING_TOOL = {
+  type: 'function' as const,
+  function: {
+    name: 'shopping_list',
+    description: 'The household’s shopping list. "add" what someone says they need to buy or have run out of; "remove" what they say to take off it; '
+      + '"read" to say what is on it. Use only items the person named, each short, as they said it ("milk", "雞蛋", "nước mắm").',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['add', 'remove', 'read'] },
+        items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items.' },
+      },
+      required: ['action'],
+    },
+  },
+};
+
+export function runShoppingTool(args: Record<string, unknown>, who: string, lang: Lang): ShoppingAnswer | { error: string } {
+  const op = args['action'];
+  if (op === 'read') return runShoppingAsk({ op: 'read', lang }, who);
+  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove or read' };
+  const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string').map(cleanName).filter(Boolean) : [];
+  if (!items.length) return { error: 'items is required: what to add or remove' };
+  return runShoppingAsk({ op, items, lang }, who);
+}

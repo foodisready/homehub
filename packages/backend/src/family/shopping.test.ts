@@ -1,0 +1,242 @@
+/**
+ * The shopping list and trips, against a temp SQLite DB: what voice and Chat read as a list command in each
+ * language, what's kept, what comes off the list, what a month cost, and what a receipt read by Claude becomes.
+ */
+process.env.TZ = 'America/New_York';
+
+import { describe, it, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
+import type Database from 'better-sqlite3';
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'homehub-shopping-test-'));
+
+let db: Database.Database;
+let s: typeof import('./shopping');
+let r: typeof import('./receipts');
+
+const names = () => s.listItems().map((i) => i.name);
+
+describe('shopping list', () => {
+  before(async () => {
+    process.env.DB_PATH = path.join(TMP, 'db.sqlite');
+    db = (await import('../db')).getDb();
+    s = await import('./shopping');
+    r = await import('./receipts');
+    db.prepare("INSERT INTO users (name, password_hash, role) VALUES ('jeff@example.com', 'x', 'admin')").run();
+  });
+  after(() => { db.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
+  beforeEach(() => {
+    db.exec('DELETE FROM shopping_items; DELETE FROM shopping_trip_items; DELETE FROM shopping_trips;');
+    r.forgetReceiptAsks();
+  });
+
+  describe('reading what was said', () => {
+    const read = (t: string) => s.readShopping(t);
+
+    it('English: add, take off and read, however it is put', () => {
+      assert.deepEqual(read('Add milk and eggs to the shopping list'), { op: 'add', items: ['milk', 'eggs'], lang: 'en' });
+      assert.deepEqual(read('please put some bread on the grocery list.'), { op: 'add', items: ['bread'], lang: 'en' });
+      assert.deepEqual(read('add oat milk, bananas & mac and cheese to the list'), { op: 'add', items: ['oat milk', 'bananas', 'mac and cheese'], lang: 'en' });
+      assert.deepEqual(read('Add to the shopping list: rice, soy sauce'), { op: 'add', items: ['rice', 'soy sauce'], lang: 'en' });
+      assert.deepEqual(read('take milk off the list'), { op: 'remove', items: ['milk'], lang: 'en' });
+      assert.deepEqual(read('Remove eggs from the shopping list'), { op: 'remove', items: ['eggs'], lang: 'en' });
+      for (const q of ['What’s on the shopping list?', "what's on the grocery list", 'Read me the shopping list', 'what do we need from the store', 'What do we need to buy?']) {
+        assert.deepEqual(read(q), { op: 'read', lang: 'en' }, q);
+      }
+    });
+
+    it('Cantonese and Mandarin', () => {
+      const yue = read('加牛奶同雞蛋落購物清單');
+      assert.equal(yue?.op, 'add');
+      assert.deepEqual(yue && 'items' in yue ? yue.items : null, ['牛奶', '雞蛋']);
+      const zh = read('把鸡蛋和豆腐加到购物清单');
+      assert.deepEqual(zh && 'items' in zh ? zh.items : null, ['鸡蛋', '豆腐']);
+      assert.equal(zh?.lang, 'zh');
+      assert.deepEqual(read('購物清單加豉油')?.op, 'add');
+      assert.deepEqual(read('幫我 加 牛 奶 落 購 物 清 單 呀'), { op: 'add', items: ['牛奶'], lang: yue!.lang }, 'spaces from speech recognition');
+      const remove = read('將牛奶由購物清單剔走');
+      assert.deepEqual(remove && 'items' in remove ? [remove.op, remove.items] : null, ['remove', ['牛奶']]);
+      for (const q of ['購物清單有咩？', '购物清单上有什么', '要買啲咩呀', '讀吓購物清單']) assert.equal(read(q)?.op, 'read', q);
+    });
+
+    it('Vietnamese', () => {
+      assert.deepEqual(read('Thêm sữa và trứng vào danh sách mua sắm'), { op: 'add', items: ['sữa', 'trứng'], lang: 'vi' });
+      assert.deepEqual(read('xóa sữa khỏi danh sách đi chợ'), { op: 'remove', items: ['sữa'], lang: 'vi' });
+      assert.equal(read('Danh sách mua sắm có gì vậy?')?.op, 'read');
+      assert.equal(read('cần mua gì')?.op, 'read');
+    });
+
+    it('nothing else', () => {
+      for (const t of ['turn on the kitchen light', 'add 10 minutes', 'put the kids to bed', 'what is on the TV', 'tell Ethan to come down',
+        '開廚房燈', '加大音量', 'bật đèn bếp', 'what do we need', 'list', 'add to the list']) {
+        assert.equal(read(t), null, t);
+      }
+    });
+  });
+
+  describe('the list', () => {
+    it('adds once, whatever the case or plural, and says who added it', () => {
+      assert.deepEqual(s.addItems(['eggs', 'Milk'], 'user:1'), { added: ['eggs', 'Milk'], already: [] });
+      assert.deepEqual(s.addItems(['Egg', 'milk', 'rice'], 'voice'), { added: ['rice'], already: ['eggs', 'Milk'] });
+      const items = s.listItems();
+      assert.deepEqual(items.map((i) => [i.name, i.addedBy]), [['eggs', 'Jeff'], ['Milk', 'Jeff'], ['rice', 'voice']]);
+    });
+
+    it('ticks, renames and takes off', () => {
+      s.addItems(['Oat milk', 'Eggs', 'Bread'], 'user:1');
+      const [oat] = s.listItems();
+      assert.equal(s.tickItem(oat.id, true, 'user:1').ticked, true);
+      assert.equal(s.tickItem(oat.id, false, 'user:1').ticked, false);
+      assert.equal(s.renameItem(oat.id, ' oat milk, barista ').name, 'oat milk, barista');
+      // "milk" is the only item with milk in it, so it's that one.
+      assert.deepEqual(s.removeByNames(['milk', 'cheese']), { removed: ['oat milk, barista'], notOn: ['cheese'] });
+      assert.deepEqual(names(), ['Eggs', 'Bread']);
+      assert.throws(() => s.tickItem(9999, true, 'user:1'), s.ShoppingError);
+    });
+
+    it('answers by voice and in Chat in the language it was said in', () => {
+      assert.equal(s.runShoppingCommand('add milk and eggs to the shopping list', 'voice')?.response, 'Added milk and eggs to the shopping list.');
+      assert.equal(s.runShoppingCommand('add milk and bread to the list', 'voice')?.response, 'Added bread to the shopping list. Milk is on it already.');
+      assert.equal(s.runShoppingCommand('add milk to the list', 'voice')?.response, 'Milk is already on the shopping list.');
+      assert.equal(s.runShoppingCommand('購物清單有咩？', 'voice', 'yue')?.response, '購物清單有：milk、eggs、bread。');
+      assert.equal(s.runShoppingCommand('xóa bread khỏi danh sách mua sắm', 'voice')?.response, 'Đã xóa bread khỏi danh sách mua sắm.');
+      assert.equal(s.runShoppingCommand('take cheese off the list', 'voice')?.response, 'Cheese is not on the shopping list.');
+      db.exec('DELETE FROM shopping_items');
+      assert.equal(s.runShoppingCommand('what’s on the shopping list', 'voice')?.response, 'The shopping list is empty.');
+      assert.equal(s.runShoppingCommand('turn on the porch light', 'voice'), null);
+    });
+
+    it('reads a long list out as its first twelve and how many more', () => {
+      s.addItems(Array.from({ length: 16 }, (_, n) => `Thing ${n + 1}`), 'user:1');
+      assert.match(s.runShoppingCommand('what’s on the shopping list', 'voice')!.response, /Thing 12, and 4 more\.$/);
+    });
+
+    it('Claude’s tool adds, takes off and reads, and needs items', () => {
+      assert.equal((s.runShoppingTool({ action: 'add', items: ['豉油'] }, 'user:1', 'yue') as { response: string }).response, '已經將豉油加咗落購物清單。');
+      assert.deepEqual(s.runShoppingTool({ action: 'add' }, 'user:1', 'en'), { error: 'items is required: what to add or remove' });
+      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove or read' });
+      assert.equal((s.runShoppingTool({ action: 'read' }, 'user:1', 'en') as { response: string }).response, 'On the shopping list: 豉油.');
+    });
+  });
+
+  describe('trips and spending', () => {
+    it('Done shopping records the trip and takes what was bought off the list', () => {
+      s.addItems(['Milk', 'Eggs', 'Soy sauce'], 'user:1');
+      const [milk, eggs] = s.listItems();
+      const trip = s.saveTrip({ day: '2026-12-05', store: ' Kroger ', totalCents: 1234, source: 'typed', bought: [milk.id, eggs.id] }, 'user:1');
+      assert.equal(trip.store, 'Kroger');
+      assert.deepEqual(trip.items.map((i) => [i.name, i.priceCents]), [['Milk', null], ['Eggs', null]]);
+      assert.deepEqual(names(), ['Soy sauce']);
+      assert.throws(() => s.saveTrip({ day: '2026-13-40', store: null, totalCents: 1, source: 'typed' }, 'user:1'), s.ShoppingError);
+      assert.throws(() => s.saveTrip({ day: '2099-01-01', store: null, totalCents: 1, source: 'typed' }, 'user:1'), /future/);
+      assert.throws(() => s.saveTrip({ day: '2026-12-05', store: null, totalCents: -5, source: 'typed' }, 'user:1'), /total/);
+      assert.throws(() => s.saveTrip({ day: '2026-12-05', store: null, totalCents: 1.5, source: 'typed' }, 'user:1'), /total/);
+    });
+
+    it('a month’s spending by shop and kind, and the months before', () => {
+      s.saveTrip({ day: '2026-12-02', store: 'Kroger', totalCents: 2150, taxCents: 150, source: 'receipt', items: [
+        { name: 'Milk', priceCents: 400, quantity: 1, category: 'dairy' },
+        { name: 'Chicken thighs', priceCents: 1700, quantity: null, category: 'meat' },
+        { name: 'Savings', priceCents: -100, quantity: null, category: 'other' },
+      ] }, 'user:1');
+      s.saveTrip({ day: '2026-12-06', store: 'kroger', totalCents: 1000, source: 'typed' }, 'user:1');
+      s.saveTrip({ day: '2026-12-07', store: 'H Mart', totalCents: 3000, source: 'typed' }, 'user:1');
+      s.saveTrip({ day: '2026-10-15', store: 'Costco', totalCents: 9900, source: 'typed' }, 'user:1');
+      const dec = s.spending('2026-12');
+      assert.equal(dec.totalCents, 6150);
+      assert.deepEqual(dec.byStore.map((b) => [b.store, b.cents, b.trips]), [['kroger', 3150, 2], ['H Mart', 3000, 1]]);
+      assert.deepEqual(dec.byCategory, [{ category: 'meat', cents: 1700 }, { category: 'dairy', cents: 400 }]);
+      assert.equal(dec.taxCents, 150);
+      assert.equal(dec.notItemizedCents, 4000);
+      assert.deepEqual(dec.months.map((m) => [m.month, m.totalCents]), [['2026-10', 9900], ['2026-11', 0], ['2026-12', 6150]]);
+      assert.deepEqual(s.spending('2027-01').months.at(-1), { month: '2027-01', totalCents: 0, trips: 0 });
+      assert.throws(() => s.spending('December'), s.ShoppingError);
+      const id = dec.trips[0].id;
+      s.deleteTrip(id);
+      assert.equal(s.spending('2026-12').trips.length, 2);
+    });
+
+    it('suggests what’s bought on two trips or more and isn’t on the list', () => {
+      const today = new Date();
+      const day = (n: number) => { const d = new Date(today.getTime() - n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      const trip = (n: number, items: string[]) => s.saveTrip({ day: day(n), store: 'Kroger', totalCents: 100, source: 'receipt',
+        items: items.map((name) => ({ name, priceCents: 100, quantity: null, category: 'other' as const })) }, 'user:1');
+      trip(20, ['Milk', 'Eggs', 'Bread']);
+      trip(10, ['Milk', 'eggs', 'Apples']);
+      trip(3, ['Milk']);
+      assert.deepEqual(s.usualItems(), ['Milk', 'eggs'], 'as last bought');
+      s.addItems(['Milk'], 'user:1');
+      assert.deepEqual(s.usualItems(), ['eggs']);
+      assert.deepEqual(s.recentStores(), ['Kroger']);
+    });
+  });
+
+  describe('receipts', () => {
+    const photo = { data: Buffer.from('not really a jpeg').toString('base64'), type: 'image/jpeg' };
+
+    it('checks the photos', () => {
+      assert.deepEqual(r.checkPhotos([{ ...photo, data: `data:image/jpeg;base64,${photo.data}` }]), [photo]);
+      assert.throws(() => r.checkPhotos([]), r.ReceiptError);
+      assert.throws(() => r.checkPhotos([{ data: photo.data, type: 'image/gif' }]), r.ReceiptError);
+      assert.throws(() => r.checkPhotos([{ data: 'not base64!', type: 'image/jpeg' }]), r.ReceiptError);
+      assert.throws(() => r.checkPhotos(Array(5).fill(photo)), /at most 4/);
+      assert.throws(() => r.checkPhotos([{ data: 'A'.repeat(2_000_000), type: 'image/jpeg' }]), /too big/);
+    });
+
+    it('keeps only what makes sense of what Claude read', () => {
+      const now = new Date(2026, 11, 8, 12);
+      const d = r.draftFrom({
+        is_receipt: true, store: ' Kroger ', date: '2026-12-07', total: 21.5, tax: 1.5,
+        items: [
+          { name: 'Milk, 2%, gallon', price: 3.99, quantity: 1, category: 'dairy', list_item_id: 1 },
+          { name: 'Eggs', price: '4.49', quantity: null, category: 'dairy', list_item_id: 1 },
+          { name: 'Chicken thighs', price: 12, quantity: null, category: 'poultry', list_item_id: 99 },
+          { name: 'Savings', price: -1, quantity: null, category: 'other', list_item_id: null },
+          { name: '', price: 2, quantity: null, category: 'other', list_item_id: null },
+          { name: 'Unreadable', price: null, quantity: null, category: 'other', list_item_id: null },
+        ],
+      }, [1, 2], now);
+      assert.equal(d.store, 'Kroger');
+      assert.equal(d.day, '2026-12-07');
+      assert.equal(d.totalCents, 2150);
+      assert.equal(d.taxCents, 150);
+      assert.deepEqual(d.items.map((i) => [i.name, i.priceCents, i.category, i.listItemId]), [
+        ['Milk, 2%, gallon', 399, 'dairy', 1], ['Eggs', 449, 'dairy', null], ['Chicken thighs', 1200, 'other', null], ['Savings', -100, 'other', null],
+      ]);
+      assert.deepEqual(d.bought, [1]);
+      assert.equal(r.draftFrom({ is_receipt: true, date: '2031-01-01', items: [{ name: 'x', price: 1 }] }, [], now).day, null, 'not a day still to come');
+      assert.equal(r.draftFrom({ is_receipt: true, date: '2019-01-01', items: [{ name: 'x', price: 1 }] }, [], now).day, null, 'a misread year');
+      assert.throws(() => r.draftFrom({ is_receipt: false, items: [] }, [], now), (e: unknown) => (e as { reason: string }).reason === 'not_receipt');
+      assert.throws(() => r.draftFrom({ is_receipt: true, items: [] }, [], now), (e: unknown) => (e as { reason: string }).reason === 'not_receipt');
+    });
+
+    it('sends the photos and the list to Claude, and nothing without Claude', async () => {
+      s.addItems(['Eggs'], 'user:1');
+      const [eggs] = s.listItems();
+      let sent: any;
+      const client = { messages: { async create(body: unknown) {
+        sent = body;
+        return { stop_reason: 'end_turn', usage: { input_tokens: 1800, output_tokens: 200 }, content: [{ type: 'text', text: JSON.stringify({
+          is_receipt: true, store: 'Kroger', date: null, total: 4.49, tax: null,
+          items: [{ name: 'Eggs, large, 12', price: 4.49, quantity: 12, category: 'dairy', list_item_id: eggs.id }],
+        }) }] };
+      } } };
+      const draft = await r.readReceipt([photo], 'user:1', { client });
+      assert.deepEqual(draft.bought, [eggs.id]);
+      assert.equal(sent.messages[0].content[0].type, 'image');
+      assert.equal(sent.messages[0].content[0].source.data, photo.data);
+      assert.match(sent.messages[0].content[1].text, /"name":"Eggs"/);
+      assert.equal(sent.output_config.format.type, 'json_schema');
+      await assert.rejects(r.readReceipt([photo], 'user:1'), (e: unknown) => (e as { reason: string }).reason === 'no_claude');
+    });
+
+    it('a few dozen an hour each, at most', async () => {
+      const client = { messages: { async create() { return { stop_reason: 'end_turn', content: [{ type: 'text', text: '{"is_receipt":false,"items":[]}' }] }; } } };
+      for (let n = 0; n < r.RECEIPT_LIMITS.perHour; n++) await assert.rejects(r.readReceipt([photo], 'user:9', { client }), (e: unknown) => (e as { reason: string }).reason === 'not_receipt');
+      await assert.rejects(r.readReceipt([photo], 'user:9', { client }), (e: unknown) => (e as { reason: string }).reason === 'too_many');
+    });
+  });
+});

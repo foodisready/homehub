@@ -835,5 +835,38 @@ function migrate(db: Database.Database): void {
       power      TEXT,
       PRIMARY KEY (sensor_id, gesture)
     );
+
+    -- The household's shopping list (family/shopping.ts). ticked_at: put in the cart, until Done shopping.
+    CREATE TABLE IF NOT EXISTS shopping_items (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      name       TEXT    NOT NULL,
+      added_by   TEXT,
+      added_at   TEXT    NOT NULL,
+      ticked_at  TEXT,
+      ticked_by  TEXT
+    );
+    -- A trip to the shops: what it cost, typed in or read from the receipt. day: the home's local
+    -- YYYY-MM-DD; money in cents. source: 'typed' or 'receipt'.
+    CREATE TABLE IF NOT EXISTS shopping_trips (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      day          TEXT    NOT NULL,
+      store        TEXT,
+      total_cents  INTEGER NOT NULL,
+      tax_cents    INTEGER,
+      source       TEXT    NOT NULL DEFAULT 'typed' CHECK (source IN ('typed', 'receipt')),
+      added_by     TEXT,
+      created_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_shopping_trips_day ON shopping_trips(day);
+    -- What was bought on a trip: from the receipt with prices, or the list's ticked items without.
+    CREATE TABLE IF NOT EXISTS shopping_trip_items (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      trip_id      INTEGER NOT NULL REFERENCES shopping_trips(id) ON DELETE CASCADE,
+      name         TEXT    NOT NULL,
+      price_cents  INTEGER,
+      quantity     REAL,
+      category     TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_shopping_trip_items_trip ON shopping_trip_items(trip_id);
   `);
 }
