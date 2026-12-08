@@ -279,7 +279,8 @@ export class DoneShoppingComponent {
   /** Straight to the photos (Spending → Add a receipt). */
   readonly start = input<'choose' | 'photos' | 'typed'>('choose');
   readonly closed = output<void>();
-  readonly saved = output<void>();
+  /** The trip just saved, so Spending can show it in its own month. */
+  readonly saved = output<{ id: number; day: string } | null>();
 
   readonly categories = Object.keys(CATEGORY_NAME) as Category[];
   readonly categoryName = CATEGORY_NAME;
@@ -417,8 +418,8 @@ export class DoneShoppingComponent {
   private post(body: Record<string, unknown>): void {
     this.saving.set(true);
     this.error.set(null);
-    this.http.post('/api/shopping/trips', body).subscribe({
-      next: () => { this.saving.set(false); this.saved.emit(); },
+    this.http.post<{ trip?: { id: number; day: string } }>('/api/shopping/trips', body).subscribe({
+      next: (r) => { this.saving.set(false); this.saved.emit(r?.trip ? { id: r.trip.id, day: r.trip.day } : null); },
       error: (e) => { this.saving.set(false); this.error.set(e?.error?.error ?? 'It couldn’t be saved. Try again.'); },
     });
   }

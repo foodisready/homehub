@@ -286,7 +286,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 
     @if (done(); as start) {
       <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead"
-        [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null)" (saved)="saved()" />
+        [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null)" (saved)="saved($event)" />
     }
   `,
 })
@@ -401,10 +401,19 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   openDone(start: 'choose' | 'photos' | 'typed'): void { this.error.set(null); this.done.set(start); }
 
-  saved(): void {
+  /**
+   * After Done shopping: Spending, at the trip's own month (a receipt from last month is filed there) with the trip
+   * open, so its items can be checked. The tab isn't remembered, so the page still opens on the list next time.
+   */
+  saved(trip: { id: number; day: string } | null): void {
     this.done.set(null);
     this.load();
-    this.month.set(this.thisMonth);
+    const m = trip?.day.slice(0, 7) ?? this.thisMonth;
+    this.month.set(m <= this.thisMonth ? m : this.thisMonth);
+    this.openTrip.set(trip?.id ?? null);
+    this.confirmDelete.set(null);
+    this.tab.set('spending');
+    this.error.set(null);
     this.loadSpending();
   }
 

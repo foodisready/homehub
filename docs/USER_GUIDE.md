@@ -876,6 +876,8 @@ Back from the shops, select **Done shopping**:
 - **Type the total:** the shop, what it cost and the day. The items in the cart come off the list.
 - **Read the receipt:** take a photo of the receipt, flat and in good light, close enough that it fills the photo from side to side; for a long one, two or three photos from the top down, each overlapping the last. Claude reads the shop, the day, the total and tax, and every item with its price, in plain words ("KRO 2% MLK GL" becomes "Milk, 2%, gallon"), sorted into kinds such as produce, meat and fish, or household. Items on the list that the receipt shows were bought are ticked to come off it. Check what was read before selecting **Save**: fix a name or price, change a kind, or add or remove an item. HomeHub says whether the items and tax add up to the total; if they don't, a line was probably cut off or misread.
 
+After **Save**, **Spending** opens on the trip, with its items. It's filed under the day on the receipt, so a receipt from last month is in last month.
+
 Reading receipts needs Claude: the HomeHub plan or your own Claude key. Each receipt costs well under a cent of the plan's monthly share, and a person can read 20 an hour. The photos go to Claude to be read and aren't kept; only the shop, day, amounts and items are saved, on your HomeHub. Without Claude, type the total.
 
 ### Spending
