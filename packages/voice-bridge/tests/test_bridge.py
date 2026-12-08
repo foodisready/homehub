@@ -1945,6 +1945,34 @@ class SeveralDevicesTest(unittest.TestCase):
         self.assertTrue(ears.overlapped)
         self.assertEqual((a.lang, a.passes, hub.text), ('yue', 2, 'turn on 廚房燈'))
 
+    def test_chinese_characters_labelled_english_are_read_as_chinese(self):
+        # 唱李克勤總有你鼓勵廚房喇叭 after 老友, labelled English and written '唱.': Whisper took 19 s and wrote
+        # '早唞, 早唞, …' (2026-12-08). The Cantonese pass hears it instead, and Whisper isn't asked.
+        from homehub_voice.pipeline import answer
+
+        class Mislabelled:
+            def hear(self, audio):
+                return 'en', '唱.'
+
+            def transcribe(self, audio):
+                return '開廚房燈。'
+
+        class Hub:
+            names = ['廚房燈']
+
+            def command(self, text, retry=False):
+                from homehub_voice.homehub import CommandResult
+                self.text = text
+                return CommandResult(True, 'ok')
+
+        hub = Hub()
+        a = answer(b'\0' * 32000, True, self.NoWhisper(), hub, Mislabelled(), prefer='yue')
+        self.assertEqual((a.lang, hub.text), ('yue', 'turn on 廚房燈'))
+        # English words labelled English still go on as English.
+        hub2 = Hub()
+        b = answer(b'\0' * 32000, True, self.NoWhisper(), hub2, self.Ears('Turn on the kitchen light.'))
+        self.assertEqual(b.lang, 'en')
+
 
 class EchoWakeTest(unittest.TestCase):
     """熄咗卓希床頭燈, said by the speaker, woke the phones' Xin Chào after every reply (2026-11-28)."""

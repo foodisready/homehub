@@ -168,6 +168,8 @@ ON_OR_OFF = re.compile(r'^\s*(?:(?:turn|switch)\s+(?:it\s+|them\s+)?)?(on|off)(?
 # Languages SenseVoice reports for Cantonese and Mandarin. Short Cantonese commands are often labelled
 # Mandarin ('zh'), so the label alone doesn't decide between the two.
 CANTONESE = {'yue', 'zh'}
+# A Chinese character, in what SenseVoice wrote.
+HAN = re.compile(r'[\u3400-\u9fff]')
 
 
 # The Chinese languages voice can listen in, both written in Chinese characters.
@@ -335,6 +337,12 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
             first = second_lang = prefer if prefer in chinese else chinese[0]
             second = _second.submit(heard_again, ears, audio, first) if not in_vietnamese and not en_which else None
             lang, quick = hearing.result() if hearing is not None else ears.hear(audio)
+        if lang not in CANTONESE and not in_vietnamese and not en_which and chinese and HAN.search(quick):
+            # Chinese characters aren't English, whatever the label: 唱李克勤總有你鼓勵廚房喇叭 after 老友 was labelled
+            # English and written '唱.', so it went to Whisper: 19 s, and '早唞, 早唞, …' (2026-12-08). Read as Chinese,
+            # the second pass, already under way in the wake word's language, hears the rest.
+            log.info('SenseVoice labelled %r %s, but it\'s in Chinese characters, so it\'s read as Chinese', quick, lang)
+            lang = prefer if prefer in chinese else second_lang
         if in_vietnamese and lang != 'en':
             # The Vietnamese wake word can fire on Cantonese: 熄阿亮燈 woke "Xin Chào", and the Vietnamese
             # model wrote "XÍCH A LƯỢM TĂNG", no command, so the speaker stayed quiet. When the Vietnamese
