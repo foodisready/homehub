@@ -172,7 +172,7 @@ async function shrink(file: File): Promise<Photo> {
           }
 
           @case ('photos') {
-            <p class="sub">Lay the receipt flat in good light. For a long one, take two or three photos from the top down, each overlapping the last a little.</p>
+            <p class="sub">Lay the receipt flat in good light, close enough that it fills the photo from side to side. For a long one, take two or three photos from the top down, each overlapping the last a little.</p>
             <div class="photos">
               @for (p of photos(); track p.url; let i = $index) {
                 <div class="thumb">
