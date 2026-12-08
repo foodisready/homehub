@@ -1,13 +1,20 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { CATEGORY_NAME, dayName, type Category } from './shopping-logic';
+import { CATEGORY_NAME, dayName, money, type Category } from './shopping-logic';
 
 interface Product {
   id: number; slug: string; name: string; yue: string | null; zh: string | null; vi: string | null;
   category: Category | null; keepsDays: number | null; remind: 'yes' | 'never'; fixed: boolean;
 }
-interface Sheet { product: Product; history: { trips: number; lastDay: string | null; lastStore: string | null } }
+interface Prices {
+  basis: 'lb' | 'item';
+  last: { day: string; store: string | null; value: number };
+  usual: { low: number; high: number; median: number } | null;
+  stores: { store: string; low: number; high: number; median: number; times: number }[];
+  recent: { day: string; value: number }[];
+}
+interface Sheet { product: Product; history: { trips: number; lastDay: string | null; lastStore: string | null }; prices: Prices | null }
 
 /**
  * An item the household buys, whatever each receipt calls it: its names in each language, its kind, how long it
@@ -39,6 +46,20 @@ interface Sheet { product: Product; history: { trips: number; lastDay: string | 
     .confirm div { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
     .err { color: var(--red); font-size: 0.88rem; margin: 0.6rem 0 0; }
     .loading { color: var(--text-muted); padding: 1.5rem 0; }
+    .prices { margin: 0.9rem 0 0.2rem; padding: 0.8rem 0.9rem; border-radius: var(--radius); background: var(--bg); }
+    .last { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+    .last strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+    .last span { color: var(--text-muted); font-size: 0.85rem; }
+    .spark { display: block; width: 100%; height: 2.2rem; margin: 0.4rem 0 0.1rem; overflow: visible; }
+    .spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+    .spark circle { fill: var(--accent); }
+    .usual { margin: 0.2rem 0 0; font-size: 0.88rem; color: var(--text-muted); }
+    .stores { list-style: none; margin: 0.6rem 0 0; padding: 0; font-size: 0.86rem; }
+    .stores li { display: grid; grid-template-columns: minmax(0, 1fr) auto 4.2rem; gap: 0.6rem; padding: 0.3rem 0; border-top: 1px solid var(--border); }
+    .stores li span:first-child { overflow-wrap: anywhere; }
+    .stores li span:nth-child(2) { font-variant-numeric: tabular-nums; }
+    .stores small { color: var(--text-muted); text-align: right; }
+    .stores li.best span:first-child::after { content: ' · cheapest'; color: var(--green); font-size: 0.78rem; }
     @media (max-width: 599px) { .grid { grid-template-columns: 1fr; } }
   `],
   template: `
@@ -59,6 +80,32 @@ interface Sheet { product: Product; history: { trips: number; lastDay: string | 
               <dt>Keeps</dt><dd>{{ s.product.keepsDays ? 'About ' + s.product.keepsDays + ' day' + (s.product.keepsDays === 1 ? '' : 's') + ' once bought' : 'It keeps' }}</dd>
               <dt>Bought</dt><dd>{{ bought(s) }}</dd>
             </dl>
+            @if (s.prices; as pr) {
+              <div class="prices">
+                <div class="last">
+                  <strong>{{ price(pr.last.value, pr.basis) }}</strong>
+                  <span>last{{ pr.last.store ? ', ' + pr.last.store : '' }}, {{ dayName(pr.last.day) }}</span>
+                </div>
+                @if (spark(pr); as sp) {
+                  <svg class="spark" viewBox="0 0 120 30" preserveAspectRatio="none" role="img" [attr.aria-label]="'Prices over the last year, from ' + price(sp.min, pr.basis) + ' to ' + price(sp.max, pr.basis)">
+                    <polyline [attr.points]="sp.points" />
+                    <circle [attr.cx]="sp.lastX" [attr.cy]="sp.lastY" r="2.2" />
+                  </svg>
+                }
+                @if (pr.usual) { <p class="usual">Usually {{ price(pr.usual.low, pr.basis) }}{{ pr.usual.low !== pr.usual.high ? ' to ' + price(pr.usual.high, pr.basis) : '' }}</p> }
+                @if (pr.stores.length > 1 || (pr.stores.length === 1 && pr.stores[0].times > 1)) {
+                  <ul class="stores">
+                    @for (st of pr.stores; track st.store; let first = $first) {
+                      <li [class.best]="first && pr.stores.length > 1">
+                        <span>{{ st.store }}</span>
+                        <span>{{ price(st.low, pr.basis) }}{{ st.low !== st.high ? '–' + price(st.high, pr.basis) : '' }}</span>
+                        <small>{{ st.times }} time{{ st.times === 1 ? '' : 's' }}</small>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
+            }
             <div class="form-foot">
               <button type="button" class="btn-primary" (click)="edit()">Edit</button>
               <button type="button" class="btn-ghost" (click)="close()">Close</button>
@@ -170,6 +217,21 @@ export class ItemSheetComponent {
       next: (s) => this.sheet.set(s),
       error: (e) => this.error.set(e?.error?.error ?? 'This item couldn’t be loaded.'),
     });
+  }
+
+  readonly dayName = dayName;
+
+  /** "$3.29", or "$1.29/lb" for something weighed. */
+  price(cents: number, basis: 'lb' | 'item'): string { return basis === 'lb' ? `${money(cents)}/lb` : money(cents); }
+
+  /** The last year's prices as a line, when there are a few. */
+  spark(p: Prices): { points: string; min: number; max: number; lastX: number; lastY: number } | null {
+    const v = p.recent.map((r) => r.value);
+    if (v.length < 3) return null;
+    const min = Math.min(...v), max = Math.max(...v), span = max - min || 1;
+    const xy = v.map((n, i) => [(i / (v.length - 1)) * 120, 27 - ((n - min) / span) * 24] as const);
+    const [lx, ly] = xy[xy.length - 1];
+    return { points: xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '), min, max, lastX: lx, lastY: ly };
   }
 
   bought(s: Sheet): string {

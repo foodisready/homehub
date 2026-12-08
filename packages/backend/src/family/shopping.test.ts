@@ -17,6 +17,7 @@ let db: Database.Database;
 let s: typeof import('./shopping');
 let r: typeof import('./receipts');
 let p: typeof import('./products');
+let pr: typeof import('./prices');
 
 const names = () => s.listItems().map((i) => i.name);
 
@@ -27,6 +28,7 @@ describe('shopping list', () => {
     s = await import('./shopping');
     r = await import('./receipts');
     p = await import('./products');
+    pr = await import('./prices');
     db.prepare("INSERT INTO users (name, password_hash, role) VALUES ('jeff@example.com', 'x', 'admin')").run();
   });
   after(() => { db.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
@@ -133,7 +135,7 @@ describe('shopping list', () => {
     it('Claude’s tool adds, takes off and reads, and needs items', () => {
       assert.equal((s.runShoppingTool({ action: 'add', items: ['豉油'] }, 'user:1', 'yue') as { response: string }).response, '已經將豉油加咗落購物清單。');
       assert.deepEqual(s.runShoppingTool({ action: 'add' }, 'user:1', 'en'), { error: 'items is required: what to add or remove' });
-      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove or read' });
+      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove, read or price' });
       assert.equal((s.runShoppingTool({ action: 'read' }, 'user:1', 'en') as { response: string }).response, 'On the shopping list: 豉油.');
     });
   });
@@ -267,6 +269,90 @@ describe('shopping list', () => {
       const later = receipt('2026-12-06', [{ name: 'Tofu', category: 'meat', product: { slug: 'firm tofu', yue: '硬豆腐', zh: '老豆腐', vi: 'Đậu phụ', keepsDays: 5 } }]);
       assert.equal(later.items[0].productId, tofu, 'found by the old receipt’s word');
       assert.deepEqual([p.getProduct(tofu)!.name, p.getProduct(tofu)!.slug, p.getProduct(tofu)!.keepsDays], ['Firm tofu', 'firm tofu', 5], 'and named as the new receipt says');
+    });
+  });
+
+  describe('price memory', () => {
+    const day = (n: number) => { const d = new Date(Date.now() - n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const milk = { slug: 'milk', yue: '牛奶', zh: '牛奶', vi: 'sữa', keepsDays: 10 };
+    const bokchoy = { slug: 'bok choy', yue: '白菜', zh: '白菜', vi: 'cải thìa', keepsDays: 4 };
+    const buy = (n: number, store: string, items: Record<string, unknown>[]) =>
+      s.saveTrip({ day: day(n), store, totalCents: 1000, source: 'receipt', items: items.map((i) => ({ quantity: null, category: 'dairy', ...i })) as never }, 'user:1');
+    const pt = (dayStr: string, priceCents: number, store: string | null = 'Kroger', quantity: number | null = null, unit: 'lb' | 'each' | null = null) =>
+      ({ day: dayStr, store, priceCents, quantity, unit });
+
+    it('works out the last price, the usual range and each shop’s, by the pound when weighed', () => {
+      const today = '2026-12-08';
+      const sum = pr.summarize([pt('2026-10-01', 349), pt('2026-10-20', 379), pt('2026-11-10', 299, 'Buford Highway'), pt('2026-11-29', 329), pt('2026-12-05', 319, 'Buford Highway')], today)!;
+      assert.equal(sum.basis, 'item');
+      assert.deepEqual([sum.last.value, sum.last.store], [319, 'Buford Highway']);
+      assert.deepEqual(sum.usual, { low: 319, high: 349, median: 329 });
+      assert.deepEqual(sum.stores.map((x) => [x.store, x.median, x.times]), [['Buford Highway', 309, 2], ['Kroger', 349, 3]]);
+      const weighed = pr.summarize([pt('2026-12-01', 209, 'H Mart', 1.62, 'lb'), pt('2026-12-04', 300, 'H Mart', 2, 'lb')], today)!;
+      assert.equal(weighed.basis, 'lb');
+      assert.equal(weighed.last.value, 150, '$1.50 a pound');
+      assert.equal(pr.valueOf(pt('2026-12-01', 238, null, 2, 'each'), 'item'), 119, 'each, for a count');
+      assert.equal(pr.summarize([pt('2025-01-01', 349)], today), null, 'more than a year ago');
+      assert.equal(pr.summarize([pt('2026-12-01', 349), pt('2026-12-02', 359)], today)!.usual, null, 'three prices or more');
+    });
+
+    it('flags a price far from usual', () => {
+      const sum = pr.summarize([pt('2026-11-01', 300), pt('2026-11-10', 320), pt('2026-11-20', 310), pt('2026-12-01', 330)], '2026-12-08')!;
+      assert.deepEqual(pr.priceFlag(pt('2026-12-08', 450), sum), { dir: 'up', pct: 43 });
+      assert.deepEqual(pr.priceFlag(pt('2026-12-08', 199), sum), { dir: 'down', pct: 37 });
+      assert.equal(pr.priceFlag(pt('2026-12-08', 345), sum), null);
+      assert.equal(pr.priceFlag(pt('2026-12-08', 999), null), null);
+    });
+
+    it('reads price questions in each language; an open one only about something bought before', () => {
+      buy(3, 'Kroger', [{ name: 'Milk', priceCents: 349, product: milk }]);
+      const read = (t: string) => { const a = pr.readPriceAsk(t); return a && [a.item, a.mode, a.lang]; };
+      assert.deepEqual(read('How much was milk last time?'), ['milk', 'last', 'en']);
+      assert.deepEqual(read('what did we pay for the eggs'), ['eggs', 'last', 'en'], 'asked plainly: even if never bought');
+      assert.deepEqual(read('how much is milk usually'), ['milk', 'usual', 'en']);
+      assert.deepEqual(read('where are eggs cheapest?'), ['eggs', 'cheapest', 'en']);
+      assert.deepEqual(read('how much is milk'), ['milk', 'last', 'en']);
+      assert.deepEqual(read('上次牛奶幾錢？'), ['牛奶', 'last', 'yue']);
+      assert.deepEqual(read('牛 奶 上 次 幾 多 錢'), ['牛奶', 'last', 'yue']);
+      assert.deepEqual(read('牛奶通常幾錢'), ['牛奶', 'usual', 'yue']);
+      assert.deepEqual(read('邊度買雞蛋最平？'), ['雞蛋', 'cheapest', 'yue']);
+      assert.deepEqual(read('牛奶幾錢呀'), ['牛奶', 'last', 'yue']);
+      assert.deepEqual(read('鸡蛋一般多少钱？')?.slice(0, 2), ['鸡蛋', 'usual']);
+      assert.deepEqual(read('sữa lần trước bao nhiêu?'), ['sữa', 'last', 'vi']);
+      assert.deepEqual(read('mua trứng ở đâu rẻ nhất?'), ['trứng', 'cheapest', 'vi']);
+      assert.deepEqual(read('sữa giá bao nhiêu'), ['sữa', 'last', 'vi']);
+      for (const not of ['how much is 5 times 7', 'how much is the electricity bill', 'how much longer is the timer', 'how much power does the dryer use',
+        '電費幾錢', '今日幾多度', 'cái này bao nhiêu tiền', 'turn on the kitchen light', 'add milk to the shopping list']) {
+        assert.equal(pr.readPriceAsk(not), null, not);
+      }
+    });
+
+    it('answers in the language asked, with the shop, the day and the usual', () => {
+      buy(40, 'Kroger', [{ name: 'Milk, 2%', priceCents: 379, product: milk }]);
+      buy(20, 'Kroger', [{ name: 'Milk', priceCents: 349, product: milk }]);
+      buy(9, 'Buford Highway', [{ name: 'Whole milk', priceCents: 299, product: milk }, { name: 'Bok choy', priceCents: 209, quantity: 1.62, unit: 'lb', category: 'produce', product: bokchoy }]);
+      buy(2, 'Kroger', [{ name: 'Milk', priceCents: 329, product: milk }]);
+      const ask = (t: string, heard?: 'yue' | 'zh') => s.runShoppingCommand(t, 'user:1', heard)!.response;
+      assert.match(ask('how much was milk last time?'), /^Milk was \$3\.29 at Kroger, on \w+day\. It’s usually \$3\.\d\d to \$3\.\d\d\.$/);
+      assert.match(ask('上次牛奶幾錢？'), /^牛奶上次星期.喺Kroger買，3\.29蚊。平時3\.\d+蚊至3\.\d+蚊。$/);
+      assert.match(ask('牛奶上次多少钱', 'zh'), /^牛奶上次星期.在Kroger买的，3\.29美元。/);
+      assert.match(ask('sữa lần trước bao nhiêu'), /^Sữa lần trước mua ở Kroger vào (?:thứ \S+|Chủ nhật), giá 3\.29 đô\./);
+      assert.equal(ask('where is milk cheapest'), 'Milk has been cheapest at Buford Highway, usually $2.99. At Kroger, usually $3.49.');
+      assert.match(ask('how much was bok choy'), /^Bok choy was \$1\.29 a pound at Buford Highway, on \w+ \d+\.$/);
+      assert.equal(ask('上次蝦幾錢'), '我仲未有蝦嘅價錢。讀咗有佢嘅收據之後就會有。');
+      assert.match((s.runShoppingTool({ action: 'price', items: ['milk'], mode: 'cheapest' }, 'user:1', 'en') as { response: string }).response, /^Milk has been cheapest/);
+    });
+
+    it('roughly costs the list, and flags a receipt line far from usual', () => {
+      for (const [n, c] of [[30, 300], [20, 320], [10, 310], [5, 330]] as const) buy(n, 'Kroger', [{ name: 'Milk', priceCents: c, product: milk }]);
+      s.addItems(['牛奶', 'Dragon fruit'], 'user:1');
+      assert.deepEqual(pr.listEstimate(), { cents: 330, priced: 1, unpriced: 1 });
+      const lines = pr.flagLines([
+        { name: 'Milk', priceCents: 450, quantity: null, unit: null, product: milk },
+        { name: 'Milk', priceCents: 320, quantity: null, unit: null, product: milk },
+        { name: 'Savings', priceCents: -100, quantity: null, unit: null, product: null },
+      ]);
+      assert.deepEqual(lines.map((l) => l.priceFlag), [{ dir: 'up', pct: 43 }, null, null]);
     });
   });
 

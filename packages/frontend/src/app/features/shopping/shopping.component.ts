@@ -11,6 +11,8 @@ interface View {
   items: ShoppingItem[];
   usual: string[];
   stores: string[];
+  /** What the list will roughly cost: each item's last price. */
+  estimate?: { cents: number; priced: number; unpriced: number };
   receipts: { canRead: boolean; plan: boolean; privacy: string | null };
 }
 interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
@@ -126,6 +128,8 @@ const TAB_KEY = 'homehub.shopping.tab';
     .cap { display: inline-block; }
     .cap::first-letter { text-transform: uppercase; }
     .err { color: var(--red); font-size: 0.88rem; margin: 0.6rem 0 0; }
+    .estimate { font-size: 0.85rem; color: var(--text-muted); margin: 0.6rem 0.2rem 0; }
+    .estimate strong { color: var(--text); font-variant-numeric: tabular-nums; }
   `],
   template: `
     <div class="page">
@@ -157,10 +161,13 @@ const TAB_KEY = 'homehub.shopping.tab';
                 @for (i of inCart(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
               }
             </ul>
+            @if (v.estimate?.priced && open().length) {
+              <p class="estimate">About <strong>{{ money(v.estimate!.cents) }}</strong> for {{ v.estimate!.priced }} item{{ v.estimate!.priced === 1 ? '' : 's' }}, from what {{ v.estimate!.priced === 1 ? 'it' : 'each' }} last cost{{ v.estimate!.unpriced ? '; ' + v.estimate!.unpriced + ' with no price yet' : '' }}.</p>
+            }
           } @else {
             <div class="empty"><strong>The list is empty</strong>Add what you need above, or say it to a voice speaker.</div>
           }
-          <p class="voice">By voice or in Chat: <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, and <q>what’s on the shopping list?</q></p>
+          <p class="voice">By voice or in Chat: <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, and <q>what’s on the shopping list?</q>. Prices: <q>how much was milk last time?</q>, <q>上次牛奶幾錢？</q>, <q>哪里买鸡蛋最便宜？</q>, <q>sữa lần trước bao nhiêu?</q></p>
         } @else {
           <p class="muted" style="margin-top:1rem">Loading…</p>
         }

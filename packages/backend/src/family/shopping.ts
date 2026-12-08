@@ -21,6 +21,7 @@ import { emitShopping } from '../socket';
 import { dayKey } from './checkin';
 import { langOf, spokenName } from './page';
 import { hintOf, learnListName, productFor, unitOf, type ProductHint, type Unit } from './products';
+import { runPriceAsk, runPriceCommand, type PriceMode } from './prices';
 
 // ── What's kept ─────────────────────────────────────────────────
 
@@ -446,7 +447,9 @@ export function runShoppingAsk(ask: ShoppingAsk, who: string): ShoppingAnswer {
 /** heard: the language a voice speaker heard, which decides between Cantonese and Mandarin. */
 export function runShoppingCommand(text: string, who: string, heard?: Lang | null): ShoppingAnswer | null {
   const ask = readShopping(text);
-  return ask ? runShoppingAsk({ ...ask, lang: asHeard(ask.lang, heard) }, who) : null;
+  if (ask) return runShoppingAsk({ ...ask, lang: asHeard(ask.lang, heard) }, who);
+  // "How much was milk last time?", 上次牛奶幾錢？: price memory (family/prices.ts).
+  return runPriceCommand(text, heard);
 }
 
 /** Claude's tool in Chat, for what the rules don't read: "we're out of eggs and milk", 冇晒豉油. */
@@ -455,12 +458,14 @@ export const SHOPPING_TOOL = {
   function: {
     name: 'shopping_list',
     description: 'The household’s shopping list. "add" what someone says they need to buy or have run out of; "remove" what they say to take off it; '
-      + '"read" to say what is on it. Use only items the person named, each short, as they said it ("milk", "雞蛋", "nước mắm").',
+      + '"read" to say what is on it; "price" for what one thing cost, from the household’s receipts (mode "last": last time, "usual": usually, '
+      + '"cheapest": which shop is cheapest). Use only items the person named, each short, as they said it ("milk", "雞蛋", "nước mắm").',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['add', 'remove', 'read'] },
-        items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items.' },
+        action: { type: 'string', enum: ['add', 'remove', 'read', 'price'] },
+        items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items. For price: the one thing.' },
+        mode: { type: 'string', enum: ['last', 'usual', 'cheapest'], description: 'For price.' },
       },
       required: ['action'],
     },
@@ -470,7 +475,13 @@ export const SHOPPING_TOOL = {
 export function runShoppingTool(args: Record<string, unknown>, who: string, lang: Lang): ShoppingAnswer | { error: string } {
   const op = args['action'];
   if (op === 'read') return runShoppingAsk({ op: 'read', lang }, who);
-  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove or read' };
+  if (op === 'price') {
+    const item = Array.isArray(args['items']) && typeof args['items'][0] === 'string' ? cleanName(args['items'][0]) : '';
+    if (!item) return { error: 'items is required: the one thing to price' };
+    const mode: PriceMode = args['mode'] === 'usual' || args['mode'] === 'cheapest' ? args['mode'] : 'last';
+    return runPriceAsk({ item, mode, lang, known: true });
+  }
+  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove, read or price' };
   const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string').map(cleanName).filter(Boolean) : [];
   if (!items.length) return { error: 'items is required: what to add or remove' };
   return runShoppingAsk({ op, items, lang }, who);

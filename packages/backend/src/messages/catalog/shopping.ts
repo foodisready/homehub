@@ -42,4 +42,62 @@ export const shopping = {
     zh: '购物清单上没有{items:list}。', vi: 'Danh sách mua sắm không có {items:and}.',
     params: ['items'],
   },
+  // Price memory (family/prices.ts): "how much was milk last time?", 上次牛奶幾錢？
+  'shopping.price_last': {
+    en: '{item:cap} was {price} at {store}, {when}.', yue: '{item}上次{when}喺{store}買，{price}。',
+    zh: '{item}上次{when}在{store}买的，{price}。', vi: '{item:cap} lần trước mua ở {store} {when}, giá {price}.',
+    params: ['item', 'price', 'store', 'when'], note: 'when: shopping.when.*',
+  },
+  'shopping.price_last_nostore': {
+    en: '{item:cap} was {price}, {when}.', yue: '{item}上次{when}買，{price}。',
+    zh: '{item}上次{when}买的，{price}。', vi: '{item:cap} lần trước mua {when}, giá {price}.',
+    params: ['item', 'price', 'when'],
+  },
+  'shopping.price_usual': {
+    en: 'It’s usually {low} to {high}.', yue: '平時{low}至{high}。', zh: '一般{low}到{high}。', vi: 'Thường từ {low} đến {high}.',
+    params: ['low', 'high'],
+  },
+  'shopping.price_usual_one': {
+    en: 'It’s usually {price}.', yue: '平時都係{price}。', zh: '一般都是{price}。', vi: 'Thường là {price}.',
+    params: ['price'],
+  },
+  'shopping.price_cheapest': {
+    en: '{item:cap} has been cheapest at {store}, usually {price}.', yue: '{item}喺{store}最平，平時{price}。',
+    zh: '{item}在{store}最便宜，一般{price}。', vi: '{item:cap} rẻ nhất ở {store}, thường {price}.',
+    params: ['item', 'store', 'price'],
+  },
+  'shopping.price_other': {
+    en: 'At {store}, usually {price}.', yue: '{store}平時{price}。', zh: '{store}一般{price}。', vi: 'Ở {store} thường {price}.',
+    params: ['store', 'price'], note: 'After shopping.price_cheapest: the next cheapest shop',
+  },
+  'shopping.price_one_store': {
+    en: '{item:cap} has only been bought at {store}, usually {price}.', yue: '{item}淨係喺{store}買過，平時{price}。',
+    zh: '{item}只在{store}买过，一般{price}。', vi: '{item:cap} chỉ mới mua ở {store}, thường {price}.',
+    params: ['item', 'store', 'price'],
+  },
+  'shopping.price_none': {
+    en: 'I don’t have a price for {item} yet. It’ll be there after a receipt that has it.',
+    yue: '我仲未有{item}嘅價錢。讀咗有佢嘅收據之後就會有。',
+    zh: '我还没有{item}的价格。读过有它的收据之后就会有。',
+    vi: 'Tôi chưa có giá {item}. Sau khi đọc hóa đơn có món này thì sẽ có.',
+    params: ['item'],
+  },
+  'shopping.money': {
+    en: '${amount}', yue: '{amount}蚊', zh: '{amount}美元', vi: '{amount} đô',
+    params: ['amount'], note: 'A price in US dollars, such as 3.49',
+  },
+  'shopping.per_pound': {
+    en: '{price} a pound', yue: '每磅{price}', zh: '每磅{price}', vi: '{price} một pound',
+    params: ['price'], note: 'Something sold by weight',
+  },
+  'shopping.when.today': { en: 'today', yue: '今日', zh: '今天', vi: 'hôm nay' },
+  'shopping.when.yesterday': { en: 'yesterday', yue: '尋日', zh: '昨天', vi: 'hôm qua' },
+  'shopping.when.weekday': {
+    en: 'on {weekday}', yue: '{weekday}', zh: '{weekday}', vi: 'vào {weekday}',
+    params: ['weekday'], note: 'In the last week: setup.day.*',
+  },
+  'shopping.when.date': {
+    en: 'on {monthName} {day}', yue: '{month}月{day}號', zh: '{month}月{day}日', vi: 'ngày {day} tháng {month}',
+    params: ['monthName', 'month', 'day'],
+  },
 } as const satisfies Record<string, Entry>;

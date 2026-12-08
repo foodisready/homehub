@@ -5,6 +5,7 @@ import {
 } from '../family/shopping';
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
 import { getProduct, listProducts, mergeProducts, productHistory, updateProduct, type ProductChange } from '../family/products';
+import { flagLines, listEstimate, priceSummary } from '../family/prices';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 
 /**
@@ -24,6 +25,8 @@ const bad = (res: Response, err: unknown) => {
 function view() {
   return {
     items: listItems(),
+    // What the list will roughly cost, from each item's last price.
+    estimate: listEstimate(),
     usual: usualItems(),
     stores: recentStores(),
     categories: CATEGORIES,
@@ -68,7 +71,9 @@ shoppingRouter.delete('/items/:id', (req: Request, res: Response) => {
 shoppingRouter.post('/receipt', async (req: Request, res: Response) => {
   try {
     const photos = checkPhotos((req.body as { photos?: unknown }).photos);
-    res.json(await readReceipt(photos, who(req)));
+    const draft = await readReceipt(photos, who(req));
+    // A line far from its usual price: dearer, cheaper, or misread.
+    res.json({ ...draft, items: flagLines(draft.items) });
   } catch (err) {
     if (!(err instanceof ReceiptError)) throw err;
     const status = err.reason === 'no_claude' ? 409 : err.reason === 'too_many' || err.reason === 'over_limit' ? 429 : err.reason === 'failed' ? 502 : 400;
@@ -107,7 +112,7 @@ shoppingRouter.get('/products', (_req: Request, res: Response) => {
 shoppingRouter.get('/products/:id', (req: Request, res: Response) => {
   const p = getProduct(id(req));
   if (!p) return res.status(404).json({ error: 'That item isn’t known.', code: 'NOT_FOUND' });
-  res.json({ product: p, history: productHistory(p.id) });
+  res.json({ product: p, history: productHistory(p.id), prices: priceSummary(p.id) });
 });
 
 // PATCH /api/shopping/products/:id { name?, yue?, zh?, vi?, category?, keepsDays?, remind? }
@@ -117,7 +122,7 @@ shoppingRouter.patch('/products/:id', (req: Request, res: Response) => {
     const change: ProductChange = {};
     for (const k of ['name', 'yue', 'zh', 'vi', 'category', 'keepsDays', 'remind'] as const) if (k in b) (change as Record<string, unknown>)[k] = b[k];
     const p = updateProduct(id(req), change);
-    res.json({ product: p, history: productHistory(p.id) });
+    res.json({ product: p, history: productHistory(p.id), prices: priceSummary(p.id) });
   } catch (err) { bad(res, err); }
 });
 
@@ -125,7 +130,7 @@ shoppingRouter.patch('/products/:id', (req: Request, res: Response) => {
 shoppingRouter.post('/products/:id/merge', (req: Request, res: Response) => {
   try {
     const p = mergeProducts(id(req), Number((req.body as { into?: unknown })?.into));
-    res.json({ product: p, history: productHistory(p.id) });
+    res.json({ product: p, history: productHistory(p.id), prices: priceSummary(p.id) });
   } catch (err) { bad(res, err); }
 });
 

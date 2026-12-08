@@ -51,6 +51,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 - [Shopping list](#shopping-list)
   - [Done shopping](#done-shopping)
   - [Spending](#spending)
+  - [Price memory](#price-memory)
 - [Scenes](#scenes)
   - [Arm the alarm with a scene](#arm-the-alarm-with-a-scene)
   - [Each person's own scene](#each-persons-own-scene)
@@ -889,6 +890,17 @@ HomeHub knows each thing you buy whatever the shop calls it: "Milk, 2%, gallon" 
 Tap an item in a trip to see it: its names, its kind, how long it keeps, and how often it's bought. **Edit** fixes any of them, and your change stays: later receipts don't change it back. Leave the days empty for things that keep, such as rice or soap. If HomeHub took one thing for two (say "Tofu" and "Bean curd"), choose the other under **Same as another item?** and **Make one**.
 
 The list and trips are in the daily backup.
+
+### Price memory
+
+HomeHub remembers what each thing cost on your receipts.
+
+- **Ask, by voice or in Chat:** "how much was milk last time?", 上次牛奶幾錢？, 上次牛奶多少钱？, "sữa lần trước bao nhiêu?" gets the last price, the shop and the day, and what it usually costs. "How much is milk usually?", 牛奶通常幾錢？, 鸡蛋一般多少钱？, "trứng thường bao nhiêu?" asks the usual. "Where are eggs cheapest?", 邊度買雞蛋最平？, 哪里买鸡蛋最便宜？, "mua trứng ở đâu rẻ nhất?" compares the shops. A shorter question, such as "how much is milk?" or 牛奶幾錢？, is taken as one only for something you've bought before. With Claude, Chat understands other ways of asking.
+- **The item sheet** (tap an item in a trip) shows the last price, a small chart of the last year's, what it usually costs, and each shop's prices, cheapest first.
+- **The list** shows about what it will cost, from what each item last cost.
+- **Checking a receipt**, a line that costs much more than usual is marked, such as "↑ 32% more than usual, or misread?", and one much cheaper too. Worth a look: it may be a price that went up, or one read wrong.
+
+Food sold by weight, such as bok choy, is compared by the pound. "Usually" is the middle of the last six months' prices, once there are three. Prices stay on your HomeHub.
 
 ## Scenes
 

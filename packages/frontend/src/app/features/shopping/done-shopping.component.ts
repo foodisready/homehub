@@ -11,11 +11,13 @@ interface ProductHint { slug: string; yue: string | null; zh: string | null; vi:
 interface Line {
   name: string; price: string; quantity: number | null; category: Category;
   /** As read, so a renamed line is matched by its new name instead. */
-  readName?: string; product?: ProductHint | null; unit?: string | null; listItemId?: number | null;
+  readName?: string; readPrice?: string; product?: ProductHint | null; unit?: string | null; listItemId?: number | null;
+  /** Far from what it usually costs: dearer, cheaper, or misread. */
+  priceFlag?: { dir: 'up' | 'down'; pct: number } | null;
 }
 interface Draft {
   store: string | null; day: string | null; totalCents: number | null; taxCents: number | null;
-  items: { name: string; priceCents: number; quantity: number | null; category: Category; listItemId: number | null; product: ProductHint | null; unit: string | null }[];
+  items: { name: string; priceCents: number; quantity: number | null; category: Category; listItemId: number | null; product: ProductHint | null; unit: string | null; priceFlag?: { dir: 'up' | 'down'; pct: number } | null }[];
   bought: number[];
 }
 interface Photo { url: string; data: string; type: string; bytes: number }
@@ -100,6 +102,8 @@ async function shrink(file: File): Promise<Photo> {
     .line input, .line select { min-width: 0; width: 100%; font-size: 0.9rem; padding: 0.45rem 0.55rem; }
     .line .money input { padding-left: 1.35rem; }
     .line .money::before { left: 0.55rem; bottom: 0.5rem; font-size: 0.9rem; }
+    .flag { grid-column: 1 / -1; font-size: 0.76rem; color: var(--green); margin: -0.15rem 0 0.15rem 0.2rem; }
+    .flag.up { color: #f59e0b; }
     .x { width: 2rem; height: 2rem; padding: 0; border-radius: 50%; background: transparent; color: var(--text-muted); font-size: 1.1rem; }
     .x:hover { background: var(--bg); color: var(--text); }
     .link { background: none; border: none; color: var(--accent); padding: 0.35rem 0; font-size: 0.88rem; }
@@ -241,6 +245,9 @@ async function shrink(file: File): Promise<Photo> {
                       @for (c of categories; track c) { <option [value]="c">{{ categoryName[c] }}</option> }
                     </select>
                     <button type="button" class="x" (click)="removeLine(i)" [attr.aria-label]="'Remove ' + l.name">×</button>
+                    @if (l.priceFlag && l.price === l.readPrice) {
+                      <span class="flag" [class.up]="l.priceFlag.dir === 'up'">{{ l.priceFlag.dir === 'up' ? '↑' : '↓' }} {{ l.priceFlag.pct }}% {{ l.priceFlag.dir === 'up' ? 'more' : 'less' }} than usual{{ l.priceFlag.dir === 'up' ? ', or misread?' : '' }}</span>
+                    }
                   </div>
                 }
               </div>
@@ -381,7 +388,7 @@ export class DoneShoppingComponent {
         this.tax = moneyInput(d.taxCents);
         this.lines.set(d.items.map((i) => ({
           name: i.name, price: moneyInput(i.priceCents), quantity: i.quantity, category: i.category,
-          readName: i.name, product: i.product ?? null, unit: i.unit ?? null, listItemId: i.listItemId,
+          readName: i.name, readPrice: moneyInput(i.priceCents), product: i.product ?? null, unit: i.unit ?? null, listItemId: i.listItemId, priceFlag: i.priceFlag ?? null,
         })));
         // What the receipt shows was bought, and what's already in the cart.
         this.clearIds.set(new Set([...d.bought, ...this.tickedIds()]));
