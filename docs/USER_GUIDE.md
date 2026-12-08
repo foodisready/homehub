@@ -864,7 +864,7 @@ An administrator sets it up under **Call for help → Settings**: the name the a
 Open **Shopping** (under **More** on a phone). Everyone in the household shares one list, and a change shows on every phone at once.
 
 - **Add:** type an item, or a few with commas ("milk, eggs, bread"), and select **Add**. **Often bought** offers what's been bought on two trips or more in the last six months: one tap adds it.
-- **By voice or in Chat:** "add milk and eggs to the shopping list", 加牛奶同雞蛋落購物清單, 把鸡蛋加到购物清单, "thêm sữa vào danh sách mua sắm". "Take milk off the list", 將牛奶由購物清單剔走, "xóa sữa khỏi danh sách mua sắm". "What's on the shopping list?", 購物清單有咩？, 购物清单上有什么？, "danh sách mua sắm có gì?" reads it out, the first 12 and how many more. With Claude (see [AI for Chat and voice](#ai-for-chat-and-voice)), Chat also understands "we're out of eggs" or 冇晒豉油.
+- **By voice or in Chat:** "add milk and eggs to the shopping list", 加牛奶同雞蛋落購物清單, 把鸡蛋加到购物清单, "thêm sữa vào danh sách mua sắm". "Take milk off the list", 將牛奶由購物清單剔走, "xóa sữa khỏi danh sách mua sắm". "What's on the shopping list?", 購物清單有咩？, 购物清单上有什么？, "danh sách mua sắm có gì?" reads it out, the first 12 and how many more. The list goes by other names too: "the shopping cart" or "the cart"; 街市袋, 街市單, 買餸單, 收條 or 购物车; "giỏ hàng" or "giỏ đi chợ". With Claude (see [AI for Chat and voice](#ai-for-chat-and-voice)), Chat also understands "we're out of eggs" or 冇晒豉油.
 - **In the shop:** tap the circle by each item as it goes in the cart. It moves to **In the cart** at the bottom; tap again to put it back. Tap a name to change it, and **×** to remove it.
 
 An item is kept as it was said, and the list shows who added it ("by voice" for a speaker) and when. The same item isn't added twice: "eggs" and "Egg" are one.

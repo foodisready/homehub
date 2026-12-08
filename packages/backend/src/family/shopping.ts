@@ -328,11 +328,14 @@ export function splitItems(said: string): string[] {
     .map(cleanName).filter((p) => p && sameKey(p));
 }
 
-const EN_LIST = String.raw`(?:the\s+|our\s+|my\s+)?(?:shopping|grocery|groceries)(?:\s+list)?`;
-const ZH_LIST = '(?:個|个|張|张)?(?:購物清單|购物清单|購物單|购物单|購物列表|购物列表|買嘢清單|买东西清单|買餸清單|买菜清单|買菜清單|清單|清单)';
+// The list by any of its names: the shopping list, cart, basket or bag.
+const EN_LIST = String.raw`(?:the\s+|our\s+|my\s+)?(?:(?:shopping|grocery|groceries)(?:\s+(?:list|cart|basket|bag))?|cart)`;
+// Also 街市袋 and 街市單 (the market bag and list), the shopping cart, and 收條 (the receipt), as people say them;
+// 街時代 is how speech recognition hears 街市袋.
+const ZH_LIST = '(?:個|个|張|张)?(?:購物清單|购物清单|購物單|购物单|購物列表|购物列表|購物車|购物车|購物籃|购物篮|購物袋|购物袋|買嘢清單|买东西清单|買嘢單|買餸清單|买菜清单|買菜清單|買餸單|買菜單|买菜单|街市清單|街市单|街市單|街市袋|街時代|街时代|收條|收条|清單|清单)';
 const ZH_IN = '(?:度|入面|裡面|里面|裡|里|上面|上)?';
 const ZH_TAIL = '(?:啦|吧|呀|喇|啊|先|唔該|唔该|謝謝|谢谢)*';
-const VI_LIST = String.raw`danh\s+sách(?:\s+(?:mua\s+sắm|đi\s+chợ|mua\s+đồ|đồ\s+cần\s+mua|đi\s+siêu\s+thị))?`;
+const VI_LIST = String.raw`(?:danh\s+sách(?:\s+(?:mua\s+sắm|đi\s+chợ|chợ|mua\s+đồ|đồ\s+cần\s+mua|đi\s+siêu\s+thị))?|giỏ(?:\s+(?:hàng|đồ|mua\s+sắm|đi\s+chợ|chợ))?)`;
 
 /** A shopping-list command, if that's what this is. */
 export function readShopping(text: string): ShoppingAsk | null {
@@ -350,9 +353,9 @@ export function readShopping(text: string): ShoppingAsk | null {
     if (m) return items(m[1], 'add');
     m = new RegExp(String.raw`^add\s+to\s+${EN_LIST}\s*[:,]?\s+(.+)$`, 'i').exec(s);
     if (m) return items(m[1], 'add');
-    m = /^(?:remove|delete|take|cross|scratch|tick)\s+(.+?)\s+(?:off(?:\s+of)?|from)\s+(?:the\s+|our\s+|my\s+)?(?:(?:shopping|grocery)\s+)?list$/i.exec(s);
+    m = new RegExp(String.raw`^(?:remove|delete|take|cross|scratch|tick)\s+(.+?)\s+(?:off(?:\s+of)?|from|out\s+of)\s+(?:${EN_LIST}|the\s+list|our\s+list|my\s+list)$`, 'i').exec(s);
     if (m) return items(m[1], 'remove');
-    if (/^(?:what(?:'s|’s|\s+is|\s+are)\s+(?:on|in)|read(?:\s+me|\s+out)?|tell\s+me|show(?:\s+me)?|check)\s+(?:the\s+|our\s+|my\s+)?(?:shopping|grocery)\s+list$/i.test(s)
+    if (/^(?:what(?:'s|’s|\s+is|\s+are)\s+(?:on|in)|read(?:\s+me|\s+out)?|tell\s+me|show(?:\s+me)?|check)\s+(?:the\s+|our\s+|my\s+)?(?:(?:shopping|grocery)\s+(?:list|cart|basket|bag)|cart)$/i.test(s)
       || /^what\s+(?:do|should)\s+(?:we|i)\s+(?:need\s+to\s+)?(?:buy|get)(?:\s+(?:at|from)\s+the\s+(?:store|supermarket|shops?|grocery store))?$/i.test(s)
       || /^what\s+do\s+we\s+need\s+(?:from|at)\s+the\s+(?:store|supermarket|shops?|grocery store)$/i.test(s)) {
       return { op: 'read', lang };

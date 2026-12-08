@@ -46,6 +46,12 @@ describe('shopping list', () => {
       for (const q of ['What’s on the shopping list?', "what's on the grocery list", 'Read me the shopping list', 'what do we need from the store', 'What do we need to buy?']) {
         assert.deepEqual(read(q), { op: 'read', lang: 'en' }, q);
       }
+      // The list by its other names.
+      for (const q of ['add milk to the shopping cart', 'put eggs in the cart', 'add bread to my grocery basket', 'add rice to the shopping bag']) {
+        assert.equal(read(q)?.op, 'add', q);
+      }
+      assert.deepEqual(read('take milk out of the cart'), { op: 'remove', items: ['milk'], lang: 'en' });
+      assert.equal(read("what's in the shopping cart")?.op, 'read');
     });
 
     it('Cantonese and Mandarin', () => {
@@ -59,6 +65,11 @@ describe('shopping list', () => {
       assert.deepEqual(read('幫我 加 牛 奶 落 購 物 清 單 呀'), { op: 'add', items: ['牛奶'], lang: yue!.lang }, 'spaces from speech recognition');
       const remove = read('將牛奶由購物清單剔走');
       assert.deepEqual(remove && 'items' in remove ? [remove.op, remove.items] : null, ['remove', ['牛奶']]);
+      // 街市袋, 街市單, the receipt and the cart too; 街時代 is how speech recognition hears 街市袋.
+      for (const q of ['加牛奶到街市袋', '加牛奶入街時代', '加牛奶落收條', '加牛奶入街市單', '把牛奶加到购物车', '加牛奶落買餸單']) {
+        const got = read(q);
+        assert.deepEqual(got && 'items' in got ? [got.op, got.items] : null, ['add', ['牛奶']], q);
+      }
       for (const q of ['購物清單有咩？', '购物清单上有什么', '要買啲咩呀', '讀吓購物清單']) assert.equal(read(q)?.op, 'read', q);
     });
 
@@ -67,11 +78,14 @@ describe('shopping list', () => {
       assert.deepEqual(read('xóa sữa khỏi danh sách đi chợ'), { op: 'remove', items: ['sữa'], lang: 'vi' });
       assert.equal(read('Danh sách mua sắm có gì vậy?')?.op, 'read');
       assert.equal(read('cần mua gì')?.op, 'read');
+      assert.deepEqual(read('thêm sữa vào giỏ hàng'), { op: 'add', items: ['sữa'], lang: 'vi' });
+      assert.deepEqual(read('thêm trứng vào giỏ đi chợ'), { op: 'add', items: ['trứng'], lang: 'vi' });
+      assert.deepEqual(read('bỏ sữa khỏi giỏ hàng'), { op: 'remove', items: ['sữa'], lang: 'vi' });
     });
 
     it('nothing else', () => {
       for (const t of ['turn on the kitchen light', 'add 10 minutes', 'put the kids to bed', 'what is on the TV', 'tell Ethan to come down',
-        '開廚房燈', '加大音量', 'bật đèn bếp', 'what do we need', 'list', 'add to the list']) {
+        '開廚房燈', '加大音量', 'add the song to the queue', 'put the dishes in the basket', '加牛奶落咖啡', 'bật đèn bếp', 'what do we need', 'list', 'add to the list']) {
         assert.equal(read(t), null, t);
       }
     });
