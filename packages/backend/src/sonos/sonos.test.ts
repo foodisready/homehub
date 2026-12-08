@@ -797,6 +797,9 @@ describe('Sonos speakers', () => {
         ['播陳奕迅的十年', { op: 'play', what: '十年', by: '陳奕迅' }],
         // The room first, with no 喺 (from Chat, 2026-12-02): a speaker word or a room with a speaker.
         ['廚房喇叭唱沉默是金許冠傑', { op: 'play', what: '沉默是金許冠傑', room: '廚房喇叭', lang: 'yue' }],
+        // The room last, with no 喺, by its speaker word (2026-12-08).
+        ['唱李克勤總有你鼓勵廚房喇叭', { op: 'play', what: '李克勤總有你鼓勵', room: '廚房喇叭', lang: 'yue' }],
+        ['播沉默是金喺客廳音響', { op: 'play', what: '沉默是金', room: '客廳音響', lang: 'yue' }],
         ['廚房喇叭播沉默是金許冠傑張國榮', { op: 'play', what: '沉默是金許冠傑張國榮', room: '廚房喇叭' }],
         ['廚房播陳奕迅嘅歌', { op: 'play', what: '陳奕迅', kind: 'artist', room: '廚房' }],
         ['厨房音响播放十年', { op: 'play', what: '十年', room: '厨房音响', lang: 'zh' }],

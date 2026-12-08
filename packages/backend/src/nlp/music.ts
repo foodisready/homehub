@@ -150,6 +150,20 @@ function vietnameseWhat(raw: string): { what: string; kind?: MusicKind; by?: str
 }
 
 /**
+ * A room's name at the end of what was said, the shortest that is one (廚房 of 唱李克勤總有你鼓勵廚房), so a song's
+ * own words aren't taken: a room HomeHub knows by its word (ROOM_WORDS).
+ */
+function roomAtEnd(said: string): { room: string; rest: string } | null {
+  for (let k = 2; k <= 8 && k < said.length; k++) {
+    const c = said.slice(-k), w = fold(c).trim();
+    if (ROOM_WORDS.some(([re]) => new RegExp(`^(?:${re.source})$`).test(w))) {
+      return { room: c, rest: said.slice(0, -k) };
+    }
+  }
+  return null;
+}
+
+/**
  * What the message asks of the music, if anything. `room` is as said; it's checked against the speakers
  * later. rooms: false reads "play Live in Berlin" as all one title, for when Berlin isn't a speaker.
  */
@@ -174,6 +188,11 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
     // a speaker, so a song can't be cut in two.
     m = !rooms || room ? null : /^(.{1,12}?)(?=播放|播|唱(?!片)|槍|枪|放(?:首|一首|張|张|啲|些)|下一首|上一首|暫停|暂停|繼續|继续|音量)/.exec(s);
     if (m && (/(?:喇叭|音響|音响|揚聲器|扬声器|sonos|speaker)$/i.test(m[1].trim()) || speakerForRoom(m[1].trim()))) { room = m[1].trim(); s = s.slice(m[0].length); }
+    // The room last, with no 喺, named by its speaker word: 唱李克勤總有你鼓勵廚房喇叭 (2026-12-08). Only with 喇叭 or
+    // the like, which no song's title ends in.
+    m = !rooms || room ? null : /^((?:播放|播|唱(?!片)|槍|枪|放).+?)(喇叭|音響|音响|揚聲器|扬声器|sonos|speaker)(?:度|嗰度)?$/i.exec(s);
+    const before = m ? roomAtEnd(m[1].replace(/(?:喺|在)$/, '')) : null;
+    if (m && before) { room = `${before.room}${m[2]}`; s = before.rest.replace(/(?:喺|在)$/, ''); }
     s = s.trim();
     for (const [re, op] of ZH_CONTROLS) if (re.test(s)) return { op, lang, ...(room ? { room } : {}) };
     const vol = /^(?:音量|聲量|声量|(?:聲|声)音)(?:調|调|較|校|設|设|開|开)?(?:到|成|做|去)?(\d{1,3}|[一二兩两三四五六七八九十百〇零]+)(?:度|%)?$/.exec(s);
