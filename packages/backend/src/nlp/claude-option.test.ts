@@ -170,7 +170,7 @@ describe('Claude Haiku option', () => {
 
   it('the plan is offered only once this HomeHub knows its relay, which checks the code before it’s saved', async () => {
     const { setPlanChecker } = await import('../routes/ai');
-    assert.deepEqual((await send('GET', '')).body.plan, { offered: false, linked: false, hint: null, signingUp: false });
+    assert.deepEqual((await send('GET', '')).body.plan, { offered: false, linked: false, hint: null, signingUp: false, legal: null });
     assert.equal((await send('PUT', '', { mode: 'plan' })).body.code, 'NO_PLAN');
     relayOn();
     setPlanChecker(async (t) => (t === PLAN ? { plan: { active: true, month: '2026-12', requests: 3, costUsd: 0.01, capUsd: 1.5, billed: false } } : { problem: 'The HomeHub plan code isn’t recognized. Enter it again in Settings → AI.' }));
@@ -181,7 +181,7 @@ describe('Claude Haiku option', () => {
     assert.equal(choice.aiMode(), 'local');
     const r = await send('PUT', '', { planCode: PLAN, mode: 'plan' });
     assert.equal(r.body.mode, 'plan');
-    assert.deepEqual(r.body.plan, { offered: true, linked: true, hint: '…pppp', signingUp: false });
+    assert.deepEqual(r.body.plan, { offered: true, linked: true, hint: '…pppp', signingUp: false, legal: { terms: `${process.env.HOMEHUB_RELAY_URL}/terms`, privacy: `${process.env.HOMEHUB_RELAY_URL}/privacy` } });
     assert.ok(!JSON.stringify(r.body).includes(PLAN));
     assert.deepEqual((await send('GET', '/plan')).body, { active: true, month: '2026-12', requests: 3, costUsd: 0.01, capUsd: 1.5, billed: false });
   });
@@ -237,7 +237,7 @@ describe('Claude Haiku option', () => {
       const ready = await send('POST', '/plan/collect');
       assert.equal(ready.body.status, 'ready');
       assert.equal(ready.body.view.mode, 'plan');
-      assert.deepEqual(ready.body.view.plan, { offered: true, linked: true, hint: '…pppp', signingUp: false });
+      assert.deepEqual(ready.body.view.plan, { offered: true, linked: true, hint: '…pppp', signingUp: false, legal: { terms: `${process.env.HOMEHUB_RELAY_URL}/terms`, privacy: `${process.env.HOMEHUB_RELAY_URL}/privacy` } });
       assert.ok(!JSON.stringify(ready.body).includes(PLAN), 'the code is never shown');
       assert.equal(choice.planToken(), PLAN);
       assert.equal((await send('POST', '/plan/collect')).body.status, 'none', 'nothing more to collect');

@@ -57,7 +57,11 @@ function view() {
     keyHint: keyHint(claudeKey()),
     // The HomeHub plan: offered when this HomeHub knows the relay; linked once its code is entered.
     // signingUp: a sign-up link is waiting for payment; HomeHub collects the plan's code by itself once it's paid.
-    plan:    { offered: !!relayUrl(), linked: !!planToken(), hint: keyHint(planToken()), signingUp: !!pendingPlanLink() },
+    // legal: the plan's terms and privacy policy, on the relay.
+    plan:    {
+      offered: !!relayUrl(), linked: !!planToken(), hint: keyHint(planToken()), signingUp: !!pendingPlanLink(),
+      legal: relayUrl() ? { terms: `${relayUrl()}/terms`, privacy: `${relayUrl()}/privacy` } : null,
+    },
     model:   CLAUDE_MODEL,
     price:   PRICE_PER_MTOK,
     // problemNow: whether the last problem (and the messages this HomeHub answered for it) is still worth showing.

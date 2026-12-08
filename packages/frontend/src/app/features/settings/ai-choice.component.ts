@@ -11,7 +11,7 @@ interface AiView {
    * The HomeHub plan: offered once this HomeHub knows its relay; linked once its code is saved; signingUp while a
    * sign-up waits for payment (HomeHub collects the code by itself once it's paid).
    */
-  plan?: { offered: boolean; linked: boolean; hint: string | null; signingUp?: boolean };
+  plan?: { offered: boolean; linked: boolean; hint: string | null; signingUp?: boolean; legal?: { terms: string; privacy: string } | null };
   model: string;
   price: { input: number; output: number };
   usage: { month: string; requests: number; inputTokens: number; outputTokens: number; fallbacks: number; costUsd: number; lastError?: string; lastErrorAt?: string; problemNow?: boolean };
@@ -133,6 +133,10 @@ interface PlanUse { month: string; requests: number; costUsd: number; capUsd: nu
               <p class="hint">
                 Opens HomeHub's sign-up page: yearly or monthly, paid by card through Stripe. This HomeHub switches to
                 the plan by itself once it's paid.
+                @if (v.plan?.legal; as legal) {
+                  <a [href]="legal.terms" target="_blank" rel="noopener">Terms</a> ·
+                  <a [href]="legal.privacy" target="_blank" rel="noopener">Privacy</a>
+                }
               </p>
             } @else {
               <label for="plan-code">HomeHub plan code</label>
