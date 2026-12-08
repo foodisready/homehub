@@ -5,6 +5,7 @@ import {
   looksLikeKey, looksLikePlanToken, monthlyLimitUsd, overLimit, planToken, PRICE_PER_MTOK, relayUrl, removeClaudeKey,
   removePlanToken, setAiMode, setClaudeKey, setMonthlyLimit, setPlanToken,
 } from '../nlp/ai-choice';
+import { collectPlan, forgetPlanLink, pendingPlanLink, planPortal, startPlanLink, stopCollecting } from '../nlp/plan-signup';
 
 /**
  * Which AI understands what the rules don’t in Chat, mounted at /api/ai (admin only). The key is never sent
@@ -27,7 +28,11 @@ let verifyKey = async (key: string): Promise<string | null> => {
 export function setKeyVerifier(fn: typeof verifyKey): void { verifyKey = fn; }
 
 /** The plan's state at the relay, for this box's token: this month's use against its cap. */
-export interface PlanStatus { active: boolean; month: string; requests: number; costUsd: number; capUsd: number }
+export interface PlanStatus {
+  active: boolean; month: string; requests: number; costUsd: number; capUsd: number;
+  /** Paid through the sign-up page, so Stripe's billing page can change the card or cancel. */
+  billed: boolean;
+}
 
 /** Asks the relay about this token: its plan, or why it can't be used. Replaced in tests. */
 let checkPlan = async (token: string): Promise<{ plan: PlanStatus } | { problem: string }> => {
@@ -38,7 +43,7 @@ let checkPlan = async (token: string): Promise<{ plan: PlanStatus } | { problem:
     if (!r.ok) return { problem: claudeErrorText(r.status, await r.text().catch(() => ''), true) };
     const p = await r.json() as PlanStatus;
     if (!p.active) return { problem: claudeErrorText(403, '', true) };
-    return { plan: { active: true, month: String(p.month), requests: Number(p.requests) || 0, costUsd: Number(p.costUsd) || 0, capUsd: Number(p.capUsd) || 0 } };
+    return { plan: { active: true, month: String(p.month), requests: Number(p.requests) || 0, costUsd: Number(p.costUsd) || 0, capUsd: Number(p.capUsd) || 0, billed: p.billed === true } };
   } catch {
     return { problem: claudeErrorText(undefined, '', true) };
   }
@@ -51,7 +56,8 @@ function view() {
     mode:    aiMode(),
     keyHint: keyHint(claudeKey()),
     // The HomeHub plan: offered when this HomeHub knows the relay; linked once its code is entered.
-    plan:    { offered: !!relayUrl(), linked: !!planToken(), hint: keyHint(planToken()) },
+    // signingUp: a sign-up link is waiting for payment; HomeHub collects the plan's code by itself once it's paid.
+    plan:    { offered: !!relayUrl(), linked: !!planToken(), hint: keyHint(planToken()), signingUp: !!pendingPlanLink() },
     model:   CLAUDE_MODEL,
     price:   PRICE_PER_MTOK,
     // problemNow: whether the last problem (and the messages this HomeHub answered for it) is still worth showing.
@@ -120,6 +126,35 @@ aiRouter.get('/plan', async (_req: Request, res: Response) => {
   const checked = await checkPlan(token);
   if ('problem' in checked) return res.status(502).json({ error: checked.problem, code: 'PLAN_UNAVAILABLE' });
   res.json(checked.plan);
+});
+
+// POST /api/ai/plan/signup — a one-time sign-up link for the plan, for Settings to open
+aiRouter.post('/plan/signup', async (_req: Request, res: Response) => {
+  const r = await startPlanLink();
+  if ('problem' in r) return res.status(502).json({ error: r.problem, code: 'SIGNUP_UNAVAILABLE' });
+  res.json(r);
+});
+
+// POST /api/ai/plan/collect — is the sign-up paid? If so the plan's code is saved and the plan chosen
+aiRouter.post('/plan/collect', async (_req: Request, res: Response) => {
+  const status = await collectPlan();
+  res.json({ status, view: view() });
+});
+
+// DELETE /api/ai/plan/signup — stop waiting for a sign-up
+aiRouter.delete('/plan/signup', (_req: Request, res: Response) => {
+  forgetPlanLink();
+  stopCollecting();
+  res.json(view());
+});
+
+// POST /api/ai/plan/billing — Stripe's page for the card and cancelling
+aiRouter.post('/plan/billing', async (_req: Request, res: Response) => {
+  const token = planToken();
+  if (!token) return res.status(404).json({ error: 'No HomeHub plan code is saved.', code: 'NO_PLAN' });
+  const r = await planPortal(token);
+  if ('problem' in r) return res.status(502).json({ error: r.problem, code: 'BILLING_UNAVAILABLE' });
+  res.json(r);
 });
 
 // DELETE /api/ai/plan — forget the plan's code; with the plan chosen, this HomeHub's model answers from now on

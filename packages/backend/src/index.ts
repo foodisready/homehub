@@ -101,6 +101,7 @@ import { startReminders } from './family/reminders';
 import { thermostatsRouter } from './routes/thermostats';
 import { awayRouter } from './routes/away';
 import { aiRouter } from './routes/ai';
+import { startCollecting } from './nlp/plan-signup';
 import { startMatter, stopMatter } from './matter/service';
 import { noteRunningVersion } from './system/updater';
 import { initSocket } from './socket';
@@ -235,6 +236,7 @@ httpServer.listen(PORT, async () => {
   if (sharingOn()) void import('./matter/bridge/bridge').then((b) => b.startBridge());
   startHoneywell();          // read Honeywell thermostats on Total Connect Comfort each minute, once signed in
   startAlarmcom();           // read the alarm system from Alarm.com, once signed in
+  startCollecting();         // a HomeHub plan sign-up waiting for payment: collect its code once it's paid
   // Energy: HomeHub's running times, and each device's daily hours on, for estimates.
   void import('./energy/usage').then(({ startEnergy }) => startEnergy());
   // Thermostat history: samples every 5 minutes, outdoor temperatures hourly, once there's a thermostat.

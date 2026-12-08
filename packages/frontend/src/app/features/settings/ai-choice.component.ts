@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { SecretInputDirective } from '../../shared/secret-input/secret-input.directive';
@@ -7,8 +7,11 @@ type Mode = 'local' | 'claude' | 'plan';
 interface AiView {
   mode: Mode;
   keyHint: string | null;
-  /** The HomeHub plan: offered once this HomeHub knows its relay; linked once its code is entered. */
-  plan?: { offered: boolean; linked: boolean; hint: string | null };
+  /**
+   * The HomeHub plan: offered once this HomeHub knows its relay; linked once its code is saved; signingUp while a
+   * sign-up waits for payment (HomeHub collects the code by itself once it's paid).
+   */
+  plan?: { offered: boolean; linked: boolean; hint: string | null; signingUp?: boolean };
   model: string;
   price: { input: number; output: number };
   usage: { month: string; requests: number; inputTokens: number; outputTokens: number; fallbacks: number; costUsd: number; lastError?: string; lastErrorAt?: string; problemNow?: boolean };
@@ -16,11 +19,14 @@ interface AiView {
   overLimit: boolean;
 }
 
+/** How often this page asks whether a sign-up is paid (HomeHub itself also asks, every 15 seconds). */
+const COLLECT_EVERY_MS = 4000;
+
 /** How much of the plan's monthly share is used before Settings mentions it. */
 export const PLAN_NOTE_FROM = 0.75;
 
 /** This month's use of the HomeHub plan, from its relay. */
-interface PlanUse { month: string; requests: number; costUsd: number; capUsd: number }
+interface PlanUse { month: string; requests: number; costUsd: number; capUsd: number; billed?: boolean }
 
 /**
  * Settings → AI for Chat and voice: which model works out what the rules don't understand.
@@ -102,7 +108,32 @@ interface PlanUse { month: string; requests: number; costUsd: number; capUsd: nu
               </div>
               @if (planUse(); as u) {
                 @if (planNote(u); as note) { <p [class.warn]="note.usedUp" [class.hint]="!note.usedUp">{{ note.text }}</p> }
+                @if (u.billed) {
+                  <div class="row">
+                    <button class="btn-sm btn-ghost" type="button" (click)="openBilling()" [disabled]="busy()">Billing and cancelling</button>
+                  </div>
+                }
               }
+            } @else if (v.plan?.signingUp && !enteringCode()) {
+              <p class="hint">
+                Waiting for the payment. Once it's paid, this HomeHub switches to the plan by itself, even if you close
+                this page.
+              </p>
+              <div class="row">
+                <button class="btn-sm" type="button" (click)="startSignup()" [disabled]="busy()">Open the sign-up page again</button>
+                <button class="btn-sm btn-ghost" type="button" (click)="cancelSignup()" [disabled]="busy()">Stop waiting</button>
+              </div>
+            } @else if (!v.plan?.linked && !enteringCode()) {
+              <div class="row">
+                <button class="btn-sm btn-primary" type="button" (click)="startSignup()" [disabled]="busy()">
+                  {{ busy() ? 'Opening…' : 'Sign up for the plan' }}
+                </button>
+                <button class="btn-sm btn-ghost" type="button" (click)="enteringCode.set(true)" [disabled]="busy()">I have a plan code</button>
+              </div>
+              <p class="hint">
+                Opens HomeHub's sign-up page: yearly or monthly, paid by card through Stripe. This HomeHub switches to
+                the plan by itself once it's paid.
+              </p>
             } @else {
               <label for="plan-code">HomeHub plan code</label>
               <div class="row">
@@ -112,7 +143,7 @@ interface PlanUse { month: string; requests: number; costUsd: number; capUsd: nu
                 <button class="btn-sm" type="button" (click)="savePlan()" [disabled]="busy() || !planInput().trim()">
                   {{ busy() ? 'Checking…' : 'Save and use the plan' }}
                 </button>
-                @if (v.plan?.linked) { <button class="btn-sm btn-ghost" type="button" (click)="replacingPlan.set(false); planInput.set('')">Cancel</button> }
+                <button class="btn-sm btn-ghost" type="button" (click)="replacingPlan.set(false); enteringCode.set(false); planInput.set('')">Cancel</button>
               </div>
               <p class="hint">The code that came with the plan. HomeHub keeps it on this box and never shows it again.</p>
             }
@@ -226,7 +257,7 @@ interface PlanUse { month: string; requests: number; costUsd: number; capUsd: nu
     }
   `,
 })
-export class AiChoiceComponent implements OnInit {
+export class AiChoiceComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
 
   readonly view = signal<AiView | null>(null);
@@ -235,6 +266,10 @@ export class AiChoiceComponent implements OnInit {
   readonly keyInput = signal('');
   readonly planInput = signal('');
   readonly replacingPlan = signal(false);
+  /** Entering a plan code by hand (one made for this household), instead of signing up here. */
+  readonly enteringCode = signal(false);
+  /** While a sign-up waits for payment: asks every few seconds whether it's paid, so this page shows it at once. */
+  private collectTimer: ReturnType<typeof setInterval> | null = null;
   readonly planUse = signal<PlanUse | null>(null);
   /** Your own key, shown under Advanced when the plan is offered: open when it's in use or saved. */
   readonly advanced = signal(false);
@@ -251,6 +286,68 @@ export class AiChoiceComponent implements OnInit {
       next: (v) => this.set(v),
       error: (err: HttpErrorResponse) => this.loadError.set(err.error?.error ?? 'Could not load the AI setting'),
     });
+  }
+
+  ngOnDestroy(): void { this.stopCollecting(); }
+
+  /**
+   * Opens HomeHub's sign-up page for the plan. The tab is opened before asking HomeHub for the link, so the browser
+   * doesn't take it for a pop-up; without a tab (an app that can't open one), this page goes there instead.
+   */
+  startSignup(): void {
+    this.message.set('');
+    const tab = window.open('', '_blank');
+    this.busy.set(true);
+    this.http.post<{ url: string }>('/api/ai/plan/signup', {}).subscribe({
+      next: ({ url }) => {
+        this.busy.set(false);
+        if (tab) tab.location.href = url; else window.location.href = url;
+        this.http.get<AiView>('/api/ai').subscribe({ next: (v) => this.set(v) });
+      },
+      error: (err: HttpErrorResponse) => {
+        tab?.close();
+        this.busy.set(false);
+        this.show(err.error?.error ?? 'Could not open the sign-up page', true);
+      },
+    });
+  }
+
+  cancelSignup(): void {
+    this.busy.set(true);
+    this.http.delete<AiView>('/api/ai/plan/signup').subscribe({
+      next: (v) => { this.busy.set(false); this.set(v); },
+      error: () => this.busy.set(false),
+    });
+  }
+
+  /** Stripe's page for the card and cancelling, for a plan paid through the sign-up page. */
+  openBilling(): void {
+    const tab = window.open('', '_blank');
+    this.busy.set(true);
+    this.http.post<{ url: string }>('/api/ai/plan/billing', {}).subscribe({
+      next: ({ url }) => { this.busy.set(false); if (tab) tab.location.href = url; else window.location.href = url; },
+      error: (err: HttpErrorResponse) => { tab?.close(); this.busy.set(false); this.show(err.error?.error ?? 'Could not open the billing page', true); },
+    });
+  }
+
+  private collect(): void {
+    this.http.post<{ status: string; view: AiView }>('/api/ai/plan/collect', {}).subscribe({
+      next: ({ status, view }) => {
+        if (status === 'ready') {
+          this.choice.set('plan');
+          this.set(view);
+          this.show('You’re on the HomeHub plan. Claude Haiku answers from now on.');
+        } else if (status === 'gone' || status === 'none') {
+          this.set(view);
+          if (status === 'gone') this.show('That sign-up link has expired. Select Sign up for the plan to start again.', true);
+        }
+      },
+    });
+  }
+
+  private stopCollecting(): void {
+    if (this.collectTimer) clearInterval(this.collectTimer);
+    this.collectTimer = null;
   }
 
   choose(mode: Mode): void {
@@ -368,6 +465,12 @@ export class AiChoiceComponent implements OnInit {
 
   private set(v: AiView): void {
     this.view.set(v);
+    if (v.plan?.signingUp && !v.plan.linked) {
+      this.choice.set('plan');
+      this.collectTimer ??= setInterval(() => this.collect(), COLLECT_EVERY_MS);
+    } else {
+      this.stopCollecting();
+    }
     // Keep Claude, or the plan, ticked while its key or code is being entered.
     if (!(this.choice() === 'claude' && !v.keyHint) && !(this.choice() === 'plan' && !v.plan?.linked)) this.choice.set(v.mode);
     if (v.plan?.linked) {

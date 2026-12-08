@@ -123,7 +123,7 @@ describe('Claude Haiku option', () => {
     anthropic.form = { action: 'on', target: 'Porch light', scene: null, minutes: null, lang: 'en' };
     ollama.requests = [];
     switched.length = 0;
-    db.prepare("DELETE FROM settings WHERE key IN ('ai_choice', 'anthropic_api_key', 'ai_usage', 'homehub_plan_key')").run();
+    db.prepare("DELETE FROM settings WHERE key IN ('ai_choice', 'anthropic_api_key', 'ai_usage', 'homehub_plan_key', 'homehub_plan_link_key')").run();
   });
 
   const send = async (method: string, url: string, body?: unknown, role = 'admin') => {
@@ -170,10 +170,10 @@ describe('Claude Haiku option', () => {
 
   it('the plan is offered only once this HomeHub knows its relay, which checks the code before it’s saved', async () => {
     const { setPlanChecker } = await import('../routes/ai');
-    assert.deepEqual((await send('GET', '')).body.plan, { offered: false, linked: false, hint: null });
+    assert.deepEqual((await send('GET', '')).body.plan, { offered: false, linked: false, hint: null, signingUp: false });
     assert.equal((await send('PUT', '', { mode: 'plan' })).body.code, 'NO_PLAN');
     relayOn();
-    setPlanChecker(async (t) => (t === PLAN ? { plan: { active: true, month: '2026-12', requests: 3, costUsd: 0.01, capUsd: 1.5 } } : { problem: 'The HomeHub plan code isn’t recognized. Enter it again in Settings → AI.' }));
+    setPlanChecker(async (t) => (t === PLAN ? { plan: { active: true, month: '2026-12', requests: 3, costUsd: 0.01, capUsd: 1.5, billed: false } } : { problem: 'The HomeHub plan code isn’t recognized. Enter it again in Settings → AI.' }));
     assert.equal((await send('PUT', '', { mode: 'plan' })).body.code, 'NO_PLAN', 'no code yet');
     assert.equal((await send('PUT', '', { planCode: 'sk-ant-nope' })).status, 400);
     const bad = await send('PUT', '', { planCode: 'hhp_' + 'q'.repeat(43), mode: 'plan' });
@@ -181,9 +181,9 @@ describe('Claude Haiku option', () => {
     assert.equal(choice.aiMode(), 'local');
     const r = await send('PUT', '', { planCode: PLAN, mode: 'plan' });
     assert.equal(r.body.mode, 'plan');
-    assert.deepEqual(r.body.plan, { offered: true, linked: true, hint: '…pppp' });
+    assert.deepEqual(r.body.plan, { offered: true, linked: true, hint: '…pppp', signingUp: false });
     assert.ok(!JSON.stringify(r.body).includes(PLAN));
-    assert.deepEqual((await send('GET', '/plan')).body, { active: true, month: '2026-12', requests: 3, costUsd: 0.01, capUsd: 1.5 });
+    assert.deepEqual((await send('GET', '/plan')).body, { active: true, month: '2026-12', requests: 3, costUsd: 0.01, capUsd: 1.5, billed: false });
   });
 
   it('with the plan: Claude is asked through the relay with the plan’s code, never the own key', async () => {
@@ -207,6 +207,81 @@ describe('Claude Haiku option', () => {
     assert.ok(ollama.requests.length > 0, 'the Pi’s model took over');
     assert.match(r.response, /Porch light/);
     assert.match(usage().lastError ?? '', /This month’s HomeHub plan use is reached/);
+  });
+
+  it('signing up: a link from the relay, then the plan’s code collected once it’s paid, and the plan chosen', async () => {
+    const signup = await import('./plan-signup');
+    relayOn();
+    const relay = process.env.HOMEHUB_RELAY_URL!;
+    const calls: { path: string; body?: unknown; token?: string }[] = [];
+    let paid = false;
+    signup.setRelayCall(async (path, init) => {
+      calls.push({ path, body: init.body, token: init.token });
+      if (path === '/v1/link') return { status: 200, body: { linkId: 'link-1', claim: 'claim-secret', url: `${relay}/link/link-1`, expiresAt: new Date(Date.now() + 86_400_000).toISOString() } };
+      if (path === '/v1/link/claim') return paid ? { status: 200, body: { status: 'ready', token: PLAN } } : { status: 202, body: { status: 'waiting' } };
+      if (path === '/v1/plan/portal') return { status: 200, body: { url: 'https://billing.stripe.com/p/session/test_1' } };
+      return { status: 404, body: {} };
+    });
+    try {
+      const started = await send('POST', '/plan/signup');
+      assert.deepEqual(started.body, { url: `${relay}/link/link-1` });
+      assert.ok(!JSON.stringify(started.body).includes('claim-secret'), 'the claim secret stays on this HomeHub');
+      assert.equal((await send('GET', '')).body.plan.signingUp, true);
+
+      const waiting = await send('POST', '/plan/collect');
+      assert.equal(waiting.body.status, 'waiting');
+      assert.equal(waiting.body.view.mode, 'local');
+      assert.deepEqual(calls[1], { path: '/v1/link/claim', body: { linkId: 'link-1', claim: 'claim-secret' }, token: undefined });
+
+      paid = true;
+      const ready = await send('POST', '/plan/collect');
+      assert.equal(ready.body.status, 'ready');
+      assert.equal(ready.body.view.mode, 'plan');
+      assert.deepEqual(ready.body.view.plan, { offered: true, linked: true, hint: '…pppp', signingUp: false });
+      assert.ok(!JSON.stringify(ready.body).includes(PLAN), 'the code is never shown');
+      assert.equal(choice.planToken(), PLAN);
+      assert.equal((await send('POST', '/plan/collect')).body.status, 'none', 'nothing more to collect');
+
+      const billing = await send('POST', '/plan/billing');
+      assert.equal(billing.body.url, 'https://billing.stripe.com/p/session/test_1');
+      assert.equal(calls.at(-1)!.token, PLAN);
+    } finally {
+      signup.stopCollecting();
+    }
+  });
+
+  it('signing up: a sign-up address that isn’t the relay’s, a link that’s gone, and stopping', async () => {
+    const signup = await import('./plan-signup');
+    relayOn();
+    let claimStatus = 410;
+    signup.setRelayCall(async (path) => path === '/v1/link'
+      ? { status: 200, body: { linkId: 'l', claim: 'c', url: 'https://pay.example.com/steal', expiresAt: new Date(Date.now() + 86_400_000).toISOString() } }
+      : { status: claimStatus, body: {} });
+    try {
+      const r = await send('POST', '/plan/signup');
+      assert.equal(r.status, 502);
+      assert.equal(r.body.code, 'SIGNUP_UNAVAILABLE');
+      assert.equal(signup.pendingPlanLink(), null, 'nothing kept');
+
+      signup.setRelayCall(async (path) => path === '/v1/link'
+        ? { status: 200, body: { linkId: 'l', claim: 'c', url: `${process.env.HOMEHUB_RELAY_URL}/link/l`, expiresAt: new Date(Date.now() + 86_400_000).toISOString() } }
+        : { status: claimStatus, body: {} });
+      await send('POST', '/plan/signup');
+      assert.equal((await send('POST', '/plan/collect')).body.status, 'gone', 'collected elsewhere or expired');
+      assert.equal(signup.pendingPlanLink(), null);
+
+      await send('POST', '/plan/signup');
+      claimStatus = 202;
+      assert.equal((await send('DELETE', '/plan/signup')).body.plan.signingUp, false);
+      assert.equal(choice.aiMode(), 'local');
+
+      signup.setRelayCall(async () => ({ status: 503, body: {} }));
+      assert.match((await send('POST', '/plan/signup')).body.error, /isn’t open yet/);
+      delete process.env.HOMEHUB_RELAY_URL;
+      assert.match((await send('POST', '/plan/signup')).body.error, /isn’t offered/);
+    } finally {
+      signup.stopCollecting();
+    }
   });
 
   it('removing the plan’s code goes back to this HomeHub; removing the own key leaves the plan', async () => {
