@@ -1,4 +1,5 @@
 import express, { Router, Request, Response } from 'express';
+import { linkOldItems } from '../family/products';
 import { logger } from '../logger';
 import {
   BackupError, createBackup, deleteBackup, importBackup, listBackups, readFull, readMasked, restoreBackup, saveEdited,
@@ -163,6 +164,8 @@ backupsRouter.post('/:name/restore', (req: Request, res: Response) => {
     logger.info({ name: String(req.params.name), ...result }, 'JSON backup restored');
     notifyScheduler();
     refreshDevices().catch((err) => logger.warn({ err }, 'Device refresh after restore failed'));
+    // An older backup's trip items: matched to products.
+    try { linkOldItems(); } catch (err) { logger.warn({ err }, 'Matching shopping items to products failed'); }
     res.json(result);
   } catch (err) { fail(res, err); }
 });

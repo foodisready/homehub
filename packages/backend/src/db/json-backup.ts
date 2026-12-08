@@ -42,6 +42,9 @@ export const BACKUP_TABLES = [
   'wave_gestures',
   // The shopping list, and the trips that record what was spent and bought.
   'shopping_items',
+  // What's bought, whatever it's called, and every name it goes by (family/products.ts).
+  'shopping_products',
+  'shopping_product_names',
   'shopping_trips',
   'shopping_trip_items',
 ] as const;
@@ -99,8 +102,8 @@ function filePath(name: string): string {
   return path.join(backupDir(), name);
 }
 
-const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' ? 'floor_id' : table === 'wave_gestures' ? 'sensor_id' : 'id');
-/** The order rows are written in; a floor's pins and a wave sensor's gestures have no id of their own. */
+const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' ? 'floor_id' : table === 'wave_gestures' ? 'sensor_id' : table === 'shopping_product_names' ? 'name_key' : 'id');
+/** The order rows are written in; a floor's pins, a wave sensor's gestures and a product's names have no id of their own. */
 const orderOf = (table: string) => (table === 'floor_pins' ? 'floor_id, room' : table === 'wave_gestures' ? 'sensor_id, gesture' : pkOf(table));
 
 function columns(db: Database.Database, table: string): Set<string> {

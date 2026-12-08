@@ -20,6 +20,7 @@ import type { ActionTaken } from '../nlp/nlp.service';
 import { emitShopping } from '../socket';
 import { dayKey } from './checkin';
 import { langOf, spokenName } from './page';
+import { hintOf, learnListName, productFor, unitOf, type ProductHint, type Unit } from './products';
 
 // ── What's kept ─────────────────────────────────────────────────
 
@@ -28,7 +29,14 @@ export const CATEGORIES = ['produce', 'meat', 'dairy', 'bakery', 'pantry', 'froz
 export type Category = typeof CATEGORIES[number];
 
 export interface ShoppingItem { id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null }
-export interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null }
+export interface TripItem {
+  name: string; priceCents: number | null; quantity: number | null; category: Category | null;
+  /** The product it is (family/products.ts); null for savings and fees. */
+  productId?: number | null;
+  unit?: Unit | null;
+}
+/** An item as sent to be saved: what the receipt said it is, and the list item it was. */
+interface NewTripItem extends TripItem { hint?: ProductHint | null; listItemId?: number | null }
 export interface Trip {
   id: number; day: string; store: string | null; totalCents: number; taxCents: number | null;
   source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[];
@@ -36,7 +44,7 @@ export interface Trip {
 export interface NewTrip {
   day: string; store: string | null; totalCents: number; taxCents?: number | null; source: 'typed' | 'receipt';
   /** What was bought; left out, the list items in `bought`, without prices. */
-  items?: TripItem[];
+  items?: NewTripItem[];
   /** List items bought on this trip: they come off the list. */
   bought?: number[];
 }
@@ -184,7 +192,7 @@ const cents = (v: unknown, what: string, allowNegative = false): number => {
   return n;
 };
 
-function tripItems(items: unknown): TripItem[] {
+function tripItems(items: unknown): NewTripItem[] {
   if (!Array.isArray(items)) throw new ShoppingError('items must be a list.');
   if (items.length > LIMITS.tripItems) throw new ShoppingError(`A trip can have ${LIMITS.tripItems} items.`);
   return items.map((raw) => {
@@ -198,6 +206,9 @@ function tripItems(items: unknown): TripItem[] {
       priceCents: i['priceCents'] === null || i['priceCents'] === undefined || i['priceCents'] === '' ? null : cents(i['priceCents'], `${name}’s price`, true),
       quantity: quantity !== null && Number.isFinite(quantity) && quantity > 0 && quantity < 10_000 ? quantity : null,
       category,
+      unit: unitOf(i['unit']),
+      hint: hintOf(i['product']),
+      listItemId: Number.isInteger(i['listItemId']) ? (i['listItemId'] as number) : null,
     };
   });
 }
@@ -215,13 +226,20 @@ export function saveTrip(trip: NewTrip, who: string): Trip {
   const onList = bought.length
     ? db.prepare(`SELECT * FROM shopping_items WHERE id IN (${bought.map(() => '?').join(',')})`).all(...bought) as ItemRow[]
     : [];
-  const items = trip.items !== undefined ? tripItems(trip.items) : onList.map((r) => ({ name: r.name, priceCents: null, quantity: null, category: null }));
+  const items: NewTripItem[] = trip.items !== undefined ? tripItems(trip.items) : onList.map((r) => ({ name: r.name, priceCents: null, quantity: null, category: null }));
   const by = byWho(who);
   const id = db.transaction(() => {
     const tripId = Number(db.prepare('INSERT INTO shopping_trips (day, store, total_cents, tax_cents, source, added_by) VALUES (?, ?, ?, ?, ?, ?)')
       .run(trip.day, store, totalCents, taxCents, source, by).lastInsertRowid);
-    const add = db.prepare('INSERT INTO shopping_trip_items (trip_id, name, price_cents, quantity, category) VALUES (?, ?, ?, ?, ?)');
-    for (const i of items) add.run(tripId, i.name, i.priceCents, i.quantity, i.category);
+    const add = db.prepare('INSERT INTO shopping_trip_items (trip_id, name, price_cents, quantity, category, product_id, unit) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    const listName = new Map(onList.map((r) => [r.id, r.name]));
+    for (const i of items) {
+      const productId = productFor({ name: i.name, priceCents: i.priceCents, category: i.category, hint: i.hint });
+      add.run(tripId, i.name, i.priceCents, i.quantity, i.category, productId, i.unit ?? null);
+      // The receipt's line was this list item, and the household agreed it was bought: the list's word is another name for it.
+      const said = i.listItemId !== null && i.listItemId !== undefined ? listName.get(i.listItemId) : undefined;
+      if (productId !== null && said) learnListName(productId, said);
+    }
     const del = db.prepare('DELETE FROM shopping_items WHERE id = ?');
     for (const r of onList) del.run(r.id);
     return tripId;
@@ -232,7 +250,7 @@ export function saveTrip(trip: NewTrip, who: string): Trip {
 }
 
 interface TripRow { id: number; day: string; store: string | null; total_cents: number; tax_cents: number | null; source: 'typed' | 'receipt'; added_by: string | null }
-interface TripItemRow { trip_id: number; name: string; price_cents: number | null; quantity: number | null; category: string | null }
+interface TripItemRow { trip_id: number; name: string; price_cents: number | null; quantity: number | null; category: string | null; product_id: number | null; unit: string | null }
 
 function withItems(rows: TripRow[]): Trip[] {
   if (!rows.length) return [];
@@ -243,6 +261,7 @@ function withItems(rows: TripRow[]): Trip[] {
     items: items.filter((i) => i.trip_id === r.id).map((i) => ({
       name: i.name, priceCents: i.price_cents, quantity: i.quantity,
       category: CATEGORIES.includes(i.category as Category) ? (i.category as Category) : null,
+      productId: i.product_id, unit: unitOf(i.unit),
     })),
   }));
 }

@@ -4,6 +4,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SocketService } from '../../core/socket/socket.service';
 import { DoneShoppingComponent, type ShoppingItem } from './done-shopping.component';
+import { ItemSheetComponent } from './item-sheet.component';
 import { CATEGORY_NAME, ago, dayName, money, monthName, shiftMonth, today, typedItems, type Category } from './shopping-logic';
 
 interface View {
@@ -12,7 +13,7 @@ interface View {
   stores: string[];
   receipts: { canRead: boolean; plan: boolean; privacy: string | null };
 }
-interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null }
+interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
 interface Trip { id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[] }
 interface Spending {
   month: string; totalCents: number; trips: Trip[];
@@ -32,7 +33,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent],
+  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -112,6 +113,8 @@ const TAB_KEY = 'homehub.shopping.tab';
     .trip small { color: var(--text-muted); font-size: 0.78rem; }
     .trip-items { list-style: none; margin: 0 0 0.75rem; padding: 0.6rem 0.75rem; background: var(--bg); border-radius: 8px; font-size: 0.86rem; }
     .trip-items li { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.15rem 0; }
+    .item-link { background: none; border: none; padding: 0; color: var(--text); text-align: left; font: inherit; text-decoration: underline dotted var(--text-muted); text-underline-offset: 3px; }
+    .item-link:hover { color: var(--accent); }
     .trip-items li span:last-child { font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
     .trip-foot { display: flex; justify-content: space-between; align-items: center; margin: -0.25rem 0 0.75rem; }
     .trip-foot button { font-size: 0.8rem; padding: 0.3rem 0.7rem; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text-muted); }
@@ -229,7 +232,14 @@ const TAB_KEY = 'homehub.shopping.tab';
                       @if (t.items.length) {
                         <ul class="trip-items">
                           @for (i of t.items; track $index) {
-                            <li><span class="cap">{{ i.name }}</span><span>{{ i.priceCents === null ? '' : money(i.priceCents) }}</span></li>
+                            <li>
+                              @if (i.productId) {
+                                <button type="button" class="item-link cap" (click)="sheetFor.set(i.productId)" [attr.aria-label]="'About ' + i.name">{{ i.name }}</button>
+                              } @else {
+                                <span class="cap">{{ i.name }}</span>
+                              }
+                              <span>{{ i.priceCents === null ? '' : money(i.priceCents) }}</span>
+                            </li>
                           }
                           @if (t.taxCents) { <li><span>Tax</span><span>{{ money(t.taxCents) }}</span></li> }
                         </ul>
@@ -288,6 +298,9 @@ const TAB_KEY = 'homehub.shopping.tab';
       <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead"
         [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null)" (saved)="saved($event)" />
     }
+    @if (sheetFor(); as pid) {
+      <app-item-sheet [productId]="pid" (closed)="sheetFor.set(null)" (changed)="loadSpending()" />
+    }
   `,
 })
 export class ShoppingComponent implements OnInit, OnDestroy {
@@ -308,6 +321,8 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   readonly done = signal<'choose' | 'photos' | 'typed' | null>(null);
   readonly renaming = signal<number | null>(null);
   readonly openTrip = signal<number | null>(null);
+  /** The item sheet, open for this product. */
+  readonly sheetFor = signal<number | null>(null);
   readonly confirmDelete = signal<number | null>(null);
   typed = '';
 

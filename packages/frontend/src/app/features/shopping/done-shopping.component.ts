@@ -6,10 +6,16 @@ import { CATEGORY_NAME, money, moneyInput, parseMoney, photoSize, receiptCheck, 
 
 export interface ShoppingItem { id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null }
 
-interface Line { name: string; price: string; quantity: number | null; category: Category }
+/** What the receipt said a line is (the backend's family/products.ts): kept while its name is as read. */
+interface ProductHint { slug: string; yue: string | null; zh: string | null; vi: string | null; keepsDays: number | null }
+interface Line {
+  name: string; price: string; quantity: number | null; category: Category;
+  /** As read, so a renamed line is matched by its new name instead. */
+  readName?: string; product?: ProductHint | null; unit?: string | null; listItemId?: number | null;
+}
 interface Draft {
   store: string | null; day: string | null; totalCents: number | null; taxCents: number | null;
-  items: { name: string; priceCents: number; quantity: number | null; category: Category; listItemId: number | null }[];
+  items: { name: string; priceCents: number; quantity: number | null; category: Category; listItemId: number | null; product: ProductHint | null; unit: string | null }[];
   bought: number[];
 }
 interface Photo { url: string; data: string; type: string; bytes: number }
@@ -373,7 +379,10 @@ export class DoneShoppingComponent {
         this.day = d.day ?? today();
         this.total = moneyInput(d.totalCents);
         this.tax = moneyInput(d.taxCents);
-        this.lines.set(d.items.map((i) => ({ name: i.name, price: moneyInput(i.priceCents), quantity: i.quantity, category: i.category })));
+        this.lines.set(d.items.map((i) => ({
+          name: i.name, price: moneyInput(i.priceCents), quantity: i.quantity, category: i.category,
+          readName: i.name, product: i.product ?? null, unit: i.unit ?? null, listItemId: i.listItemId,
+        })));
         // What the receipt shows was bought, and what's already in the cart.
         this.clearIds.set(new Set([...d.bought, ...this.tickedIds()]));
         this.step.set('review');
@@ -410,7 +419,11 @@ export class DoneShoppingComponent {
       const priceCents = parseMoney(l.price, true);
       if (!l.name.trim()) { this.error.set('Each item needs a name.'); return; }
       if (priceCents === null) { this.error.set(`${l.name}’s price isn’t an amount.`); return; }
-      items.push({ name: l.name.trim(), priceCents, quantity: l.quantity, category: l.category });
+      const name = l.name.trim();
+      // A line renamed in the check is a different thing: found by its new name.
+      const asRead = name === l.readName?.trim();
+      items.push({ name, priceCents, quantity: l.quantity, category: l.category, unit: l.unit ?? null,
+        product: asRead ? l.product ?? null : null, listItemId: l.listItemId ?? null });
     }
     this.post({ day: this.day, store: this.store.trim() || null, totalCents, taxCents: tax, source: 'receipt', items, bought: [...this.clearIds()] });
   }

@@ -10,6 +10,7 @@
 import { aiMode, anthropicOptions, CLAUDE_MODEL, claudeErrorText, explainKey, overLimit, recordClaudeFailure, recordClaudeUse } from '../nlp/ai-choice';
 import { logger } from '../logger';
 import { dayKey } from './checkin';
+import { hintOf, unitOf, type ProductHint, type Unit } from './products';
 import { CATEGORIES, cleanName, listItems, type Category } from './shopping';
 
 export class ReceiptError extends Error {
@@ -17,7 +18,12 @@ export class ReceiptError extends Error {
 }
 
 export interface Photo { data: string; type: string }
-export interface ReceiptLine { name: string; priceCents: number; quantity: number | null; category: Category; listItemId: number | null }
+export interface ReceiptLine {
+  name: string; priceCents: number; quantity: number | null; category: Category; listItemId: number | null;
+  /** What the thing is, whatever the receipt calls it (family/products.ts); null for savings and fees. */
+  product: ProductHint | null;
+  unit: Unit | null;
+}
 export interface ReceiptDraft {
   store: string | null;
   day: string | null;
@@ -63,13 +69,15 @@ export function checkPhotos(raw: unknown): Photo[] {
   });
 }
 
-const SYSTEM = `You read shopping receipts for a household's spending records. The photos are of one receipt, in order from top to bottom; where they overlap, count each line once.
+export const RECEIPT_SYSTEM = `You read shopping receipts for a household's spending records. The photos are of one receipt, in order from top to bottom; where they overlap, count each line once.
 
 Fill in:
 - store: the shop's name as people say it ("Kroger", "Costco", "H Mart"), or null.
 - date: the day of the purchase as YYYY-MM-DD, or null if it isn't printed.
 - total: the amount paid, after tax and savings. tax: the sales tax, or null.
 - items: every item bought, in the receipt's order. name: what it is in plain everyday words, short, with the brand only when it matters, spelling out the receipt's abbreviations ("KRO 2% MLK GL" is "Milk, 2%, gallon"; "PRVT SEL CHKN THGH" is "Chicken thighs"). Write a name in the language the receipt prints it in. price: what was paid for that line, after any discount printed for it; a discount or coupon that can't be tied to one item is its own line named "Savings", with a negative price. quantity: how many or how much, when printed, else null. category: produce (fruit, vegetables, herbs), meat (meat, poultry, fish, seafood, tofu), dairy (milk, cheese, yogurt, eggs, butter), bakery (bread, cakes), pantry (rice, noodles, flour, sauces, oil, canned and dried food, spices), frozen, snacks (snacks, sweets, drinks, coffee, tea), household (cleaning, paper goods, kitchen and home things), personal (toiletries, medicine, baby and pet things), other (deposits, bag fees, anything else).
+- product: what the thing is, so the same thing is known whatever each shop calls it. slug: plain English, singular, lower case, no brand, size, weight or packaging, but keeping what makes it a different thing ("milk" for 2% or whole milk in any size; "oat milk" isn't "milk"; "chicken thigh"; "bok choy"; "jasmine rice"; "soy sauce"). yue: its everyday name in Cantonese, in traditional characters (牛奶, 白菜, 豉油). zh: in Mandarin, in simplified characters (牛奶, 白菜, 酱油). vi: in Vietnamese (sữa, cải thìa, nước tương). keeps_days: for fresh food, about how many days it keeps once bought, stored as people usually store it (leafy greens 4, herbs 5, tofu 5, fresh fish 2, fresh meat 3, berries 4, bananas 5, milk 10, yogurt 14, eggs 28, bread 5, hard cheese 30); null for food that keeps (frozen, canned, dried, rice, noodles, sauces, snacks) and for anything that isn't food. product is null for a line that isn't a thing bought: savings, deposits, bag fees, a line printed only as a department.
+- unit: "lb", "kg" or "oz" when it was sold by weight, "each" when by count, else null.
 - list_item_id: when a line is clearly the same thing as an item on the household's shopping list (given below), that item's id; else null. Never the same id twice.
 - is_receipt: false if the photos aren't a shopping receipt, or are too blurred or cut off to read; then leave items empty.
 
@@ -80,7 +88,7 @@ Reading the lines:
 
 Leave out the subtotal, tax and total lines, payments, change, card numbers, member or loyalty numbers, barcodes, and any person's name, phone number or address. Don't guess a price you can't read: leave that item out.`;
 
-const SCHEMA = {
+export const RECEIPT_SCHEMA = {
   type: 'object',
   properties: {
     is_receipt: { type: 'boolean' },
@@ -98,8 +106,26 @@ const SCHEMA = {
           quantity: { type: ['number', 'null'] },
           category: { type: 'string', enum: [...CATEGORIES] },
           list_item_id: { type: ['integer', 'null'] },
+          product: {
+            anyOf: [
+              { type: 'null' },
+              {
+                type: 'object',
+                properties: {
+                  slug: { type: 'string' },
+                  yue: { type: ['string', 'null'] },
+                  zh: { type: ['string', 'null'] },
+                  vi: { type: ['string', 'null'] },
+                  keeps_days: { type: ['integer', 'null'] },
+                },
+                required: ['slug', 'yue', 'zh', 'vi', 'keeps_days'],
+                additionalProperties: false,
+              },
+            ],
+          },
+          unit: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['lb', 'kg', 'oz', 'each'] }] },
         },
-        required: ['name', 'price', 'quantity', 'category', 'list_item_id'],
+        required: ['name', 'price', 'quantity', 'category', 'list_item_id', 'product', 'unit'],
         additionalProperties: false,
       },
     },
@@ -140,7 +166,7 @@ export async function readReceipt(photos: Photo[], who: string, opts: { client?:
       model: CLAUDE_MODEL,
       // Haiku 5.5 thinks first (about 2,000 tokens for 30 lines), then writes out every line.
       max_tokens: 16_000,
-      system: SYSTEM,
+      system: RECEIPT_SYSTEM,
       messages: [{
         role: 'user',
         content: [
@@ -148,7 +174,7 @@ export async function readReceipt(photos: Photo[], who: string, opts: { client?:
           { type: 'text', text: ask },
         ],
       }],
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: RECEIPT_SCHEMA } },
     });
   } catch (err) {
     const e = err as { status?: number; message?: string };
@@ -166,6 +192,13 @@ export async function readReceipt(photos: Photo[], who: string, opts: { client?:
   const draft = draftFrom(got, list.map((i) => i.id), now);
   logger.info({ ms: Date.now() - t0, photos: photos.length, items: draft.items.length, bought: draft.bought.length }, 'Receipt read');
   return draft;
+}
+
+/** Claude's product for a line, as products.ts takes it: keeps_days is keepsDays there. */
+function productHint(raw: unknown): ProductHint | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  return hintOf({ slug: o['slug'], yue: o['yue'], zh: o['zh'], vi: o['vi'], keepsDays: o['keeps_days'] });
 }
 
 /** What Claude read, checked: only real list ids, each once; a sensible day; amounts in cents. */
@@ -188,6 +221,8 @@ export function draftFrom(got: Record<string, unknown>, listIds: number[], now =
       quantity: i['quantity'] !== null && Number.isFinite(q) && q > 0 && q < 10_000 ? q : null,
       category: CATEGORIES.includes(i['category'] as Category) ? (i['category'] as Category) : 'other',
       listItemId,
+      product: productHint(i['product']),
+      unit: unitOf(i['unit']),
     });
   }
   if (!items.length) throw new ReceiptError('not_receipt');

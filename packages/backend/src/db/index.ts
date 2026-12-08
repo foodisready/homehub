@@ -868,5 +868,36 @@ function migrate(db: Database.Database): void {
       category     TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_shopping_trip_items_trip ON shopping_trip_items(trip_id);
+    -- What the household buys, whatever it's called (family/products.ts). slug: plain English, singular, lower
+    -- case ("milk", "bok choy"). keeps_days: fresh food's days once bought; null keeps. fixed: the household
+    -- edited it, so receipts no longer change it.
+    CREATE TABLE IF NOT EXISTS shopping_products (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug          TEXT    NOT NULL UNIQUE,
+      name_en       TEXT    NOT NULL,
+      name_yue      TEXT,
+      name_zh       TEXT,
+      name_vi       TEXT,
+      category      TEXT,
+      keeps_days    INTEGER,
+      remind        TEXT    NOT NULL DEFAULT 'yes' CHECK (remind IN ('yes', 'never')),
+      snooze_until  TEXT,
+      fixed         INTEGER NOT NULL DEFAULT 0
+    );
+    -- Every name a product has been read or said by (sameKey of it), so what people say finds it.
+    -- source: 'receipt', 'list', 'claude' or 'household'.
+    CREATE TABLE IF NOT EXISTS shopping_product_names (
+      name_key    TEXT    PRIMARY KEY,
+      product_id  INTEGER NOT NULL REFERENCES shopping_products(id) ON DELETE CASCADE,
+      source      TEXT    NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_shopping_product_names_product ON shopping_product_names(product_id);
   `);
+  // A trip's item: which product it is, its unit ('lb', 'kg', 'oz', 'each'), and, for fresh food, when it was
+  // used up or thrown out (wasted = 1).
+  try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN product_id INTEGER REFERENCES shopping_products(id) ON DELETE SET NULL'); } catch {}
+  try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN unit TEXT'); } catch {}
+  try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN used_at TEXT'); } catch {}
+  try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN wasted INTEGER'); } catch {}
+  db.exec('CREATE INDEX IF NOT EXISTS idx_shopping_trip_items_product ON shopping_trip_items(product_id)');
 }

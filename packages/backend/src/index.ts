@@ -262,7 +262,12 @@ httpServer.listen(PORT, async () => {
   startCheckins();           // tell the family when there's no sign of someone by their check time
   startReminders();          // spoken reminders, said by the voice bridge
   startSos();                // says a call for help again every few minutes until someone is on it
+  // Trip items from before products, or from an older backup: matched to what they are, once.
+  const linkProducts = () => void import('./family/products').then(({ linkOldItems }) => linkOldItems())
+    .catch((err) => logger.warn({ err }, 'Matching shopping items to products failed'));
+  linkProducts();
   whenCopied(() => {         // as after a restore by hand
+    linkProducts();
     notifyScheduler();
     refreshDevices().catch((err) => logger.warn({ err }, 'Device refresh after backup sync failed'));
   });

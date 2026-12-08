@@ -884,6 +884,10 @@ Reading receipts needs Claude: the HomeHub plan or your own Claude key. Each rec
 
 **Spending** shows a month's total and trips, with the months before as bars (tap one to see it), what was spent at each shop, and, from receipts, what was spent on each kind of thing, with tax and trips without a receipt shown apart. Tap a trip to see its items; **Delete** removes a trip recorded by mistake. **Add a receipt** and **Add a trip** record one afterwards. Amounts are in US dollars.
 
+HomeHub knows each thing you buy whatever the shop calls it: "Milk, 2%, gallon" at one shop and "Whole milk" at another are both milk, and so is 牛奶 on the list. When Claude reads a receipt, it also gives each thing's everyday name in Cantonese, Mandarin and Vietnamese, and, for fresh food, about how many days it keeps. When a receipt line is something on the list, the list's word becomes another name for it: write 豉油 on the list, buy "Soy sauce", and HomeHub knows 豉油 is soy sauce from then on.
+
+Tap an item in a trip to see it: its names, its kind, how long it keeps, and how often it's bought. **Edit** fixes any of them, and your change stays: later receipts don't change it back. Leave the days empty for things that keep, such as rice or soap. If HomeHub took one thing for two (say "Tofu" and "Bean curd"), choose the other under **Same as another item?** and **Make one**.
+
 The list and trips are in the daily backup.
 
 ## Scenes

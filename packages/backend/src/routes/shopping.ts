@@ -4,6 +4,7 @@ import {
   tickItem, usualItems,
 } from '../family/shopping';
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
+import { getProduct, listProducts, mergeProducts, productHistory, updateProduct, type ProductChange } from '../family/products';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 
 /**
@@ -94,6 +95,37 @@ shoppingRouter.post('/trips', (req: Request, res: Response) => {
       bought: Array.isArray(b['bought']) ? (b['bought'] as number[]) : [],
     }, who(req));
     res.status(201).json({ trip, ...view() });
+  } catch (err) { bad(res, err); }
+});
+
+// GET /api/shopping/products: everything bought, by name, for the item sheet's "Same as…".
+shoppingRouter.get('/products', (_req: Request, res: Response) => {
+  res.json({ products: listProducts().map((p) => ({ id: p.id, name: p.name })) });
+});
+
+// GET /api/shopping/products/:id: the item sheet.
+shoppingRouter.get('/products/:id', (req: Request, res: Response) => {
+  const p = getProduct(id(req));
+  if (!p) return res.status(404).json({ error: 'That item isn’t known.', code: 'NOT_FOUND' });
+  res.json({ product: p, history: productHistory(p.id) });
+});
+
+// PATCH /api/shopping/products/:id { name?, yue?, zh?, vi?, category?, keepsDays?, remind? }
+shoppingRouter.patch('/products/:id', (req: Request, res: Response) => {
+  try {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const change: ProductChange = {};
+    for (const k of ['name', 'yue', 'zh', 'vi', 'category', 'keepsDays', 'remind'] as const) if (k in b) (change as Record<string, unknown>)[k] = b[k];
+    const p = updateProduct(id(req), change);
+    res.json({ product: p, history: productHistory(p.id) });
+  } catch (err) { bad(res, err); }
+});
+
+// POST /api/shopping/products/:id/merge { into }: "this is the same as…".
+shoppingRouter.post('/products/:id/merge', (req: Request, res: Response) => {
+  try {
+    const p = mergeProducts(id(req), Number((req.body as { into?: unknown })?.into));
+    res.json({ product: p, history: productHistory(p.id) });
   } catch (err) { bad(res, err); }
 });
 

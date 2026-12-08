@@ -16,6 +16,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'homehub-shopping-test-'));
 let db: Database.Database;
 let s: typeof import('./shopping');
 let r: typeof import('./receipts');
+let p: typeof import('./products');
 
 const names = () => s.listItems().map((i) => i.name);
 
@@ -25,11 +26,12 @@ describe('shopping list', () => {
     db = (await import('../db')).getDb();
     s = await import('./shopping');
     r = await import('./receipts');
+    p = await import('./products');
     db.prepare("INSERT INTO users (name, password_hash, role) VALUES ('jeff@example.com', 'x', 'admin')").run();
   });
   after(() => { db.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
   beforeEach(() => {
-    db.exec('DELETE FROM shopping_items; DELETE FROM shopping_trip_items; DELETE FROM shopping_trips;');
+    db.exec('DELETE FROM shopping_items; DELETE FROM shopping_trip_items; DELETE FROM shopping_trips; DELETE FROM shopping_product_names; DELETE FROM shopping_products;');
     r.forgetReceiptAsks();
   });
 
@@ -188,6 +190,86 @@ describe('shopping list', () => {
     });
   });
 
+  describe('products', () => {
+    const milk = { slug: 'milk', yue: '牛奶', zh: '牛奶', vi: 'Sữa', keepsDays: 10 };
+    const receipt = (day: string, items: Record<string, unknown>[], bought: number[] = []) =>
+      s.saveTrip({ day, store: 'Kroger', totalCents: 1000, source: 'receipt', bought,
+        items: items.map((i) => ({ priceCents: 399, quantity: null, category: 'dairy', ...i })) as never }, 'user:1');
+
+    it('knows a thing whatever each receipt calls it, and by its names in each language', () => {
+      const a = receipt('2026-12-01', [{ name: 'Milk, 2%, gallon', product: milk, unit: 'each' }]);
+      const b = receipt('2026-12-05', [{ name: 'Whole milk', product: { ...milk, yue: null, keepsDays: 7 } }]);
+      const id = a.items[0].productId;
+      assert.ok(id);
+      assert.equal(b.items[0].productId, id);
+      assert.equal(a.items[0].unit, 'each');
+      for (const said of ['牛奶', 'milk', 'Milks', 'Sữa', 'sua', 'Whole milk', 'MILK, 2%, GALLON']) assert.equal(p.findProduct(said)?.id, id, said);
+      const m = p.getProduct(id!)!;
+      assert.deepEqual([m.name, m.yue, m.vi, m.category, m.keepsDays, m.fixed], ['Milk', '牛奶', 'Sữa', 'dairy', 10, false], 'the first receipt’s fridge life stays');
+      assert.equal(p.findProduct('oat milk'), null);
+      assert.deepEqual(p.productHistory(id!), { trips: 2, lastDay: '2026-12-05', lastStore: 'Kroger' });
+    });
+
+    it('learns the list’s word for a thing, only when it was agreed bought', () => {
+      s.addItems(['豉油', '腐乳'], 'user:1');
+      const [soy, furu] = s.listItems();
+      receipt('2026-12-01', [
+        { name: 'Soy sauce, Lee Kum Kee', category: 'pantry', listItemId: soy.id, product: { slug: 'soy sauce', yue: '生抽', zh: '酱油', vi: 'nước tương', keepsDays: null } },
+        { name: 'Fermented bean curd', category: 'pantry', listItemId: furu.id, product: { slug: 'fermented bean curd', yue: null, zh: null, vi: null, keepsDays: null } },
+      ], [soy.id]);
+      assert.equal(p.findProduct('豉油')?.slug, 'soy sauce');
+      assert.equal(p.findProduct('腐乳'), null, 'the household didn’t tick it off');
+    });
+
+    it('savings and fees aren’t things; a typed trip finds things by name', () => {
+      const t = receipt('2026-12-01', [
+        { name: 'Milk', product: milk },
+        { name: 'Savings', priceCents: -100, category: 'other', product: null },
+        { name: 'Bag fee', priceCents: 10, category: 'other', product: null },
+        { name: 'GROCERY', priceCents: 250, category: 'other', product: null },
+        { name: 'Dragon fruit', category: 'produce', product: null },
+      ]);
+      assert.deepEqual(t.items.map((i) => i.productId === null), [false, true, true, true, false], 'a line the household added still counts');
+      assert.equal(p.findProduct('dragon fruit')?.name, 'Dragon fruit');
+      s.addItems(['牛奶', 'Bok choy'], 'user:1');
+      const typed = s.saveTrip({ day: '2026-12-03', store: null, totalCents: 500, source: 'typed', bought: s.listItems().map((i) => i.id) }, 'user:1');
+      assert.equal(typed.items[0].productId, t.items[0].productId);
+      assert.equal(p.getProduct(typed.items[1].productId!)?.name, 'Bok choy');
+    });
+
+    it('the household’s changes stay, and two things can be made one', () => {
+      const a = receipt('2026-12-01', [{ name: 'Milk, 2%, gallon', product: null }]);
+      const b = receipt('2026-12-02', [{ name: 'Milk', product: milk }]);
+      const [old, now] = [a.items[0].productId!, b.items[0].productId!];
+      assert.notEqual(old, now);
+      p.updateProduct(now, { keepsDays: 7, yue: '鮮奶' });
+      receipt('2026-12-03', [{ name: 'Milk', product: { ...milk, keepsDays: 12 } }]);
+      assert.equal(p.getProduct(now)!.keepsDays, 7);
+      assert.equal(p.findProduct('鮮奶')?.id, now);
+      assert.throws(() => p.updateProduct(now, { keepsDays: 0 }), s.ShoppingError);
+      assert.throws(() => p.updateProduct(now, { name: ' ' }), s.ShoppingError);
+      const merged = p.mergeProducts(old, now);
+      assert.equal(merged.id, now);
+      assert.equal(p.getProduct(old), null);
+      assert.equal(s.getTrip(a.id)!.items[0].productId, now);
+      assert.equal(receipt('2026-12-04', [{ name: 'Milk, 2%, gallon', product: null }]).items[0].productId, now, 'its old name finds it');
+      assert.throws(() => p.mergeProducts(now, now), s.ShoppingError);
+    });
+
+    it('matches trips saved before products, once', () => {
+      const t = s.saveTrip({ day: '2026-11-29', store: 'Kroger', totalCents: 500, source: 'receipt', items: [] }, 'user:1');
+      const add = db.prepare('INSERT INTO shopping_trip_items (trip_id, name, price_cents, category) VALUES (?, ?, ?, ?)');
+      add.run(t.id, 'Tofu', 249, 'meat'); add.run(t.id, 'Savings', -100, 'other'); add.run(t.id, 'Bottle deposit', 10, 'other');
+      assert.equal(p.linkOldItems(), 1);
+      assert.equal(p.linkOldItems(), 0);
+      assert.deepEqual(s.getTrip(t.id)!.items.map((i) => i.productId !== null), [true, false, false]);
+      const tofu = s.getTrip(t.id)!.items[0].productId!;
+      const later = receipt('2026-12-06', [{ name: 'Tofu', category: 'meat', product: { slug: 'firm tofu', yue: '硬豆腐', zh: '老豆腐', vi: 'Đậu phụ', keepsDays: 5 } }]);
+      assert.equal(later.items[0].productId, tofu, 'found by the old receipt’s word');
+      assert.deepEqual([p.getProduct(tofu)!.name, p.getProduct(tofu)!.slug, p.getProduct(tofu)!.keepsDays], ['Firm tofu', 'firm tofu', 5], 'and named as the new receipt says');
+    });
+  });
+
   describe('receipts', () => {
     const photo = { data: Buffer.from('not really a jpeg').toString('base64'), type: 'image/jpeg' };
 
@@ -221,6 +303,13 @@ describe('shopping list', () => {
         ['Milk, 2%, gallon', 399, 'dairy', 1], ['Eggs', 449, 'dairy', null], ['Chicken thighs', 1200, 'other', null], ['Savings', -100, 'other', null],
       ]);
       assert.deepEqual(d.bought, [1]);
+      const one = (item: Record<string, unknown>) => r.draftFrom({ is_receipt: true, items: [{ name: 'Tofu', price: 2.49, category: 'meat', ...item }] }, [], now).items[0];
+      assert.deepEqual(one({ product: { slug: ' Tofu ', yue: '豆腐', zh: '豆腐', vi: 'Đậu phụ', keeps_days: 5 }, unit: 'each' }),
+        { name: 'Tofu', priceCents: 249, quantity: null, category: 'meat', listItemId: null, product: { slug: 'tofu', yue: '豆腐', zh: '豆腐', vi: 'Đậu phụ', keepsDays: 5 }, unit: 'each' });
+      assert.deepEqual(one({ product: { slug: 'tofu', yue: '', zh: null, vi: 7, keeps_days: 4000 }, unit: 'stone' }).product, { slug: 'tofu', yue: null, zh: null, vi: null, keepsDays: null }, 'only sensible names and days');
+      assert.equal(one({ unit: 'stone' }).unit, null);
+      assert.equal(one({ product: { slug: '  ', yue: '豆腐' } }).product, null, 'a product needs its slug');
+      assert.equal(one({ product: null }).product, null);
       assert.equal(r.draftFrom({ is_receipt: true, date: '2031-01-01', items: [{ name: 'x', price: 1 }] }, [], now).day, null, 'not a day still to come');
       assert.equal(r.draftFrom({ is_receipt: true, date: '2019-01-01', items: [{ name: 'x', price: 1 }] }, [], now).day, null, 'a misread year');
       assert.throws(() => r.draftFrom({ is_receipt: false, items: [] }, [], now), (e: unknown) => (e as { reason: string }).reason === 'not_receipt');
@@ -244,6 +333,7 @@ describe('shopping list', () => {
       assert.equal(sent.messages[0].content[0].source.data, photo.data);
       assert.match(sent.messages[0].content[1].text, /"name":"Eggs"/);
       assert.equal(sent.output_config.format.type, 'json_schema');
+      assert.deepEqual(sent.output_config.format.schema.properties.items.items.required, ['name', 'price', 'quantity', 'category', 'list_item_id', 'product', 'unit']);
       await assert.rejects(r.readReceipt([photo], 'user:1'), (e: unknown) => (e as { reason: string }).reason === 'no_claude');
     });
 
