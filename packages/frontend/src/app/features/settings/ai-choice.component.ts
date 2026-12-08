@@ -11,10 +11,13 @@ interface AiView {
   plan?: { offered: boolean; linked: boolean; hint: string | null };
   model: string;
   price: { input: number; output: number };
-  usage: { month: string; requests: number; inputTokens: number; outputTokens: number; fallbacks: number; costUsd: number; lastError?: string; lastErrorAt?: string };
+  usage: { month: string; requests: number; inputTokens: number; outputTokens: number; fallbacks: number; costUsd: number; lastError?: string; lastErrorAt?: string; problemNow?: boolean };
   monthlyLimitUsd: number | null;
   overLimit: boolean;
 }
+
+/** How much of the plan's monthly share is used before Settings mentions it. */
+export const PLAN_NOTE_FROM = 0.75;
 
 /** This month's use of the HomeHub plan, from its relay. */
 interface PlanUse { month: string; requests: number; costUsd: number; capUsd: number }
@@ -98,7 +101,7 @@ interface PlanUse { month: string; requests: number; costUsd: number; capUsd: nu
                 <button class="btn-sm btn-ghost" type="button" (click)="removePlan()" [disabled]="busy()">Remove</button>
               </div>
               @if (planUse(); as u) {
-                <p class="hint">This month: {{ u.requests }} {{ u.requests === 1 ? 'request' : 'requests' }} to Claude, {{ share(u) }} of the plan's monthly use.</p>
+                @if (planNote(u); as note) { <p [class.warn]="note.usedUp" [class.hint]="!note.usedUp">{{ note.text }}</p> }
               }
             } @else {
               <label for="plan-code">HomeHub plan code</label>
@@ -209,11 +212,11 @@ interface PlanUse { month: string; requests: number; costUsd: number; capUsd: nu
         <div class="usage">
           This month: <strong>{{ v.usage.requests }}</strong> {{ v.usage.requests === 1 ? 'request' : 'requests' }} to Claude,
           about <strong>{{ dollars(v.usage.costUsd) }}</strong>{{ v.monthlyLimitUsd !== null ? ' of your ' + dollars(v.monthlyLimitUsd) + ' limit' : '' }}.
-          @if (v.usage.fallbacks) { {{ v.usage.fallbacks }} {{ v.usage.fallbacks === 1 ? 'message was' : 'messages were' }} answered by this HomeHub because Claude couldn't be reached. }
+          @if (v.usage.fallbacks && v.usage.problemNow) { {{ v.usage.fallbacks }} {{ v.usage.fallbacks === 1 ? 'message was' : 'messages were' }} answered by this HomeHub because Claude couldn't be reached. }
           @if (v.overLimit && v.mode === 'claude') {
             <p class="warn">This month's limit is reached, so this HomeHub answers until {{ nextMonth() }}.</p>
           }
-          @if (v.usage.lastError && v.mode === 'claude') {
+          @if (v.usage.lastError && v.usage.problemNow && v.mode === 'claude') {
             <p class="warn">Last problem{{ v.usage.lastErrorAt ? ' (' + when(v.usage.lastErrorAt) + ')' : '' }}: {{ v.usage.lastError }}</p>
           }
         </div>
@@ -283,11 +286,16 @@ export class AiChoiceComponent implements OnInit {
     });
   }
 
-  /** This month's use as a share of the plan's, not in dollars: the plan's price is what the household pays. */
-  share(u: PlanUse): string {
-    if (!u.capUsd) return 'none';
-    const pct = (u.costUsd / u.capUsd) * 100;
-    return pct < 1 ? 'under 1%' : `${Math.min(100, Math.round(pct))}%`;
+  /**
+   * The plan's use, only once it matters: nothing below PLAN_NOTE_FROM of the month's share, so a flat-price plan
+   * doesn't come with a meter to worry about; then that most of it is used, or all of it.
+   */
+  planNote(u: PlanUse): { text: string; usedUp: boolean } | null {
+    if (!u.capUsd) return null;
+    const used = u.costUsd / u.capUsd;
+    if (used >= 1) return { usedUp: true, text: `This month's share is used up, so this HomeHub answers until ${this.nextMonth()}.` };
+    if (used >= PLAN_NOTE_FROM) return { usedUp: false, text: `Most of this month's share is used. Once it runs out, this HomeHub answers until ${this.nextMonth()}.` };
+    return null;
   }
 
   saveKey(): void {

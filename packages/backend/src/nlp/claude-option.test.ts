@@ -379,6 +379,20 @@ describe('Claude Haiku option', () => {
     assert.equal(u.lastError, 'Couldn’t reach Anthropic.');
   });
 
+  it('a problem is shown only while it lasts: within a day, and until Claude answers again', () => {
+    const at = new Date('2026-12-05T18:20:00Z');
+    choice.recordClaudeFailure('Couldn’t reach Anthropic.', at);
+    assert.equal(choice.problemNow(choice.aiUsage(at), new Date(at.getTime() + 60_000)), true);
+    assert.equal(choice.problemNow(choice.aiUsage(at), new Date(at.getTime() + choice.PROBLEM_SHOWN_MS + 1)), false, 'a day later');
+    choice.recordClaudeUse(1000, 50, new Date(at.getTime() + 120_000));
+    const u = choice.aiUsage(at);
+    assert.equal(u.lastError, 'Couldn’t reach Anthropic.', 'kept, for the record');
+    assert.equal(choice.problemNow(u, new Date(at.getTime() + 180_000)), false, 'Claude answered since');
+    choice.recordClaudeFailure('Couldn’t reach Anthropic.', new Date(at.getTime() + 240_000));
+    assert.equal(choice.problemNow(choice.aiUsage(at), new Date(at.getTime() + 300_000)), true, 'a new problem after that');
+    assert.equal(choice.problemNow({}), false);
+  });
+
   it('chat with Claude merges repeated turns and reports API errors with their status', async () => {
     const seen: any[] = [];
     const client = { messages: { create: async (b: any) => { seen.push(structuredClone(b)); return message([{ type: 'text', text: 'ok' }]); } } };

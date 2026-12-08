@@ -1137,14 +1137,14 @@ With Claude Haiku, you can set up reminders and check-ins by typing in Chat, in 
 
 With the model on this HomeHub, Chat can't set up reminders or check-ins or look up Activity, and says to use the Family and Activity pages instead.
 
-To use the HomeHub plan: select **HomeHub plan: Claude Haiku**, enter the plan code that came with it (it starts with `hhp_`), and select **Save and use the plan**. HomeHub checks the code before saving it, and never shows it again. The card shows this month's requests and how much of the plan's monthly use they are. **Remove** forgets the code and goes back to this HomeHub.
+To use the HomeHub plan: select **HomeHub plan: Claude Haiku**, enter the plan code that came with it (it starts with `hhp_`), and select **Save and use the plan**. HomeHub checks the code before saving it, and never shows it again. The plan's price is fixed, so the card doesn't count its use: it only says so once most of this month's share is used (three quarters), and when it's used up, after which this HomeHub answers until the 1st. **Remove** forgets the code and goes back to this HomeHub.
 
 To use Claude Haiku with your own key:
 
 1. Make an API key at [console.anthropic.com](https://console.anthropic.com/settings/keys), and set a monthly spending limit there, such as $5.
 2. In **Settings → AI for Chat and voice**, select **Claude Haiku**, paste the key, and select **Save and use Claude**. HomeHub checks the key with Anthropic before saving it, and never shows it again.
 
-**What it costs:** about $0.0003 for each message Claude handles. Most messages never reach it, because HomeHub's rules answer them. A busy household spends a few cents a month. The card shows this month's requests and an estimate of the cost. Your Anthropic account shows the exact amount.
+**What it costs:** about $0.0003 for each message Claude handles. Most messages never reach it, because HomeHub's rules answer them. A busy household spends a few cents a month. The card shows this month's requests and an estimate of the cost. Your Anthropic account shows the exact amount. If Claude can't be reached, the card says why and how many messages this HomeHub answered instead, until Claude answers again or for a day at most.
 
 **Monthly limit:** under the saved key, select **Set a limit** and enter an amount from $0.10 to $100. Once this month's estimate reaches it, the model on this HomeHub answers until the 1st of next month, and the card says so. Set a spending limit in your Anthropic account too: HomeHub's figure is an estimate, and Anthropic's limit is exact.
 

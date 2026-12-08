@@ -133,6 +133,22 @@ export interface AiUsage {
   fallbacks:    number;
   lastError?:   string;
   lastErrorAt?: string;
+  /** When Claude last answered, so a problem it has answered since is known to be over. */
+  lastOkAt?:    string;
+}
+
+/** How long a problem is shown, unless Claude has answered since. */
+export const PROBLEM_SHOWN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Whether the last problem is still worth telling the household about: from the last day, with no answer from Claude
+ * since. An old problem that has fixed itself only makes them think something is broken.
+ */
+export function problemNow(u: Pick<AiUsage, 'lastError' | 'lastErrorAt' | 'lastOkAt'>, now = new Date()): boolean {
+  if (!u.lastError || !u.lastErrorAt) return false;
+  const at = Date.parse(u.lastErrorAt);
+  if (!Number.isFinite(at) || now.getTime() - at > PROBLEM_SHOWN_MS) return false;
+  return !u.lastOkAt || Date.parse(u.lastOkAt) < at;
 }
 
 function monthOf(now: Date): string {
@@ -149,13 +165,15 @@ export function aiUsage(now = new Date()): AiUsage {
   const month = monthOf(now);
   const u = read<AiUsage>(AI_USAGE_KEY);
   const fresh: AiUsage = { month, requests: 0, inputTokens: 0, outputTokens: 0, fallbacks: 0 };
-  if (!u || u.month !== month) return { ...fresh, ...(u?.lastError ? { lastError: u.lastError, lastErrorAt: u.lastErrorAt } : {}) };
+  if (!u || u.month !== month) {
+    return { ...fresh, ...(u?.lastError ? { lastError: u.lastError, lastErrorAt: u.lastErrorAt } : {}), ...(u?.lastOkAt ? { lastOkAt: u.lastOkAt } : {}) };
+  }
   return { ...fresh, ...u };
 }
 
 export function recordClaudeUse(inputTokens: number, outputTokens: number, now = new Date()): void {
   const u = aiUsage(now);
-  write(AI_USAGE_KEY, { ...u, requests: u.requests + 1, inputTokens: u.inputTokens + inputTokens, outputTokens: u.outputTokens + outputTokens });
+  write(AI_USAGE_KEY, { ...u, requests: u.requests + 1, inputTokens: u.inputTokens + inputTokens, outputTokens: u.outputTokens + outputTokens, lastOkAt: now.toISOString() });
 }
 
 /** Claude couldn't answer, so this HomeHub's model did. */

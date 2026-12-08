@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { requireAdmin } from '../middleware/auth';
 import {
-  aiMode, aiUsage, CLAUDE_MODEL, claudeErrorText, claudeKey, clearClaudeError, costUsd, keyHint, LIMIT_RANGE,
+  aiMode, aiUsage, problemNow, CLAUDE_MODEL, claudeErrorText, claudeKey, clearClaudeError, costUsd, keyHint, LIMIT_RANGE,
   looksLikeKey, looksLikePlanToken, monthlyLimitUsd, overLimit, planToken, PRICE_PER_MTOK, relayUrl, removeClaudeKey,
   removePlanToken, setAiMode, setClaudeKey, setMonthlyLimit, setPlanToken,
 } from '../nlp/ai-choice';
@@ -54,7 +54,8 @@ function view() {
     plan:    { offered: !!relayUrl(), linked: !!planToken(), hint: keyHint(planToken()) },
     model:   CLAUDE_MODEL,
     price:   PRICE_PER_MTOK,
-    usage:   { ...usage, costUsd: costUsd(usage) },
+    // problemNow: whether the last problem (and the messages this HomeHub answered for it) is still worth showing.
+    usage:   { ...usage, costUsd: costUsd(usage), problemNow: problemNow(usage) },
     monthlyLimitUsd: monthlyLimitUsd(),
     overLimit:       overLimit(),
   };
