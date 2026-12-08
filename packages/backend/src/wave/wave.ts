@@ -112,8 +112,8 @@ export async function runGesture(sensorId: number, gesture: Gesture, now = new D
 
 // ── Listening to each sensor ────────────────────────────────────
 
-/** The sensor's web server pings every few seconds: this long with nothing means the link is gone. */
-const IDLE_MS = 45_000;
+/** The sensor's web server pings every 10 s: this long with nothing (two missed pings and a bit) means the link is gone. */
+const IDLE_MS = 25_000;
 const FIRST_RETRY_MS = 2_000;
 const MOST_RETRY_MS = 60_000;
 
