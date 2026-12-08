@@ -1702,17 +1702,20 @@ class ReplyCacheTest(unittest.TestCase):
         url = speak('好，開咗。', '127.0.0.1', 'yue')
         self.assertEqual(yue.said, ['好，開咗。'], 'made once')
         # 16 kHz 16-bit: the words' bytes, half a sample each, plus the half second lead-in.
-        self.assertAlmostEqual(speak.seconds(url), len('好，開咗。'.encode()) * 100 / 2 / 16000 + 0.5, places=3)
+        self.assertAlmostEqual(speak.seconds(url), len('好，開咗。'.encode()) * 100 / 2 / 16000 + 0.5 + 0.4, places=3)
 
-    def test_each_reply_starts_with_half_a_second_of_silence(self):
-        # From the Pi, 2026-11-21: on Ava 開咗啊亮燈 was heard as 啊亮燈, its first words lost.
+    def test_each_reply_starts_with_half_a_second_of_silence_and_ends_with_some(self):
+        # From the Pi, 2026-11-21: on Ava 開咗啊亮燈 was heard as 啊亮燈, its first words lost. And 2026-12-08: the
+        # Voice PE played 熄咗廚房枱面燈 without 燈, stopping a little before the end of what it was given.
         import wave
         speak = self.speak_fn({'en': CountingVoice(), 'yue': CountingVoice()})
         for url in (speak('開咗啊亮燈。', '127.0.0.1', 'yue'), speak('開咗啊亮燈。', '127.0.0.1', 'yue')):
             with wave.open(str(self.server.dir / url.rsplit('/', 1)[1]), 'rb') as r:
                 frames = r.readframes(r.getnframes())
             self.assertEqual(frames[:16000], b'\0' * 16000, 'half a second at 16 kHz, 16-bit')
-            self.assertEqual(frames[16000:], '開咗啊亮燈。'.encode() * 100, 'then the reply, whole')
+            said = '開咗啊亮燈。'.encode() * 100
+            self.assertEqual(frames[16000:16000 + len(said)], said, 'then the reply, whole')
+            self.assertEqual(frames[16000 + len(said):], b'\0' * 12800, 'then 0.4 s of silence')
         # The kept copy is as the voice made it, so it isn't given a second lead-in when reused.
         kept = next((self.tmp / 'cache').glob('*.wav'))
         with wave.open(str(kept), 'rb') as r:
@@ -1740,7 +1743,8 @@ class ReplyCacheTest(unittest.TestCase):
                 samples = np.concatenate([fr.to_ndarray().ravel() for fr in f.decode(audio=0)])
             self.assertTrue(np.all(samples[:20000] == 0), 'starts with the half second of silence')
             self.assertGreater(np.abs(samples[24000:]).max(), 0, 'then the reply')
-            self.assertAlmostEqual(len(samples) / 48000, 0.5 + len('Office lamp is off.'.encode()) * 100 / 2 / 16000, delta=0.05)
+            self.assertTrue(np.all(samples[-int(48000 * 0.35):] == 0), 'and ends with silence, so the speaker plays the last word')
+            self.assertAlmostEqual(len(samples) / 48000, 0.5 + len('Office lamp is off.'.encode()) * 100 / 2 / 16000 + 0.4, delta=0.05)
         self.assertEqual(list(self.server.dir.glob('*.wav')), [], 'the WAV served copies are replaced, not left behind')
         self.assertEqual(len(list((self.tmp / 'cache').glob('*.wav'))), 1, 'the kept reply stays WAV')
 

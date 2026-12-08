@@ -144,17 +144,20 @@ class ReplyCache:
 # Silence before each reply. A phone running Ava starts playing before its sound is ready, and the
 # first words were lost: 開咗啊亮燈 heard as 啊亮燈 (2026-11-21). Half a second covers them.
 LEAD_IN_S = 0.5
+# And after it. The Voice PE stops a little before the end of what it's given, so a reply ending on its last
+# sound lost it: 熄咗廚房枱面燈 played without 燈 (2026-12-08), though the file had it all.
+TAIL_S = 0.4
 
 
-def lead_in(path: Path, seconds: float = LEAD_IN_S) -> None:
-    """`path`, a WAV file, with `seconds` of silence put in front. Left as it is if it can't be read."""
+def lead_in(path: Path, seconds: float = LEAD_IN_S, after: float = TAIL_S) -> None:
+    """`path`, a WAV file, with `seconds` of silence put in front and `after` at the end. Left as it is if it can't be read."""
     try:
         with wave.open(str(path), 'rb') as r:
             params, frames = r.getparams(), r.readframes(r.getnframes())
-        silence = b'\0' * (int(params.framerate * seconds) * params.sampwidth * params.nchannels)
+        frame = params.sampwidth * params.nchannels
         with wave.open(str(path), 'wb') as w:
             w.setparams(params)
-            w.writeframes(silence + frames)
+            w.writeframes(b'\0' * (int(params.framerate * seconds) * frame) + frames + b'\0' * (int(params.framerate * after) * frame))
     except (OSError, EOFError, wave.Error) as e:
         log.warning('reply played without its lead-in: %s', e)
 
