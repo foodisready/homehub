@@ -7,11 +7,17 @@ interface Idea {
   id: string; en: string; yue: string; zh: string; vi: string;
   uses: { productId: number; name: string; daysLeft: number | null }[];
   missing: string[];
+  /** Times the family made it lately; a favourite once made often. */
+  made: number;
+  favourite: boolean;
+  /** Today's "We made it", to undo. */
+  madeToday: number | null;
 }
 
 /**
  * Tonight's dinner: two or three everyday dishes that use what's in the kitchen, what needs eating first above
  * all, from HomeHub's own recipe book. What a dish still needs goes on the list in one tap. Shows only with an idea.
+ * "We made it" teaches it what the family likes: those come first, marked ♥.
  */
 @Component({
   selector: 'app-dinner-ideas',
@@ -32,6 +38,11 @@ interface Idea {
     .uses b { color: #f59e0b; font-weight: 500; }
     .needs button { background: none; border: none; color: var(--accent); padding: 0.2rem 0.3rem; font-size: 0.8rem; }
     .added { color: var(--green); }
+    .fav { color: #e11d48; font-size: 0.78rem; font-weight: 500; white-space: nowrap; }
+    .made { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.15rem; font-size: 0.8rem; }
+    .made button { min-height: 32px; padding: 0.2rem 0.6rem; border-radius: 6px; border: 1px solid var(--border); background: none; color: var(--text); font-size: 0.8rem; }
+    .made .done { color: var(--green); }
+    .made .undo { border: none; color: var(--accent); padding: 0.2rem 0.3rem; }
   `],
   template: `
     @if (ideas().length) {
@@ -40,7 +51,8 @@ interface Idea {
         <ul>
           @for (d of ideas(); track d.id) {
             <li>
-              <span class="dish">{{ d.en }} <span class="other" lang="zh-Hant">· {{ d.yue }}</span> <span class="other" lang="vi">· {{ d.vi }}</span></span>
+              <span class="dish">{{ d.en }} <span class="other" lang="zh-Hant">· {{ d.yue }}</span> <span class="other" lang="vi">· {{ d.vi }}</span>
+                @if (d.favourite) { <span class="fav" [title]="'Made ' + d.made + ' times lately'"> ♥ family favourite</span> }</span>
               <span class="uses">Uses
                 @for (u of d.uses; track u.productId; let last = $last) {
                   @if (u.daysLeft !== null && u.daysLeft <= 2) { <b>{{ lower(u.name) }}</b> } @else { {{ lower(u.name) }} }{{ last ? '' : ', ' }}
@@ -52,6 +64,14 @@ interface Idea {
                   @else { <button type="button" (click)="addMissing(d)">Add to list</button> }
                 </span>
               }
+              <span class="made">
+                @if (d.madeToday !== null) {
+                  <span class="done" role="status">✓ Made today</span>
+                  <button type="button" class="undo" (click)="undoMade(d)" [disabled]="busy()">Undo</button>
+                } @else {
+                  <button type="button" (click)="made(d)" [disabled]="busy()" [attr.aria-label]="'We made ' + d.en">We made it</button>
+                }
+              </span>
             </li>
           }
         </ul>
@@ -66,6 +86,7 @@ export class DinnerIdeasComponent implements OnInit, OnDestroy {
   readonly embedded = input(false);
   readonly ideas = signal<Idea[]>([]);
   readonly added = signal<Set<string>>(new Set());
+  readonly busy = signal(false);
   private offs: (() => void)[] = [];
 
   ngOnInit(): void {
@@ -81,6 +102,24 @@ export class DinnerIdeasComponent implements OnInit, OnDestroy {
 
   /** "tofu", "Ground pork" as "ground pork": names in English letters in lower case, others as they are. */
   lower(name: string): string { return /^[\x00-\x7f]+$/.test(name) ? name.toLowerCase() : name; }
+
+  /** "We made it": the dishes made often come first. The change comes back as shopping:changed. */
+  made(d: Idea): void {
+    this.busy.set(true);
+    this.http.post<{ id: number }>(`/api/shopping/dinner/${encodeURIComponent(d.id)}/made`, {}).subscribe({
+      next: (r) => { this.busy.set(false); this.ideas.update((all) => all.map((x) => (x.id === d.id ? { ...x, madeToday: r.id } : x))); },
+      error: () => this.busy.set(false),
+    });
+  }
+
+  undoMade(d: Idea): void {
+    if (d.madeToday === null) return;
+    this.busy.set(true);
+    this.http.delete(`/api/shopping/dinner/made/${d.madeToday}`).subscribe({
+      next: () => { this.busy.set(false); this.ideas.update((all) => all.map((x) => (x.id === d.id ? { ...x, madeToday: null } : x))); },
+      error: () => { this.busy.set(false); this.load(); },
+    });
+  }
 
   addMissing(d: Idea): void {
     this.http.post('/api/shopping/items', { names: d.missing }).subscribe({

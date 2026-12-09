@@ -938,6 +938,7 @@ Fresh food from your receipts shows in a **Use soon** card two days before it's 
 - **What's in the kitchen** comes from your trips: fresh food still within how long it keeps and not marked used or thrown out, and things that keep, bought in the last two months. Not what's on the list, since that's still to buy. Rice, garlic, oil and the usual sauces are taken as always there.
 - **The dishes** come from HomeHub's own recipe book: about 60 Cantonese, Mandarin, Vietnamese and American family dishes, such as 番茄炒蛋, 薑蔥蒸魚, canh chua, phở bò, chili and tacos. Nothing is sent anywhere.
 - **By voice or in Chat:** "what's for dinner?", 今晚食咩好？, 今晚吃什么？, "tối nay ăn gì?" gets "今晚不如煮麻婆豆腐？用到豆腐、免治豬肉。", with what else to buy and a second idea.
+- **Dishes your family likes:** tap **We made it** under a dish you cooked (**Undo** if it was a slip). A dish made twice in the last six months becomes a **♥ family favourite**: it's suggested first, even with just one thing for it at home, and **Add to list** gets the rest. By voice, it's "Mapo tofu, a family favourite". One place is still kept for a dish that uses food needing eating in the next two days. A dish you made in the last three days isn't suggested again yet.
 
 ## Scenes
 

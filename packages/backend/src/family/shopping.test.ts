@@ -39,7 +39,7 @@ describe('shopping list', () => {
   });
   after(() => { db.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
   beforeEach(() => {
-    db.exec('DELETE FROM shopping_items; DELETE FROM shopping_trip_items; DELETE FROM shopping_trips; DELETE FROM shopping_product_names; DELETE FROM shopping_products;');
+    db.exec('DELETE FROM shopping_items; DELETE FROM shopping_trip_items; DELETE FROM shopping_trips; DELETE FROM shopping_product_names; DELETE FROM shopping_products; DELETE FROM dinner_made;');
     r.forgetReceiptAsks();
   });
 
@@ -565,6 +565,73 @@ describe('shopping list', () => {
       for (const not of ['今晚幾點食飯', 'what time is dinner', 'add dinner rolls to the shopping list']) assert.equal(dn.readDinnerAsk(not), null, not);
       db.exec('DELETE FROM shopping_trip_items; DELETE FROM shopping_trips;');
       assert.equal(ask('what should we cook tonight'), 'I don’t have a dinner idea from what you’ve bought lately.');
+    });
+  });
+
+  describe('dishes the family likes', () => {
+    const day = (n: number) => { const d = new Date(Date.now() - n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const p = (slug: string, keepsDays: number | null, yue: string, category = 'produce') => ({ category, product: { slug, yue, zh: yue, vi: null, keepsDays } });
+    const buy = (n: number, items: Record<string, unknown>[]) =>
+      s.saveTrip({ day: day(n), store: 'H Mart', totalCents: 1000, source: 'receipt', items: items.map((i) => ({ priceCents: 300, quantity: null, ...i })) as never }, 'user:1');
+    const kitchenWithTofu = () => {
+      buy(3, [{ name: 'Tofu', ...p('tofu', 5, '豆腐', 'meat') }]);
+      buy(1, [{ name: 'Ground pork', ...p('ground pork', 3, '免治豬肉', 'meat') }, { name: 'Roma tomatoes', ...p('roma tomato', 6, '番茄') },
+        { name: 'Green beans', ...p('green bean', 6, '四季豆') }, { name: 'Bok choy', ...p('bok choy', 6, '白菜') }]);
+    };
+
+    it('“We made it” is kept once a dish a day, and can be undone', () => {
+      const a = dn.markMade('tomato-egg', 1);
+      buy(1, [{ name: 'Tomatoes', ...p('tomato', 6, '番茄') }]);
+      assert.ok(!dn.dinnerIdeas(undefined, 60).some((i) => i.recipe.id === 'tomato-egg'), 'not suggested again today');
+      assert.ok(dn.dinnerIdeas(undefined, 60, undefined, undefined, { keepToday: true }).some((i) => i.recipe.id === 'tomato-egg'), 'still on the card, to undo');
+      assert.equal(dn.markMade('tomato-egg', 1), a, 'twice in a day is once');
+      assert.equal(dn.madeLately().get('tomato-egg')?.times, 1);
+      assert.deepEqual([...dn.madeToday()], [['tomato-egg', a]]);
+      dn.unmarkMade(a);
+      assert.equal(dn.madeLately().size, 0);
+      assert.throws(() => dn.markMade('no-such-dish', 1), /isn’t known/);
+      assert.throws(() => dn.unmarkMade(a), /isn’t known/);
+    });
+
+    it('puts favourites first, with just one thing for them at home, and rests what was just made', () => {
+      kitchenWithTofu();
+      assert.equal(dn.dinnerIdeas()[0].recipe.id, 'mapo-tofu', 'before any favourites');
+      // A tomato dish made often comes first, though not all it needs is home: a favourite needs only one thing.
+      const fav = dn.RECIPES.find((r) => r.id !== 'mapo-tofu' && r.needs.some((g) => g.some((w) => w === 'tomato')))!;
+      dn.markMade(fav.id, 1, day(20));
+      dn.markMade(fav.id, 1, day(40));
+      const ideas = dn.dinnerIdeas();
+      assert.equal(ideas[0].recipe.id, fav.id);
+      assert.equal(ideas[0].favourite, true);
+      assert.equal(ideas[0].made, 2);
+      assert.ok(ideas.some((i) => i.recipe.id === 'mapo-tofu'), 'what needs eating soon keeps a place');
+      // Made yesterday: not again for a few days.
+      dn.markMade(fav.id, 1, day(1));
+      assert.ok(!dn.dinnerIdeas(undefined, 60).some((i) => i.recipe.id === fav.id));
+      // Older than half a year doesn't count.
+      db.exec('DELETE FROM dinner_made');
+      dn.markMade(fav.id, 1, day(200));
+      dn.markMade(fav.id, 1, day(250));
+      assert.equal(dn.madeLately().size, 0);
+    });
+
+    it('keeps a place for what needs eating, however many favourites there are', () => {
+      kitchenWithTofu();
+      const favs = dn.dinnerIdeas(undefined, 60).filter((i) => i.recipe.id !== 'mapo-tofu' && !i.uses.some((u) => u.product.slug === 'tofu' || u.product.slug === 'ground pork'));
+      for (const f of favs.slice(0, 3)) { dn.markMade(f.recipe.id, 1, day(10)); dn.markMade(f.recipe.id, 1, day(30)); }
+      const ideas = dn.dinnerIdeas();
+      assert.equal(ideas.length, 3);
+      assert.ok(ideas[0].favourite);
+      assert.ok(ideas.some((i) => i.uses.some((u) => u.daysLeft !== null && u.daysLeft <= 2)), 'the tofu or pork dish is still offered');
+    });
+
+    it('says when it’s a family favourite', () => {
+      kitchenWithTofu();
+      dn.markMade('mapo-tofu', 1, day(10));
+      dn.markMade('mapo-tofu', 1, day(30));
+      const ask = (t: string) => s.runShoppingCommand(t, 'user:1')?.response;
+      assert.match(ask('What’s for dinner?') ?? '', /^For dinner, how about Mapo tofu, a family favourite\? It uses the tofu and ground pork\./);
+      assert.match(ask('今晚食咩好？') ?? '', /^今晚不如煮麻婆豆腐？屋企人鍾意食。用到豆腐、免治豬肉。/);
     });
   });
 

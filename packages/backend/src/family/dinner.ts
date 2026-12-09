@@ -8,6 +8,10 @@
  *
  * The recipe book is built in, about sixty dishes from Cantonese, Mandarin, Vietnamese and American family
  * cooking, each with the main things it needs (any one of the alternatives in a group). Nothing is sent anywhere.
+ *
+ * Dishes the family likes: "We made it" on an idea is kept (`dinner_made`). A dish made twice in half a year is a
+ * family favourite: it comes before others, and is suggested with just one thing for it in the kitchen (the rest go
+ * on the list in one tap). A dish made in the last few days isn't suggested again yet.
  */
 import { getDb } from '../db';
 import { say } from '../messages/say';
@@ -17,7 +21,8 @@ import { dayKey } from './checkin';
 import { langOf } from './page';
 import { getProduct, type Product } from './products';
 import { nameIn } from './restock';
-import { listItems, sameKey, type ShoppingAnswer } from './shopping';
+import { listItems, sameKey, ShoppingError, type ShoppingAnswer } from './shopping';
+import { emitShopping } from '../socket';
 import { findProduct } from './products';
 
 export interface Recipe { id: string; en: string; yue: string; zh: string; vi: string; needs: string[][] }
@@ -144,6 +149,41 @@ export function kitchen(today = dayKey(new Date())): InKitchen[] {
   return out;
 }
 
+/** Dishes the family likes: how far back "made" counts, how often makes a favourite, and the days before it comes back. */
+export const FAVOURITE = { days: 180, often: 2, rest: 3 } as const;
+
+export interface Made { times: number; last: string }
+
+/** Each dish made in the last half year: how many times, and the last day. */
+export function madeLately(today = dayKey(new Date())): Map<string, Made> {
+  const since = dayKey(new Date(Date.parse(`${today}T12:00:00`) - FAVOURITE.days * DAY_MS));
+  const rows = getDb().prepare('SELECT recipe_id AS id, COUNT(*) AS n, MAX(day) AS last FROM dinner_made WHERE day >= ? AND day <= ? GROUP BY recipe_id')
+    .all(since, today) as { id: string; n: number; last: string }[];
+  return new Map(rows.map((r) => [r.id, { times: r.n, last: r.last }]));
+}
+
+/** "We made it": kept once a dish a day. Its id, to undo it. */
+export function markMade(recipeId: string, userId: number | null, today = dayKey(new Date())): number {
+  if (!RECIPES.some((r) => r.id === recipeId)) throw new ShoppingError('That dish isn’t known.');
+  const db = getDb();
+  db.prepare('INSERT OR IGNORE INTO dinner_made (recipe_id, day, made_by) VALUES (?, ?, ?)').run(recipeId, today, userId);
+  const id = (db.prepare('SELECT id FROM dinner_made WHERE recipe_id = ? AND day = ?').get(recipeId, today) as { id: number }).id;
+  emitShopping();
+  return id;
+}
+
+/** Undo "We made it". */
+export function unmarkMade(id: number): void {
+  if (!getDb().prepare('DELETE FROM dinner_made WHERE id = ?').run(id).changes) throw new ShoppingError('That isn’t known.');
+  emitShopping();
+}
+
+/** Today's "We made it"s, by dish: their ids, to undo. */
+export function madeToday(today = dayKey(new Date())): Map<string, number> {
+  const rows = getDb().prepare('SELECT id, recipe_id FROM dinner_made WHERE day = ?').all(today) as { id: number; recipe_id: string }[];
+  return new Map(rows.map((r) => [r.recipe_id, r.id]));
+}
+
 export interface DinnerIdea {
   recipe: Recipe;
   /** What it uses from the kitchen, needed soonest first. */
@@ -151,16 +191,25 @@ export interface DinnerIdea {
   /** What it still needs: the first of each missing group. */
   missing: string[];
   score: number;
+  /** Times the family made it in the last half year; a favourite at FAVOURITE.often. */
+  made: number;
+  favourite: boolean;
 }
 
 /**
  * Dishes that use what's in the kitchen, best first: fresh food due soon counts most, then other fresh food,
- * then what keeps; each thing missing counts against it. A dish needs at least one fresh thing from the
- * kitchen, and half of what it needs.
+ * then what keeps; each thing missing counts against it. The family's favourites come first, but one place is
+ * kept for a dish using what needs eating in the next two days. A dish needs at least one fresh thing from the
+ * kitchen, and half of what it needs; a favourite, just one thing.
  */
-export function dinnerIdeas(today = dayKey(new Date()), limit = 3, have: InKitchen[] = kitchen(today)): DinnerIdea[] {
+export function dinnerIdeas(today = dayKey(new Date()), limit = 3, have: InKitchen[] = kitchen(today), made: Map<string, Made> = madeLately(today),
+  { keepToday = false }: { keepToday?: boolean } = {}): DinnerIdea[] {
   const ideas: DinnerIdea[] = [];
   for (const recipe of RECIPES) {
+    const m = made.get(recipe.id);
+    // Made in the last few days: not suggested yet. Made today stays on the card (keepToday), so it can be undone.
+    if (m && between(m.last, today) < FAVOURITE.rest && !(keepToday && m.last === today)) continue;
+    const favourite = (m?.times ?? 0) >= FAVOURITE.often;
     const uses: InKitchen[] = [];
     const missing: string[] = [];
     for (const group of recipe.needs) {
@@ -169,11 +218,21 @@ export function dinnerIdeas(today = dayKey(new Date()), limit = 3, have: InKitch
       if (found) uses.push(found); else missing.push(group[0]);
     }
     const fresh = uses.filter((u) => u.daysLeft !== null);
-    if (!fresh.length || uses.length * 2 < recipe.needs.length) continue;
-    const score = uses.reduce((s, u) => s + (u.daysLeft === null ? 1 : u.daysLeft <= 2 ? 4 : 2), 0) - missing.length * 1.5;
-    ideas.push({ recipe, uses: [...new Map(uses.map((u) => [u.product.id, u])).values()].sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999)), missing, score });
+    if (favourite ? !uses.length : !fresh.length || uses.length * 2 < recipe.needs.length) continue;
+    // Among favourites, the more it's made the better; a dish made once counts a little.
+    const liked = favourite ? Math.min(m!.times, 6) : m ? 1 : 0;
+    const score = uses.reduce((s, u) => s + (u.daysLeft === null ? 1 : u.daysLeft <= 2 ? 4 : 2), 0) - missing.length * 1.5 + liked;
+    ideas.push({ recipe, uses: [...new Map(uses.map((u) => [u.product.id, u])).values()].sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999)), missing, score, made: m?.times ?? 0, favourite });
   }
-  return ideas.sort((a, b) => b.score - a.score).slice(0, limit);
+  const sorted = ideas.sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.score - a.score);
+  const top = sorted.slice(0, limit);
+  // Favourites come first, but what needs eating in the next two days keeps a place: the best dish that uses it.
+  const due = (d: DinnerIdea) => d.uses.some((u) => u.daysLeft !== null && u.daysLeft <= 2);
+  if (limit > 1 && top.length === limit && !top.some(due)) {
+    const rescue = sorted.slice(limit).filter(due).sort((a, b) => b.score - a.score)[0];
+    if (rescue) top[limit - 1] = rescue;
+  }
+  return top;
 }
 
 // ── Asked by voice and in Chat ──────────────────────────────────
@@ -207,7 +266,7 @@ export function runDinnerAsk(lang: Lang, today = dayKey(new Date())): ShoppingAn
   const dish = (r: Recipe) => (lang === 'en' ? r.en : r[lang as 'yue' | 'zh' | 'vi']);
   const item = (k: InKitchen) => { const n = nameIn(k.product, lang); return lang === 'en' && /^[\x00-\x7f]+$/.test(n) ? n.toLowerCase() : n; };
   const [first, second] = ideas;
-  const parts = [say('shopping.dinner', lang, { dish: dish(first.recipe), items: first.uses.slice(0, 3).map(item) })];
+  const parts = [say(first.favourite ? 'shopping.dinner_favourite' : 'shopping.dinner', lang, { dish: dish(first.recipe), items: first.uses.slice(0, 3).map(item) })];
   // What it still needs, named as a known product in the language asked; in English, the recipe's word.
   const needs = first.missing.map((w) => { const p = findProduct(w); return p ? item({ product: p, daysLeft: null }) : lang === 'en' ? w : null; })
     .filter((n): n is string => !!n);

@@ -8,7 +8,7 @@ import { getProduct, listProducts, mergeProducts, productHistory, updateProduct,
 import { flagLines, listEstimate, priceSummary } from '../family/prices';
 import { boughtRecently, dueProducts, productRhythm, runningOut, setRemind, snooze } from '../family/restock';
 import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
-import { dinnerIdeas } from '../family/dinner';
+import { dinnerIdeas, madeToday, markMade, unmarkMade } from '../family/dinner';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 
 /**
@@ -155,11 +155,24 @@ shoppingRouter.post('/products/:id/remind', (req: Request, res: Response) => {
 });
 
 // GET /api/shopping/dinner: tonight's dinner ideas from what's in the kitchen (family/dinner.ts).
+// made: times the family made it lately; favourite; madeToday: the id of today's "We made it", to undo.
 shoppingRouter.get('/dinner', (_req: Request, res: Response) => {
-  res.json({ ideas: dinnerIdeas().map((d) => ({
+  const today = madeToday();
+  res.json({ ideas: dinnerIdeas(undefined, 3, undefined, undefined, { keepToday: true }).map((d) => ({
     id: d.recipe.id, en: d.recipe.en, yue: d.recipe.yue, zh: d.recipe.zh, vi: d.recipe.vi, missing: d.missing,
+    made: d.made, favourite: d.favourite, madeToday: today.get(d.recipe.id) ?? null,
     uses: d.uses.map((u) => ({ productId: u.product.id, name: u.product.name, daysLeft: u.daysLeft })),
   })) });
+});
+
+// POST /api/shopping/dinner/:recipeId/made: "We made it". → { id }, to undo.
+shoppingRouter.post('/dinner/:recipeId/made', (req: Request, res: Response) => {
+  try { res.json({ id: markMade(String(req.params['recipeId']), Number(req.user!.sub)) }); } catch (err) { bad(res, err); }
+});
+
+// DELETE /api/shopping/dinner/made/:id: undo "We made it".
+shoppingRouter.delete('/dinner/made/:id', (req: Request, res: Response) => {
+  try { unmarkMade(id(req)); res.json({ ok: true }); } catch (err) { bad(res, err); }
 });
 
 // GET /api/shopping/running-low: what's at or past its usual gap, for the Dashboard's one line.

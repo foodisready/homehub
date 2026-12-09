@@ -900,4 +900,14 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN used_at TEXT'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN wasted INTEGER'); } catch {}
   db.exec('CREATE INDEX IF NOT EXISTS idx_shopping_trip_items_product ON shopping_trip_items(product_id)');
+  // Dishes the family made (family/dinner.ts): "We made it" on a dinner idea. One a dish a day; made_by is the user.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS dinner_made (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      recipe_id  TEXT    NOT NULL,
+      day        TEXT    NOT NULL,
+      made_by    INTEGER,
+      UNIQUE (recipe_id, day)
+    );
+  `);
 }

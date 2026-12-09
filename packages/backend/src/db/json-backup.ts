@@ -47,6 +47,8 @@ export const BACKUP_TABLES = [
   'shopping_product_names',
   'shopping_trips',
   'shopping_trip_items',
+  // Dishes the family made, so the ones they like come first (family/dinner.ts).
+  'dinner_made',
 ] as const;
 type TableName = typeof BACKUP_TABLES[number];
 
