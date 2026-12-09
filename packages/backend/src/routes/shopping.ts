@@ -6,7 +6,7 @@ import {
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
 import { getProduct, listProducts, mergeProducts, productHistory, updateProduct, type ProductChange } from '../family/products';
 import { flagLines, listEstimate, priceSummary } from '../family/prices';
-import { dueProducts, productRhythm, setRemind, snooze } from '../family/restock';
+import { boughtRecently, dueProducts, productRhythm, setRemind, snooze } from '../family/restock';
 import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 
@@ -55,7 +55,8 @@ shoppingRouter.post('/items', (req: Request, res: Response) => {
       : typeof text === 'string' ? splitItems(text) : [];
     if (!list.length) return res.status(400).json({ error: 'Say what to add.', code: 'VALIDATION_ERROR' });
     const done = addItems(list, who(req));
-    res.json({ ...done, ...view() });
+    // "Already got it?": what was just added but bought very recently, for a note with Remove.
+    res.json({ ...done, recent: boughtRecently(done.added), ...view() });
   } catch (err) { bad(res, err); }
 });
 
@@ -155,11 +156,11 @@ shoppingRouter.post('/products/:id/remind', (req: Request, res: Response) => {
 // GET /api/shopping/use-soon: fresh food to eat first, for the Dashboard's card.
 shoppingRouter.get('/use-soon', (_req: Request, res: Response) => { res.json({ items: useSoon() }); });
 
-// POST /api/shopping/fresh/:id { done: 'used' | 'wasted' | null }: Used, Thrown out, or Undo.
+// POST /api/shopping/fresh/:id { done: 'used' | 'wasted' | 'frozen' | null }: Used, Thrown out, Froze it, or Undo.
 shoppingRouter.post('/fresh/:id', (req: Request, res: Response) => {
   try {
     const done = (req.body as { done?: unknown })?.done;
-    markFresh(id(req), done === undefined ? null : done as 'used' | 'wasted' | null);
+    markFresh(id(req), done === undefined ? null : done as 'used' | 'wasted' | 'frozen' | null);
     res.json({ items: useSoon() });
   } catch (err) { bad(res, err); }
 });

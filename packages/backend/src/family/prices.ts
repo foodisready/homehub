@@ -216,7 +216,7 @@ const WEEKDAYS = ['setup.day.sunday', 'setup.day.monday', 'setup.day.tuesday', '
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** "today", "on Friday", "on November 29", in the language asked. */
-function when(day: string, lang: Lang, today: string): string {
+export function when(day: string, lang: Lang, today: string): string {
   if (day === today) return say('shopping.when.today', lang);
   if (day === daysAgo(today, 1)) return say('shopping.when.yesterday', lang);
   const [y, mo, d] = day.split('-').map(Number);

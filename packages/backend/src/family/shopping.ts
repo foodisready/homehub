@@ -22,7 +22,8 @@ import { dayKey } from './checkin';
 import { langOf, spokenName } from './page';
 import { hintOf, learnListName, productFor, unitOf, type ProductHint, type Unit } from './products';
 import { runPriceAsk, runPriceCommand, type PriceMode } from './prices';
-import { dueProducts, nameIn } from './restock';
+import { boughtRecently, dueProducts, nameIn } from './restock';
+import { when } from './prices';
 import { runUseSoonCommand } from './use-soon';
 
 // ── What's kept ─────────────────────────────────────────────────
@@ -467,7 +468,13 @@ export function runShoppingAsk(ask: ShoppingAsk, who: string): ShoppingAnswer {
   const { added, already } = addItems(ask.items, who);
   if (!added.length) return { response: say('shopping.already', lang, { items: already }), actions: [], lang };
   const response = already.length ? say('shopping.added_already', lang, { added, already }) : say('shopping.added', lang, { items: added });
-  return { response, actions: [action({ add: added }, { success: true })], lang };
+  // "Already got it?": added all the same, with when it was last bought, so a mistake is noticed.
+  const today = dayKey(new Date());
+  const notes = boughtRecently(added, today).slice(0, 2).map((r) => r.store
+    ? say('shopping.bought_recently', lang, { item: r.name, when: when(r.day, lang, today), store: r.store })
+    : say('shopping.bought_recently_nostore', lang, { item: r.name, when: when(r.day, lang, today) }));
+  const sep = lang === 'yue' || lang === 'zh' ? '' : ' ';
+  return { response: [response, ...notes].join(sep), actions: [action({ add: added }, { success: true })], lang };
 }
 
 /** heard: the language a voice speaker heard, which decides between Cantonese and Mandarin. */

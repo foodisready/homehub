@@ -42,6 +42,15 @@ export const shopping = {
     zh: '购物清单上没有{items:list}。', vi: 'Danh sách mua sắm không có {items:and}.',
     params: ['items'],
   },
+  // "Already got it?" (family/restock.ts boughtRecently): after adding something bought very recently.
+  'shopping.bought_recently': {
+    en: 'You bought {item} {when} at {store}.', yue: '{item}{when}喺{store}買咗喇。', zh: '{item}{when}在{store}买过了。', vi: '{item:cap} đã mua {when} ở {store}.',
+    params: ['item', 'when', 'store'], note: 'when: shopping.when.*',
+  },
+  'shopping.bought_recently_nostore': {
+    en: 'You bought {item} {when}.', yue: '{item}{when}買咗喇。', zh: '{item}{when}买过了。', vi: '{item:cap} đã mua {when}.',
+    params: ['item', 'when'],
+  },
   // Use soon (family/use-soon.ts): "what should we use up?", and the afternoon reminder when it's on.
   'shopping.use_soon': {
     en: 'Use soon: {items:and}.', yue: '要快啲食：{items:list}。', zh: '要尽快吃：{items:list}。', vi: 'Nên dùng sớm: {items:and}.',

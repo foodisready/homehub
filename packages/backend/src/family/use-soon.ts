@@ -36,6 +36,8 @@ export interface FreshItem {
   /** Days before it's due: 0 is today, below 0 past it. */
   daysLeft: number;
   priceCents: number | null;
+  /** Meat or fish (tofu too): can be frozen before it spoils. */
+  freezable: boolean;
 }
 
 export const USE_SOON = { within: 2, dropAfter: 3 };
@@ -45,22 +47,22 @@ const between = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00`
 /** Fresh food not yet used or thrown out, soonest first: due within `within` days, and up to three days past. */
 export function useSoon(today = dayKey(new Date()), within = USE_SOON.within): FreshItem[] {
   const oldest = dayKey(new Date(Date.parse(`${today}T12:00:00`) - 400 * DAY_MS));
-  const rows = getDb().prepare(`SELECT i.id, i.product_id, i.price_cents, t.day, p.name_en, p.keeps_days FROM shopping_trip_items i
+  const rows = getDb().prepare(`SELECT i.id, i.product_id, i.price_cents, t.day, p.name_en, p.keeps_days, COALESCE(p.category, i.category) AS category FROM shopping_trip_items i
     JOIN shopping_trips t ON t.id = i.trip_id JOIN shopping_products p ON p.id = i.product_id
     WHERE p.keeps_days IS NOT NULL AND i.used_at IS NULL AND (i.price_cents IS NULL OR i.price_cents > 0) AND t.day >= ? AND t.day <= ?
-    ORDER BY t.day, i.id`).all(oldest, today) as { id: number; product_id: number; price_cents: number | null; day: string; name_en: string; keeps_days: number }[];
+    ORDER BY t.day, i.id`).all(oldest, today) as { id: number; product_id: number; price_cents: number | null; day: string; name_en: string; keeps_days: number; category: string | null }[];
   return rows
     .map((r) => ({ id: r.id, productId: r.product_id, name: r.name_en, day: r.day, keepsDays: r.keeps_days, priceCents: r.price_cents,
-      daysLeft: r.keeps_days - between(r.day, today) }))
+      daysLeft: r.keeps_days - between(r.day, today), freezable: r.category === 'meat' }))
     .filter((f) => f.daysLeft <= within && f.daysLeft > -USE_SOON.dropAfter)
     .sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name));
 }
 
-/** Used, Thrown out, or neither again (Undo). */
-export function markFresh(id: number, done: 'used' | 'wasted' | null, today = dayKey(new Date())): void {
-  if (done !== null && done !== 'used' && done !== 'wasted') throw new ShoppingError('done is used, wasted or null.');
+/** Used, Thrown out, Frozen (saved: wasted 0), or none of them again (Undo). */
+export function markFresh(id: number, done: 'used' | 'wasted' | 'frozen' | null, today = dayKey(new Date())): void {
+  if (done !== null && done !== 'used' && done !== 'wasted' && done !== 'frozen') throw new ShoppingError('done is used, wasted, frozen or null.');
   const r = getDb().prepare('UPDATE shopping_trip_items SET used_at = ?, wasted = ? WHERE id = ? AND product_id IS NOT NULL')
-    .run(done ? today : null, done === 'wasted' ? 1 : null, id);
+    .run(done ? today : null, done === 'wasted' ? 1 : done === 'frozen' ? 0 : null, id);
   if (!r.changes) throw new ShoppingError('That item isn’t known.');
   emitShopping();
 }

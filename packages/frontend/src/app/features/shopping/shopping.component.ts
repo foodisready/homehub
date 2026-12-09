@@ -8,7 +8,7 @@ import { ItemSheetComponent } from './item-sheet.component';
 import { RunningLowComponent, type DueItem } from './running-low.component';
 import { UseSoonCardComponent } from './use-soon-card.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
-import { CATEGORY_NAME, ago, dayName, money, monthName, shiftMonth, today, typedItems, type Category } from './shopping-logic';
+import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, shiftMonth, today, typedItems, type Category } from './shopping-logic';
 
 interface View {
   items: ShoppingItem[];
@@ -33,6 +33,8 @@ interface Spending {
 }
 
 type Tab = 'list' | 'spending';
+/** Just added, but bought very recently (the backend's family/restock.ts boughtRecently). */
+interface Recent { name: string; productId: number; day: string; store: string | null; since: number }
 const TAB_KEY = 'homehub.shopping.tab';
 
 /**
@@ -135,6 +137,8 @@ const TAB_KEY = 'homehub.shopping.tab';
     .cap { display: inline-block; }
     .cap::first-letter { text-transform: uppercase; }
     .err { color: var(--red); font-size: 0.88rem; margin: 0.6rem 0 0; }
+    .recent { margin: 0.6rem 0 0; font-size: 0.85rem; color: var(--text-muted); }
+    .recent button { background: none; border: none; color: var(--accent); padding: 0.2rem; font-size: 0.85rem; }
     .estimate { font-size: 0.85rem; color: var(--text-muted); margin: 0.6rem 0.2rem 0; }
     .estimate strong { color: var(--text); font-variant-numeric: tabular-nums; }
   `],
@@ -151,6 +155,9 @@ const TAB_KEY = 'homehub.shopping.tab';
           <input [(ngModel)]="typed" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Add to the list" />
           <button type="submit" class="btn-primary" [disabled]="!typed.trim()">Add</button>
         </form>
+        @for (r of recent(); track r.productId) {
+          <p class="recent" role="status"><span class="cap">{{ r.name }}</span>: {{ boughtText(r.day) }}{{ r.store ? ' at ' + r.store : '' }}. Added anyway. <button type="button" (click)="removeRecent(r)">Remove</button></p>
+        }
         <app-use-soon-card />
         @if (view()?.due?.length) {
           <app-running-low [due]="view()!.due!" (add)="addOne($event)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
@@ -395,10 +402,25 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     const names = typedItems(this.typed);
     if (!names.length) return;
     this.error.set(null);
-    this.http.post<View>('/api/shopping/items', { names }).subscribe({
-      next: (v) => { this.view.set(v); this.typed = ''; },
+    this.http.post<View & { recent?: Recent[] }>('/api/shopping/items', { names }).subscribe({
+      next: (v) => { this.view.set(v); this.typed = ''; this.noteRecent(v.recent); },
       error: this.fail,
     });
+  }
+
+  /** "Already got it?": something just added that was bought very recently. Added all the same; Remove undoes it. */
+  readonly recent = signal<Recent[]>([]);
+  private recentTimer: ReturnType<typeof setTimeout> | undefined;
+  private noteRecent(r: Recent[] | undefined): void {
+    clearTimeout(this.recentTimer);
+    this.recent.set(r ?? []);
+    if (r?.length) this.recentTimer = setTimeout(() => this.recent.set([]), 15_000);
+  }
+  boughtText = boughtText;
+  removeRecent(r: Recent): void {
+    this.recent.update((list) => list.filter((x) => x !== r));
+    const item = this.view()?.items.find((i) => i.name.toLowerCase() === r.name.toLowerCase());
+    if (item) this.remove(item);
   }
 
   notYet(productId: number): void {
@@ -410,7 +432,8 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   }
 
   addOne(name: string): void {
-    this.http.post<View>('/api/shopping/items', { names: [name] }).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+    this.http.post<View & { recent?: Recent[] }>('/api/shopping/items', { names: [name] })
+      .subscribe({ next: (v) => { this.view.set(v); this.noteRecent(v.recent); }, error: this.fail });
   }
 
   tick(i: ShoppingItem): void {

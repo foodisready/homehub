@@ -5,7 +5,7 @@ import { SocketService } from '../../core/socket/socket.service';
 import { boughtText, leftText } from './shopping-logic';
 
 /** Fresh food to eat first (the backend's family/use-soon.ts). */
-interface FreshItem { id: number; productId: number; name: string; day: string; keepsDays: number; daysLeft: number }
+interface FreshItem { id: number; productId: number; name: string; day: string; keepsDays: number; daysLeft: number; freezable?: boolean }
 
 /**
  * Use soon: fresh food bought on a trip, due within two days, with Used and Thrown out. On the Shopping page and
@@ -30,6 +30,7 @@ interface FreshItem { id: number; productId: number; name: string; day: string; 
     .name::first-letter { text-transform: uppercase; }
     .when { display: block; font-size: 0.8rem; color: var(--text-muted); }
     .when.due { color: #f59e0b; }
+    .freeze { display: block; font-size: 0.78rem; color: var(--accent); }
     .acts { display: flex; gap: 0.35rem; }
     .acts button { font-size: 0.82rem; padding: 0.4rem 0.7rem; min-height: 36px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text); }
     .acts .used { border-color: var(--green); color: var(--green); }
@@ -49,16 +50,18 @@ interface FreshItem { id: number; productId: number; name: string; day: string; 
               <div class="what">
                 <span class="name">{{ f.name }}</span>
                 <span class="when" [class.due]="f.daysLeft <= 0">{{ boughtText(f.day) }} · {{ leftText(f.daysLeft) }}</span>
+                @if (f.freezable && f.daysLeft <= 1 && f.daysLeft >= 0) { <span class="freeze">Freeze it today and it keeps for months.</span> }
               </div>
               <div class="acts">
                 <button type="button" class="used" (click)="mark(f, 'used')" [attr.aria-label]="'Used ' + f.name">Used</button>
+                @if (f.freezable && f.daysLeft >= 0) { <button type="button" (click)="mark(f, 'frozen')" [attr.aria-label]="'Froze ' + f.name">Froze it</button> }
                 <button type="button" (click)="mark(f, 'wasted')" [attr.aria-label]="'Threw out ' + f.name">Thrown out</button>
               </div>
             </li>
           }
         </ul>
         @if (undone(); as u) {
-          <div class="undo" role="status">{{ u.name }}: {{ u.done === 'used' ? 'used' : 'thrown out' }}. <button type="button" (click)="undo()">Undo</button></div>
+          <div class="undo" role="status">{{ u.name }}: {{ u.done === 'used' ? 'used' : u.done === 'frozen' ? 'frozen' : 'thrown out' }}. <button type="button" (click)="undo()">Undo</button></div>
         }
       </section>
     }
@@ -71,7 +74,7 @@ export class UseSoonCardComponent implements OnInit, OnDestroy {
   /** On the Dashboard: a link to the Shopping page. */
   readonly link = input(false);
   readonly items = signal<FreshItem[]>([]);
-  readonly undone = signal<{ id: number; name: string; done: 'used' | 'wasted' } | null>(null);
+  readonly undone = signal<{ id: number; name: string; done: 'used' | 'wasted' | 'frozen' } | null>(null);
   readonly boughtText = (day: string) => boughtText(day);
   readonly leftText = leftText;
 
@@ -93,7 +96,7 @@ export class UseSoonCardComponent implements OnInit, OnDestroy {
     this.http.get<{ items: FreshItem[] }>('/api/shopping/use-soon').subscribe({ next: (r) => this.items.set(r.items), error: () => undefined });
   }
 
-  mark(f: FreshItem, done: 'used' | 'wasted'): void {
+  mark(f: FreshItem, done: 'used' | 'wasted' | 'frozen'): void {
     this.items.update((list) => list.filter((x) => x.id !== f.id));
     this.undone.set({ id: f.id, name: f.name, done });
     clearTimeout(this.undoTimer);

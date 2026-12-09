@@ -110,3 +110,29 @@ export function nameIn(p: Product, lang: string): string {
   const own = lang === 'yue' ? p.yue : lang === 'zh' ? p.zh : lang === 'vi' ? p.vi : null;
   return own ?? p.name;
 }
+
+export interface Recent { name: string; productId: number; day: string; store: string | null; since: number }
+
+/**
+ * "Already got it?": of these names just added to the list, those bought so recently that it may be a mistake.
+ * Recently: within half its usual rhythm, or half its fridge life for fresh food, else three days. A note, never
+ * a block: they're added all the same.
+ */
+export function boughtRecently(names: string[], today = dayKey(new Date())): Recent[] {
+  const out: Recent[] = [];
+  const seen = new Set<number>();
+  for (const name of names) {
+    const p = findProduct(name);
+    if (!p || seen.has(p.id)) continue;
+    seen.add(p.id);
+    const last = getDb().prepare(`SELECT t.day, t.store FROM shopping_trip_items i JOIN shopping_trips t ON t.id = i.trip_id
+      WHERE i.product_id = ? AND (i.price_cents IS NULL OR i.price_cents > 0) AND t.day <= ? ORDER BY t.day DESC, t.id DESC LIMIT 1`)
+      .get(p.id, today) as { day: string; store: string | null } | undefined;
+    if (!last) continue;
+    const since = daysBetween(last.day, today);
+    const r = productRhythm(p.id, today);
+    const within = r?.steady ? Math.max(1, Math.floor(r.every / 2)) : p.keepsDays ? Math.max(1, Math.floor(p.keepsDays / 2)) : 3;
+    if (since <= within) out.push({ name, productId: p.id, day: last.day, store: last.store, since });
+  }
+  return out;
+}

@@ -452,6 +452,27 @@ describe('shopping list', () => {
       assert.equal(ask('what needs using up?'), 'Nothing needs using up soon.');
     });
 
+    it('meat and fish can be frozen in time, which isn’t thrown out', () => {
+      buy(4, [{ name: 'Chicken thighs', category: 'meat', product: fresh('chicken thigh', 3, '雞髀') }, { name: 'Spinach', product: fresh('spinach', 4, '菠菜') }]);
+      const [chicken, spinach] = us.useSoon();
+      assert.deepEqual([chicken.name, chicken.freezable, spinach.freezable], ['Chicken thigh', true, false]);
+      us.markFresh(chicken.id, 'frozen');
+      assert.deepEqual(us.useSoon().map((f) => f.name), ['Spinach']);
+      assert.deepEqual(us.thrownOut(day(0).slice(0, 7)), { cents: 0, items: 0 });
+    });
+
+    it('notes something added that was just bought, and adds it all the same', () => {
+      buy(1, [{ name: 'Tofu', category: 'meat', product: fresh('tofu', 5, '豆腐') }]);
+      buy(10, [{ name: 'Milk', category: 'dairy', product: fresh('milk', 10, '牛奶') }]);
+      const ask = (t: string) => s.runShoppingCommand(t, 'user:1')!.response;
+      assert.equal(ask('加豆腐同牛奶落購物清單'), '已經將豆腐、牛奶加咗落購物清單。豆腐尋日喺H Mart買咗喇。');
+      assert.deepEqual(names(), ['豆腐', '牛奶'], 'added all the same');
+      assert.deepEqual(rs.boughtRecently(['tofu', 'milk', 'dragon fruit']).map((r) => [r.name, r.since, r.store]), [['tofu', 1, 'H Mart']],
+        'tofu keeps 5 days, so 1 day ago is recent; milk 10 days ago isn’t');
+      db.exec('DELETE FROM shopping_items');
+      assert.equal(ask('add tofu to the shopping list'), 'Added tofu to the shopping list. You bought tofu yesterday at H Mart.');
+    });
+
     it('says it in the afternoon only when turned on, voice is on, and something is due today', () => {
       buy(2, [{ name: 'Fish fillet', category: 'meat', product: fresh('fish fillet', 2, '魚柳') }]);
       const said: [string, string][] = [];
