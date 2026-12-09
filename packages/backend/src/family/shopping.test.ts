@@ -318,6 +318,11 @@ describe('shopping list', () => {
       assert.deepEqual(read('how much is milk usually'), ['milk', 'usual', 'en']);
       assert.deepEqual(read('where are eggs cheapest?'), ['eggs', 'cheapest', 'en']);
       assert.deepEqual(read('how much is milk'), ['milk', 'last', 'en']);
+      // When, and talk around it, isn't the thing (2026-12-09).
+      for (const t of ['How much was milk from the last time?', 'How much was milk on the last shopping list or something',
+        'How much did I pay for milk in the last trip', 'How much did I pay for milk previously', 'what did we pay for milk on our last shopping trip',
+        'how much was the milk at the store', 'how much was milk on sale']) assert.deepEqual(read(t), ['milk', 'last', 'en'], t);
+      assert.deepEqual(read('上次買牛奶係幾錢'), ['牛奶', 'last', 'yue']);
       assert.deepEqual(read('上次牛奶幾錢？'), ['牛奶', 'last', 'yue']);
       assert.deepEqual(read('牛 奶 上 次 幾 多 錢'), ['牛奶', 'last', 'yue']);
       assert.deepEqual(read('牛奶通常幾錢'), ['牛奶', 'usual', 'yue']);

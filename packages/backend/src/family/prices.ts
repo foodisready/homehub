@@ -148,6 +148,21 @@ export interface PriceAsk { item: string; mode: PriceMode; lang: Lang; known: bo
 const MONEY_TAIL = '(?:幾錢|几钱|幾多錢|几多钱|多少錢|多少钱|咩價|什麼價|什么价)';
 const ZH_END = '(?:呀|啊|呢|嚟|嘅|的|㗎|喎|啦)*';
 
+const TRAILING_WHEN = /\s+(?:(?:from|on|in|at|for|during|of)\s+)?(?:the\s+|our\s+|my\s+)?(?:(?:last|previous|latest|most\s+recent)\s+(?:time|trip|visit|receipt|order|week|month|shop(?:ping)?(?:\s+(?:trip|list|run|receipt))?|grocery(?:\s+(?:trip|run|list))?)|previously|before|recently|lately|last\s+time|or\s+(?:something|so|anything)(?:\s+like\s+that)?|again|then|at\s+the\s+(?:store|shop|market|supermarket))$/i;
+const ZH_WHEN = /(?:上次|上一次|之前|最近|喺上次|在上次)$/u;
+const VI_WHEN = /\s+(?:lần\s+trước|hôm\s+trước|gần\s+đây)$/iu;
+
+/** The longest known product name that `said` starts with (whole words; or characters, in Chinese), if any. */
+function knownStart(said: string): string | null {
+  if (/[\u3400-\u9fff]/u.test(said)) {
+    for (let n = said.length - 1; n >= 1; n--) { const c = said.slice(0, n); if (findProduct(c)) return c; }
+    return null;
+  }
+  const words = said.split(/\s+/);
+  for (let n = words.length - 1; n >= 1; n--) { const c = words.slice(0, n).join(' '); if (findProduct(c)) return c; }
+  return null;
+}
+
 /**
  * A question about what something costs, if that's what this is. `known`: the thing is something bought before;
  * a question that could be about anything ("how much is X?") counts only then.
@@ -157,10 +172,16 @@ export function readPriceAsk(text: string): PriceAsk | null {
   if (!t || t.length > 120) return null;
   const lang = langOf(t);
   const ask = (said: string | undefined, mode: PriceMode, sure: boolean): PriceAsk | null => {
-    const item = cleanName(said ?? '').replace(/^(?:the|a|an|some)\s+/i, '');
+    // When, and talk around it, isn't the thing: "tofu from the last time", "tofu on the last shopping list or
+    // something", "tofu in the last trip", "tofu previously" (2026-12-09).
+    let item = cleanName(said ?? '').replace(/^(?:the|a|an|some)\s+/i, '');
+    for (let i = 0; i < 3; i++) item = item.replace(TRAILING_WHEN, '').trim();
+    item = item.replace(ZH_WHEN, '').replace(VI_WHEN, '').trim();
     if (!item || item.length > 60) return null;
-    const known = !!findProduct(item);
-    return sure || known ? { item, mode, lang, known } : null;
+    // Else the longest known name it starts with: "tofu on sale" is tofu.
+    const name = findProduct(item) ? item : knownStart(item);
+    if (name) return { item: name, mode, lang, known: true };
+    return sure && item.length <= 40 ? { item, mode, lang, known: false } : null;
   };
 
   if (lang === 'en') {
