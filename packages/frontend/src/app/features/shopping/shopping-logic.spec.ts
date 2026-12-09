@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, unseen } from './shopping-logic.ts';
 
 describe('shopping page logic', () => {
   it('money, both ways', () => {
@@ -74,5 +74,20 @@ describe('use soon', () => {
     assert.equal(boughtText('2026-12-08', now), 'bought yesterday');
     assert.equal(boughtText('2026-12-07', now), 'bought Mon');
     assert.equal(boughtText('2026-11-29', now), 'bought Nov 29');
+  });
+});
+
+describe('running low on the Dashboard', () => {
+  it('names two and counts the rest', () => {
+    assert.equal(runningLowText(['Jasmine rice']), 'Jasmine rice');
+    assert.equal(runningLowText(['Jasmine rice', 'Eggs']), 'Jasmine rice and eggs');
+    assert.equal(runningLowText(['Jasmine rice', 'Eggs', '豉油']), 'Jasmine rice, eggs and 豉油');
+    assert.equal(runningLowText(['香米', '豉油', 'Eggs', 'Milk']), '香米, 豉油 and 2 more');
+  });
+  it('shows again only when something new runs low', () => {
+    assert.equal(unseen([1, 2], []), true);
+    assert.equal(unseen([1, 2], [1, 2]), false);
+    assert.equal(unseen([1], [1, 2]), false, 'one bought since');
+    assert.equal(unseen([1, 3], [1, 2]), true);
   });
 });

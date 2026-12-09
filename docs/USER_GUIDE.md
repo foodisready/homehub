@@ -909,6 +909,7 @@ Food sold by weight, such as bok choy, is compared by the pound. "Usually" is th
 
 HomeHub notices what you buy at a steady pace, and shows it at the top of the list when it's about due again: **Running low?** "Jasmine rice, every ~3 weeks · 22 days ago". There's nothing to set up: it comes from your trips, once something has been bought three times or more in the last year, at a fairly even pace.
 
+- **On the Home dashboard**, one line, only once something's usual gap has passed (not when it's merely close): "Running low · Jasmine rice, eggs and 2 more". **Add** puts all of them on the list; the names open the Shopping page; **×** hides the line on that phone until something else runs low. It isn't on the wall display.
 - **＋** adds it to the list. Tap the name to see its item sheet.
 - **⋯** shows **Not yet**, which hides it for half its usual gap, and **Don't suggest**, which stops it. To suggest it again, tick **Suggest it when it's running low** on its item sheet.
 - Something on the list or in the cart isn't suggested, nor something you seem to have stopped buying (three times its usual gap).

@@ -122,3 +122,20 @@ export function boughtText(day: string, now = new Date()): string {
   if (n < 7) return `bought ${then.toLocaleDateString('en-US', { weekday: 'short' })}`;
   return `bought ${then.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
 }
+
+/**
+ * The Dashboard's running-low line: "Jasmine rice, eggs and 2 more" (never "and 1 more": three are named), the first
+ * name as it is, the rest in lower case.
+ */
+export function runningLowText(names: string[], show = 2): string {
+  const low = (n: string, i: number) => (i > 0 && /^[\x00-\x7f]+$/.test(n) ? n.toLowerCase() : n);
+  const first = names.slice(0, names.length === show + 1 ? show + 1 : show).map(low);
+  const more = names.length - first.length;
+  if (more > 0) return `${first.join(', ')} and ${more} more`;
+  return first.length > 1 ? `${first.slice(0, -1).join(', ')} and ${first[first.length - 1]}` : first.join('');
+}
+
+/** Whether something is running low that this phone didn't hide with ×. */
+export function unseen(ids: number[], hidden: number[]): boolean {
+  return ids.some((id) => !hidden.includes(id));
+}

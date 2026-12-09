@@ -13,6 +13,7 @@ import { CamerasCardComponent } from './cameras-card.component';
 import { MusicCardComponent } from './music-card.component';
 import { UseSoonCardComponent } from '../shopping/use-soon-card.component';
 import { DinnerIdeasComponent } from '../shopping/dinner-ideas.component';
+import { RunningLowLineComponent } from '../shopping/running-low-line.component';
 import { AlarmCardComponent } from './alarm-card.component';
 import { OpeningsComponent } from './openings.component';
 import { AwayComponent } from './away.component';
@@ -68,7 +69,7 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [DeviceRowComponent, RoomsViewComponent, FloorMapComponent, DeviceFilterComponent, SystemStatusComponent, HomeSetupNoticeComponent, CamerasCardComponent, MusicCardComponent, AlarmCardComponent, OpeningsComponent, AwayComponent, DecimalPipe, NgTemplateOutlet, WallFrameComponent, RouterLink, UseSoonCardComponent, DinnerIdeasComponent],
+  imports: [DeviceRowComponent, RoomsViewComponent, FloorMapComponent, DeviceFilterComponent, SystemStatusComponent, HomeSetupNoticeComponent, CamerasCardComponent, MusicCardComponent, AlarmCardComponent, OpeningsComponent, AwayComponent, DecimalPipe, NgTemplateOutlet, WallFrameComponent, RouterLink, UseSoonCardComponent, DinnerIdeasComponent, RunningLowLineComponent],
   styles: [`
     .back-to-wall { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin: 0 0 0.75rem; border-radius: 14px;
       background: var(--accent); color: #fff; font-weight: 650; text-decoration: none; }
@@ -167,6 +168,8 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
       <app-music-card [devices]="devices()" />
       <!-- Fresh food to eat first, from the shopping trips: only when something is due -->
       <app-use-soon-card [link]="true" />
+      <!-- Running low: one line, only once something's usual gap has passed -->
+      <app-running-low-line />
       <!-- Tonight's dinner, from what's in the kitchen: only with an idea -->
       <app-dinner-ideas />
 

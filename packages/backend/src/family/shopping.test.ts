@@ -405,6 +405,13 @@ describe('shopping list', () => {
       assert.throws(() => rs.setRemind(id, 'sometimes' as never), s.ShoppingError);
     });
 
+    it('shows on the Dashboard only once its usual gap has passed', () => {
+      for (const n of [63, 42, 21]) buy(n, [{ name: 'Jasmine rice', product: rice }]);
+      for (const n of [61, 40, 19]) buy(n, [{ name: 'Soy sauce', product: { slug: 'soy sauce', yue: '豉油', zh: '酱油', vi: 'nước tương', keepsDays: null } }]);
+      assert.deepEqual(rs.dueProducts().map((d) => d.name), ['Jasmine rice', 'Soy sauce'], 'the Shopping page: due and nearly due');
+      assert.deepEqual(rs.runningOut().map((d) => d.name), ['Jasmine rice'], 'the Dashboard: soy sauce is 19 days into 21');
+    });
+
     it('says it after the list, in the language asked, and adds the usual', () => {
       for (const n of [63, 42, 21]) buy(n, [{ name: 'Jasmine rice', product: rice }]);
       s.addItems(['Milk'], 'user:1');

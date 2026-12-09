@@ -26,7 +26,7 @@ export interface Rhythm {
 }
 export interface Due { productId: number; name: string; every: number; since: number; ratio: number; product: Product }
 
-export const RESTOCK = { minBuys: 3, dueAt: 0.85, dropAt: 3, show: 6, yearDays: 366 };
+export const RESTOCK = { minBuys: 3, dueAt: 0.85, dropAt: 3, show: 6, yearDays: 366, homeAt: 1 };
 
 const DAY_MS = 86_400_000;
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00`) - Date.parse(`${a}T12:00:00`)) / DAY_MS);
@@ -78,6 +78,14 @@ export function dueProducts(today = dayKey(new Date()), limit = RESTOCK.show): D
     due.push({ productId: id, name: p.name, every: r.every, since: r.since, ratio: r.ratio, product: p });
   }
   return due.sort((a, b) => b.ratio - a.ratio || a.name.localeCompare(b.name)).slice(0, limit);
+}
+
+/**
+ * For the Dashboard: only what's at or past its usual gap (the Shopping page also shows what's nearly due), so the
+ * Home screen nudges only when it's time.
+ */
+export function runningOut(today = dayKey(new Date())): Due[] {
+  return dueProducts(today).filter((d) => d.ratio >= RESTOCK.homeAt);
 }
 
 /** A product's rhythm, for the item sheet; null with too few buys. */

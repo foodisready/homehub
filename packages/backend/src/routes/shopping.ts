@@ -6,7 +6,7 @@ import {
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
 import { getProduct, listProducts, mergeProducts, productHistory, updateProduct, type ProductChange } from '../family/products';
 import { flagLines, listEstimate, priceSummary } from '../family/prices';
-import { boughtRecently, dueProducts, productRhythm, setRemind, snooze } from '../family/restock';
+import { boughtRecently, dueProducts, productRhythm, runningOut, setRemind, snooze } from '../family/restock';
 import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
 import { dinnerIdeas } from '../family/dinner';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
@@ -160,6 +160,11 @@ shoppingRouter.get('/dinner', (_req: Request, res: Response) => {
     id: d.recipe.id, en: d.recipe.en, yue: d.recipe.yue, zh: d.recipe.zh, vi: d.recipe.vi, missing: d.missing,
     uses: d.uses.map((u) => ({ productId: u.product.id, name: u.product.name, daysLeft: u.daysLeft })),
   })) });
+});
+
+// GET /api/shopping/running-low: what's at or past its usual gap, for the Dashboard's one line.
+shoppingRouter.get('/running-low', (_req: Request, res: Response) => {
+  res.json({ items: runningOut().map((d) => ({ productId: d.productId, name: d.name, every: d.every, since: d.since })) });
 });
 
 // GET /api/shopping/use-soon: fresh food to eat first, for the Dashboard's card.
