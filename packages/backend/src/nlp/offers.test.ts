@@ -146,4 +146,12 @@ describe('The button\'s words, in the message\'s language', () => {
     // Yes and No buttons pass through as they are.
     assert.deepEqual(wordOffers([{ kind: 'answer', yes: '係', no: '唔係' }], '係咪'), [{ kind: 'answer', yes: '係', no: '唔係' }]);
   });
+
+  it('sees when Claude ends by offering to do something, for Yes and No buttons (2026-12-09)', async () => {
+    const { endsWithOffer } = await import('./offers');
+    for (const t of ['Tofu was $1.99. I can check the receipts again if you’d like.', 'Want me to add it to the list?', 'Should I add eggs too?',
+      '豆腐上次1.99蚊。要唔要我加落購物清單？', '要不要我加到购物清单？', 'Bạn có muốn thêm vào danh sách không?']) assert.ok(endsWithOffer(t), t);
+    for (const t of ['Tofu was $1.99 at Buford Highway Farmers Market.', 'Would you like to know more? It was fine. Done.', '搞掂，廚房晚上好。', 'Turned on the porch light.'])
+      assert.equal(endsWithOffer(t), false, t);
+  });
 });

@@ -187,7 +187,7 @@ export function readPriceAsk(text: string): PriceAsk | null {
   if (lang === 'en') {
     const s = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?(?:please\s+)?(?:tell me\s+|do you know\s+)?/i, '');
     let m = /^how\s+much\s+(?:was|were)\s+(.+?)(?:\s+last\s+time)?$/i.exec(s)
-      ?? /^(?:how\s+much\s+|what\s+)did\s+(?:we|i)\s+pay\s+for\s+(.+?)(?:\s+last\s+time)?$/i.exec(s)
+      ?? /^(?:how\s+much\s+|what\s+)(?:did\s+|do\s+)?(?:we|i)\s+(?:pay|paid)\s+for\s+(.+?)(?:\s+last\s+time)?$/i.exec(s)
       ?? /^(?:how\s+much\s+|what\s+)did\s+(.+?)\s+cost(?:\s+(?:us|me))?(?:\s+last\s+time)?$/i.exec(s);
     if (m) return ask(m[1], 'last', true);
     m = /^how\s+much\s+(?:is|are|does|do)\s+(.+?)\s+(?:usually|normally)(?:\s+cost)?$/i.exec(s)

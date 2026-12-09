@@ -321,7 +321,7 @@ describe('shopping list', () => {
       // When, and talk around it, isn't the thing (2026-12-09).
       for (const t of ['How much was milk from the last time?', 'How much was milk on the last shopping list or something',
         'How much did I pay for milk in the last trip', 'How much did I pay for milk previously', 'what did we pay for milk on our last shopping trip',
-        'how much was the milk at the store', 'how much was milk on sale']) assert.deepEqual(read(t), ['milk', 'last', 'en'], t);
+        'how much was the milk at the store', 'how much was milk on sale', 'How much I pay for milk previously?', 'what we paid for milk last time']) assert.deepEqual(read(t), ['milk', 'last', 'en'], t);
       assert.deepEqual(read('上次買牛奶係幾錢'), ['牛奶', 'last', 'yue']);
       // A thing the rules can't name goes to Claude when it's there (it reads any wording); without it, said as is.
       assert.equal(s.runShoppingCommand('what did we pay for the stuff in the blue bag', 'user:1', undefined, true), null);

@@ -29,6 +29,17 @@ export function offerAnswer(lang: Lang): void {
   list.push({ kind: 'answer', yes: say('answer.yes', lang), no: say('answer.no', lang) });
 }
 
+/**
+ * Whether Claude's answer ends by offering to do something ("I can check the receipts again if you'd like.",
+ * "Want me to add it to the list?", 要唔要我加落購物清單？): then Chat shows Yes and No buttons for it too.
+ */
+export function endsWithOffer(reply: string): boolean {
+  const last = reply.trim().split(/(?<=[.!?。！？])\s*/u).filter(Boolean).pop() ?? '';
+  return /\b(?:if you(?:'|’)d like|if you want|would you like(?: me)? to|do you want(?: me)? to|want me to|shall I|should I)\b/i.test(last)
+    || /(?:要唔要|使唔使|需唔需要|好唔好|要不要|需不需要|需要我|要我)[^。！？]*[？?]$/u.test(last)
+    || /\b(?:bạn có muốn|có cần tôi|tôi có nên|để tôi)\b/iu.test(last);
+}
+
 const store = new AsyncLocalStorage<ChatOffer[]>();
 
 /** Offers to open these garage doors with a tap, when a Chat message is being answered. Whether it did:

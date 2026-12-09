@@ -4,7 +4,7 @@ import { runFollowUp } from './undo';
 import { runLyricsQuestion } from './lyrics-question';
 import { say } from '../messages/say';
 import { detectLang } from '../language/lang';
-import { offerToOpen } from './offers';
+import { endsWithOffer, offerAnswer, offerToOpen } from './offers';
 import { runMusicCommand, runMusicRoomAnswer, runMusicTool } from './music';
 import { doubtfulWeather } from './doubt';
 import { fromWhatWasSaid } from './grounded';
@@ -1095,6 +1095,7 @@ function claudeStyle(): string {
 Replies may be read aloud: answer in one or two short sentences of plain text, with no markdown, lists or headings.
 The home's time zone is ${tz}, and it's now ${now} there (${today}). Say times in the home's time zone, the way people say them ("5:02 PM").
 Switching a device asks the person first: call set_power_state for what they most likely mean, and HomeHub asks them "Should I turn on …?" itself. Setting a thermostat's temperature works the same way, with set_thermostat. Don't offer to switch something in your own words, and never say something was switched.
+Earlier answers in this conversation came from HomeHub's own records and tools, even where the tool calls aren't shown: they're right. Never say an earlier answer wasn't checked or verified, nor take it back, unless the person says it's wrong; if asked again, look it up again.
 HomeHub learns names: when someone says yes to its question, it remembers the words they used for next time, and an admin can add nicknames on a device's page. Never say HomeHub can't remember a name.`;
 }
 
@@ -1182,6 +1183,8 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
     const response = r.response
       ? honestReply(r.response, r.actions)
       : r.actions.some((a) => a.tool === 'set_power_state') ? didntSwitch(r.actions) : notUnderstood();
+    // "I can check the receipts again if you'd like.": Yes and No buttons, as for HomeHub's own questions.
+    if (endsWithOffer(response)) offerAnswer(lang ?? langOf(text));
     return { response, actions: r.actions };
   } catch (err) {
     const e = err as ClaudeChatError;
