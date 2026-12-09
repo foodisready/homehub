@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, effect, inject, 
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { FloorsService, type Floor, type FloorPin } from '../../shared/floors.service';
-import { mergePins, planSvg, type Plan } from './clean-plan';
+import { mergePins, planSvg, turnPlan, type Plan } from './clean-plan';
 
 /** The largest picture Claude reads as it is (1,568 px a side, about 1.15 megapixels); larger, it shrinks it itself,
  * and the room positions it gives would be on its smaller copy. */
@@ -43,6 +43,7 @@ const CLAUDE_PIXELS = 1_150_000;
             <p class="note">{{ placedNote() }}</p>
             <div class="row">
               <button type="button" class="btn-primary" (click)="use()" [disabled]="busy()">Use this plan</button>
+              <button type="button" class="btn-ghost" (click)="turn()" [disabled]="busy()" aria-label="Turn the plan a quarter clockwise">↻ Turn</button>
               <button type="button" class="btn-ghost" (click)="reset()" [disabled]="busy()">Keep my picture</button>
             </div>
           }
@@ -77,6 +78,8 @@ export class CleanPlanComponent implements OnInit, OnDestroy {
   readonly toCheck = signal<string[]>([]);
 
   private png: Blob | null = null;
+  /** The plan as Claude read it, turned as asked; drawn again on each turn so its names stay upright. */
+  private plan: Plan | null = null;
   private planPins: FloorPin[] = [];
   /** What Use this plan replaced, for Put my picture back. */
   private before: { floorId: number; image: Blob; pins: FloorPin[] } | null = null;
@@ -102,12 +105,8 @@ export class CleanPlanComponent implements OnInit, OnDestroy {
       const photo = await forClaude(picture);
       const plan = await firstValueFrom(this.http.post<Plan>('/api/floors/sketch', { photo }));
       if (this.floor().id !== f.id) return;
-      const drawn = planSvg(plan);
-      this.png = await toPng(drawn.svg, drawn.width, drawn.height);
-      this.planPins = drawn.pins;
-      this.dropPreview();
-      this.previewUrl.set(URL.createObjectURL(this.png));
-      const named = drawn.pins.map((p) => p.room);
+      await this.draw(plan);
+      const named = this.planPins.map((p) => p.room);
       this.placedNote.set(named.length
         ? `${plan.rooms.length} rooms. ${named.join(', ')} will be placed for you.`
         : `${plan.rooms.length} rooms. None of them has HomeHub's name for it, so place the rooms yourself afterwards.`);
@@ -116,6 +115,30 @@ export class CleanPlanComponent implements OnInit, OnDestroy {
       this.step.set('idle');
       this.error.set((e as { error?: { error?: string } })?.error?.error ?? 'The plan couldn’t be made. Try again.');
     }
+  }
+
+  /** ↻ Turn: the preview a quarter turn clockwise, as many times as it takes. */
+  async turn(): Promise<void> {
+    if (!this.plan || this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      await this.draw(turnPlan(this.plan));
+    } catch {
+      this.error.set('The plan couldn’t be turned. Try again.');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async draw(plan: Plan): Promise<void> {
+    const drawn = planSvg(plan);
+    const png = await toPng(drawn.svg, drawn.width, drawn.height);
+    this.plan = plan;
+    this.png = png;
+    this.planPins = drawn.pins;
+    this.dropPreview();
+    this.previewUrl.set(URL.createObjectURL(png));
   }
 
   async use(): Promise<void> {
@@ -162,6 +185,7 @@ export class CleanPlanComponent implements OnInit, OnDestroy {
   reset(): void {
     this.dropPreview();
     this.png = null;
+    this.plan = null;
     this.planPins = [];
     this.step.set('idle');
   }

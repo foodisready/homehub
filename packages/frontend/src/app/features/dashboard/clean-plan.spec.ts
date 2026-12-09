@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { labelWidth, mergePins, planSvg, PLAN_SIDE, type Plan } from './clean-plan.ts';
+import { labelWidth, mergePins, planSvg, PLAN_SIDE, turnPins, turnPlan, type Plan } from './clean-plan.ts';
 
 const plan: Plan = {
   aspect: 2, front: 'top',
@@ -47,5 +47,23 @@ describe('a clean plan', () => {
       pins: [{ room: '主人房', x: 0.3, y: 0.5 }, { room: 'Garage', x: 0.9, y: 0.9 }],
       toCheck: ['Garage'],
     });
+  });
+
+  it('turns a quarter clockwise, four turns back to where it was', () => {
+    const t = turnPlan(plan);
+    assert.equal(t.aspect, 0.5);
+    assert.equal(t.front, 'right');
+    // The master bedroom, the left half, is now the top half.
+    assert.deepEqual(t.rooms[0], { ...plan.rooms[0], x: 0, y: 0, w: 1, h: 0.5 });
+    // The office, bottom right, is now bottom left.
+    assert.deepEqual(t.rooms[3], { ...plan.rooms[3], x: 0, y: 0.5, w: 0.5, h: 0.5 });
+    assert.deepEqual(turnPlan(turnPlan(turnPlan(t))), plan);
+    assert.match(planSvg(t).svg, />Master Bedroom</, 'still drawn, upright');
+  });
+
+  it('turns markers with the picture', () => {
+    assert.deepEqual(turnPins([{ room: 'Office', x: 0.25, y: 0.1 }]), [{ room: 'Office', x: 0.9, y: 0.25 }]);
+    const pins = [{ room: 'A', x: 0.3, y: 0.7 }];
+    assert.deepEqual(turnPins(turnPins(turnPins(turnPins(pins)))), pins);
   });
 });

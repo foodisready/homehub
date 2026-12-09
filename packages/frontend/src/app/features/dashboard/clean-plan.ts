@@ -91,3 +91,19 @@ export function mergePins(old: Pin[], fromPlan: Pin[]): { pins: Pin[]; toCheck: 
   const kept = old.filter((p) => !placed.has(p.room));
   return { pins: [...fromPlan, ...kept], toCheck: kept.map((p) => p.room) };
 }
+
+const TURNED = { top: 'right', right: 'bottom', bottom: 'left', left: 'top' } as const;
+
+/** The plan a quarter turn clockwise: the rooms move round, their names are drawn upright again. */
+export function turnPlan(plan: Plan): Plan {
+  return {
+    aspect: 1 / (plan.aspect || 1),
+    front: plan.front ? TURNED[plan.front] : null,
+    rooms: plan.rooms.map((r) => ({ ...r, x: round(1 - r.y - r.h), y: r.x, w: r.h, h: r.w })),
+  };
+}
+
+/** Markers on a picture turned a quarter clockwise. */
+export function turnPins<T extends Pin>(pins: T[]): T[] {
+  return pins.map((p) => ({ ...p, x: round(1 - p.y), y: p.x }));
+}

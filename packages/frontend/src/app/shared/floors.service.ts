@@ -81,3 +81,22 @@ export async function shrinkPicture(file: File): Promise<Blob> {
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The picture could not be prepared.'))), 'image/jpeg', 0.85));
 }
+
+/** A floor's picture a quarter turn clockwise, at the same size; a PNG (a clean plan) stays a PNG. */
+export async function turnPicture(picture: Blob): Promise<Blob> {
+  const bitmap = await createImageBitmap(picture);
+  const canvas = document.createElement('canvas');
+  canvas.width = bitmap.height;
+  canvas.height = bitmap.width;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) { bitmap.close(); throw new Error('This browser cannot turn the picture.'); }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width, 0);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const png = picture.type === 'image/png';
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The picture could not be turned.'))), png ? 'image/png' : 'image/jpeg', 0.9));
+}

@@ -1,8 +1,9 @@
 import { Component, ElementRef, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Subscription } from 'rxjs';
+import { Subscription, firstValueFrom } from 'rxjs';
 import type { Device } from '../../shared/models/device.model';
-import { FloorsService, shrinkPicture, type Floor, type FloorPin } from '../../shared/floors.service';
+import { FloorsService, shrinkPicture, turnPicture, type Floor, type FloorPin } from '../../shared/floors.service';
+import { turnPins } from './clean-plan';
 import { PATHS, kindOf, roomIcon } from './rooms-view.component';
 import { CleanPlanComponent } from './clean-plan.component';
 
@@ -205,6 +206,7 @@ function readFloor(): number | null {
             </div>
             <div class="row">
               <label class="pick btn-ghost"><input type="file" accept="image/*" (change)="replacePicture(f, $event)" [disabled]="busy()" />Replace picture</label>
+              <button type="button" class="btn-ghost" (click)="turnFloor(f)" [disabled]="busy() || !picture()" aria-label="Turn the picture a quarter clockwise">↻ Turn picture</button>
               <button type="button" class="btn-ghost danger" (click)="deleteFloor(f)" [disabled]="busy()">Delete this floor</button>
               <span class="grow"></span>
               <button type="button" class="btn-ghost" (click)="cancelEdit()" [disabled]="busy()">Cancel</button>
@@ -578,6 +580,25 @@ export class FloorMapComponent implements OnDestroy {
       next: () => this.busy.set(false),
       error: (err) => { this.busy.set(false); this.error.set(err?.error?.error ?? 'Could not replace the picture.'); },
     });
+  }
+
+  /** ↻ Turn picture: a quarter clockwise, the rooms' markers with it; saved at once, as the two belong together. */
+  async turnFloor(f: Floor): Promise<void> {
+    const url = this.picture();
+    if (!url) return;
+    this.busy.set(true);
+    this.error.set('');
+    try {
+      const turned = await turnPicture(await (await fetch(url)).blob());
+      const pins = turnPins(this.draft());
+      await firstValueFrom(this.floors.replaceImage(f.id, turned));
+      await firstValueFrom(this.floors.savePins(f.id, pins));
+      this.draft.set(pins);
+    } catch (err) {
+      this.error.set((err as { error?: { error?: string } })?.error?.error ?? 'Could not turn the picture.');
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   deleteFloor(f: Floor): void {

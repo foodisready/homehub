@@ -86,6 +86,9 @@ A floor's picture is often a rough pencil sketch or a speckled robot-vacuum map.
   its box, with the room's name drawn near the top so the marker doesn't hide it. Rooms already placed that Claude
   didn't match keep their marker, and are named to check. The picture and the markers are saved together on
   **Use this plan**, so leaving Edit map can't keep markers from the old picture.
+- **Turn:** **↻ Turn** in the preview turns the plan's boxes a quarter clockwise and draws it again, so the
+  names stay upright (`turnPlan`). **↻ Turn picture** in Edit map turns any floor's picture on the phone (a
+  canvas, same size, a PNG kept a PNG) and its markers with it (`turnPins`), saving both at once.
 - **Undo:** **Put my picture back** restores the picture and markers it replaced, until Edit map is closed.
 - **Only with Claude:** the button shows when the HomeHub plan or the household's own Claude key is set up.
   An admin's tool; at most 10 an hour.
