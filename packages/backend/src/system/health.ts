@@ -15,6 +15,7 @@ import { addedCameras as ringCameras, ringState } from '../ring/ring';
 import { readDiskWear, wearText } from './disk-wear';
 import { HOT_C, HWMON_ROOT, THERMAL_ROOT, lowPowerSeen, readLowPower, readTemperature, recentPeak } from './computer-watch';
 import { bridgeLastState, bridgeRestartState, bridgeSeenAt, getVoiceSettings, languagesPending, lastBridgeReport, recentBridges } from './voice-bridge';
+import { aiMode } from '../nlp/ai-choice';
 
 /**
  * One look at whether HomeHub is working: its services, devices, sensors,
@@ -93,7 +94,9 @@ async function services(probe: Probe): Promise<HealthItem[]> {
     {
       id: 'chat-model', label: 'Chat model', level: 'warn',
       url: `${(process.env.OLLAMA_URL || 'http://localhost:11434').replace(/\/+$/, '')}/api/version`,
-      down: "The model Chat uses for open questions isn't answering. Device commands in Chat still work.",
+      down: "The model on this HomeHub isn't answering. Device commands in Chat still work. If it isn't turned on, add COMPOSE_PROFILES=local-ai to HomeHub's .env file and update, or choose Claude in Settings → AI for Chat and voice.",
+      // Only when Chat uses it: a HomeHub using Claude needn't run it (COMPOSE_PROFILES, docker-compose.yml).
+      when: aiMode() === 'local',
     },
     {
       id: 'cameras', label: 'Cameras', level: 'warn',

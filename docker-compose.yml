@@ -80,9 +80,6 @@ services:
     volumes:
       - homehub-data:/data
     network_mode: host
-    depends_on:
-      ollama:
-        condition: service_healthy
     logging: *default-logging
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health',(r)=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
@@ -161,7 +158,11 @@ services:
       - homehub-net
 
   # ── Local LLM (Ollama) ─────────────────────────────────────────
+  # The model on this HomeHub (Settings → AI for Chat and voice: "This HomeHub"). Only with the local-ai
+  # profile: COMPOSE_PROFILES=local-ai in .env, which the installer sets. A HomeHub using Claude leaves it
+  # out and has about 3 GB more memory; the backend no longer waits for it to start.
   ollama:
+    profiles: ["local-ai"]
     # Pinned, like every image here, so updates only arrive when this file changes.
     image: ollama/ollama:0.35.1
     ports:

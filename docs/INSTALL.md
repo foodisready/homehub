@@ -87,6 +87,7 @@ Every setting is optional, and the file explains each one. Press `Ctrl+O`, `Ente
 
 - **No Wyze cameras:** set `HOMEHUB_CAMERA_BRIDGE=0` to leave the camera bridge out. It uses almost no memory until someone signs in to Wyze, so this is optional. You can also just turn cameras off in **Settings → Integrations**.
 - **A different AI model:** set `OLLAMA_MODEL`. The installer already sets `llama3.2:1b` on a Pi with 4 GB of memory.
+- **Chat using Claude only:** take out the `COMPOSE_PROFILES=local-ai` line, which runs the model on this HomeHub, and update. It frees about 3 GB of memory. Put the line back to use **This HomeHub** for Chat again.
 - **Another name than homehub.local,** for example with two HomeHubs on one network: set `HOMEHUB_LOCAL_NAME=cabin` for `http://cabin.local:4200`, or `off`.
 
 Keep `.env` private if you put passwords or secrets in it.

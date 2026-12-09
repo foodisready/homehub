@@ -70,6 +70,12 @@ if grep -qs '^# Chosen in HomeHub' .env; then
   sed -i '/^# Chosen in HomeHub/{N;/\nHOMEHUB_TAG=/d;}' .env
 fi
 
+# A new HomeHub starts with the model on this computer for Chat (Settings → AI for Chat and voice), so it's
+# turned on. A HomeHub that uses Claude can take this line out for about 3 GB more memory.
+if [ -n "$FRESH" ] && ! grep -qs '^COMPOSE_PROFILES=' .env; then
+  printf '\n# The model on this HomeHub, for Chat without Claude. Take this out when using Claude.\nCOMPOSE_PROFILES=local-ai\n' >> .env
+fi
+
 # A 4 GB Pi runs short of memory with the default AI model, so pick the small one.
 MEM_KB=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
 if [ "${MEM_KB:-0}" -lt 6000000 ] && ! grep -qs '^OLLAMA_MODEL=.' .env; then

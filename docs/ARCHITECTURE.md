@@ -106,6 +106,7 @@ Responsibilities:
 
 ### `ollama` — Local LLM
 
+- Only with the `local-ai` compose profile (`COMPOSE_PROFILES=local-ai` in `.env`, set by the installer on a new HomeHub), for Chat's **This HomeHub** mode. A HomeHub using Claude leaves it out for about 3 GB more memory; the backend doesn't wait for it, and loads its model and checks it on the Health page only in that mode (`aiMode() === 'local'`)
 - Runs entirely on-device, no external API calls
 - Exposes OpenAI-compatible API at `:11434`
 - Used for natural language commands with native tool calling

@@ -107,6 +107,7 @@ import { startMatter, stopMatter } from './matter/service';
 import { noteRunningVersion } from './system/updater';
 import { initSocket } from './socket';
 import { warmModels } from './nlp/nlp.service';
+import { aiMode } from './nlp/ai-choice';
 
 const app = express();
 const httpServer = createServer(app);
@@ -275,7 +276,8 @@ httpServer.listen(PORT, async () => {
   startComputerWatch();      // how hot the computer is, and on a Pi whether it has enough power
   startPanel();              // reads the panel monitor (whole-home energy), if one is set up
   startWatchdog();           // checks in with an outside watchdog, if one is set, so the family hears if HomeHub stops
-  if (isActiveServer()) warmModels().catch(() => undefined);   // load the chat models now, not on the first message
+  // Load the model on this HomeHub now, not on the first message: only when Chat uses it (with Claude it needn't run).
+  if (isActiveServer() && aiMode() === 'local') warmModels().catch(() => undefined);
 
   // Hourly prune of flow_readings older than 7 days. flow_events are kept indefinitely.
   pruneFlowReadings();
