@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, dayName, daysAgoText, everyText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems } from './shopping-logic.ts';
 
 describe('shopping page logic', () => {
   it('money, both ways', () => {
@@ -61,4 +61,18 @@ describe('running low', () => {
   assert.equal(daysAgoText(1), 'yesterday');
   assert.equal(daysAgoText(22), '22 days ago');
 });
+});
+
+describe('use soon', () => {
+  it('says how long is left and when it was bought', () => {
+    assert.equal(leftText(-1), 'may be past its best');
+    assert.equal(leftText(0), 'use today');
+    assert.equal(leftText(1), '1 day left');
+    assert.equal(leftText(2), '2 days left');
+    const now = new Date(2026, 11, 9, 15);
+    assert.equal(boughtText('2026-12-09', now), 'bought today');
+    assert.equal(boughtText('2026-12-08', now), 'bought yesterday');
+    assert.equal(boughtText('2026-12-07', now), 'bought Mon');
+    assert.equal(boughtText('2026-11-29', now), 'bought Nov 29');
+  });
 });

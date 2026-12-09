@@ -104,3 +104,21 @@ export function everyText(days: number): string {
 export function daysAgoText(days: number): string {
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
 }
+
+/** "today", "1 day left", "3 days left", "may be past its best". */
+export function leftText(daysLeft: number): string {
+  if (daysLeft < 0) return 'may be past its best';
+  if (daysLeft === 0) return 'use today';
+  return `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`;
+}
+
+/** "bought today", "bought yesterday", "bought Mon", "bought Dec 1". */
+export function boughtText(day: string, now = new Date()): string {
+  const [y, m, d] = day.split('-').map(Number);
+  const then = new Date(y, m - 1, d);
+  const n = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - then.getTime()) / 86_400_000);
+  if (n <= 0) return 'bought today';
+  if (n === 1) return 'bought yesterday';
+  if (n < 7) return `bought ${then.toLocaleDateString('en-US', { weekday: 'short' })}`;
+  return `bought ${then.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+}

@@ -11,6 +11,7 @@ import { SystemStatusComponent } from './system-status.component';
 import { HomeSetupNoticeComponent } from './home-setup-notice.component';
 import { CamerasCardComponent } from './cameras-card.component';
 import { MusicCardComponent } from './music-card.component';
+import { UseSoonCardComponent } from '../shopping/use-soon-card.component';
 import { AlarmCardComponent } from './alarm-card.component';
 import { OpeningsComponent } from './openings.component';
 import { AwayComponent } from './away.component';
@@ -66,7 +67,7 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [DeviceRowComponent, RoomsViewComponent, FloorMapComponent, DeviceFilterComponent, SystemStatusComponent, HomeSetupNoticeComponent, CamerasCardComponent, MusicCardComponent, AlarmCardComponent, OpeningsComponent, AwayComponent, DecimalPipe, NgTemplateOutlet, WallFrameComponent, RouterLink],
+  imports: [DeviceRowComponent, RoomsViewComponent, FloorMapComponent, DeviceFilterComponent, SystemStatusComponent, HomeSetupNoticeComponent, CamerasCardComponent, MusicCardComponent, AlarmCardComponent, OpeningsComponent, AwayComponent, DecimalPipe, NgTemplateOutlet, WallFrameComponent, RouterLink, UseSoonCardComponent],
   styles: [`
     .back-to-wall { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin: 0 0 0.75rem; border-radius: 14px;
       background: var(--accent); color: #fff; font-weight: 650; text-decoration: none; }
@@ -163,6 +164,8 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
       <app-cameras-card />
       <!-- The speakers: what's playing where, and the Music page -->
       <app-music-card [devices]="devices()" />
+      <!-- Fresh food to eat first, from the shopping trips: only when something is due -->
+      <app-use-soon-card [link]="true" />
 
       @if (loading()) {
         <div class="loading">Loading devices…</div>

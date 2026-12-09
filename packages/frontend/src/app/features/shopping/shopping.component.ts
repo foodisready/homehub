@@ -6,6 +6,8 @@ import { SocketService } from '../../core/socket/socket.service';
 import { DoneShoppingComponent, type ShoppingItem } from './done-shopping.component';
 import { ItemSheetComponent } from './item-sheet.component';
 import { RunningLowComponent, type DueItem } from './running-low.component';
+import { UseSoonCardComponent } from './use-soon-card.component';
+import { UseSoonReminderComponent } from './use-soon-reminder.component';
 import { CATEGORY_NAME, ago, dayName, money, monthName, shiftMonth, today, typedItems, type Category } from './shopping-logic';
 
 interface View {
@@ -26,6 +28,8 @@ interface Spending {
   byCategory: { category: Category; cents: number }[];
   taxCents: number; notItemizedCents: number;
   months: { month: string; totalCents: number; trips: number }[];
+  /** Thrown out that month, from Use soon. */
+  thrownOut?: { cents: number; items: number };
 }
 
 type Tab = 'list' | 'spending';
@@ -38,7 +42,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent],
+  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, UseSoonReminderComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -147,6 +151,7 @@ const TAB_KEY = 'homehub.shopping.tab';
           <input [(ngModel)]="typed" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Add to the list" />
           <button type="submit" class="btn-primary" [disabled]="!typed.trim()">Add</button>
         </form>
+        <app-use-soon-card />
         @if (view()?.due?.length) {
           <app-running-low [due]="view()!.due!" (add)="addOne($event)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
         }
@@ -174,6 +179,7 @@ const TAB_KEY = 'homehub.shopping.tab';
             <div class="empty"><strong>The list is empty</strong>Add what you need above, or say it to a voice speaker.</div>
           }
           <p class="voice">By voice or in Chat: <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, and <q>what’s on the shopping list?</q>. Prices: <q>how much was milk last time?</q>, <q>上次牛奶幾錢？</q>, <q>哪里买鸡蛋最便宜？</q>, <q>sữa lần trước bao nhiêu?</q></p>
+          <app-use-soon-reminder />
         } @else {
           <p class="muted" style="margin-top:1rem">Loading…</p>
         }
@@ -220,6 +226,7 @@ const TAB_KEY = 'homehub.shopping.tab';
                   }
                   @if (s.taxCents) { <div class="row plain"><span>Tax</span><span class="amt">{{ money(s.taxCents) }}</span></div> }
                   @if (s.notItemizedCents) { <div class="row plain"><span>Trips without a receipt</span><span class="amt">{{ money(s.notItemizedCents) }}</span></div> }
+                  @if (s.thrownOut?.items) { <div class="row plain"><span>Thrown out this month · {{ s.thrownOut!.items }} item{{ s.thrownOut!.items === 1 ? '' : 's' }}</span><span class="amt">{{ money(s.thrownOut!.cents) }}</span></div> }
                 </div>
               </div>
             }

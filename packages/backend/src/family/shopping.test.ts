@@ -19,6 +19,7 @@ let r: typeof import('./receipts');
 let p: typeof import('./products');
 let pr: typeof import('./prices');
 let rs: typeof import('./restock');
+let us: typeof import('./use-soon');
 
 const names = () => s.listItems().map((i) => i.name);
 
@@ -31,6 +32,7 @@ describe('shopping list', () => {
     p = await import('./products');
     pr = await import('./prices');
     rs = await import('./restock');
+    us = await import('./use-soon');
     db.prepare("INSERT INTO users (name, password_hash, role) VALUES ('jeff@example.com', 'x', 'admin')").run();
   });
   after(() => { db.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
@@ -408,6 +410,67 @@ describe('shopping list', () => {
       assert.equal(ask('add the usual'), 'Nothing looks like it’s running low yet.');
       db.exec('DELETE FROM shopping_items');
       assert.equal(ask('what’s on the shopping list'), 'The shopping list is empty. Running low, maybe: Jasmine rice.');
+    });
+  });
+
+  describe('use soon', () => {
+    const day = (n: number) => { const d = new Date(Date.now() - n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const fresh = (slug: string, keepsDays: number | null, yue: string) => ({ slug, yue, zh: yue, vi: null, keepsDays });
+    const buy = (n: number, items: Record<string, unknown>[]) =>
+      s.saveTrip({ day: day(n), store: 'H Mart', totalCents: 1000, source: 'receipt', items: items.map((i) => ({ priceCents: 300, quantity: null, category: 'produce', ...i })) as never }, 'user:1');
+
+    it('lists fresh food due soon, soonest first, and what was used or thrown out goes', () => {
+      buy(4, [{ name: 'Tofu', category: 'meat', product: fresh('tofu', 5, '豆腐') }, { name: 'Jasmine rice', product: fresh('jasmine rice', null, '香米') }]);
+      buy(0, [{ name: 'Fish fillet', category: 'meat', product: fresh('fish fillet', 2, '魚柳') }, { name: 'Milk', category: 'dairy', product: fresh('milk', 10, '牛奶') }]);
+      buy(8, [{ name: 'Bok choy', product: fresh('bok choy', 4, '白菜') }, { name: 'Savings', priceCents: -100, product: null }]);
+      buy(6, [{ name: 'Spinach', product: fresh('spinach', 4, '菠菜') }]);
+      assert.deepEqual(us.useSoon().map((f) => [f.name, f.daysLeft]), [['Spinach', -2], ['Tofu', 1], ['Fish fillet', 2]],
+        'not rice (it keeps), milk (8 days left) or bok choy (4 days past)');
+      const tofu = us.useSoon().find((f) => f.name === 'Tofu')!;
+      us.markFresh(tofu.id, 'used');
+      assert.equal(us.useSoon().some((f) => f.name === 'Tofu'), false);
+      us.markFresh(tofu.id, null);
+      assert.equal(us.useSoon().some((f) => f.name === 'Tofu'), true, 'Undo');
+      const spinach = us.useSoon()[0];
+      us.markFresh(spinach.id, 'wasted');
+      assert.deepEqual(us.thrownOut(day(0).slice(0, 7)), { cents: 300, items: 1 });
+      assert.throws(() => us.markFresh(spinach.id, 'eaten' as never), s.ShoppingError);
+      assert.throws(() => us.markFresh(999_999, 'used'), s.ShoppingError);
+    });
+
+    it('answers what to use up, in the language asked', () => {
+      buy(4, [{ name: 'Tofu', category: 'meat', product: fresh('tofu', 5, '豆腐') }]);
+      buy(2, [{ name: 'Fish fillet', category: 'meat', product: fresh('fish fillet', 2, '魚柳') }]);
+      const ask = (t: string) => s.runShoppingCommand(t, 'user:1')?.response;
+      assert.equal(ask('What should we use up?'), 'Use soon: Fish fillet today and Tofu by tomorrow.');
+      assert.equal(ask('雪櫃有咩要快啲食？'), '要快啲食：魚柳今日、豆腐聽日之前。');
+      assert.match(ask('冰箱里有什么要先吃') ?? '', /^要尽快吃：/);
+      assert.match(ask('có gì cần ăn trước?') ?? '', /^Nên dùng sớm: /);
+      assert.equal(us.readUseSoonAsk('what should we eat for dinner'), null);
+      assert.equal(us.readUseSoonAsk('有咩食'), null);
+      db.exec('UPDATE shopping_trip_items SET used_at = date(\'now\')');
+      assert.equal(ask('what needs using up?'), 'Nothing needs using up soon.');
+    });
+
+    it('says it in the afternoon only when turned on, voice is on, and something is due today', () => {
+      buy(2, [{ name: 'Fish fillet', category: 'meat', product: fresh('fish fillet', 2, '魚柳') }]);
+      const said: [string, string][] = [];
+      const say = (t: string, l: string) => said.push([t, l]);
+      const noon = new Date(); noon.setHours(16, 5, 0, 0);
+      assert.equal(us.checkUseSoonReminder(say, noon.getTime()), false, 'off by default');
+      assert.deepEqual(us.getUseSoonReminder().on, false);
+      us.setUseSoonReminder({ on: true, at: '16:00' });
+      assert.equal(us.checkUseSoonReminder(say, noon.getTime()), false, 'voice is off');
+      db.prepare("INSERT INTO settings (key, value) VALUES ('voice_settings', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+        .run(JSON.stringify({ enabled: true, languages: ['en', 'yue'] }));
+      us.setUseSoonReminder({ on: true, at: '16:00', lastDay: null });
+      db.prepare("UPDATE settings SET value = json_set(value, '$.lastDay', NULL) WHERE key = 'use_soon_reminder'").run();
+      assert.equal(us.checkUseSoonReminder(say, noon.getTime()), true);
+      assert.deepEqual(said, [['要快啲食：魚柳今日。', 'yue']], 'in the household’s language, not English');
+      assert.equal(us.checkUseSoonReminder(say, noon.getTime() + 60_000), false, 'once a day');
+      assert.throws(() => us.setUseSoonReminder({ at: '25:00' }), s.ShoppingError);
+      assert.throws(() => us.setUseSoonReminder({ lang: 'fr' }), s.ShoppingError);
+      db.exec("DELETE FROM settings WHERE key IN ('voice_settings', 'use_soon_reminder')");
     });
   });
 

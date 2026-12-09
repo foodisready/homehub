@@ -10,6 +10,7 @@ import { sendPushToAll } from '../push/push.service';
 import { emailConfigured, sendEmail } from '../notifications/providers/email';
 import { dayKey, localTime } from './checkin';
 import { personName } from './sos';
+import { checkUseSoonReminder } from './use-soon';
 
 /**
  * Spoken reminders: "食藥喇" at 9:00, said by the home's speakers in the language it's written in.
@@ -252,6 +253,8 @@ export function checkReminders(now = Date.now()): number {
     }
     n++;
   }
+  // Fresh food to use up, in the afternoon, when the household turned it on (family/use-soon.ts).
+  try { if (checkUseSoonReminder((text, lang) => announce(text, lang, null, now), now)) n++; } catch (err) { logger.warn({ err }, 'Use-soon reminder failed'); }
   askAgain(now);
   pendingAnnouncements(now);   // gives up on any the bridge never took, even with no bridge asking
   return n;

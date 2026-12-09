@@ -1,6 +1,6 @@
 # Shopping smarts: price memory, running low, use soon
 
-Status: plan, 2026-12-08. Nothing built yet.
+Status: products v0.4.37, price memory v0.4.38, running low v0.4.39, use soon built 2026-12-09. Next: the ideas below.
 
 Three things HomeHub can do with the receipts and trips it already keeps:
 

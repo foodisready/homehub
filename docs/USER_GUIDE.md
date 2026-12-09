@@ -53,6 +53,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Spending](#spending)
   - [Price memory](#price-memory)
   - [Running low](#running-low)
+  - [Use soon](#use-soon)
 - [Scenes](#scenes)
   - [Arm the alarm with a scene](#arm-the-alarm-with-a-scene)
   - [Each person's own scene](#each-persons-own-scene)
@@ -911,6 +912,15 @@ HomeHub notices what you buy at a steady pace, and shows it at the top of the li
 - **⋯** shows **Not yet**, which hides it for half its usual gap, and **Don't suggest**, which stops it. To suggest it again, tick **Suggest it when it's running low** on its item sheet.
 - Something on the list or in the cart isn't suggested, nor something you seem to have stopped buying (three times its usual gap).
 - **By voice or in Chat:** "what's on the shopping list?" ends with "Running low, maybe: rice and eggs." when something is due, named in the language you asked in. "Add the usual", 加返平時嗰啲, 把常买的加到购物清单, "thêm những thứ hay mua" adds everything that's due. HomeHub never says these by itself; only when asked.
+
+### Use soon
+
+Fresh food from your receipts shows in a **Use soon** card two days before it's likely to spoil, on the Shopping page and on the Dashboard: "Fish fillet · bought Sat · use today", "Tofu · bought Mon · 1 day left". How long each thing keeps comes from the receipt (tofu about 5 days, fresh fish 2, leafy greens 4, milk 10), and you can change it on its item sheet. Things that keep, such as rice, frozen or canned food, aren't shown, nor anything typed in without a receipt that HomeHub doesn't know yet.
+
+- **Used** or **Thrown out** takes it off the card, on every phone; **Undo** brings it back. Left alone, it goes by itself three days after it's due.
+- **Spending** shows what was thrown out that month, once there's any: "Thrown out this month · 2 items, $6.20".
+- **By voice or in Chat:** "what should we use up?", 雪櫃有咩要快啲食？, 冰箱里有什么要先吃？, "có gì cần ăn trước?" gets "Use soon: fish fillet today and tofu by tomorrow", in the language you asked in.
+- **A reminder on the speakers**, off unless you turn it on: under the list, **Fresh-food reminder on the speakers → Set up**, choose a time (such as 4:00 PM, before cooking) and a language. It's said once a day, only when something should be used that day, and not in Away mode.
 
 ## Scenes
 

@@ -42,6 +42,21 @@ export const shopping = {
     zh: '购物清单上没有{items:list}。', vi: 'Danh sách mua sắm không có {items:and}.',
     params: ['items'],
   },
+  // Use soon (family/use-soon.ts): "what should we use up?", and the afternoon reminder when it's on.
+  'shopping.use_soon': {
+    en: 'Use soon: {items:and}.', yue: '要快啲食：{items:list}。', zh: '要尽快吃：{items:list}。', vi: 'Nên dùng sớm: {items:and}.',
+    params: ['items'], note: 'items: shopping.use.*',
+  },
+  'shopping.use_none': {
+    en: 'Nothing needs using up soon.', yue: '暫時冇嘢要快啲食。', zh: '暂时没有需要尽快吃的。', vi: 'Chưa có gì cần dùng sớm.',
+  },
+  'shopping.use.today': { en: '{item} today', yue: '{item}今日', zh: '{item}今天', vi: '{item} hôm nay', params: ['item'] },
+  'shopping.use.tomorrow': { en: '{item} by tomorrow', yue: '{item}聽日之前', zh: '{item}明天之前', vi: '{item} trước ngày mai', params: ['item'] },
+  'shopping.use.days': { en: '{item} within {days} days', yue: '{item}{days}日之內', zh: '{item}{days}天之内', vi: '{item} trong {days} ngày', params: ['item', 'days'] },
+  'shopping.use.late': {
+    en: '{item}, which may be past its best', yue: '{item}（可能已經唔新鮮）', zh: '{item}（可能已经不新鲜）', vi: '{item} (có thể đã không còn tươi)',
+    params: ['item'],
+  },
   // Running low (family/restock.ts): after the list is read, and "add the usual".
   'shopping.running_low': {
     en: 'Running low, maybe: {items:and}.', yue: '可能就快用晒：{items:list}。', zh: '可能快用完了：{items:list}。', vi: 'Có thể sắp hết: {items:and}.',

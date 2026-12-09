@@ -23,6 +23,7 @@ import { langOf, spokenName } from './page';
 import { hintOf, learnListName, productFor, unitOf, type ProductHint, type Unit } from './products';
 import { runPriceAsk, runPriceCommand, type PriceMode } from './prices';
 import { dueProducts, nameIn } from './restock';
+import { runUseSoonCommand } from './use-soon';
 
 // ── What's kept ─────────────────────────────────────────────────
 
@@ -474,7 +475,8 @@ export function runShoppingCommand(text: string, who: string, heard?: Lang | nul
   const ask = readShopping(text);
   if (ask) return runShoppingAsk({ ...ask, lang: asHeard(ask.lang, heard) }, who);
   // "How much was milk last time?", 上次牛奶幾錢？: price memory (family/prices.ts).
-  return runPriceCommand(text, heard);
+  // "What should we use up?", 雪櫃有咩要食咗佢？: fresh food to eat first (family/use-soon.ts).
+  return runPriceCommand(text, heard) ?? runUseSoonCommand(text, heard);
 }
 
 /** Claude's tool in Chat, for what the rules don't read: "we're out of eggs and milk", 冇晒豉油. */

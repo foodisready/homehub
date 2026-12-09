@@ -7,6 +7,7 @@ import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../fami
 import { getProduct, listProducts, mergeProducts, productHistory, updateProduct, type ProductChange } from '../family/products';
 import { flagLines, listEstimate, priceSummary } from '../family/prices';
 import { dueProducts, productRhythm, setRemind, snooze } from '../family/restock';
+import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 
 /**
@@ -32,6 +33,8 @@ function view() {
     // What the list will roughly cost, from each item's last price.
     estimate: listEstimate(),
     due: due.map((d) => ({ productId: d.productId, name: d.name, every: d.every, since: d.since })),
+    // Fresh food to eat first (family/use-soon.ts).
+    useSoon: useSoon(),
     usual: usualItems().filter((u) => !dueNames.has(u.toLowerCase())),
     stores: recentStores(),
     categories: CATEGORIES,
@@ -149,10 +152,30 @@ shoppingRouter.post('/products/:id/remind', (req: Request, res: Response) => {
   try { setRemind(id(req), (req.body as { remind?: unknown })?.remind as 'yes' | 'never'); res.json(view()); } catch (err) { bad(res, err); }
 });
 
+// GET /api/shopping/use-soon: fresh food to eat first, for the Dashboard's card.
+shoppingRouter.get('/use-soon', (_req: Request, res: Response) => { res.json({ items: useSoon() }); });
+
+// POST /api/shopping/fresh/:id { done: 'used' | 'wasted' | null }: Used, Thrown out, or Undo.
+shoppingRouter.post('/fresh/:id', (req: Request, res: Response) => {
+  try {
+    const done = (req.body as { done?: unknown })?.done;
+    markFresh(id(req), done === undefined ? null : done as 'used' | 'wasted' | null);
+    res.json({ items: useSoon() });
+  } catch (err) { bad(res, err); }
+});
+
+// GET /api/shopping/reminder, PUT { on?, at?, lang? }: the afternoon use-soon reminder on the speakers (off by default).
+shoppingRouter.get('/reminder', (_req: Request, res: Response) => { const { lastDay: _, ...r } = getUseSoonReminder(); res.json(r); });
+shoppingRouter.put('/reminder', (req: Request, res: Response) => {
+  try { const { lastDay: _, ...r } = setUseSoonReminder(req.body); res.json(r); } catch (err) { bad(res, err); }
+});
+
 // GET /api/shopping/spending?month=YYYY-MM
 shoppingRouter.get('/spending', (req: Request, res: Response) => {
   try {
-    res.json(spending(typeof req.query['month'] === 'string' ? req.query['month'] : undefined));
+    const month = spending(typeof req.query['month'] === 'string' ? req.query['month'] : undefined);
+    // What was thrown out that month, from Use soon: shown only once there's any.
+    res.json({ ...month, thrownOut: thrownOut(month.month) });
   } catch (err) { bad(res, err); }
 });
 
