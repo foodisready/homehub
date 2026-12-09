@@ -291,8 +291,13 @@ export function runPriceAsk(ask: PriceAsk, today = dayKey(new Date())): Shopping
   return { response: parts.join(lang === 'yue' || lang === 'zh' ? '' : ' '), actions: [], lang };
 }
 
-/** heard: the language a voice speaker heard, which decides between Cantonese and Mandarin. */
-export function runPriceCommand(text: string, heard?: Lang | null): ShoppingAnswer | null {
+/**
+ * heard: the language a voice speaker heard, which decides between Cantonese and Mandarin. aiAvailable: Claude
+ * is there to ask instead, so a price question about something the rules can't name is left to it (rules first,
+ * the AI as the fallback): it reads any wording, and asks HomeHub through the shopping tool's price.
+ */
+export function runPriceCommand(text: string, heard?: Lang | null, aiAvailable = false): ShoppingAnswer | null {
   const ask = readPriceAsk(text);
-  return ask ? runPriceAsk({ ...ask, lang: asHeard(ask.lang, heard) }) : null;
+  if (!ask || (!ask.known && aiAvailable)) return null;
+  return runPriceAsk({ ...ask, lang: asHeard(ask.lang, heard) });
 }

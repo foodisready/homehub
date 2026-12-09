@@ -323,6 +323,10 @@ describe('shopping list', () => {
         'How much did I pay for milk in the last trip', 'How much did I pay for milk previously', 'what did we pay for milk on our last shopping trip',
         'how much was the milk at the store', 'how much was milk on sale']) assert.deepEqual(read(t), ['milk', 'last', 'en'], t);
       assert.deepEqual(read('上次買牛奶係幾錢'), ['牛奶', 'last', 'yue']);
+      // A thing the rules can't name goes to Claude when it's there (it reads any wording); without it, said as is.
+      assert.equal(s.runShoppingCommand('what did we pay for the stuff in the blue bag', 'user:1', undefined, true), null);
+      assert.match(s.runShoppingCommand('what did we pay for the stuff in the blue bag', 'user:1')!.response, /^I don’t have a price for/);
+      assert.match(s.runShoppingCommand('how much was milk last time', 'user:1', undefined, true)!.response, /^Milk was /, 'a known thing: the rules answer');
       assert.deepEqual(read('上次牛奶幾錢？'), ['牛奶', 'last', 'yue']);
       assert.deepEqual(read('牛 奶 上 次 幾 多 錢'), ['牛奶', 'last', 'yue']);
       assert.deepEqual(read('牛奶通常幾錢'), ['牛奶', 'usual', 'yue']);

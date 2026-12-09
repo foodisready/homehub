@@ -478,14 +478,17 @@ export function runShoppingAsk(ask: ShoppingAsk, who: string): ShoppingAnswer {
   return { response: [response, ...notes].join(sep), actions: [action({ add: added }, { success: true })], lang };
 }
 
-/** heard: the language a voice speaker heard, which decides between Cantonese and Mandarin. */
-export function runShoppingCommand(text: string, who: string, heard?: Lang | null): ShoppingAnswer | null {
+/**
+ * heard: the language a voice speaker heard, which decides between Cantonese and Mandarin. aiAvailable: Chat with
+ * Claude, which takes what the rules aren't sure of (a price question about a thing they can't name).
+ */
+export function runShoppingCommand(text: string, who: string, heard?: Lang | null, aiAvailable = false): ShoppingAnswer | null {
   const ask = readShopping(text);
   if (ask) return runShoppingAsk({ ...ask, lang: asHeard(ask.lang, heard) }, who);
   // "How much was milk last time?", 上次牛奶幾錢？: price memory (family/prices.ts).
   // "What should we use up?", 雪櫃有咩要食咗佢？: fresh food to eat first (family/use-soon.ts).
   // "What's for dinner?", 今晚食咩好？: dishes from what's in the kitchen (family/dinner.ts).
-  return runPriceCommand(text, heard) ?? runUseSoonCommand(text, heard) ?? runDinnerCommand(text, heard);
+  return runPriceCommand(text, heard, aiAvailable) ?? runUseSoonCommand(text, heard) ?? runDinnerCommand(text, heard);
 }
 
 /** Claude's tool in Chat, for what the rules don't read: "we're out of eggs and milk", 冇晒豉油. */

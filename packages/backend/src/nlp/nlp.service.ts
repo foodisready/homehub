@@ -809,7 +809,8 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   const paged = await runPageCommand(text, who);
   if (paged) return { response: paged.response, actions: paged.actions, lang: paged.lang };
   // "Add milk and eggs to the shopping list", 加牛奶落購物清單, "what's on the shopping list?": the household's list.
-  const shopping = runShoppingCommand(text, who);
+  // With Claude, what the rules aren't sure of goes to it: a price question about a thing they can't name.
+  const shopping = runShoppingCommand(text, who, undefined, !!claudeInUse());
   if (shopping) return { response: shopping.response, actions: shopping.actions, lang: shopping.lang };
   // "I'm home", 我返嚟喇: ends Away mode.
   const home = await runHomeAgainCommand(text, who);

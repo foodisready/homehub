@@ -898,7 +898,7 @@ The list and trips are in the daily backup.
 
 HomeHub remembers what each thing cost on your receipts.
 
-- **Ask, by voice or in Chat:** "how much was milk last time?", 上次牛奶幾錢？, 上次牛奶多少钱？, "sữa lần trước bao nhiêu?" gets the last price, the shop and the day, and what it usually costs. "How much is milk usually?", 牛奶通常幾錢？, 鸡蛋一般多少钱？, "trứng thường bao nhiêu?" asks the usual. "Where are eggs cheapest?", 邊度買雞蛋最平？, 哪里买鸡蛋最便宜？, "mua trứng ở đâu rẻ nhất?" compares the shops. A shorter question, such as "how much is milk?" or 牛奶幾錢？, is taken as one only for something you've bought before. With Claude, Chat understands other ways of asking.
+- **Ask, by voice or in Chat:** "how much was milk last time?", 上次牛奶幾錢？, 上次牛奶多少钱？, "sữa lần trước bao nhiêu?" gets the last price, the shop and the day, and what it usually costs. "How much is milk usually?", 牛奶通常幾錢？, 鸡蛋一般多少钱？, "trứng thường bao nhiêu?" asks the usual. "Where are eggs cheapest?", 邊度買雞蛋最平？, 哪里买鸡蛋最便宜？, "mua trứng ở đâu rẻ nhất?" compares the shops. A shorter question, such as "how much is milk?" or 牛奶幾錢？, is taken as one only for something you've bought before. In Chat with Claude, any other way of asking works too: what HomeHub's own rules aren't sure of goes to Claude, which looks the price up in your HomeHub.
 - **The item sheet** (tap an item in a trip) shows the last price, a small chart of the last year's, what it usually costs, and each shop's prices, cheapest first.
 - **The list** shows about what it will cost, from what each item last cost.
 - **Checking a receipt**, a line that costs much more than usual is marked, such as "↑ 32% more than usual, or misread?", and one much cheaper too. Worth a look: it may be a price that went up, or one read wrong.
