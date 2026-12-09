@@ -4,7 +4,11 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CATEGORY_NAME, money, moneyInput, parseMoney, photoSize, receiptCheck, today, type Category } from './shopping-logic';
 
-export interface ShoppingItem { id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null }
+export interface ShoppingItem {
+  id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null;
+  /** Why HomeHub put it there, in words: "for Beef pho", "running low"; null when someone typed or said it. */
+  reason?: string | null;
+}
 
 /** What the receipt said a line is (the backend's family/products.ts): kept while its name is as read. */
 interface ProductHint { slug: string; yue: string | null; zh: string | null; vi: string | null; keepsDays: number | null }

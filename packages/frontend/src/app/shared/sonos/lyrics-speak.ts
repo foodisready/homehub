@@ -40,5 +40,49 @@ export function pickVoice<V extends VoiceLike>(voices: readonly V[], lang: Speak
   return null;
 }
 
+/** The language tag to ask for when the phone hasn't listed its voices yet: it picks one itself. */
+export const SPEAK_TAG: Record<SpeakLang, string> = { en: 'en-US', yue: 'zh-HK', zh: 'zh-CN', vi: 'vi-VN' };
+
+/** What the browser's speech error means, for the person: why nothing was heard. */
+export function speakErrorText(error: string, lang: SpeakLang): string {
+  switch (error) {
+    case 'not-allowed': return 'Your phone didn’t let the page speak. Tap Say it again.';
+    case 'language-unavailable':
+    case 'voice-unavailable': return `This device has no ${SPEAK_NAME[lang]} voice. You can add one in its settings (on Android: Settings → Text-to-speech; on an iPhone: Accessibility → Spoken Content → Voices).`;
+    case 'audio-busy':
+    case 'audio-hardware': return 'Your phone’s sound is busy with something else. Try again in a moment.';
+    case 'network': return `Your phone’s ${SPEAK_NAME[lang]} voice needs the internet, and couldn’t reach it.`;
+    case 'canceled':
+    case 'interrupted': return '';
+    default: return 'Your phone couldn’t say it. Check its volume, then try again.';
+  }
+}
+
 /** Each language's name, as said in English, for "this phone has no … voice". */
 export const SPEAK_NAME: Record<SpeakLang, string> = { en: 'English', yue: 'Cantonese', zh: 'Mandarin', vi: 'Vietnamese' };
+
+/**
+ * Says `text` in this phone's own voice, at once: call it inside the tap. Chrome on Android blocks speech started
+ * later (after waiting for its voices to be listed) and says nothing, so with no voices listed yet it asks by
+ * language and the phone picks one. A queue left stuck by an earlier line is cleared first. `done` is called when
+ * it ends or fails, `note` with why nothing was heard (no voice, blocked, nothing started within 4 s).
+ */
+export function speakOnPhone(text: string, lang: SpeakLang, rate: number, done: () => void, note: (why: string) => void): void {
+  const synth = window.speechSynthesis;
+  const voices = synth.getVoices();
+  const voice = voices.length ? pickVoice(voices, lang) : null;
+  if (voices.length && !voice) { note(speakErrorText('language-unavailable', lang)); done(); return; }
+  if (synth.speaking || synth.pending) synth.cancel();
+  synth.resume();
+  const u = new SpeechSynthesisUtterance(text);
+  if (voice) u.voice = voice;
+  u.lang = voice?.lang ?? SPEAK_TAG[lang];
+  u.rate = rate;
+  let started = false, over = false;
+  const finish = (why: string) => { if (over) return; over = true; clearTimeout(quiet); done(); if (why) note(why); };
+  const quiet = setTimeout(() => { if (!started) { synth.cancel(); finish(speakErrorText('', lang)); } }, 4000);
+  u.onstart = () => { started = true; };
+  u.onend = () => finish('');
+  u.onerror = (e) => finish(speakErrorText(e.error, lang));
+  synth.speak(u);
+}

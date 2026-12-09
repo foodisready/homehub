@@ -1,5 +1,5 @@
 import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, inject, signal, viewChild } from '@angular/core';
-import { pickVoice, SPEAK_NAME, type SpeakLang } from './lyrics-speak';
+import { speakOnPhone, type SpeakLang } from './lyrics-speak';
 
 type Kind = 'jyutping' | 'pinyin';
 
@@ -162,14 +162,10 @@ export class SoundGuideComponent implements AfterViewInit, OnDestroy {
     this.stop();
     if (again) return;
     const lang: SpeakLang = this.kind() === 'pinyin' ? 'zh' : 'yue';
-    const voice = pickVoice(window.speechSynthesis.getVoices(), lang);
-    if (!voice) { this.note.set(`This device has no ${SPEAK_NAME[lang]} voice. You can add one in its settings (on an iPhone: Accessibility → Spoken Content → Voices).`); return; }
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = voice; u.lang = voice.lang; u.rate = key === 'all' ? 0.6 : 0.7;
-    const done = () => this.zone.run(() => { if (this.speaking() === key) this.speaking.set(null); });
-    u.onend = done; u.onerror = done;
     this.speaking.set(key);
-    window.speechSynthesis.speak(u);
+    speakOnPhone(text, lang, key === 'all' ? 0.6 : 0.7,
+      () => this.zone.run(() => { if (this.speaking() === key) this.speaking.set(null); }),
+      (why) => this.zone.run(() => this.note.set(why)));
   }
 
   private stop(): void {

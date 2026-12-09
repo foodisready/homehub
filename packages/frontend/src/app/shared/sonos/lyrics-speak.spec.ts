@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickVoice, speakLangOf } from './lyrics-speak.ts';
+import { pickVoice, speakErrorText, speakLangOf, SPEAK_TAG } from './lyrics-speak.ts';
 
 describe('Lyrics: saying a line on the phone', () => {
   it('says Chinese as the sounds shown, else as the household speaks', () => {
@@ -28,5 +28,14 @@ describe('Lyrics: saying a line on the phone', () => {
     assert.equal(pickVoice(voices, 'en')?.name, 'Samantha');
     assert.equal(pickVoice([{ lang: 'yue_HK', name: 'x' }], 'yue')?.name, 'x', 'Android names it yue');
     assert.equal(pickVoice([{ lang: 'en-US', name: 'a' }], 'yue'), null);
+  });
+
+  it('says why nothing was heard, and nothing when it was only stopped', () => {
+    assert.match(speakErrorText('not-allowed', 'yue'), /didn’t let the page speak/);
+    assert.match(speakErrorText('language-unavailable', 'yue'), /no Cantonese voice.*Text-to-speech/);
+    assert.match(speakErrorText('synthesis-failed', 'vi'), /couldn’t say it/);
+    assert.equal(speakErrorText('interrupted', 'zh'), '');
+    assert.equal(speakErrorText('canceled', 'zh'), '');
+    assert.deepEqual(SPEAK_TAG, { en: 'en-US', yue: 'zh-HK', zh: 'zh-CN', vi: 'vi-VN' });
   });
 });

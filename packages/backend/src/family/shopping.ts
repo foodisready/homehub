@@ -33,7 +33,11 @@ import { runDinnerAsk, runDinnerCommand } from './dinner';
 export const CATEGORIES = ['produce', 'meat', 'dairy', 'bakery', 'pantry', 'frozen', 'snacks', 'household', 'personal', 'other'] as const;
 export type Category = typeof CATEGORIES[number];
 
-export interface ShoppingItem { id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null }
+export interface ShoppingItem {
+  id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null;
+  /** Why HomeHub added it: 'dinner:<recipe id>' or 'low'; null when someone typed or said it. */
+  addedFor: string | null;
+}
 export interface TripItem {
   name: string; priceCents: number | null; quantity: number | null; category: Category | null;
   /** The product it is (family/products.ts); null for savings and fees. */
@@ -60,8 +64,8 @@ export const LIMITS = { name: 80, items: 200, perAdd: 20, tripItems: 200, store:
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 
-interface ItemRow { id: number; name: string; added_by: string | null; added_at: string; ticked_at: string | null; ticked_by: string | null }
-const toItem = (r: ItemRow): ShoppingItem => ({ id: r.id, name: r.name, addedBy: r.added_by, addedAt: r.added_at, ticked: !!r.ticked_at, tickedBy: r.ticked_by });
+interface ItemRow { id: number; name: string; added_by: string | null; added_at: string; ticked_at: string | null; ticked_by: string | null; added_for: string | null }
+const toItem = (r: ItemRow): ShoppingItem => ({ id: r.id, name: r.name, addedBy: r.added_by, addedAt: r.added_at, ticked: !!r.ticked_at, tickedBy: r.ticked_by, addedFor: r.added_for ?? null });
 
 /** Who did it, as the list shows it: a person's name; "voice" for a voice speaker. */
 export function byWho(who: string): string | null {
@@ -94,14 +98,21 @@ export function listItems(): ShoppingItem[] {
   return (getDb().prepare('SELECT * FROM shopping_items ORDER BY id').all() as ItemRow[]).map(toItem);
 }
 
-/** Adds what isn't on the list yet. Names already on it (in the cart too) are left as they are. */
-export function addItems(names: string[], who: string): { added: string[]; already: string[] } {
+/** Why HomeHub adds something: a dinner idea's missing ingredient, or running low. */
+export const ADDED_FOR = /^(?:dinner:[a-z0-9-]{1,40}|low)$/;
+
+/**
+ * Adds what isn't on the list yet. Names already on it (in the cart too) are left as they are. `addedFor`: why
+ * HomeHub added them ('dinner:<recipe id>' or 'low'), shown under each so nobody wonders.
+ */
+export function addItems(names: string[], who: string, addedFor: string | null = null): { added: string[]; already: string[] } {
+  if (addedFor !== null && !ADDED_FOR.test(addedFor)) throw new ShoppingError('That reason isn’t known.');
   const db = getDb();
   const on = new Map(listItems().map((i) => [sameKey(i.name), i.name]));
   const added: string[] = [], already: string[] = [];
   const by = byWho(who);
   const now = new Date().toISOString();
-  const insert = db.prepare('INSERT INTO shopping_items (name, added_by, added_at) VALUES (?, ?, ?)');
+  const insert = db.prepare('INSERT INTO shopping_items (name, added_by, added_at, added_for) VALUES (?, ?, ?, ?)');
   db.transaction(() => {
     for (const said of names.slice(0, LIMITS.perAdd)) {
       const name = cleanName(said);
@@ -109,7 +120,7 @@ export function addItems(names: string[], who: string): { added: string[]; alrea
       if (!key) continue;
       if (on.has(key)) { already.push(on.get(key)!); continue; }
       if (on.size >= LIMITS.items) throw new ShoppingError(`The list can hold ${LIMITS.items} items.`);
-      insert.run(name, by, now);
+      insert.run(name, by, now, addedFor);
       on.set(key, name);
       added.push(name);
     }
@@ -457,7 +468,7 @@ export function runShoppingAsk(ask: ShoppingAsk, who: string): ShoppingAnswer {
   if (ask.op === 'usual') {
     const low = dueProducts().map((d) => nameIn(d.product, lang));
     if (!low.length) return { response: say('shopping.nothing_low', lang), actions: [], lang };
-    const { added } = addItems(low, who);
+    const { added } = addItems(low, who, 'low');
     if (!added.length) return { response: say('shopping.nothing_low', lang), actions: [], lang };
     return { response: say('shopping.added', lang, { items: added }), actions: [action({ add: added }, { success: true })], lang };
   }

@@ -7,6 +7,8 @@ interface Idea {
   id: string; en: string; yue: string; zh: string; vi: string;
   uses: { productId: number; name: string; daysLeft: number | null }[];
   missing: string[];
+  /** Of what it needs, what's on the shopping list already. */
+  onList: string[];
   /** Times the family made it lately; a favourite once made often. */
   made: number;
   favourite: boolean;
@@ -59,9 +61,11 @@ interface Idea {
                 }
               </span>
               @if (d.missing.length) {
-                <span class="needs">Needs {{ d.missing.join(', ') }}
-                  @if (added().has(d.id)) { <span class="added">· on the list</span> }
-                  @else { <button type="button" (click)="addMissing(d)">Add to list</button> }
+                <span class="needs">Needs
+                  @for (m of d.missing; track m; let last = $last) {
+                    {{ m }}@if (d.onList.includes(m) || added().has(d.id)) { <span class="added"> (on the list)</span> }{{ last ? '' : ', ' }}
+                  }
+                  @if (!added().has(d.id) && toAdd(d).length) { <button type="button" (click)="addMissing(d)">Add to list</button> }
                 </span>
               }
               <span class="made">
@@ -121,8 +125,12 @@ export class DinnerIdeasComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** What it needs that isn't on the list yet. */
+  toAdd(d: Idea): string[] { return d.missing.filter((m) => !d.onList.includes(m)); }
+
+  /** Added with the dish, so the list says what it's for ("for Beef pho"). */
   addMissing(d: Idea): void {
-    this.http.post('/api/shopping/items', { names: d.missing }).subscribe({
+    this.http.post('/api/shopping/items', { names: this.toAdd(d), dish: d.id }).subscribe({
       next: () => this.added.update((s) => new Set(s).add(d.id)),
       error: () => undefined,
     });

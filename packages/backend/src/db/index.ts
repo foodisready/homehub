@@ -895,6 +895,9 @@ function migrate(db: Database.Database): void {
   `);
   // A trip's item: which product it is, its unit ('lb', 'kg', 'oz', 'each'), and, for fresh food, when it was
   // used up or thrown out (wasted = 1).
+  // Why HomeHub put an item on the list, when it did: 'dinner:<recipe id>' (a dinner idea's Add to list) or 'low'
+  // (running low). Null for what someone typed or said.
+  try { db.exec('ALTER TABLE shopping_items ADD COLUMN added_for TEXT'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN product_id INTEGER REFERENCES shopping_products(id) ON DELETE SET NULL'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN unit TEXT'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN used_at TEXT'); } catch {}

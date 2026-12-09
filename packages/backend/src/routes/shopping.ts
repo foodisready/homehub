@@ -8,7 +8,7 @@ import { getProduct, listProducts, mergeProducts, productHistory, updateProduct,
 import { flagLines, listEstimate, priceSummary } from '../family/prices';
 import { boughtRecently, dueProducts, productRhythm, runningOut, setRemind, snooze } from '../family/restock';
 import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
-import { dinnerIdeas, madeToday, markMade, unmarkMade } from '../family/dinner';
+import { dinnerIdeas, madeToday, markMade, unmarkMade, RECIPES } from '../family/dinner';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 
 /**
@@ -25,12 +25,19 @@ const bad = (res: Response, err: unknown) => {
 };
 
 /** The list, with what's often bought and the shops used, and whether receipts can be read. */
+/** An item with why HomeHub added it in words: "for Beef pho", "running low". */
+function withReason<T extends { addedFor: string | null }>(i: T): T & { reason: string | null } {
+  const f = i.addedFor;
+  const dish = f?.startsWith('dinner:') ? RECIPES.find((r) => r.id === f.slice(7)) : undefined;
+  return { ...i, reason: dish ? `for ${dish.en}` : f === 'low' ? 'running low' : null };
+}
+
 function view() {
   // Running low: bought at a steady pace and about due again (family/restock.ts). Not also under Often bought.
   const due = dueProducts();
   const dueNames = new Set(due.map((d) => d.name.toLowerCase()));
   return {
-    items: listItems(),
+    items: listItems().map(withReason),
     // What the list will roughly cost, from each item's last price.
     estimate: listEstimate(),
     due: due.map((d) => ({ productId: d.productId, name: d.name, every: d.every, since: d.since })),
@@ -51,11 +58,16 @@ shoppingRouter.get('/', (_req: Request, res: Response) => { res.json(view()); })
 // POST /api/shopping/items { names: string[] } or { text: "milk, eggs and bread" }
 shoppingRouter.post('/items', (req: Request, res: Response) => {
   try {
-    const { names, text } = req.body as { names?: unknown; text?: unknown };
+    // dish: a dinner idea's id, when its Add to list adds what it needs; low: added as running low.
+    const { names, text, dish, low } = req.body as { names?: unknown; text?: unknown; dish?: unknown; low?: unknown };
+    if (dish !== undefined && (typeof dish !== 'string' || !RECIPES.some((r) => r.id === dish))) {
+      return res.status(400).json({ error: 'That dish isn’t known.', code: 'VALIDATION_ERROR' });
+    }
+    const addedFor = typeof dish === 'string' ? `dinner:${dish}` : low === true ? 'low' : null;
     const list = Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string')
       : typeof text === 'string' ? splitItems(text) : [];
     if (!list.length) return res.status(400).json({ error: 'Say what to add.', code: 'VALIDATION_ERROR' });
-    const done = addItems(list, who(req));
+    const done = addItems(list, who(req), addedFor);
     // "Already got it?": what was just added but bought very recently, for a note with Remove.
     res.json({ ...done, recent: boughtRecently(done.added), ...view() });
   } catch (err) { bad(res, err); }
@@ -160,7 +172,7 @@ shoppingRouter.get('/dinner', (_req: Request, res: Response) => {
   const today = madeToday();
   res.json({ ideas: dinnerIdeas(undefined, 3, undefined, undefined, { keepToday: true }).map((d) => ({
     id: d.recipe.id, en: d.recipe.en, yue: d.recipe.yue, zh: d.recipe.zh, vi: d.recipe.vi, missing: d.missing,
-    made: d.made, favourite: d.favourite, madeToday: today.get(d.recipe.id) ?? null,
+    made: d.made, favourite: d.favourite, madeToday: today.get(d.recipe.id) ?? null, onList: d.onList,
     uses: d.uses.map((u) => ({ productId: u.product.id, name: u.product.name, daysLeft: u.daysLeft })),
   })) });
 });

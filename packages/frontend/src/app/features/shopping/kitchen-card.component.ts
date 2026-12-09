@@ -73,7 +73,7 @@ type Part = 'use' | 'low' | 'dinner';
             </div>
             @if (open() === 'low' && low().length) {
               <app-running-low id="kitchen-low" class="more" [embedded]="true" [due]="low()"
-                (add)="post('/api/shopping/items', { names: [$event] })" (open)="router.navigate(['/shopping'])"
+                (add)="post('/api/shopping/items', { names: [$event], low: true })" (open)="router.navigate(['/shopping'])"
                 (notYet)="post('/api/shopping/products/' + $event + '/snooze', {})"
                 (dontSuggest)="post('/api/shopping/products/' + $event + '/remind', { remind: 'never' })" />
             }
@@ -137,7 +137,7 @@ export class KitchenCardComponent implements OnInit, OnDestroy {
 
   addAll(): void {
     const names = this.low().map((i) => i.name);
-    this.http.post('/api/shopping/items', { names }).subscribe({
+    this.http.post('/api/shopping/items', { names, low: true }).subscribe({
       next: () => {
         // On the list now, so no longer running low: the line says so, then goes.
         this.low.set([]);

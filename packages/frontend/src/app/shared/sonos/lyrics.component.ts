@@ -2,7 +2,7 @@ import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, OnInit, comput
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { soundPieces, unitsOf, type Line, type Piece, type Unit } from './lyrics-timing';
-import { pickVoice, speakLangOf, SPEAK_NAME } from './lyrics-speak';
+import { speakLangOf, speakOnPhone } from './lyrics-speak';
 import { SoundGuideComponent } from './sound-guide.component';
 import { pinchedZoom } from '../../core/content-zoom';
 
@@ -604,32 +604,16 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
 
   sayWord(i: number, word: string, k: number): void { this.say(word, this.speakLang(i), 0.8, `word:${k}`); }
 
-  private say(text: string, lang: ReturnType<typeof speakLangOf>, rate: number, key: string, waited = false): void {
+  /** Said at once, inside the tap (lyrics-speak.ts speakOnPhone); tapped again, it stops. */
+  private say(text: string, lang: ReturnType<typeof speakLangOf>, rate: number, key: string): void {
     if (!this.canSpeak || !text.trim()) return;
-    const synth = window.speechSynthesis;
     const again = this.speaking() === key;
     this.stopSaying();
     if (again) return;
-    const voices = synth.getVoices();
-    if (!voices.length && !waited) {
-      // Some browsers list their voices only a moment after they're first asked for.
-      const go = () => { synth.removeEventListener('voiceschanged', go); clearTimeout(t); this.zone.run(() => this.say(text, lang, rate, key, true)); };
-      const t = setTimeout(go, 1000);
-      synth.addEventListener('voiceschanged', go);
-      return;
-    }
-    const voice = pickVoice(voices, lang);
-    if (!voice) {
-      this.sayNote.set(`This device has no ${SPEAK_NAME[lang]} voice. You can add one in its settings (on an iPhone: Accessibility → Spoken Content → Voices).`);
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = voice; u.lang = voice.lang; u.rate = rate;
-    const done = () => this.zone.run(() => { if (this.speaking() === key) this.speaking.set(null); });
-    u.onend = done; u.onerror = done;
-    this.sayNote.set('');
     this.speaking.set(key);
-    synth.speak(u);
+    speakOnPhone(text, lang, rate,
+      () => this.zone.run(() => { if (this.speaking() === key) this.speaking.set(null); }),
+      (why) => this.zone.run(() => this.sayNote.set(why)));
   }
 
   private stopSaying(): void {

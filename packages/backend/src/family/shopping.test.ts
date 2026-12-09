@@ -625,6 +625,19 @@ describe('shopping list', () => {
       assert.ok(ideas.some((i) => i.uses.some((u) => u.daysLeft !== null && u.daysLeft <= 2)), 'the tofu or pork dish is still offered');
     });
 
+    it('knows what a dish needs that’s on the list already, and why HomeHub added it', () => {
+      kitchenWithTofu();
+      s.addItems(['Egg'], 'user:1', 'dinner:tomato-egg');
+      const tomatoEgg = dn.dinnerIdeas(undefined, 60).find((i) => i.recipe.id === 'tomato-egg')!;
+      assert.deepEqual(tomatoEgg.missing, ['egg']);
+      assert.deepEqual(tomatoEgg.onList, ['egg'], 'on the list: not offered again');
+      assert.equal(s.listItems()[0].addedFor, 'dinner:tomato-egg');
+      s.addItems(['rice'], 'user:1', 'low');
+      s.addItems(['milk'], 'user:1');
+      assert.deepEqual(s.listItems().map((i) => i.addedFor), ['dinner:tomato-egg', 'low', null]);
+      assert.throws(() => s.addItems(['x'], 'user:1', 'because'), /isn’t known/);
+    });
+
     it('says when it’s a family favourite', () => {
       kitchenWithTofu();
       dn.markMade('mapo-tofu', 1, day(10));

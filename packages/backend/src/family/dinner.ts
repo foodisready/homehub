@@ -190,6 +190,8 @@ export interface DinnerIdea {
   uses: InKitchen[];
   /** What it still needs: the first of each missing group. */
   missing: string[];
+  /** Of those, what's on the shopping list already (the recipe's word). */
+  onList: string[];
   score: number;
   /** Times the family made it in the last half year; a favourite at FAVOURITE.often. */
   made: number;
@@ -205,6 +207,9 @@ export interface DinnerIdea {
 export function dinnerIdeas(today = dayKey(new Date()), limit = 3, have: InKitchen[] = kitchen(today), made: Map<string, Made> = madeLately(today),
   { keepToday = false }: { keepToday?: boolean } = {}): DinnerIdea[] {
   const ideas: DinnerIdea[] = [];
+  const listed = listItems().map((i) => sameKey(i.name));
+  const listedProducts = listItems().map((i) => findProduct(i.name)?.slug).filter((x): x is string => !!x);
+  const onTheList = (group: string[]) => group.some((w) => listed.some((k) => isIngredient(k, w)) || listedProducts.some((s) => isIngredient(s, w)));
   for (const recipe of RECIPES) {
     const m = made.get(recipe.id);
     // Made in the last few days: not suggested yet. Made today stays on the card (keepToday), so it can be undone.
@@ -212,17 +217,19 @@ export function dinnerIdeas(today = dayKey(new Date()), limit = 3, have: InKitch
     const favourite = (m?.times ?? 0) >= FAVOURITE.often;
     const uses: InKitchen[] = [];
     const missing: string[] = [];
+    const onList: string[] = [];
     for (const group of recipe.needs) {
       const found = have.filter((k) => group.some((w) => isIngredient(k.product.slug, w)))
         .sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999))[0];
-      if (found) uses.push(found); else missing.push(group[0]);
+      if (found) uses.push(found);
+      else { missing.push(group[0]); if (onTheList(group)) onList.push(group[0]); }
     }
     const fresh = uses.filter((u) => u.daysLeft !== null);
     if (favourite ? !uses.length : !fresh.length || uses.length * 2 < recipe.needs.length) continue;
     // Among favourites, the more it's made the better; a dish made once counts a little.
     const liked = favourite ? Math.min(m!.times, 6) : m ? 1 : 0;
     const score = uses.reduce((s, u) => s + (u.daysLeft === null ? 1 : u.daysLeft <= 2 ? 4 : 2), 0) - missing.length * 1.5 + liked;
-    ideas.push({ recipe, uses: [...new Map(uses.map((u) => [u.product.id, u])).values()].sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999)), missing, score, made: m?.times ?? 0, favourite });
+    ideas.push({ recipe, uses: [...new Map(uses.map((u) => [u.product.id, u])).values()].sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999)), missing, onList, score, made: m?.times ?? 0, favourite });
   }
   const sorted = ideas.sort((a, b) => Number(b.favourite) - Number(a.favourite) || b.score - a.score);
   const top = sorted.slice(0, limit);

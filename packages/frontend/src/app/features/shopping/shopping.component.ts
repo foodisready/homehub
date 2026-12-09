@@ -162,7 +162,7 @@ const TAB_KEY = 'homehub.shopping.tab';
         <app-use-soon-card />
         <app-dinner-ideas />
         @if (view()?.due?.length) {
-          <app-running-low [due]="view()!.due!" (add)="addOne($event)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
+          <app-running-low [due]="view()!.due!" (add)="addOne($event, true)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
         }
         @if (view()?.usual?.length) {
           <div class="usual" aria-label="Often bought">
@@ -433,8 +433,9 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     this.http.post<View>(`/api/shopping/products/${productId}/remind`, { remind: 'never' }).subscribe({ next: (v) => this.view.set(v), error: this.fail });
   }
 
-  addOne(name: string): void {
-    this.http.post<View & { recent?: Recent[] }>('/api/shopping/items', { names: [name] })
+  /** low: from Running low, so the list says why it's there. */
+  addOne(name: string, low = false): void {
+    this.http.post<View & { recent?: Recent[] }>('/api/shopping/items', { names: [name], ...(low ? { low: true } : {}) })
       .subscribe({ next: (v) => { this.view.set(v); this.noteRecent(v.recent); }, error: this.fail });
   }
 
@@ -464,7 +465,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   meta(i: ShoppingItem): string {
     const by = i.addedBy === 'voice' ? 'by voice' : i.addedBy ?? '';
     if (i.ticked) return `In the cart${i.tickedBy ? ` · ${i.tickedBy}` : ''}`;
-    return [by, ago(i.addedAt)].filter(Boolean).join(' · ');
+    return [by, ago(i.addedAt), i.reason].filter(Boolean).join(' · ');
   }
 
   openDone(start: 'choose' | 'photos' | 'typed'): void { this.error.set(null); this.done.set(start); }
