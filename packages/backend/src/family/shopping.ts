@@ -24,8 +24,8 @@ import { hintOf, learnListName, productFor, unitOf, type ProductHint, type Unit 
 import { runPriceAsk, runPriceCommand, type PriceMode } from './prices';
 import { boughtRecently, dueProducts, nameIn } from './restock';
 import { when } from './prices';
-import { runUseSoonCommand } from './use-soon';
-import { runDinnerCommand } from './dinner';
+import { runUseSoonAsk, runUseSoonCommand } from './use-soon';
+import { runDinnerAsk, runDinnerCommand } from './dinner';
 
 // ── What's kept ─────────────────────────────────────────────────
 
@@ -491,18 +491,35 @@ export function runShoppingCommand(text: string, who: string, heard?: Lang | nul
   return runPriceCommand(text, heard, aiAvailable) ?? runUseSoonCommand(text, heard) ?? runDinnerCommand(text, heard);
 }
 
+/**
+ * Words that may be about shopping, for the voice speaker's Claude fallback (nlp.service.ts): a price, buying,
+ * running out, the list, the fridge, dinner. Only then is Claude given the shopping tool for what was heard.
+ */
+export const SHOPPING_WORDS = /幾錢|几钱|多少錢|多少钱|價|价|買|买|冇晒|冇咗|沒有了|没有了|没了|用晒|用完|食晒|吃完|購物|购物|清單|清单|街市|餸|雪櫃|雪柜|冰箱|今晚食|今晚吃|今晚煮|\b(?:price|cost|costs|pay|paid|how much|going for|buy|bought|shopping|grocer(?:y|ies)|list|out of|run out|ran out|running low|dinner|cook|use up|fridge)\b|bao nhiêu|giá|mua|hết|chợ|danh sách|nấu|ăn gì|tủ lạnh/i;
+
+/**
+ * What Claude would add or take off, each as it was said: a word that wasn't in what was heard isn't taken (Claude
+ * mustn't put on the list something nobody asked for). The error to give Claude, or null when they all were.
+ */
+export function itemsNotSaid(items: string[], heard: string): string | null {
+  const squash = (t: string) => fold(t).replace(/[\s.,!?。，！？、]+/gu, '');
+  const said = squash(heard);
+  const missing = items.filter((i) => !said.includes(squash(i)) && !said.includes(squash(i).replace(/(?:es|s)$/, '')));
+  return missing.length ? `Not said: ${missing.join(', ')}. Use only words that were said.` : null;
+}
+
 /** Claude's tool in Chat, for what the rules don't read: "we're out of eggs and milk", 冇晒豉油. */
 export const SHOPPING_TOOL = {
   type: 'function' as const,
   function: {
     name: 'shopping_list',
     description: 'The household’s shopping list. "add" what someone says they need to buy or have run out of; "remove" what they say to take off it; '
-      + '"read" to say what is on it; "usual" to add what the household is running low on ("add the usual"); "price" for what one thing cost, from the household’s receipts (mode "last": last time, "usual": usually, '
+      + '"read" to say what is on it; "use_soon" for fresh food to eat first; "dinner" for dinner ideas from what is in the kitchen; "usual" to add what the household is running low on ("add the usual"); "price" for what one thing cost, from the household’s receipts (mode "last": last time, "usual": usually, '
       + '"cheapest": which shop is cheapest). Use only items the person named, each short, as they said it ("milk", "雞蛋", "nước mắm").',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['add', 'remove', 'read', 'price', 'usual'] },
+        action: { type: 'string', enum: ['add', 'remove', 'read', 'price', 'usual', 'use_soon', 'dinner'] },
         items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items. For price: the one thing.' },
         mode: { type: 'string', enum: ['last', 'usual', 'cheapest'], description: 'For price.' },
       },
@@ -514,13 +531,15 @@ export const SHOPPING_TOOL = {
 export function runShoppingTool(args: Record<string, unknown>, who: string, lang: Lang): ShoppingAnswer | { error: string } {
   const op = args['action'];
   if (op === 'read' || op === 'usual') return runShoppingAsk(op === 'read' ? { op, lang } : { op, lang }, who);
+  if (op === 'use_soon') return runUseSoonAsk(lang);
+  if (op === 'dinner') return runDinnerAsk(lang);
   if (op === 'price') {
     const item = Array.isArray(args['items']) && typeof args['items'][0] === 'string' ? cleanName(args['items'][0]) : '';
     if (!item) return { error: 'items is required: the one thing to price' };
     const mode: PriceMode = args['mode'] === 'usual' || args['mode'] === 'cheapest' ? args['mode'] : 'last';
     return runPriceAsk({ item, mode, lang, known: true });
   }
-  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove, read, usual or price' };
+  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove, read, usual, use_soon, dinner or price' };
   const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string').map(cleanName).filter(Boolean) : [];
   if (!items.length) return { error: 'items is required: what to add or remove' };
   return runShoppingAsk({ op, items, lang }, who);

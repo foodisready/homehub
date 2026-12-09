@@ -141,7 +141,7 @@ describe('shopping list', () => {
     it('Claude’s tool adds, takes off and reads, and needs items', () => {
       assert.equal((s.runShoppingTool({ action: 'add', items: ['豉油'] }, 'user:1', 'yue') as { response: string }).response, '已經將豉油加咗落購物清單。');
       assert.deepEqual(s.runShoppingTool({ action: 'add' }, 'user:1', 'en'), { error: 'items is required: what to add or remove' });
-      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove, read, usual or price' });
+      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove, read, usual, use_soon, dinner or price' });
       assert.equal((s.runShoppingTool({ action: 'read' }, 'user:1', 'en') as { response: string }).response, 'On the shopping list: 豉油.');
     });
   });
@@ -389,7 +389,8 @@ describe('shopping list', () => {
     it('suggests what’s due, not what’s on the list, snoozed or turned off, and drops what stopped', () => {
       for (const n of [63, 42, 21]) buy(n, [{ name: 'Jasmine rice, 25 lb', product: rice }]);
       for (const n of [16, 9, 2]) buy(n, [{ name: 'Eggs, 12', category: 'dairy', product: eggs }]);
-      for (const n of [100, 80, 60]) buy(n, [{ name: 'Fish sauce', product: { slug: 'fish sauce', yue: '魚露', zh: '鱼露', vi: 'nước mắm', keepsDays: null } }]);
+      // Far enough past three times its rhythm that the clock change (an hour) can't bring it back.
+      for (const n of [130, 110, 90]) buy(n, [{ name: 'Fish sauce', product: { slug: 'fish sauce', yue: '魚露', zh: '鱼露', vi: 'nước mắm', keepsDays: null } }]);
       assert.deepEqual(rs.dueProducts().map((d) => [d.name, d.every, d.since]), [['Jasmine rice', 21, 21]], 'eggs aren’t due; fish sauce was 3 times its rhythm ago');
       s.addItems(['香米'], 'user:1');
       assert.deepEqual(rs.dueProducts(), [], 'on the list, by its Cantonese name');
@@ -557,6 +558,23 @@ describe('shopping list', () => {
       for (const not of ['今晚幾點食飯', 'what time is dinner', 'add dinner rolls to the shopping list']) assert.equal(dn.readDinnerAsk(not), null, not);
       db.exec('DELETE FROM shopping_trip_items; DELETE FROM shopping_trips;');
       assert.equal(ask('what should we cook tonight'), 'I don’t have a dinner idea from what you’ve bought lately.');
+    });
+  });
+
+  describe('for the voice speaker’s Claude', () => {
+    it('knows words about shopping, and only what was said', () => {
+      for (const t of ['冇晒豉油', 'we ran out of eggs', 'hết nước mắm rồi', '雪櫃有咩', 'what was the tofu going for', '今晚煮咩餸']) assert.ok(s.SHOPPING_WORDS.test(t), t);
+      for (const t of ['turn on the porch light', '開廚房燈', 'mở đèn bếp']) assert.equal(s.SHOPPING_WORDS.test(t), false, t);
+      assert.equal(s.itemsNotSaid(['豉油'], '冇晒豉油'), null);
+      assert.equal(s.itemsNotSaid(['eggs'], 'we ran out of eggs'), null);
+      assert.equal(s.itemsNotSaid(['egg'], 'we ran out of eggs'), null);
+      assert.equal(s.itemsNotSaid(['nước mắm'], 'hết nước mắm rồi'), null);
+      assert.match(s.itemsNotSaid(['milk'], '冇晒豉油') ?? '', /Not said: milk/);
+    });
+
+    it('the tool answers use soon and dinner too', () => {
+      assert.equal((s.runShoppingTool({ action: 'use_soon' }, 'user:1', 'en') as { response: string }).response, 'Nothing needs using up soon.');
+      assert.equal((s.runShoppingTool({ action: 'dinner' }, 'user:1', 'yue') as { response: string }).response, '我暫時諗唔到用屋企有嘅嘢煮咩。');
     });
   });
 

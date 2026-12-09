@@ -590,6 +590,28 @@ describe('Claude Haiku option', () => {
     assert.ok(!anthropic.requests.some((q) => Array.isArray(q.tools)), 'no music or page call');
   });
 
+  it('voice: shopping the rules missed is read by Claude, with only what was said (冇晒豉油, 2026-12-09)', async () => {
+    choice.setClaudeKey(KEY); choice.setAiMode('claude');
+    const toolUse = (name: string, input: Record<string, unknown>) => message([{ type: 'tool_use', id: 'tu_1', name, input }], 'tool_use');
+    db.exec('DELETE FROM shopping_items');
+    try {
+      anthropic.requests = [];
+      anthropic.chat = [toolUse('shopping_list', { action: 'add', items: ['豉油'] })];
+      const r = await voice('/command', { text: '冇晒豉油', ask: true, lang: 'yue' });
+      const tools = anthropic.requests.find((q) => Array.isArray(q.tools))?.tools.map((t: { name: string }) => t.name);
+      assert.deepEqual(tools, ['shopping_list'], 'only shopping: nothing of music or a page was said');
+      assert.deepEqual([r.body.handled, r.body.say, r.body.lang], [true, '已經將豉油加咗落購物清單。', 'yue']);
+      assert.deepEqual((db.prepare('SELECT name FROM shopping_items').all() as { name: string }[]).map((x) => x.name), ['豉油']);
+      // Something that wasn't said isn't added.
+      anthropic.chat = [toolUse('shopping_list', { action: 'add', items: ['milk'] }), message([{ type: 'text', text: 'NONE' }])];
+      const made = await voice('/command', { text: '冇晒豉油', ask: true, lang: 'yue' });
+      assert.notEqual(made.body.handled, true);
+      assert.equal((db.prepare('SELECT COUNT(*) AS n FROM shopping_items').get() as { n: number }).n, 1);
+    } finally {
+      db.exec('DELETE FROM shopping_items');
+    }
+  });
+
   it('voice: opening a garage door is refused, never asked', async () => {
     choice.setClaudeKey(KEY); choice.setAiMode('claude');
     db.prepare("INSERT INTO devices (alias, ip, room, driver_type) VALUES ('Garage', '192.0.2.12', 'Garage', 'meross')").run();

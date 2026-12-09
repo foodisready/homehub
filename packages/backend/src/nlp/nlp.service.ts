@@ -29,7 +29,7 @@ import { runVacuumQuestion } from './vacuum-question';
 import { runThermostatCommand, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
 import { writtenDegrees } from './spoken';
 import { langOf, runPageCommand, runPageTool } from '../family/page';
-import { runShoppingCommand, runShoppingTool, SHOPPING_TOOL } from '../family/shopping';
+import { itemsNotSaid, runShoppingCommand, runShoppingTool, SHOPPING_TOOL, SHOPPING_WORDS } from '../family/shopping';
 import SunCalc from 'suncalc';
 import { solarLocation } from '../home/home-settings';
 import { getDb } from '../db';
@@ -1021,15 +1021,28 @@ const MUSIC_OR_PAGE = /播|唱|槍|枪|歌|聽|听|音樂|音乐|喇叭|音響|�
  * never made up. "唱真的愛你beyond喺廚房" heard with its words out of order, say. Null when Claude isn't in
  * use, the words have nothing of music or a page in them, or Claude calls neither tool.
  */
-export async function musicOrPageForVoice(text: string, lang: Lang | null, wake = ''): Promise<{ say: string; lang: Lang; actions: ActionTaken[]; listen?: true } | null> {
-  if (!askingOn() || asksForLater(text) || !MUSIC_OR_PAGE.test(text)) return null;
+export async function musicOrPageForVoice(text: string, lang: Lang | null, wake = '', opts: { client?: { messages: { create: (body: any) => Promise<any> } } } = {}): Promise<{ say: string; lang: Lang; actions: ActionTaken[]; listen?: true } | null> {
+  const music = MUSIC_OR_PAGE.test(text);
+  // Shopping too: "冇晒豉油", "we're out of eggs", a price, the list, the fridge or dinner, in words the rules didn't read.
+  const shopping = SHOPPING_WORDS.test(text);
+  if (!askingOn() || asksForLater(text) || (!music && !shopping)) return null;
   const key = claudeInUse();
   if (!key) return null;
   const said = lang ?? langOf(text);
+  const allowed = new Set([...(music ? ['play_music', 'page'] : []), ...(shopping ? [SHOPPING_TOOL.function.name] : [])]);
   let done: { response: string; actions: ActionTaken[]; lang: Lang; listen?: true } | null = null;
   const execute = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
     if (done) return { error: 'Already done. Stop.' };
-    if (name !== 'play_music' && name !== 'page') return { error: 'Not available here.' };
+    if (!allowed.has(name)) return { error: 'Not available here.' };
+    if (name === SHOPPING_TOOL.function.name) {
+      const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string') : [];
+      const ungroundedItems = (args['action'] === 'add' || args['action'] === 'remove') ? itemsNotSaid(items, text) : null;
+      if (ungroundedItems) return { error: ungroundedItems };
+      const s = runShoppingTool(args, 'voice', said);
+      if ('error' in s) return s;
+      done = { response: s.response, actions: s.actions, lang: said };
+      return { success: true, note: s.response };
+    }
     const ungrounded = notSaid(name, args, text);
     if (ungrounded) return { error: ungrounded };
     const r = name === 'page' ? await runPageTool(args, 'voice', said) : await runMusicTool(args, 'voice', said);
@@ -1038,21 +1051,21 @@ export async function musicOrPageForVoice(text: string, lang: Lang | null, wake 
     done = { response: r.response, actions: r.actions, lang: said, ...('listen' in r && r.listen ? { listen: true as const } : {}) };
     return { success: true, note: r.response };
   };
-  const system = `What follows was said to a voice speaker at home, through speech recognition, and HomeHub's own rules didn't understand it. If it asks to play music or control what's playing, call play_music; if it asks to tell, call or announce something to someone at home, call page. Otherwise call nothing and answer NONE. Use only words that were said: never make up a song, a room or a message. Speech recognition often runs words together or puts the room last, and mishears the wake word at the start.${wake ? `\nThe wake word just before it was "${wake}".` : ''}`;
+  const system = `What follows was said to a voice speaker at home, through speech recognition, and HomeHub's own rules didn't understand it.${music ? ' If it asks to play music or control what\'s playing, call play_music; if it asks to tell, call or announce something to someone at home, call page.' : ''}${shopping ? ' If it\'s about the household\'s shopping (adding what they need or have run out of, taking something off the list, what\'s on it, what something cost, what to use up, or what to cook), call shopping_list.' : ''} Otherwise call nothing and answer NONE. Use only words that were said: never make up a song, a room, a message or an item. Speech recognition often runs words together or puts the room last, and mishears the wake word at the start.${wake ? `\nThe wake word just before it was "${wake}".` : ''}`;
   try {
     const r = await chatWithClaude(text, [], {
-      apiKey: key, system, tools: TOOLS.filter((t) => t.function.name === 'play_music' || t.function.name === 'page'),
-      execute, stop: () => done !== null, timeoutMs: 6_000,
+      apiKey: key, system, tools: [...TOOLS, SHOPPING_TOOL].filter((t) => allowed.has(t.function.name)),
+      execute, stop: () => done !== null, timeoutMs: 6_000, ...(opts.client ? { client: opts.client } : {}),
     });
     recordClaudeUse(r.inputTokens, r.outputTokens);
   } catch (err) {
     const e = err as ClaudeChatError;
-    logger.warn({ err: e.message, status: e.status }, 'Claude could not read a voice command for music or a page');
+    logger.warn({ err: e.message, status: e.status }, 'Claude could not read a voice command for music, a page or shopping');
     if (!done) return null;
   }
   const finished = done as { response: string; actions: ActionTaken[]; lang: Lang; listen?: true } | null;
   if (!finished) return null;
-  logger.info({ actions: finished.actions.map((a) => a.tool) }, 'Voice command read by Claude for music or a page');
+  logger.info({ actions: finished.actions.map((a) => a.tool) }, 'Voice command read by Claude for music, a page or shopping');
   return { say: finished.response, lang: finished.lang, actions: finished.actions, ...(finished.listen ? { listen: true as const } : {}) };
 }
 
