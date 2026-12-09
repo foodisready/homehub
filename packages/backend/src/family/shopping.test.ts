@@ -516,6 +516,10 @@ describe('shopping list', () => {
       assert.equal(dn.isIngredient('green onion', 'onion'), false);
       assert.equal(dn.isIngredient('sweet potato', 'potato'), false);
       assert.equal(dn.isIngredient('eggplant', 'egg'), false);
+      // Seen with real trips (2026-12-09): chili "used" mung beans, chow mein rice noodles.
+      assert.equal(dn.isIngredient('mung bean', 'bean'), false);
+      assert.equal(dn.isIngredient('rice noodle', 'noodle'), false);
+      for (const r of dn.RECIPES) for (const g of r.needs) assert.ok(!g.includes('bean') && !g.includes('noodle'), `${r.id}: too general a word`);
     });
 
     it('suggests dishes that use what needs eating first, not what’s on the list or used up', () => {

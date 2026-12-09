@@ -45,7 +45,7 @@ export const RECIPES: Recipe[] = [
   R('steamed-pork', 'Steamed minced pork', '蒸肉餅', '蒸肉饼', 'Thịt băm hấp', 'ground pork'),
   R('egg-fried-rice', 'Egg fried rice', '蛋炒飯', '蛋炒饭', 'Cơm chiên trứng', 'egg', 'green onion|pea|carrot|corn'),
   R('beef-chow-fun', 'Beef chow fun', '乾炒牛河', '干炒牛河', 'Phở xào bò', RICE_NOODLE, BEEF, 'bean sprout|green onion'),
-  R('chow-mein', 'Soy sauce chow mein', '豉油皇炒麵', '豉油皇炒面', 'Mì xào xì dầu', 'egg noodle|noodle|chow mein noodle|lo mein noodle', 'bean sprout|green onion|onion'),
+  R('chow-mein', 'Soy sauce chow mein', '豉油皇炒麵', '豉油皇炒面', 'Mì xào xì dầu', 'egg noodle|chow mein noodle|lo mein noodle|wonton noodle', 'bean sprout|green onion|onion'),
   R('fish-eggplant', 'Fish-fragrant eggplant', '魚香茄子', '鱼香茄子', 'Cà tím xào kiểu Tứ Xuyên', 'eggplant', 'ground pork|pork'),
   R('braised-tofu', 'Braised tofu with mushrooms', '紅燒豆腐', '红烧豆腐', 'Đậu phụ kho nấm', 'tofu', 'mushroom|shiitake|green onion'),
   R('watercress-soup', 'Watercress and pork soup', '西洋菜湯', '西洋菜汤', 'Canh cải xoong', 'watercress', 'pork rib|pork bone|pork'),
@@ -83,7 +83,7 @@ export const RECIPES: Recipe[] = [
   R('ca-ri-ga', 'Vietnamese chicken curry', '越式咖喱雞', '越式咖喱鸡', 'Cà ri gà', CHICKEN, 'potato|sweet potato|carrot', 'coconut milk|lemongrass'),
   R('canh-ca-chua', 'Tomato egg soup', '番茄蛋花湯', '番茄蛋花汤', 'Canh cà chua trứng', 'tomato', 'egg', 'green onion|cilantro'),
   // American family cooking.
-  R('chili', 'Chili', '美式辣肉醬', '美式辣肉酱', 'Món chili', 'ground beef|beef', 'bean|kidney bean|black bean|pinto bean', 'tomato|onion|bell pepper'),
+  R('chili', 'Chili', '美式辣肉醬', '美式辣肉酱', 'Món chili', 'ground beef|beef', 'kidney bean|black bean|pinto bean|chili bean', 'tomato|onion|bell pepper'),
   R('spaghetti', 'Spaghetti with meat sauce', '肉醬意粉', '肉酱意面', 'Mì Ý sốt thịt bằm', 'pasta|spaghetti', 'ground beef|ground pork|italian sausage', 'tomato|tomato sauce|onion'),
   R('tacos', 'Tacos', '墨西哥夾餅', '墨西哥卷饼', 'Bánh taco', 'tortilla|taco shell', 'ground beef|beef|chicken|chicken thigh|chicken breast', 'lettuce|tomato|cheese'),
   R('roast-chicken', 'Roast chicken and vegetables', '焗雞配蔬菜', '烤鸡配蔬菜', 'Gà nướng rau củ', CHICKEN, 'potato|carrot|onion'),
@@ -101,7 +101,8 @@ export const RECIPES: Recipe[] = [
 
 /** Things that end like another but aren't it: green onion isn't onion, sweet potato isn't potato. */
 const DISTINCT = new Set(['green onion', 'spring onion', 'sweet potato', 'bitter melon', 'winter melon', 'coconut milk', 'peanut butter',
-  'chili sauce', 'oyster sauce', 'soy milk', 'fish sauce', 'fish ball', 'egg noodle', 'rice paper', 'rice cake'].map((n) => sameKey(n)));
+  'chili sauce', 'oyster sauce', 'soy milk', 'fish sauce', 'fish ball', 'egg noodle', 'rice paper', 'rice cake', 'mung bean', 'green bean',
+  'bean sprout', 'soy bean', 'red bean', 'jelly bean', 'rice noodle', 'glass noodle'].map((n) => sameKey(n)));
 
 /** Whether a product (by its slug) is this ingredient: the same, or a kind of it ("firm tofu", "roma tomato"). */
 export function isIngredient(slug: string, want: string): boolean {
