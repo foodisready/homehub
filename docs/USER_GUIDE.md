@@ -54,6 +54,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Price memory](#price-memory)
   - [Running low](#running-low)
   - [Use soon](#use-soon)
+  - [Tonight's dinner](#tonights-dinner)
 - [Scenes](#scenes)
   - [Arm the alarm with a scene](#arm-the-alarm-with-a-scene)
   - [Each person's own scene](#each-persons-own-scene)
@@ -924,6 +925,14 @@ Fresh food from your receipts shows in a **Use soon** card two days before it's 
 - **Spending** shows what was thrown out that month, once there's any: "Thrown out this month · 2 items, $6.20".
 - **By voice or in Chat:** "what should we use up?", 雪櫃有咩要快啲食？, 冰箱里有什么要先吃？, "có gì cần ăn trước?" gets "Use soon: fish fillet today and tofu by tomorrow", in the language you asked in.
 - **A reminder on the speakers**, off unless you turn it on: under the list, **Fresh-food reminder on the speakers → Set up**, choose a time (such as 4:00 PM, before cooking) and a language. It's said once a day, only when something should be used that day, and not in Away mode.
+
+### Tonight's dinner
+
+**Tonight's dinner?**, on the Shopping page and the Dashboard, suggests two or three everyday dishes that use what's in your kitchen, what needs eating first above all: "Mapo tofu · 麻婆豆腐 · Đậu phụ Tứ Xuyên — uses **tofu**, ground pork". What's due soon is in orange. If a dish needs something you don't have, it says so, and **Add to list** puts it on the shopping list.
+
+- **What's in the kitchen** comes from your trips: fresh food still within how long it keeps and not marked used or thrown out, and things that keep, bought in the last two months. Not what's on the list, since that's still to buy. Rice, garlic, oil and the usual sauces are taken as always there.
+- **The dishes** come from HomeHub's own recipe book: about 60 Cantonese, Mandarin, Vietnamese and American family dishes, such as 番茄炒蛋, 薑蔥蒸魚, canh chua, phở bò, chili and tacos. Nothing is sent anywhere.
+- **By voice or in Chat:** "what's for dinner?", 今晚食咩好？, 今晚吃什么？, "tối nay ăn gì?" gets "今晚不如煮麻婆豆腐？用到豆腐、免治豬肉。", with what else to buy and a second idea.
 
 ## Scenes
 

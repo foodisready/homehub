@@ -8,6 +8,7 @@ import { getProduct, listProducts, mergeProducts, productHistory, updateProduct,
 import { flagLines, listEstimate, priceSummary } from '../family/prices';
 import { boughtRecently, dueProducts, productRhythm, setRemind, snooze } from '../family/restock';
 import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
+import { dinnerIdeas } from '../family/dinner';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 
 /**
@@ -151,6 +152,14 @@ shoppingRouter.post('/products/:id/snooze', (req: Request, res: Response) => {
 // POST /api/shopping/products/:id/remind { remind: 'yes' | 'never' }: "Don't suggest", or suggest again.
 shoppingRouter.post('/products/:id/remind', (req: Request, res: Response) => {
   try { setRemind(id(req), (req.body as { remind?: unknown })?.remind as 'yes' | 'never'); res.json(view()); } catch (err) { bad(res, err); }
+});
+
+// GET /api/shopping/dinner: tonight's dinner ideas from what's in the kitchen (family/dinner.ts).
+shoppingRouter.get('/dinner', (_req: Request, res: Response) => {
+  res.json({ ideas: dinnerIdeas().map((d) => ({
+    id: d.recipe.id, en: d.recipe.en, yue: d.recipe.yue, zh: d.recipe.zh, vi: d.recipe.vi, missing: d.missing,
+    uses: d.uses.map((u) => ({ productId: u.product.id, name: u.product.name, daysLeft: u.daysLeft })),
+  })) });
 });
 
 // GET /api/shopping/use-soon: fresh food to eat first, for the Dashboard's card.

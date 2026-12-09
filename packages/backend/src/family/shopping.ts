@@ -25,6 +25,7 @@ import { runPriceAsk, runPriceCommand, type PriceMode } from './prices';
 import { boughtRecently, dueProducts, nameIn } from './restock';
 import { when } from './prices';
 import { runUseSoonCommand } from './use-soon';
+import { runDinnerCommand } from './dinner';
 
 // ── What's kept ─────────────────────────────────────────────────
 
@@ -483,7 +484,8 @@ export function runShoppingCommand(text: string, who: string, heard?: Lang | nul
   if (ask) return runShoppingAsk({ ...ask, lang: asHeard(ask.lang, heard) }, who);
   // "How much was milk last time?", 上次牛奶幾錢？: price memory (family/prices.ts).
   // "What should we use up?", 雪櫃有咩要食咗佢？: fresh food to eat first (family/use-soon.ts).
-  return runPriceCommand(text, heard) ?? runUseSoonCommand(text, heard);
+  // "What's for dinner?", 今晚食咩好？: dishes from what's in the kitchen (family/dinner.ts).
+  return runPriceCommand(text, heard) ?? runUseSoonCommand(text, heard) ?? runDinnerCommand(text, heard);
 }
 
 /** Claude's tool in Chat, for what the rules don't read: "we're out of eggs and milk", 冇晒豉油. */

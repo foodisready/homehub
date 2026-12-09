@@ -20,6 +20,7 @@ let p: typeof import('./products');
 let pr: typeof import('./prices');
 let rs: typeof import('./restock');
 let us: typeof import('./use-soon');
+let dn: typeof import('./dinner');
 
 const names = () => s.listItems().map((i) => i.name);
 
@@ -33,6 +34,7 @@ describe('shopping list', () => {
     pr = await import('./prices');
     rs = await import('./restock');
     us = await import('./use-soon');
+    dn = await import('./dinner');
     db.prepare("INSERT INTO users (name, password_hash, role) VALUES ('jeff@example.com', 'x', 'admin')").run();
   });
   after(() => { db.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
@@ -492,6 +494,56 @@ describe('shopping list', () => {
       assert.throws(() => us.setUseSoonReminder({ at: '25:00' }), s.ShoppingError);
       assert.throws(() => us.setUseSoonReminder({ lang: 'fr' }), s.ShoppingError);
       db.exec("DELETE FROM settings WHERE key IN ('voice_settings', 'use_soon_reminder')");
+    });
+  });
+
+  describe('tonight’s dinner', () => {
+    const day = (n: number) => { const d = new Date(Date.now() - n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const p = (slug: string, keepsDays: number | null, yue: string, category = 'produce') => ({ category, product: { slug, yue, zh: yue, vi: null, keepsDays } });
+    const buy = (n: number, items: Record<string, unknown>[]) =>
+      s.saveTrip({ day: day(n), store: 'H Mart', totalCents: 1000, source: 'receipt', items: items.map((i) => ({ priceCents: 300, quantity: null, ...i })) as never }, 'user:1');
+
+    it('a recipe book with every dish named in four languages', () => {
+      assert.ok(dn.RECIPES.length >= 55);
+      assert.equal(new Set(dn.RECIPES.map((r) => r.id)).size, dn.RECIPES.length);
+      for (const r of dn.RECIPES) assert.ok(r.en && r.yue && r.zh && r.vi && r.needs.length && r.needs.every((g) => g.length && g.every(Boolean)), r.id);
+    });
+
+    it('knows a kind of a thing, and not something else that ends the same', () => {
+      assert.ok(dn.isIngredient('firm tofu', 'tofu'));
+      assert.ok(dn.isIngredient('yellow onion', 'onion'));
+      assert.ok(dn.isIngredient('eggs', 'egg'));
+      assert.equal(dn.isIngredient('green onion', 'onion'), false);
+      assert.equal(dn.isIngredient('sweet potato', 'potato'), false);
+      assert.equal(dn.isIngredient('eggplant', 'egg'), false);
+    });
+
+    it('suggests dishes that use what needs eating first, not what’s on the list or used up', () => {
+      buy(3, [{ name: 'Tofu', ...p('tofu', 5, '豆腐', 'meat') }]);
+      buy(1, [{ name: 'Ground pork', ...p('ground pork', 3, '免治豬肉', 'meat') }, { name: 'Roma tomatoes', ...p('roma tomato', 5, '番茄') },
+        { name: 'Jasmine rice', ...p('jasmine rice', null, '香米', 'pantry') }]);
+      const ideas = dn.dinnerIdeas();
+      assert.equal(ideas[0].recipe.id, 'mapo-tofu', 'the tofu is due in 2 days');
+      assert.deepEqual(ideas[0].uses.map((u) => u.product.slug), ['tofu', 'ground pork']);
+      assert.ok(ideas.some((i) => i.recipe.id === 'tofu-tomato'));
+      const tomatoEgg = dn.dinnerIdeas(undefined, 60).find((i) => i.recipe.id === 'tomato-egg')!;
+      assert.deepEqual(tomatoEgg.missing, ['egg'], 'half of it is there: it says what it needs');
+      s.addItems(['豆腐'], 'user:1');
+      const mapo = dn.dinnerIdeas(undefined, 60).find((i) => i.recipe.id === 'mapo-tofu')!;
+      assert.deepEqual(mapo.missing, ['tofu'], 'tofu on the list isn’t in the kitchen: it’s still to buy');
+    });
+
+    it('answers what’s for dinner in the language asked', () => {
+      buy(3, [{ name: 'Tofu', ...p('tofu', 5, '豆腐', 'meat') }]);
+      buy(1, [{ name: 'Ground pork', ...p('ground pork', 3, '免治豬肉', 'meat') }]);
+      const ask = (t: string) => s.runShoppingCommand(t, 'user:1')?.response;
+      assert.match(ask('今晚食咩好？') ?? '', /^今晚不如煮麻婆豆腐？用到豆腐、免治豬肉。/);
+      assert.match(ask('What’s for dinner tonight?') ?? '', /^For dinner, how about Mapo tofu\? It uses the tofu and ground pork\./);
+      assert.match(ask('今晚吃什么？') ?? '', /麻婆豆腐/);
+      assert.match(ask('tối nay ăn gì?') ?? '', /^Tối nay nấu Đậu phụ Tứ Xuyên nhé\?/);
+      for (const not of ['今晚幾點食飯', 'what time is dinner', 'add dinner rolls to the shopping list']) assert.equal(dn.readDinnerAsk(not), null, not);
+      db.exec('DELETE FROM shopping_trip_items; DELETE FROM shopping_trips;');
+      assert.equal(ask('what should we cook tonight'), 'I don’t have a dinner idea from what you’ve bought lately.');
     });
   });
 

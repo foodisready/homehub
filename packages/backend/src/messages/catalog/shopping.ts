@@ -42,6 +42,21 @@ export const shopping = {
     zh: '购物清单上没有{items:list}。', vi: 'Danh sách mua sắm không có {items:and}.',
     params: ['items'],
   },
+  // Tonight's dinner (family/dinner.ts): "what's for dinner?", 今晚食咩好？
+  'shopping.dinner': {
+    en: 'For dinner, how about {dish}? It uses the {items:and}.', yue: '今晚不如煮{dish}？用到{items:list}。',
+    zh: '今晚不如做{dish}？用得上{items:list}。', vi: 'Tối nay nấu {dish} nhé? Dùng {items:and}.',
+    params: ['dish', 'items'],
+  },
+  'shopping.dinner_needs': {
+    en: 'You’d need {items:and}.', yue: '要買埋{items:list}。', zh: '还要买{items:list}。', vi: 'Cần mua thêm {items:and}.',
+    params: ['items'],
+  },
+  'shopping.dinner_or': { en: 'Or {dish}.', yue: '或者{dish}。', zh: '或者{dish}。', vi: 'Hoặc {dish}.', params: ['dish'] },
+  'shopping.dinner_none': {
+    en: 'I don’t have a dinner idea from what you’ve bought lately.', yue: '我暫時諗唔到用屋企有嘅嘢煮咩。',
+    zh: '我暂时想不出用家里有的东西做什么。', vi: 'Tôi chưa nghĩ ra món gì từ những thứ mua gần đây.',
+  },
   // "Already got it?" (family/restock.ts boughtRecently): after adding something bought very recently.
   'shopping.bought_recently': {
     en: 'You bought {item} {when} at {store}.', yue: '{item}{when}喺{store}買咗喇。', zh: '{item}{when}在{store}买过了。', vi: '{item:cap} đã mua {when} ở {store}.',

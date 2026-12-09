@@ -7,6 +7,7 @@ import { DoneShoppingComponent, type ShoppingItem } from './done-shopping.compon
 import { ItemSheetComponent } from './item-sheet.component';
 import { RunningLowComponent, type DueItem } from './running-low.component';
 import { UseSoonCardComponent } from './use-soon-card.component';
+import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
 import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, shiftMonth, today, typedItems, type Category } from './shopping-logic';
 
@@ -44,7 +45,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, UseSoonReminderComponent],
+  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, UseSoonReminderComponent, DinnerIdeasComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -159,6 +160,7 @@ const TAB_KEY = 'homehub.shopping.tab';
           <p class="recent" role="status"><span class="cap">{{ r.name }}</span>: {{ boughtText(r.day) }}{{ r.store ? ' at ' + r.store : '' }}. Added anyway. <button type="button" (click)="removeRecent(r)">Remove</button></p>
         }
         <app-use-soon-card />
+        <app-dinner-ideas />
         @if (view()?.due?.length) {
           <app-running-low [due]="view()!.due!" (add)="addOne($event)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
         }

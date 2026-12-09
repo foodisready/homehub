@@ -1,0 +1,87 @@
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { SocketService } from '../../core/socket/socket.service';
+
+/** A dish that uses what's in the kitchen (the backend's family/dinner.ts). */
+interface Idea {
+  id: string; en: string; yue: string; zh: string; vi: string;
+  uses: { productId: number; name: string; daysLeft: number | null }[];
+  missing: string[];
+}
+
+/**
+ * Tonight's dinner: two or three everyday dishes that use what's in the kitchen, what needs eating first above
+ * all, from HomeHub's own recipe book. What a dish still needs goes on the list in one tap. Shows only with an idea.
+ */
+@Component({
+  selector: 'app-dinner-ideas',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    :host { display: block; }
+    .dinner { margin: 0.9rem 0 0; padding: 0.75rem 0.9rem 0.45rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-card, transparent); }
+    h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0 0 0.25rem; font-weight: 600; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { padding: 0.45rem 0; border-top: 1px solid var(--border); }
+    li:first-child { border-top: none; }
+    .dish { font-weight: 600; overflow-wrap: anywhere; }
+    .other { font-weight: 400; color: var(--text-muted); }
+    .uses, .needs { display: block; font-size: 0.8rem; color: var(--text-muted); overflow-wrap: anywhere; }
+    .uses b { color: #f59e0b; font-weight: 500; }
+    .needs button { background: none; border: none; color: var(--accent); padding: 0.2rem 0.3rem; font-size: 0.8rem; }
+    .added { color: var(--green); }
+  `],
+  template: `
+    @if (ideas().length) {
+      <section class="dinner" aria-labelledby="dinner-title">
+        <h2 id="dinner-title">Tonight’s dinner?</h2>
+        <ul>
+          @for (d of ideas(); track d.id) {
+            <li>
+              <span class="dish">{{ d.en }} <span class="other" lang="zh-Hant">· {{ d.yue }}</span> <span class="other" lang="vi">· {{ d.vi }}</span></span>
+              <span class="uses">Uses
+                @for (u of d.uses; track u.productId; let last = $last) {
+                  @if (u.daysLeft !== null && u.daysLeft <= 2) { <b>{{ lower(u.name) }}</b> } @else { {{ lower(u.name) }} }{{ last ? '' : ', ' }}
+                }
+              </span>
+              @if (d.missing.length) {
+                <span class="needs">Needs {{ d.missing.join(', ') }}
+                  @if (added().has(d.id)) { <span class="added">· on the list</span> }
+                  @else { <button type="button" (click)="addMissing(d)">Add to list</button> }
+                </span>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  `,
+})
+export class DinnerIdeasComponent implements OnInit, OnDestroy {
+  private http = inject(HttpClient);
+  private socket = inject(SocketService);
+  readonly ideas = signal<Idea[]>([]);
+  readonly added = signal<Set<string>>(new Set());
+  private offs: (() => void)[] = [];
+
+  ngOnInit(): void {
+    this.load();
+    this.offs.push(this.socket.onShopping(() => this.load()), this.socket.onReconnect(() => this.load()));
+  }
+
+  ngOnDestroy(): void { this.offs.forEach((off) => off()); }
+
+  private load(): void {
+    this.http.get<{ ideas: Idea[] }>('/api/shopping/dinner').subscribe({ next: (r) => this.ideas.set(r.ideas), error: () => undefined });
+  }
+
+  /** "tofu", "Ground pork" as "ground pork": names in English letters in lower case, others as they are. */
+  lower(name: string): string { return /^[\x00-\x7f]+$/.test(name) ? name.toLowerCase() : name; }
+
+  addMissing(d: Idea): void {
+    this.http.post('/api/shopping/items', { names: d.missing }).subscribe({
+      next: () => this.added.update((s) => new Set(s).add(d.id)),
+      error: () => undefined,
+    });
+  }
+}
