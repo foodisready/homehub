@@ -1083,13 +1083,13 @@ describe('Sonos speakers', () => {
       const post = (p: string, body: unknown) => fetch(`${base}/${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       // Spotify also lists the Kitchen Sonos, by its room's name: the page plays that itself.
       spDevices.push({ id: 'dev-sonos', name: 'Kitchen', type: 'Speaker', is_active: false, is_restricted: false, supports_volume: true, volume_percent: 10 });
-      spPlaying = { device: spDevices[1], is_playing: true, progress_ms: 170_000, item: { name: 'Basket Case', duration_ms: 181_000, artists: [{ name: 'Green Day' }], album: { images: [{ url: 'https://i.scdn.co/image/x' }] } } } as never;
+      spPlaying = { device: spDevices[1], is_playing: true, progress_ms: 170_000, item: { name: 'Basket Case', uri: 'spotify:track:bc', duration_ms: 181_000, artists: [{ name: 'Green Day' }], album: { images: [{ url: 'https://i.scdn.co/image/x' }] } } } as never;
       spSent.length = 0;
       try {
         const list = await (await fetch(base)).json() as { speakers: { id: string; name: string }[]; now: unknown };
         assert.deepEqual(list.speakers.map((d) => d.id), ['dev-office', 'dev-echo'], 'not the phone, not the Sonos');
         // leftMs: how long until the song ends, so the page asks again then (2026-12-05).
-        assert.deepEqual(list.now, { deviceId: 'dev-echo', playing: true, item: { title: 'Basket Case', artist: 'Green Day', art: 'https://i.scdn.co/image/x' }, leftMs: 11_000 });
+        assert.deepEqual(list.now, { deviceId: 'dev-echo', playing: true, item: { title: 'Basket Case', artist: 'Green Day', art: 'https://i.scdn.co/image/x', uri: 'spotify:track:bc' }, leftMs: 11_000 });
         assert.equal((await post('dev-office/play', { uri: `spotify:playlist:${id22('c')}` })).status, 200);
         assert.equal(spSent.at(-1), `PUT /me/player/play?device_id=dev-office {"context_uri":"spotify:playlist:${id22('c')}"}`);
         assert.equal((await post('dev-echo/control', { op: 'pause' })).status, 200);

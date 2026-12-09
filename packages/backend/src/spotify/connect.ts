@@ -31,16 +31,16 @@ export async function connectDevices(userId: number): Promise<ConnectDevice[]> {
     .map((d) => ({ id: d.id, name: d.name, type: d.type, active: d.is_active, volume: d.supports_volume === false ? null : d.volume_percent ?? null }));
 }
 
-/** The song (or episode) Spotify is on: its name, who it's by, and its cover. */
-export interface ConnectItem { title: string; artist: string | null; art: string | null }
+/** The song (or episode) Spotify is on: its name, who it's by, its cover, and a song's URI, for ♡. */
+export interface ConnectItem { title: string; artist: string | null; art: string | null; uri?: string }
 
-interface SpItem { duration_ms?: number; name?: string; artists?: { name?: string }[]; show?: { name?: string }; album?: { images?: { url?: string }[] }; images?: { url?: string }[] }
+interface SpItem { duration_ms?: number; uri?: string; name?: string; artists?: { name?: string }[]; show?: { name?: string }; album?: { images?: { url?: string }[] }; images?: { url?: string }[] }
 
 function itemOf(i: SpItem | null | undefined): ConnectItem | null {
   if (!i?.name) return null;
   const by = (i.artists ?? []).map((a) => a.name).filter((n): n is string => !!n).join(', ') || i.show?.name || null;
   const art = (i.album?.images ?? i.images ?? []).map((x) => x.url).find((u): u is string => !!u && u.startsWith('https://')) ?? null;
-  return { title: i.name, artist: by, art };
+  return { title: i.name, artist: by, art, ...(i.uri?.startsWith('spotify:track:') ? { uri: i.uri } : {}) };
 }
 
 /** What Spotify is playing now, and where; null when nothing is. */

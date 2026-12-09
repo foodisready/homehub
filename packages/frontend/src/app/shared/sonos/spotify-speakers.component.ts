@@ -5,9 +5,10 @@ import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { SonosArtComponent } from './sonos-art.component';
 import { SpotifyBrowseComponent } from './spotify-browse.component';
+import { SpotifyLikeComponent } from './spotify-like.component';
 
 interface Speaker { id: string; name: string; type: string; active: boolean; volume: number | null }
-interface Speakers { speakers: Speaker[]; now: { deviceId: string; playing: boolean; item: { title: string; artist: string | null; art: string | null } | null; leftMs?: number } | null }
+interface Speakers { speakers: Speaker[]; now: { deviceId: string; playing: boolean; item: { title: string; artist: string | null; art: string | null; uri?: string } | null; leftMs?: number } | null }
 
 /** Spotify is asked less often than the Sonos speakers: it limits how often it's asked. */
 const REFRESH_MS = 10000;
@@ -21,7 +22,7 @@ const STEP = 5;
 @Component({
   selector: 'app-spotify-speakers',
   standalone: true,
-  imports: [RouterLink, SonosArtComponent, SpotifyBrowseComponent, LyricsComponent],
+  imports: [RouterLink, SonosArtComponent, SpotifyBrowseComponent, LyricsComponent, SpotifyLikeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; margin-top: 1rem; }
@@ -107,6 +108,8 @@ const STEP = 5;
                   <button class="round" type="button" [disabled]="busy()" (click)="control('next')" aria-label="Next">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
                   </button>
+                  <!-- ♡: the song into this person's Liked songs, as on a Sonos speaker's card -->
+                  <app-spotify-like [uri]="nowHere()?.item?.uri" />
                 </div>
               }
               @if (c.volume !== null) {
