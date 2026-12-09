@@ -319,6 +319,7 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
     in_vietnamese = bool(prefer == 'vi' or which) and vi.has_vietnamese(heard_vi)
     quick = ''
     asked_in = None   # the language of HomeHub's question, while its answer is heard
+    missed_in = None  # that language and its reading, when the answer to its question wasn't heard in it
     if ears is not None:
         chinese = chinese_on(ears)
         if _listening.get() and not in_vietnamese and not en_which:
@@ -365,6 +366,17 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
             a = answer_chinese(audio, ears, homehub, t0, asked, quick, second, prefer, lang, where, second_lang, asked_in)
             a.label = lang
             return a
+        if _listening.get() and second is not None and prefer in chinese:
+            # The answer to HomeHub's own question asked in Cantonese or Mandarin ("邊間房嘅喇叭？"), labelled
+            # English: 廚房 said over a noisy kitchen went to Whisper, which took 25 s to write "Thank you for
+            # watching" over and over, and the speaker said nothing (2026-12-09). The second pass, already set
+            # to the question's language, is read for the answer first.
+            r = read_chinese(WAYS[prefer], audio, ears, homehub, asked, '', second)
+            if a := send_chinese(WAYS[prefer], r, homehub, t0, where, only_if_taken=True):
+                a.label = lang
+                return a
+            # Not that: SenseVoice's English words are tried as usual (a room said in English), but not Whisper.
+            missed_in = (prefer, r)
         if (just_asked or _confirming.get()) and second is not None and prefer in chinese:
             # Straight after a reminder or check-in asked in Cantonese or Mandarin, a short answer can be
             # labelled English: 冇事 to "你冇事吖嘛？" was heard as "We see.", then Whisper's "Bon tì!", and
@@ -390,7 +402,14 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
             if first[1] is None or first[1].handled:
                 return finish(first, time.monotonic() - t0)
         # What made it slow: Whisper takes several seconds more. The log shows which words weren't enough.
-        log.info('SenseVoice heard %r, which HomeHub didn\'t take, so Whisper listens too', quick)
+        if missed_in is None:
+            log.info('SenseVoice heard %r, which HomeHub didn\'t take, so Whisper listens too', quick)
+    if missed_in is not None:
+        # The answer to a question asked in Cantonese or Mandarin, heard in neither it nor English: missed in
+        # the question's language at once, not after Whisper's ten seconds or more over the noise.
+        lang_asked, r = missed_in
+        log.info('The answer to a question in %s wasn\'t heard in it (%r) nor in English (%r), so Whisper isn\'t asked', lang_asked, r.text, quick)
+        return Answer(r.text or quick, WAYS[lang_asked].not_understood, False, time.monotonic() - t0, lang=lang_asked, passes=r.passes)
     text = listener.transcribe(audio, homehub.names)
     if not text.strip(' .,!?'):
         return Answer('', msg.say('voice.not_understood', 'en'), False, time.monotonic() - t0)

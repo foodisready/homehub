@@ -485,6 +485,40 @@ class ListenForAnswerTest(unittest.TestCase):
         self.assertFalse(b.handled)
         self.assertEqual(b.lang, 'yue', 'asked in Cantonese, so missed in Cantonese, not 抱歉，我没听懂')
 
+    def test_a_room_labelled_english_is_heard_in_the_questions_language_and_whisper_isnt_asked(self):
+        # Asked 邊間房嘅喇叭？, 廚房 said in a noisy kitchen was labelled English ("Thank you."), went to Whisper,
+        # which took 25 s to write "Thank you for watching" again and again, and nothing was said (2026-12-09).
+        class NoWhisper:
+            def transcribe(self, audio, names):
+                raise AssertionError('Whisper isn\'t asked')
+        class Noisy(Ears):
+            def transcribe(self, audio, lang=None):
+                return '廚房'   # set to Cantonese, the first language that's on
+        hub = MusicHub()
+        b = answer(AUDIO, True, NoWhisper(), hub, Noisy('en', 'Thank you.'), asked=LISTEN, prefer='yue')
+        self.assertEqual([x[:3] for x in hub.sent], [('廚房', False, 'yue')], (b.reply, b.lang))
+        self.assertEqual((b.reply, b.lang), ('喺 Kitchen Sonos 播緊沉默是金。', 'yue'))
+        # Heard in neither: missed in Cantonese at once.
+        class Garbled(Ears):
+            def transcribe(self, audio, lang=None):
+                return '催雨風'
+        hub = MusicHub()
+        b = answer(AUDIO, True, NoWhisper(), hub, Garbled('en', 'Thank you.'), asked=LISTEN, prefer='yue')
+        self.assertFalse(b.handled)
+        self.assertEqual(b.lang, 'yue')
+        # A room said in English to the Cantonese question still plays, from SenseVoice's English.
+        class English(Ears):
+            def transcribe(self, audio, lang=None):
+                return '基神'
+        class EnHub(MusicHub):
+            def command(self, text, retry=False, lang=None, ask=False, name_alone=False, **kw):
+                if text.strip('.').lower() == 'kitchen':
+                    self.sent.append((text, retry, lang, ask))
+                    return CommandResult(True, 'Playing in the kitchen.', [], None, 'Playing in the kitchen.', 'en')
+                return super().command(text, retry, lang, ask, name_alone, **kw)
+        b = answer(AUDIO, True, NoWhisper(), EnHub(), English('en', 'Kitchen.'), asked=LISTEN, prefer='yue')
+        self.assertEqual(b.reply, 'Playing in the kitchen.')
+
     def test_without_the_question_a_name_alone_is_still_asked_about(self):
         hub = MusicHub()
         a = answer(AUDIO, True, Whisper(''), hub, Ears('yue', '廚房燈'))

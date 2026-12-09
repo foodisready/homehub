@@ -18,7 +18,7 @@ from . import confirm
 from .chatter import command_over_noise, english_talk
 from .config import Speaker
 from .endpoint import BYTES_PER_SECOND, MAX_S, Endpointer, loudness, new_endpointer
-from .pipeline import Answer, wake_language
+from .pipeline import LISTEN, Answer, wake_language
 
 log = logging.getLogger('homehub-voice')
 
@@ -701,7 +701,11 @@ class SpeakerLink:
                 asks_back = bool(follow_up and follow_up.startswith(confirm.PREFIX))
                 # A few command words heard over the noise are still answered (see background_talk), and so
                 # are a few words with one of the home's names in them, misheard as the rest may be (says_a_name).
-                if (not a.handled and (not follow_up or asks_back) and getattr(a, 'named', False) is not True
+                # Not an answer to HomeHub's own question ("邊間房嘅喇叭？", "Turn off …?"): someone is waiting for
+                # it, and silence left them wondering (2026-12-09), so a miss is said, in the question's language.
+                # After a call for help or a reminder, as before.
+                waited_for = bool(recent and (recent[0] == LISTEN or recent[0].startswith(confirm.PREFIX)))
+                if (not a.handled and not waited_for and (not follow_up or asks_back) and getattr(a, 'named', False) is not True
                         and background_talk(run.listen.seconds, run.listen.voiced, a.heard)):
                     log.info('%s #%d (%s) heard %r in %.1fs of talk that didn\'t stop, most likely a TV or a conversation, so it stays quiet',
                              self.who, run.n, run.tag, a.heard, run.listen.seconds)
