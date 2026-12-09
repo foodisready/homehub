@@ -63,6 +63,8 @@ const TAB_KEY = 'homehub.shopping.tab';
     .chip:hover { border-color: var(--accent); }
     .chip b { color: var(--accent); font-weight: 700; margin-right: 0.2rem; }
 
+    .list-h { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 1.1rem 0 0; font-weight: 600; }
+    .list-h + .list, .list-h + .empty { margin-top: 0.4rem; }
     .list { list-style: none; margin: 1.1rem 0 0; padding: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
     .item { display: flex; align-items: center; gap: 0.75rem; padding: 0.35rem 0.5rem 0.35rem 0.75rem; border-top: 1px solid var(--border); min-height: 3.4rem; }
     .item:first-child { border-top: none; }
@@ -159,22 +161,12 @@ const TAB_KEY = 'homehub.shopping.tab';
         @for (r of recent(); track r.productId) {
           <p class="recent" role="status"><span class="cap">{{ r.name }}</span>: {{ boughtText(r.day) }}{{ r.store ? ' at ' + r.store : '' }}. Added anyway. <button type="button" (click)="removeRecent(r)">Remove</button></p>
         }
-        <app-use-soon-card />
-        <app-dinner-ideas />
-        @if (view()?.due?.length) {
-          <app-running-low [due]="view()!.due!" (add)="addOne($event, true)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
-        }
-        @if (view()?.usual?.length) {
-          <div class="usual" aria-label="Often bought">
-            <span class="usual-label">Often bought</span>
-            @for (u of view()!.usual; track u) { <button type="button" class="chip" (click)="addOne(u)" [attr.aria-label]="'Add ' + u"><b>+</b><span class="cap">{{ u }}</span></button> }
-          </div>
-        }
         @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
 
         @if (view(); as v) {
+          <h2 class="list-h" id="list-title">Shopping list{{ v.items.length ? ' · ' + v.items.length : '' }}</h2>
           @if (v.items.length) {
-            <ul class="list">
+            <ul class="list" aria-labelledby="list-title">
               @for (i of open(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
               @if (inCart().length) {
                 <li class="cart-head"><span>In the cart · {{ inCart().length }}</span><button type="button" (click)="untickAll()">Untick all</button></li>
@@ -186,6 +178,17 @@ const TAB_KEY = 'homehub.shopping.tab';
             }
           } @else {
             <div class="empty"><strong>The list is empty</strong>Add what you need above, or say it to a voice speaker.</div>
+          }
+          <app-use-soon-card />
+          <app-dinner-ideas />
+          @if (view()?.due?.length) {
+            <app-running-low [due]="view()!.due!" (add)="addOne($event, true)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
+          }
+          @if (view()?.usual?.length) {
+            <div class="usual" aria-label="Often bought">
+              <span class="usual-label">Often bought</span>
+              @for (u of view()!.usual; track u) { <button type="button" class="chip" (click)="addOne(u)" [attr.aria-label]="'Add ' + u"><b>+</b><span class="cap">{{ u }}</span></button> }
+            </div>
           }
           <p class="voice">By voice or in Chat: <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, and <q>what’s on the shopping list?</q>. Prices: <q>how much was milk last time?</q>, <q>上次牛奶幾錢？</q>, <q>哪里买鸡蛋最便宜？</q>, <q>sữa lần trước bao nhiêu?</q></p>
           <app-use-soon-reminder />

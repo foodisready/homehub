@@ -873,7 +873,7 @@ Open **Shopping** (under **More** on a phone). Everyone in the household shares 
 - **By voice or in Chat:** "add milk and eggs to the shopping list", 加牛奶同雞蛋落購物清單, 把鸡蛋加到购物清单, "thêm sữa vào danh sách mua sắm". "Take milk off the list", 將牛奶由購物清單剔走, "xóa sữa khỏi danh sách mua sắm". "What's on the shopping list?", 購物清單有咩？, 购物清单上有什么？, "danh sách mua sắm có gì?" reads it out, the first 12 and how many more. The list goes by other names too: "the shopping cart" or "the cart"; 街市袋, 街市單, 買餸單, 收條 or 购物车; "giỏ hàng" or "giỏ đi chợ". With Claude (see [AI for Chat and voice](#ai-for-chat-and-voice)), Chat also understands "we're out of eggs" or 冇晒豉油.
 - **In the shop:** tap the circle by each item as it goes in the cart. It moves to **In the cart** at the bottom; tap again to put it back. Tap a name to change it, and **×** to remove it.
 
-An item is kept as it was said, and the list shows who added it ("by voice" for a speaker) and when. When it came from HomeHub's own suggestions, it also says why: "for Beef pho" from a dinner idea's **Add to list**, or "running low". The same item isn't added twice: "eggs" and "Egg" are one.
+The Shopping page shows the **Shopping list** first, right under where you add, with how many things are on it; HomeHub's suggestions (Use soon, Tonight's dinner, Running low and Often bought) come after it. An item is kept as it was said, and the list shows who added it ("by voice" for a speaker) and when. When it came from HomeHub's own suggestions, it also says why: "for Beef pho" from a dinner idea's **Add to list**, or "running low". The same item isn't added twice: "eggs" and "Egg" are one.
 
 ### Done shopping
 
@@ -911,7 +911,7 @@ Food sold by weight, such as bok choy, is compared by the pound. "Usually" is th
 
 The Home dashboard shows running low, use soon and tonight's dinner together in one **Kitchen** card, one line each for **Use soon**, **Running low** and **Dinner**, only for those with something to show; with none, there's no card. Tap a line to open it, and again to close it. **Shopping ›** opens the Shopping page. It isn't on the wall display.
 
-HomeHub notices what you buy at a steady pace, and shows it at the top of the list when it's about due again: **Running low?** "Jasmine rice, every ~3 weeks · 22 days ago". There's nothing to set up: it comes from your trips, once something has been bought three times or more in the last year, at a fairly even pace.
+HomeHub notices what you buy at a steady pace, and shows it just under the list when it's about due again: **Running low?** "Jasmine rice, every ~3 weeks · 22 days ago". There's nothing to set up: it comes from your trips, once something has been bought three times or more in the last year, at a fairly even pace.
 
 - **On the Home dashboard**, in the **Kitchen** card, only once something's usual gap has passed (not when it's merely close): "Running low · Jasmine rice, eggs and 2 more". **Add** puts all of them on the list. Tap the line to see each one with **＋**, **Not yet** and **Don't suggest**.
 - **＋** adds it to the list. Tap the name to see its item sheet.
