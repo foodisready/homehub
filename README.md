@@ -11,7 +11,14 @@ HomeHub is a free smart home hub that runs on your own hardware, such as a Raspb
 - Runs schedules, including sunrise and sunset
 - Runs scenes that set several devices at once
 - Turns lights on with motion and off when a room is empty
-- Takes plain-language commands in Chat, such as "turn on the porch light for an hour"
+- Takes plain-language commands in Chat and by voice, in English, Cantonese, Mandarin and Vietnamese, such as "turn on the porch light for an hour"
+- Works with Home Assistant Voice speakers in each room, with paging, an intercom and reminders
+- Plays music on Sonos, and on Google and Echo speakers through your own Spotify, with lyrics to sing along to, Jyutping or pinyin included
+- Shows Matter and Honeywell RedLINK thermostats, and alarm systems through Alarm.com
+- Keeps a shared shopping list, reads receipts, remembers prices, notices what's running low and suggests dinner
+- Shows where everything is on a floor map, and can redraw a sketch as a clean plan
+- Watches over someone living alone with a daily check-in
+- Lets your lights and plugs show up in Alexa, Google Home and Apple Home
 - Tracks energy use on supported devices
 - Connects to AI assistants through MCP
 
