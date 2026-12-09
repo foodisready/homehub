@@ -434,6 +434,14 @@ Daily check-ins. `GET /api/family` lists them as `checkins`; `POST /api/family/c
 - Read only: `lastDay`, `lastResult`, `lastSignAt`, `lastSign`, `alertedAt`, `lastAsk`, and for the quiet spell `quietState` (`asking`, `alerted` or `null`), `quietSpell` (when it began) and `quietAlertedAt`.
 - A wave at a wave sensor (Activity source `wave`), or a scene one started, counts as a sign, like a wall switch.
 
+### `/api/floors` — the dashboard's map
+
+Everyone signed in reads; admins change. See docs/FLOOR_MAP.md.
+
+- `GET /api/floors` → `[{ id, name, updatedAt, pins: [{ room, x, y }] }]`, in order, without pictures. `GET /api/floors/:id/image` → the picture, with an ETag.
+- Admin: `POST /api/floors` (multipart `image`, `name`), `PUT /api/floors/:id` `{ name }`, `PUT /api/floors/:id/image` (multipart `image`; the markers stay), `PUT /api/floors/:id/pins` `{ pins: [{ room, x, y }] }` (replaces them; x and y 0–1), `DELETE /api/floors/:id`. Pictures are JPEG, PNG or WebP, up to 4 MB, checked by their first bytes.
+- **Make a clean plan:** `GET /api/floors/sketch` → `{ available }` (Claude is set up: the HomeHub plan or the household's own key). Admin: `POST /api/floors/sketch` `{ photo: { data, type, width, height } }` (base64 JPEG, PNG or WebP up to 1.2 MB, as Claude reads it: at most 1,568 px a side and about 1.15 megapixels) → `{ aspect, front, rooms: [{ label, room, kind, x, y, w, h }] }`: Claude's reading of the floor (`home/floor-sketch.ts`), each room a box as shares of the floor's outline (all the rooms together), whose width over height is `aspect`; `room` is the HomeHub room it is, or null; `kind` one of bedroom, bathroom, closet, kitchen, dining, living, media, office, laundry, hall, stairs, entry, garage, outdoor, other; `front` top, bottom, left, right or null. Walls Claude drew a little apart are snapped together. Nothing is saved; the phone draws the plan and saves it with the calls above. 409 without Claude, 429 past 10 an hour or the month's limit, 400 `NOT_PLAN` when no rooms are found, 502 when Claude fails.
+
 ### `/api/shopping` — everyone in the household
 The shopping list and what shopping cost (`family/shopping.ts`, `family/receipts.ts`). Each change is sent to every open app as the Socket.io event `shopping:changed` (no payload): load again.
 

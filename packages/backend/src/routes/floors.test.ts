@@ -153,4 +153,70 @@ describe('floor maps', () => {
     assert.equal((await call('DELETE', `/${id}`, undefined, 'member')).status, 403);
     assert.equal((await call('GET', '/', undefined, 'member')).status, 200);
   });
+
+  describe('make a clean plan', () => {
+    const photo = { data: Buffer.from('a sketch').toString('base64'), type: 'image/jpeg', width: 1000, height: 500 };
+    const answer = (got: unknown) => ({
+      messages: { create: async (body: any) => { asked.push(body); return { stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: JSON.stringify(got) }] }; } },
+    });
+    let asked: any[] = [];
+    beforeEach(() => { asked = []; });
+    const box = (label: string, kind: string, room: string | null, left: number, top: number, right: number, bottom: number) => ({ label, kind, room, left, top, right, bottom });
+
+    it('is offered only with Claude, to admins, and checks the picture', async () => {
+      assert.deepEqual(await (await call('GET', '/sketch', undefined, 'member')).json(), { available: false });
+      assert.equal((await call('POST', '/sketch', { photo }, 'member')).status, 403);
+      const none = await call('POST', '/sketch', { photo });
+      assert.equal(none.status, 409, 'no Claude here');
+      assert.match(((await none.json()) as { error: string }).error, /Settings → AI/);
+      assert.equal((await call('POST', '/sketch', { photo: { ...photo, data: 'not base64!' } })).status, 400);
+      assert.equal((await call('POST', '/sketch', { photo: { ...photo, type: 'image/gif' } })).status, 400);
+      assert.equal((await call('POST', '/sketch', { photo: { ...photo, width: undefined } })).status, 400, 'its size is needed');
+    });
+
+    it('reads the rooms in pixels, snaps their walls together, and gives them as shares of the floor', async () => {
+      const s = await import('../home/floor-sketch');
+      s.forgetSketchAsks();
+      const plan = await s.readSketch(photo, ['Kitchen', '主人房', 'Office'], 'user:1', { client: answer({
+        is_plan: true, front: 'top',
+        rooms: [
+          // The floor is 100–900 across and 100–500 down; walls drawn a few pixels apart are one wall.
+          box('Master Bedroom', 'bedroom', '主人房', 100, 100, 505, 500),
+          box('Bath', 'bathroom', null, 497, 100, 700, 300),
+          box('Kitchen', 'kitchen', 'Kitchen', 700, 104, 900, 300),
+          box('Kitchen again', 'kitchen', 'Kitchen', 900, 500, 500, 300),
+          box('Sliver', 'hall', null, 300, 480, 305, 500),
+          box('Garden shed', 'shed', 'Shed', 0, -50, 99, 120),
+        ],
+      }) });
+      const r = plan.rooms.map((x) => [x.label, x.room, x.kind, x.x, x.y, x.w, x.h]);
+      assert.equal(plan.front, 'top');
+      assert.deepEqual(r.map((x) => x.slice(0, 3)), [
+        ['Master Bedroom', '主人房', 'bedroom'], ['Bath', null, 'bathroom'], ['Kitchen', 'Kitchen', 'kitchen'],
+        ['Kitchen again', null, 'kitchen'], ['Garden shed', null, 'other'],
+      ], 'a room matched once; a sliver dropped; an unknown kind or room left out');
+      const bed = plan.rooms[0], bath = plan.rooms[1], kitchen = plan.rooms[2];
+      assert.equal(bed.x + bed.w, bath.x, 'the bedroom and the bath share one wall');
+      assert.equal(bath.y, kitchen.y, 'the bath and the kitchen line up at the top');
+      assert.equal(plan.rooms[3].x, bath.x, 'drawn right to left, it\'s put the right way round');
+      assert.ok(plan.aspect > 1.5 && plan.aspect < 2.1, String(plan.aspect));
+      const sent = asked[0];
+      assert.equal(sent.messages[0].content[0].source.data, photo.data);
+      assert.match(sent.messages[0].content[1].text, /1000 × 500 pixels/);
+      assert.match(sent.messages[0].content[1].text, /"Kitchen","主人房","Office"/);
+      assert.deepEqual(sent.output_config.format.schema.properties.rooms.items.properties.room.anyOf[1].enum, ['Kitchen', '主人房', 'Office']);
+    });
+
+    it('says when the picture isn’t a floor, and keeps to its hourly limit', async () => {
+      const s = await import('../home/floor-sketch');
+      s.forgetSketchAsks();
+      await assert.rejects(s.readSketch(photo, [], 'user:2', { client: answer({ is_plan: false, front: null, rooms: [] }) }),
+        (e: unknown) => (e as { reason: string }).reason === 'not_plan');
+      for (let n = 1; n < s.SKETCH_LIMITS.perHour; n++) await s.readSketch(photo, [], 'user:2', { client: answer({ is_plan: true, front: 'up', rooms: [box('', 'hall', null, 0, 0, 1000, 100)] }) });
+      assert.equal(asked[1].output_config.format.schema.properties.rooms.items.properties.room.type, 'null', 'no rooms named: none to match');
+      await assert.rejects(s.readSketch(photo, [], 'user:2', { client: answer({}) }), (e: unknown) => (e as { reason: string }).reason === 'too_many');
+      const p = s.planFrom({ is_plan: true, front: 'up', rooms: [box('', 'hall', null, 0, 0, 1000, 100)] }, [], photo);
+      assert.deepEqual(p, { aspect: 4, front: null, rooms: [{ label: 'Room', room: null, kind: 'hall', x: 0, y: 0, w: 1, h: 1 }] });
+    });
+  });
 });

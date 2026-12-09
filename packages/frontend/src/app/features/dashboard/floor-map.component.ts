@@ -4,6 +4,7 @@ import { Subscription } from 'rxjs';
 import type { Device } from '../../shared/models/device.model';
 import { FloorsService, shrinkPicture, type Floor, type FloorPin } from '../../shared/floors.service';
 import { PATHS, kindOf, roomIcon } from './rooms-view.component';
+import { CleanPlanComponent } from './clean-plan.component';
 
 /** How a room on the map looks: lit by its lights, and how many things are on. */
 interface RoomState { lit: number; on: number; of: number; offline: number }
@@ -27,6 +28,7 @@ function readFloor(): number | null {
 @Component({
   selector: 'app-floor-map',
   standalone: true,
+  imports: [CleanPlanComponent],
   styles: [`
     :host { display: block; }
     .bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
@@ -208,6 +210,7 @@ function readFloor(): number | null {
               <button type="button" class="btn-ghost" (click)="cancelEdit()" [disabled]="busy()">Cancel</button>
               <button type="button" class="btn-primary" (click)="save()" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Done' }}</button>
             </div>
+            <app-clean-plan [floor]="f" [pins]="draft()" [disabled]="busy()" (placed)="planPlaced($event)" />
             @if (error()) { <p class="err">{{ error() }}</p> }
           </div>
         }
@@ -505,6 +508,13 @@ export class FloorMapComponent implements OnDestroy {
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onUp);
+  }
+
+  /** Make a clean plan used, or put back: the picture and its rooms are saved already. */
+  planPlaced(pins: FloorPin[]): void {
+    this.draft.set([...pins]);
+    this.placing.set(null);
+    this.chosen.set(null);
   }
 
   removePin(room: string): void {

@@ -2,6 +2,8 @@ import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { requireAdmin } from '../middleware/auth';
 import { getDb } from '../db';
+import { canMakePlan, checkSketch, readSketch, SketchError } from '../home/floor-sketch';
+import { roomsOfDevices } from '../system/voice-bridge';
 
 /**
  * The dashboard's map: a picture of each floor, and where each room is on it.
@@ -74,6 +76,30 @@ export const floorsRouter = Router();
 // GET /api/floors: the floors in order, with where each room is; pictures come separately.
 floorsRouter.get('/', (_req: Request, res: Response) => {
   res.json(floorsWithPins());
+});
+
+// GET /api/floors/sketch: whether Make a clean plan can be offered (Claude is set up).
+floorsRouter.get('/sketch', (_req: Request, res: Response) => { res.json({ available: canMakePlan() }); });
+
+// POST /api/floors/sketch { photo: { data: base64, type } }: the floor in the picture, as rooms in boxes, to draw.
+// Nothing is saved: the phone draws the plan, and saves it as the floor's picture only if it's used.
+floorsRouter.post('/sketch', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const photo = checkSketch((req.body as { photo?: unknown })?.photo);
+    res.json(await readSketch(photo, roomsOfDevices(), `user:${req.user?.sub ?? '?'}`));
+  } catch (err) {
+    if (!(err instanceof SketchError)) throw err;
+    const status = err.reason === 'no_claude' ? 409 : err.reason === 'too_many' || err.reason === 'over_limit' ? 429 : err.reason === 'failed' ? 502 : 400;
+    const message = {
+      no_claude: 'Making a clean plan needs the HomeHub plan or your own Claude key: Settings → AI for Chat and voice.',
+      over_limit: 'This month’s Claude limit is reached. Try again next month, or keep the picture as it is.',
+      too_many: 'That’s a lot of plans this hour. Try again later.',
+      not_plan: 'Claude couldn’t find rooms in this picture. A sketch with each room drawn and named works best.',
+      bad_photo: err.message,
+      failed: `The plan couldn’t be made: ${err.message} Try again.`,
+    }[err.reason];
+    res.status(status).json({ error: message, code: err.reason.toUpperCase() });
+  }
 });
 
 // GET /api/floors/:id/image

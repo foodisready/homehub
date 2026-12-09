@@ -59,9 +59,37 @@ things are rather than by reading names, such as elders and family who don't rea
 
 ## Not in this version
 
-- Drawing a floor plan in HomeHub. A sketch on paper, photographed, does the same job.
+- Drawing a floor plan by hand in HomeHub. A sketch on paper, photographed, does the same job, and
+  **Make a clean plan** (below) tidies it.
 - Reading the robot's map automatically: the robot keeps only room numbers; the map is in iRobot's
   cloud.
 - Room outlines (tapping anywhere in a room's area). Markers are easier to place and to hit with a
   finger.
 - The wall display keeps its rooms view.
+
+## Make a clean plan (built 2026-12-09)
+
+A floor's picture is often a rough pencil sketch or a speckled robot-vacuum map. **Make a clean plan**, in
+**Edit map**, turns it into a tidy drawing: straight walls, each room a labelled box, in soft colours by kind
+(bedrooms, bathrooms, kitchen, halls and stairs), with the front of the house marked when the sketch shows it.
+
+- **How:** the floor's picture, shrunk to what Claude reads as it is (1,568 px a side, about 1.15 megapixels),
+  goes to Claude with its size, through the HomeHub plan's relay or the household's own key, as receipts do, at
+  medium effort. Claude answers with each room as a rectangle in the picture's pixels, its label as written, its
+  kind, and which of HomeHub's rooms it is, if any (HomeHub sends the room names it knows). The backend snaps walls
+  drawn within 2% of each other together and turns the rooms into shares of the floor's outline, whose shape gives
+  the aspect. Shares asked of Claude directly left rooms out and apart; pixels and medium effort found them (tried
+  on the household's robot map, 2026-12-09: about 14 s). The picture isn't kept by Claude or the relay.
+- **Drawn on the phone:** the boxes become an SVG and then a PNG in the browser, so the backend needs no image
+  library. The preview shows first; nothing changes until **Use this plan**.
+- **Rooms placed for you:** every room Claude matched to one of HomeHub's rooms gets its marker in the middle of
+  its box, with the room's name drawn near the top so the marker doesn't hide it. Rooms already placed that Claude
+  didn't match keep their marker, and are named to check. The picture and the markers are saved together on
+  **Use this plan**, so leaving Edit map can't keep markers from the old picture.
+- **Undo:** **Put my picture back** restores the picture and markers it replaced, until Edit map is closed.
+- **Only with Claude:** the button shows when the HomeHub plan or the household's own Claude key is set up.
+  An admin's tool; at most 10 an hour.
+- `POST /api/floors/sketch` (admin) `{ photo: { data, type, width, height } }` → `{ aspect, front, rooms: [{ label, room,
+  kind, x, y, w, h }] }`; `GET /api/floors/sketch` → `{ available }` (docs/API_SPEC.md). Backend
+  `home/floor-sketch.ts`; frontend `features/dashboard/clean-plan.ts` (drawing, tested in its spec) and
+  `clean-plan.component.ts`.
