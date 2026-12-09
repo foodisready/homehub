@@ -42,6 +42,14 @@ export const shopping = {
     zh: '购物清单上没有{items:list}。', vi: 'Danh sách mua sắm không có {items:and}.',
     params: ['items'],
   },
+  // Running low (family/restock.ts): after the list is read, and "add the usual".
+  'shopping.running_low': {
+    en: 'Running low, maybe: {items:and}.', yue: '可能就快用晒：{items:list}。', zh: '可能快用完了：{items:list}。', vi: 'Có thể sắp hết: {items:and}.',
+    params: ['items'],
+  },
+  'shopping.nothing_low': {
+    en: 'Nothing looks like it’s running low yet.', yue: '暫時冇嘢似就快用晒。', zh: '暂时没有快用完的东西。', vi: 'Chưa có gì có vẻ sắp hết.',
+  },
   // Price memory (family/prices.ts): "how much was milk last time?", 上次牛奶幾錢？
   'shopping.price_last': {
     en: '{item:cap} was {price} at {store}, {when}.', yue: '{item}上次{when}喺{store}買，{price}。',

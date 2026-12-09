@@ -18,6 +18,7 @@ let s: typeof import('./shopping');
 let r: typeof import('./receipts');
 let p: typeof import('./products');
 let pr: typeof import('./prices');
+let rs: typeof import('./restock');
 
 const names = () => s.listItems().map((i) => i.name);
 
@@ -29,6 +30,7 @@ describe('shopping list', () => {
     r = await import('./receipts');
     p = await import('./products');
     pr = await import('./prices');
+    rs = await import('./restock');
     db.prepare("INSERT INTO users (name, password_hash, role) VALUES ('jeff@example.com', 'x', 'admin')").run();
   });
   after(() => { db.close(); fs.rmSync(TMP, { recursive: true, force: true }); });
@@ -135,7 +137,7 @@ describe('shopping list', () => {
     it('Claude’s tool adds, takes off and reads, and needs items', () => {
       assert.equal((s.runShoppingTool({ action: 'add', items: ['豉油'] }, 'user:1', 'yue') as { response: string }).response, '已經將豉油加咗落購物清單。');
       assert.deepEqual(s.runShoppingTool({ action: 'add' }, 'user:1', 'en'), { error: 'items is required: what to add or remove' });
-      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove, read or price' });
+      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove, read, usual or price' });
       assert.equal((s.runShoppingTool({ action: 'read' }, 'user:1', 'en') as { response: string }).response, 'On the shopping list: 豉油.');
     });
   });
@@ -353,6 +355,59 @@ describe('shopping list', () => {
         { name: 'Savings', priceCents: -100, quantity: null, unit: null, product: null },
       ]);
       assert.deepEqual(lines.map((l) => l.priceFlag), [{ dir: 'up', pct: 43 }, null, null]);
+    });
+  });
+
+  describe('running low', () => {
+    const day = (n: number) => { const d = new Date(Date.now() - n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const rice = { slug: 'jasmine rice', yue: '香米', zh: '香米', vi: 'gạo thơm', keepsDays: null };
+    const eggs = { slug: 'eggs', yue: '雞蛋', zh: '鸡蛋', vi: 'trứng', keepsDays: 28 };
+    const buy = (n: number, items: Record<string, unknown>[]) =>
+      s.saveTrip({ day: day(n), store: 'H Mart', totalCents: 1000, source: 'receipt', items: items.map((i) => ({ priceCents: 500, quantity: null, category: 'pantry', ...i })) as never }, 'user:1');
+
+    it('works out a steady rhythm, and when it’s due', () => {
+      const r = rs.rhythmOf(['2026-11-01', '2026-11-22', '2026-10-11', '2026-11-22'], '2026-12-13')!;
+      assert.deepEqual([r.every, r.since, r.steady, r.lastDay], [21, 21, true, '2026-11-22']);
+      assert.equal(r.ratio, 1);
+      assert.equal(rs.rhythmOf(['2026-11-01', '2026-11-22'], '2026-12-13'), null, 'three buys or more');
+      assert.equal(rs.rhythmOf(['2026-09-01', '2026-09-04', '2026-11-03', '2026-11-08'], '2026-12-13')!.steady, false, 'every 3, then 60, then 5 days');
+    });
+
+    it('suggests what’s due, not what’s on the list, snoozed or turned off, and drops what stopped', () => {
+      for (const n of [63, 42, 21]) buy(n, [{ name: 'Jasmine rice, 25 lb', product: rice }]);
+      for (const n of [16, 9, 2]) buy(n, [{ name: 'Eggs, 12', category: 'dairy', product: eggs }]);
+      for (const n of [100, 80, 60]) buy(n, [{ name: 'Fish sauce', product: { slug: 'fish sauce', yue: '魚露', zh: '鱼露', vi: 'nước mắm', keepsDays: null } }]);
+      assert.deepEqual(rs.dueProducts().map((d) => [d.name, d.every, d.since]), [['Jasmine rice', 21, 21]], 'eggs aren’t due; fish sauce was 3 times its rhythm ago');
+      s.addItems(['香米'], 'user:1');
+      assert.deepEqual(rs.dueProducts(), [], 'on the list, by its Cantonese name');
+      db.exec('DELETE FROM shopping_items');
+      const id = rs.dueProducts()[0].productId;
+      rs.snooze(id);
+      assert.deepEqual(rs.dueProducts(), []);
+      rs.setRemind(id, 'yes');
+      assert.equal(rs.dueProducts().length, 1, 'suggesting again clears Not yet');
+      rs.setRemind(id, 'never');
+      assert.deepEqual(rs.dueProducts(), []);
+      assert.throws(() => rs.setRemind(id, 'sometimes' as never), s.ShoppingError);
+    });
+
+    it('says it after the list, in the language asked, and adds the usual', () => {
+      for (const n of [63, 42, 21]) buy(n, [{ name: 'Jasmine rice', product: rice }]);
+      s.addItems(['Milk'], 'user:1');
+      const ask = (t: string) => s.runShoppingCommand(t, 'user:1')!.response;
+      assert.equal(ask('what’s on the shopping list?'), 'On the shopping list: Milk. Running low, maybe: Jasmine rice.');
+      assert.equal(ask('購物清單有咩？'), '購物清單有：Milk。可能就快用晒：香米。');
+      assert.deepEqual(s.readShopping('add the usual'), { op: 'usual', lang: 'en' });
+      assert.deepEqual(s.readShopping('加返平時嗰啲落購物清單'), { op: 'usual', lang: 'yue' });
+      assert.deepEqual(s.readShopping('加返就快用晒嘅嘢'), { op: 'usual', lang: 'yue' });
+      assert.deepEqual(s.readShopping('把常买的加到购物清单')?.op, 'usual');
+      assert.deepEqual(s.readShopping('thêm những thứ hay mua vào danh sách mua sắm'), { op: 'usual', lang: 'vi' });
+      assert.deepEqual(s.readShopping('加牛奶落購物清單'), { op: 'add', items: ['牛奶'], lang: 'yue' }, 'an item is still an item');
+      assert.equal(ask('加返平時嗰啲'), '已經將香米加咗落購物清單。');
+      assert.deepEqual(names(), ['Milk', '香米']);
+      assert.equal(ask('add the usual'), 'Nothing looks like it’s running low yet.');
+      db.exec('DELETE FROM shopping_items');
+      assert.equal(ask('what’s on the shopping list'), 'The shopping list is empty. Running low, maybe: Jasmine rice.');
     });
   });
 

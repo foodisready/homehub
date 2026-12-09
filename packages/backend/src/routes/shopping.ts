@@ -6,6 +6,7 @@ import {
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
 import { getProduct, listProducts, mergeProducts, productHistory, updateProduct, type ProductChange } from '../family/products';
 import { flagLines, listEstimate, priceSummary } from '../family/prices';
+import { dueProducts, productRhythm, setRemind, snooze } from '../family/restock';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 
 /**
@@ -23,11 +24,15 @@ const bad = (res: Response, err: unknown) => {
 
 /** The list, with what's often bought and the shops used, and whether receipts can be read. */
 function view() {
+  // Running low: bought at a steady pace and about due again (family/restock.ts). Not also under Often bought.
+  const due = dueProducts();
+  const dueNames = new Set(due.map((d) => d.name.toLowerCase()));
   return {
     items: listItems(),
     // What the list will roughly cost, from each item's last price.
     estimate: listEstimate(),
-    usual: usualItems(),
+    due: due.map((d) => ({ productId: d.productId, name: d.name, every: d.every, since: d.since })),
+    usual: usualItems().filter((u) => !dueNames.has(u.toLowerCase())),
     stores: recentStores(),
     categories: CATEGORIES,
     // privacy: the HomeHub plan's privacy policy, which says what happens to receipt photos; with the household's own
@@ -112,7 +117,7 @@ shoppingRouter.get('/products', (_req: Request, res: Response) => {
 shoppingRouter.get('/products/:id', (req: Request, res: Response) => {
   const p = getProduct(id(req));
   if (!p) return res.status(404).json({ error: 'That item isn’t known.', code: 'NOT_FOUND' });
-  res.json({ product: p, history: productHistory(p.id), prices: priceSummary(p.id) });
+  res.json({ product: p, history: productHistory(p.id), prices: priceSummary(p.id), rhythm: productRhythm(p.id) });
 });
 
 // PATCH /api/shopping/products/:id { name?, yue?, zh?, vi?, category?, keepsDays?, remind? }
@@ -122,7 +127,7 @@ shoppingRouter.patch('/products/:id', (req: Request, res: Response) => {
     const change: ProductChange = {};
     for (const k of ['name', 'yue', 'zh', 'vi', 'category', 'keepsDays', 'remind'] as const) if (k in b) (change as Record<string, unknown>)[k] = b[k];
     const p = updateProduct(id(req), change);
-    res.json({ product: p, history: productHistory(p.id), prices: priceSummary(p.id) });
+    res.json({ product: p, history: productHistory(p.id), prices: priceSummary(p.id), rhythm: productRhythm(p.id) });
   } catch (err) { bad(res, err); }
 });
 
@@ -130,8 +135,18 @@ shoppingRouter.patch('/products/:id', (req: Request, res: Response) => {
 shoppingRouter.post('/products/:id/merge', (req: Request, res: Response) => {
   try {
     const p = mergeProducts(id(req), Number((req.body as { into?: unknown })?.into));
-    res.json({ product: p, history: productHistory(p.id), prices: priceSummary(p.id) });
+    res.json({ product: p, history: productHistory(p.id), prices: priceSummary(p.id), rhythm: productRhythm(p.id) });
   } catch (err) { bad(res, err); }
+});
+
+// POST /api/shopping/products/:id/snooze: "Not yet", not suggested again for half its rhythm.
+shoppingRouter.post('/products/:id/snooze', (req: Request, res: Response) => {
+  try { snooze(id(req)); res.json(view()); } catch (err) { bad(res, err); }
+});
+
+// POST /api/shopping/products/:id/remind { remind: 'yes' | 'never' }: "Don't suggest", or suggest again.
+shoppingRouter.post('/products/:id/remind', (req: Request, res: Response) => {
+  try { setRemind(id(req), (req.body as { remind?: unknown })?.remind as 'yes' | 'never'); res.json(view()); } catch (err) { bad(res, err); }
 });
 
 // GET /api/shopping/spending?month=YYYY-MM

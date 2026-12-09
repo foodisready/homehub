@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { CATEGORY_NAME, dayName, money, type Category } from './shopping-logic';
+import { CATEGORY_NAME, dayName, daysAgoText, everyText, money, type Category } from './shopping-logic';
 
 interface Product {
   id: number; slug: string; name: string; yue: string | null; zh: string | null; vi: string | null;
@@ -14,7 +14,10 @@ interface Prices {
   stores: { store: string; low: number; high: number; median: number; times: number }[];
   recent: { day: string; value: number }[];
 }
-interface Sheet { product: Product; history: { trips: number; lastDay: string | null; lastStore: string | null }; prices: Prices | null }
+interface Sheet {
+  product: Product; history: { trips: number; lastDay: string | null; lastStore: string | null }; prices: Prices | null;
+  rhythm?: { every: number; since: number; steady: boolean } | null;
+}
 
 /**
  * An item the household buys, whatever each receipt calls it: its names in each language, its kind, how long it
@@ -46,6 +49,8 @@ interface Sheet { product: Product; history: { trips: number; lastDay: string | 
     .confirm div { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
     .err { color: var(--red); font-size: 0.88rem; margin: 0.6rem 0 0; }
     .loading { color: var(--text-muted); padding: 1.5rem 0; }
+    .remind { display: flex; gap: 0.55rem; align-items: center; font-size: 0.9rem; margin: 0.5rem 0 0; color: var(--text); }
+    .remind input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
     .prices { margin: 0.9rem 0 0.2rem; padding: 0.8rem 0.9rem; border-radius: var(--radius); background: var(--bg); }
     .last { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
     .last strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
@@ -79,7 +84,14 @@ interface Sheet { product: Product; history: { trips: number; lastDay: string | 
               <dt>Kind</dt><dd>{{ s.product.category ? categoryName[s.product.category] : 'Not known yet' }}</dd>
               <dt>Keeps</dt><dd>{{ s.product.keepsDays ? 'About ' + s.product.keepsDays + ' day' + (s.product.keepsDays === 1 ? '' : 's') + ' once bought' : 'It keeps' }}</dd>
               <dt>Bought</dt><dd>{{ bought(s) }}</dd>
+              @if (s.rhythm; as r) {
+                <dt>Rhythm</dt><dd>{{ everyText(r.every) }}, last {{ daysAgoText(r.since) }}{{ r.steady ? '' : ' (not steady enough to suggest)' }}</dd>
+              }
             </dl>
+            <label class="remind">
+              <input type="checkbox" [checked]="s.product.remind !== 'never'" (change)="setRemind($any($event.target).checked)" [disabled]="busy()" />
+              Suggest it when it’s running low
+            </label>
             @if (s.prices; as pr) {
               <div class="prices">
                 <div class="last">
@@ -232,6 +244,17 @@ export class ItemSheetComponent {
     const xy = v.map((n, i) => [(i / (v.length - 1)) * 120, 27 - ((n - min) / span) * 24] as const);
     const [lx, ly] = xy[xy.length - 1];
     return { points: xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '), min, max, lastX: lx, lastY: ly };
+  }
+
+  readonly everyText = everyText;
+  readonly daysAgoText = daysAgoText;
+
+  setRemind(on: boolean): void {
+    this.busy.set(true);
+    this.http.post(`/api/shopping/products/${this.sheet()!.product.id}/remind`, { remind: on ? 'yes' : 'never' }).subscribe({
+      next: () => { this.busy.set(false); this.sheet.update((s) => s && { ...s, product: { ...s.product, remind: on ? 'yes' : 'never' } }); this.changed.emit(); },
+      error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? 'It couldn’t be changed. Try again.'); },
+    });
   }
 
   bought(s: Sheet): string {

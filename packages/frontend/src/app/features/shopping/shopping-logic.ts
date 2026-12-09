@@ -90,3 +90,17 @@ export function photoSize(width: number, height: number): { width: number; heigh
 export function typedItems(typed: string): string[] {
   return typed.split(/[,，、;\n]/).map((s) => s.trim()).filter(Boolean);
 }
+
+/** How often something is bought: "every ~5 days", "every ~3 weeks", "every ~2 months". */
+export function everyText(days: number): string {
+  if (days <= 1) return 'every day or so';
+  if (days < 12) return `every ~${days} days`;
+  if (days < 56) { const w = Math.round(days / 7); return `every ~${w} week${w === 1 ? '' : 's'}`; }
+  const m = Math.round(days / 30);
+  return `every ~${m} month${m === 1 ? '' : 's'}`;
+}
+
+/** "today", "yesterday", "9 days ago". */
+export function daysAgoText(days: number): string {
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+}

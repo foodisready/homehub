@@ -5,12 +5,15 @@ import { FormsModule } from '@angular/forms';
 import { SocketService } from '../../core/socket/socket.service';
 import { DoneShoppingComponent, type ShoppingItem } from './done-shopping.component';
 import { ItemSheetComponent } from './item-sheet.component';
+import { RunningLowComponent, type DueItem } from './running-low.component';
 import { CATEGORY_NAME, ago, dayName, money, monthName, shiftMonth, today, typedItems, type Category } from './shopping-logic';
 
 interface View {
   items: ShoppingItem[];
   usual: string[];
   stores: string[];
+  /** Running low: bought at a steady pace, and about due again. */
+  due?: DueItem[];
   /** What the list will roughly cost: each item's last price. */
   estimate?: { cents: number; priced: number; unpriced: number };
   receipts: { canRead: boolean; plan: boolean; privacy: string | null };
@@ -35,7 +38,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent],
+  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -144,6 +147,9 @@ const TAB_KEY = 'homehub.shopping.tab';
           <input [(ngModel)]="typed" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Add to the list" />
           <button type="submit" class="btn-primary" [disabled]="!typed.trim()">Add</button>
         </form>
+        @if (view()?.due?.length) {
+          <app-running-low [due]="view()!.due!" (add)="addOne($event)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
+        }
         @if (view()?.usual?.length) {
           <div class="usual" aria-label="Often bought">
             <span class="usual-label">Often bought</span>
@@ -306,7 +312,7 @@ const TAB_KEY = 'homehub.shopping.tab';
         [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null)" (saved)="saved($event)" />
     }
     @if (sheetFor(); as pid) {
-      <app-item-sheet [productId]="pid" (closed)="sheetFor.set(null)" (changed)="loadSpending()" />
+      <app-item-sheet [productId]="pid" (closed)="sheetFor.set(null)" (changed)="load(); loadSpending()" />
     }
   `,
 })
@@ -386,6 +392,14 @@ export class ShoppingComponent implements OnInit, OnDestroy {
       next: (v) => { this.view.set(v); this.typed = ''; },
       error: this.fail,
     });
+  }
+
+  notYet(productId: number): void {
+    this.http.post<View>(`/api/shopping/products/${productId}/snooze`, {}).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+  }
+
+  dontSuggest(productId: number): void {
+    this.http.post<View>(`/api/shopping/products/${productId}/remind`, { remind: 'never' }).subscribe({ next: (v) => this.view.set(v), error: this.fail });
   }
 
   addOne(name: string): void {

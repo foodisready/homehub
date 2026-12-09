@@ -22,6 +22,7 @@ import { dayKey } from './checkin';
 import { langOf, spokenName } from './page';
 import { hintOf, learnListName, productFor, unitOf, type ProductHint, type Unit } from './products';
 import { runPriceAsk, runPriceCommand, type PriceMode } from './prices';
+import { dueProducts, nameIn } from './restock';
 
 // ── What's kept ─────────────────────────────────────────────────
 
@@ -333,7 +334,7 @@ export function spending(month = dayKey(new Date()).slice(0, 7)): MonthSpending 
 
 // ── Voice and Chat ──────────────────────────────────────────────
 
-export type ShoppingAsk = { op: 'add' | 'remove'; items: string[]; lang: Lang } | { op: 'read'; lang: Lang };
+export type ShoppingAsk = { op: 'add' | 'remove'; items: string[]; lang: Lang } | { op: 'read'; lang: Lang } | { op: 'usual'; lang: Lang };
 export interface ShoppingAnswer { response: string; actions: ActionTaken[]; lang: Lang }
 
 // Kept together when a list is split on "and".
@@ -369,6 +370,10 @@ export function readShopping(text: string): ShoppingAsk | null {
 
   if (lang === 'en') {
     const s = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?(?:please\s+|can you\s+|could you\s+|would you\s+)?/i, '').replace(/\s+please$/i, '');
+    // "Add the usual": what's running low (family/restock.ts).
+    if (new RegExp(String.raw`^(?:add|put)\s+(?:(?:the|our)\s+usuals?(?:\s+(?:stuff|things|items))?|what\s+(?:we(?:'re|’re|\s+are)\s+(?:running\s+)?low\s+on|we\s+usually\s+buy|(?:is|'s|’s)\s+running\s+low))(?:\s+(?:to|on|onto)\s+(?:${EN_LIST}|the\s+list|our\s+list))?$`, 'i').test(s)) {
+      return { op: 'usual', lang };
+    }
     let m = new RegExp(String.raw`^(?:add|put|write)\s+(.+?)\s+(?:to|on|onto|in|into)\s+(?:${EN_LIST}|the\s+list|our\s+list|my\s+list)$`, 'i').exec(s);
     if (m) return items(m[1], 'add');
     m = new RegExp(String.raw`^add\s+to\s+${EN_LIST}\s*[:,]?\s+(.+)$`, 'i').exec(s);
@@ -385,6 +390,9 @@ export function readShopping(text: string): ShoppingAsk | null {
 
   if (lang === 'vi') {
     const s = t.replace(/^(?:làm ơn|vui lòng|hãy)\s+/i, '').replace(/\s+(?:giùm|giúp|dùm)(?:\s+(?:tôi|mình|con|em))?$/i, '');
+    if (new RegExp(String.raw`^thêm\s+(?:những\s+|các\s+)?(?:thứ|món|đồ)\s+(?:(?:hay|thường)\s+mua|sắp\s+hết)(?:\s+vào\s+${VI_LIST})?$`, 'iu').test(s)) {
+      return { op: 'usual', lang };
+    }
     let m = new RegExp(String.raw`^(?:thêm|ghi|bỏ|cho)\s+(.+?)\s+vào\s+${VI_LIST}$`, 'iu').exec(s);
     if (m) return items(m[1], 'add');
     m = new RegExp(String.raw`^(?:xóa|xoá|bỏ|gạch(?:\s+bỏ)?|gỡ)\s+(.+?)\s+(?:khỏi|ra\s+khỏi)\s+${VI_LIST}$`, 'iu').exec(s);
@@ -401,6 +409,12 @@ export function readShopping(text: string): ShoppingAsk | null {
   // Speech recognition puts spaces between characters; a name in letters keeps its own (加 oat milk 落購物清單).
   const s = t.replace(/^(?:幫我|帮我|請|请|麻煩你|麻烦你|麻煩|麻烦|唔該|唔该)+/u, '')
     .replace(/(?<=[\u3400-\u9fff，、])\s+|\s+(?=[\u3400-\u9fff，、])/gu, '');
+  // 加返平時嗰啲, 加返就快用晒嘅嘢, 把常买的加到购物清单: what's running low.
+  const USUAL = '(?:(?:平時|平时|平常|一般|經常|经常|成日|常)(?:買開|买开|用開|用开|買|买)?|(?:就快|快)(?:用晒|用完|冇晒|没了|吃完|食晒))(?:嗰啲|那些|的|嘅)(?:嘢|東西|东西)?';
+  if (new RegExp(`^(?:加|添|放)(?:返|埋|上)?${USUAL}(?:(?:落|入|進|进|到)${ZH_LIST}${ZH_IN})?${ZH_TAIL}$`, 'u').test(s)
+    || new RegExp(`^(?:將|将|把)${USUAL}(?:加|添|放)(?:落|入|進|进|到)${ZH_LIST}${ZH_IN}${ZH_TAIL}$`, 'u').test(s)) {
+    return { op: 'usual', lang };
+  }
   let m = new RegExp(`^(?:加|添|放|寫|写|記|记)(?:返|多|埋)?(.+?)(?:落|入|進|进|到|喺|在)${ZH_LIST}${ZH_IN}${ZH_TAIL}$`, 'u').exec(s);
   if (m) return items(m[1], 'add');
   m = new RegExp(`^(?:將|将|把)(.+?)(?:加|添|放|寫|写|記|记)(?:落|入|進|进|到)${ZH_LIST}${ZH_IN}${ZH_TAIL}$`, 'u').exec(s);
@@ -427,11 +441,22 @@ export function runShoppingAsk(ask: ShoppingAsk, who: string): ShoppingAnswer {
   const action = (args: Record<string, unknown>, result: Record<string, unknown>): ActionTaken => ({ tool: 'shopping_list', args, result });
   if (ask.op === 'read') {
     const open = listItems().filter((i) => !i.ticked).map((i) => i.name);
-    if (!open.length) return { response: say('shopping.empty', lang), actions: [], lang };
+    // What's running low, after the list: "Running low, maybe: rice and eggs." Only when asked, never said by itself.
+    const low = dueProducts().map((d) => nameIn(d.product, lang));
+    const also = low.length ? say('shopping.running_low', lang, { items: low }) : '';
+    const join = (a: string) => (also ? `${a}${lang === 'yue' || lang === 'zh' ? '' : ' '}${also}` : a);
+    if (!open.length) return { response: join(say('shopping.empty', lang)), actions: [], lang };
     const response = open.length > READ_AT_MOST + 1
       ? say('shopping.list_more', lang, { items: open.slice(0, READ_AT_MOST), more: open.length - READ_AT_MOST })
       : say('shopping.list', lang, { items: open });
-    return { response, actions: [], lang };
+    return { response: join(response), actions: [], lang };
+  }
+  if (ask.op === 'usual') {
+    const low = dueProducts().map((d) => nameIn(d.product, lang));
+    if (!low.length) return { response: say('shopping.nothing_low', lang), actions: [], lang };
+    const { added } = addItems(low, who);
+    if (!added.length) return { response: say('shopping.nothing_low', lang), actions: [], lang };
+    return { response: say('shopping.added', lang, { items: added }), actions: [action({ add: added }, { success: true })], lang };
   }
   if (ask.op === 'remove') {
     const { removed, notOn } = removeByNames(ask.items);
@@ -458,12 +483,12 @@ export const SHOPPING_TOOL = {
   function: {
     name: 'shopping_list',
     description: 'The household’s shopping list. "add" what someone says they need to buy or have run out of; "remove" what they say to take off it; '
-      + '"read" to say what is on it; "price" for what one thing cost, from the household’s receipts (mode "last": last time, "usual": usually, '
+      + '"read" to say what is on it; "usual" to add what the household is running low on ("add the usual"); "price" for what one thing cost, from the household’s receipts (mode "last": last time, "usual": usually, '
       + '"cheapest": which shop is cheapest). Use only items the person named, each short, as they said it ("milk", "雞蛋", "nước mắm").',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['add', 'remove', 'read', 'price'] },
+        action: { type: 'string', enum: ['add', 'remove', 'read', 'price', 'usual'] },
         items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items. For price: the one thing.' },
         mode: { type: 'string', enum: ['last', 'usual', 'cheapest'], description: 'For price.' },
       },
@@ -474,14 +499,14 @@ export const SHOPPING_TOOL = {
 
 export function runShoppingTool(args: Record<string, unknown>, who: string, lang: Lang): ShoppingAnswer | { error: string } {
   const op = args['action'];
-  if (op === 'read') return runShoppingAsk({ op: 'read', lang }, who);
+  if (op === 'read' || op === 'usual') return runShoppingAsk(op === 'read' ? { op, lang } : { op, lang }, who);
   if (op === 'price') {
     const item = Array.isArray(args['items']) && typeof args['items'][0] === 'string' ? cleanName(args['items'][0]) : '';
     if (!item) return { error: 'items is required: the one thing to price' };
     const mode: PriceMode = args['mode'] === 'usual' || args['mode'] === 'cheapest' ? args['mode'] : 'last';
     return runPriceAsk({ item, mode, lang, known: true });
   }
-  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove, read or price' };
+  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove, read, usual or price' };
   const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string').map(cleanName).filter(Boolean) : [];
   if (!items.length) return { error: 'items is required: what to add or remove' };
   return runShoppingAsk({ op, items, lang }, who);

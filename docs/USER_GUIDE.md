@@ -52,6 +52,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Done shopping](#done-shopping)
   - [Spending](#spending)
   - [Price memory](#price-memory)
+  - [Running low](#running-low)
 - [Scenes](#scenes)
   - [Arm the alarm with a scene](#arm-the-alarm-with-a-scene)
   - [Each person's own scene](#each-persons-own-scene)
@@ -901,6 +902,15 @@ HomeHub remembers what each thing cost on your receipts.
 - **Checking a receipt**, a line that costs much more than usual is marked, such as "↑ 32% more than usual, or misread?", and one much cheaper too. Worth a look: it may be a price that went up, or one read wrong.
 
 Food sold by weight, such as bok choy, is compared by the pound. "Usually" is the middle of the last six months' prices, once there are three. Prices stay on your HomeHub.
+
+### Running low
+
+HomeHub notices what you buy at a steady pace, and shows it at the top of the list when it's about due again: **Running low?** "Jasmine rice, every ~3 weeks · 22 days ago". There's nothing to set up: it comes from your trips, once something has been bought three times or more in the last year, at a fairly even pace.
+
+- **＋** adds it to the list. Tap the name to see its item sheet.
+- **⋯** shows **Not yet**, which hides it for half its usual gap, and **Don't suggest**, which stops it. To suggest it again, tick **Suggest it when it's running low** on its item sheet.
+- Something on the list or in the cart isn't suggested, nor something you seem to have stopped buying (three times its usual gap).
+- **By voice or in Chat:** "what's on the shopping list?" ends with "Running low, maybe: rice and eggs." when something is due, named in the language you asked in. "Add the usual", 加返平時嗰啲, 把常买的加到购物清单, "thêm những thứ hay mua" adds everything that's due. HomeHub never says these by itself; only when asked.
 
 ## Scenes
 

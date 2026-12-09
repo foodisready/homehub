@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, dayName, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems } from './shopping-logic.ts';
+import { ago, dayName, daysAgoText, everyText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems } from './shopping-logic.ts';
 
 describe('shopping page logic', () => {
   it('money, both ways', () => {
@@ -47,4 +47,18 @@ describe('shopping page logic', () => {
     assert.deepEqual(typedItems('mac and cheese'), ['mac and cheese']);
     assert.deepEqual(typedItems('牛奶、雞蛋'), ['牛奶', '雞蛋']);
   });
+});
+
+describe('running low', () => {
+  it('says how often and how long ago', () => {
+  assert.equal(everyText(1), 'every day or so');
+  assert.equal(everyText(9), 'every ~9 days');
+  assert.equal(everyText(21), 'every ~3 weeks');
+  assert.equal(everyText(7), 'every ~7 days');
+  assert.equal(everyText(13), 'every ~2 weeks');
+  assert.equal(everyText(62), 'every ~2 months');
+  assert.equal(daysAgoText(0), 'today');
+  assert.equal(daysAgoText(1), 'yesterday');
+  assert.equal(daysAgoText(22), '22 days ago');
+});
 });
