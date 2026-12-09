@@ -122,9 +122,9 @@ const STEP = 5;
               }
               <button class="pick-toggle" type="button" [attr.aria-expanded]="choosing()" (click)="choosing.set(!choosing())">{{ choosing() ? 'Close' : 'Choose music' }}</button>
               @if (choosing()) { <app-spotify-browse [deviceId]="0" [busy]="busy()" (play)="play($event)" /> }
-              @if (playingHere() && list()?.now?.item) {
+              @if (nowHere()?.item) {
                 <button class="pick-toggle" type="button" [attr.aria-expanded]="showLyrics()" (click)="showLyrics.set(!showLyrics())">{{ showLyrics() ? 'Hide lyrics' : 'Lyrics' }}</button>
-                @if (showLyrics()) { <app-lyrics [spotify]="true" /> }
+                @if (showLyrics()) { <app-lyrics [spotify]="true" [playing]="playingHere()" /> }
               }
             }
           }

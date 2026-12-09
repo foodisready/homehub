@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, OnInit, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { soundPieces, unitsOf, type Line, type Piece, type Unit } from './lyrics-timing';
@@ -310,6 +310,8 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly deviceId = input<number | null>(null);
   readonly spotify = input(false);
+  /** Whether the card it's on shows it playing: paused or played there, the lyrics stop or go at once, not at the next resync. */
+  readonly playing = input<boolean | null>(null);
 
   readonly data = signal<LyricsNow | null>(null);
   readonly error = signal('');
@@ -344,6 +346,17 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   private shownLine = -1;
   /** Lines already explained: [song, line, language] → the answer. */
   private explained = new Map<string, Explanation>();
+
+  private readonly onPlaying = effect(() => {
+    const playing = this.playing();
+    untracked(() => {
+      const p = this.position;
+      if (playing === null || !p || p.playing === playing) return;
+      // Stopped where it is now; HomeHub's answer then puts it exactly where the speaker is.
+      if (!playing) this.position = { ms: p.ms + performance.now() - p.base, base: performance.now(), playing: false };
+      this.load();
+    });
+  });
 
   readonly rows = computed<Row[]>(() => {
     const d = this.data();
