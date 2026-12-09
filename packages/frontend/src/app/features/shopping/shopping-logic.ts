@@ -135,7 +135,14 @@ export function runningLowText(names: string[], show = 2): string {
   return first.length > 1 ? `${first.slice(0, -1).join(', ')} and ${first[first.length - 1]}` : first.join('');
 }
 
-/** Whether something is running low that this phone didn't hide with ×. */
-export function unseen(ids: number[], hidden: number[]): boolean {
-  return ids.some((id) => !hidden.includes(id));
+/** The Kitchen card's Use soon line: "Fish fillet today and tofu tomorrow", two named, the rest counted. */
+export function useSoonText(items: { name: string; daysLeft: number }[]): string {
+  const when = (d: number) => (d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
+  return runningLowText(items.map((i) => `${i.name} ${when(i.daysLeft)}`));
+}
+
+/** The Kitchen card's Dinner line: "Beef stew · 2 more ideas". */
+export function dinnerText(dishes: string[]): string {
+  const more = dishes.length - 1;
+  return more > 0 ? `${dishes[0]} · ${more} more idea${more > 1 ? 's' : ''}` : dishes[0] ?? '';
 }

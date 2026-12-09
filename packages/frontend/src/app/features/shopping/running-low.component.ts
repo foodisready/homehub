@@ -12,7 +12,9 @@ export interface DueItem { productId: number; name: string; every: number; since
   selector: 'app-running-low',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.embedded]': 'embedded()' },
   styles: [`
+    :host(.embedded) .low { margin: 0; padding: 0 0 0.2rem; border: none; background: none; }
     :host { display: block; } .low { margin: 0.9rem 0 0; padding: 0.7rem 0.9rem 0.4rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-card, transparent); }
     .low h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0 0 0.3rem; font-weight: 600; }
     .low ul { list-style: none; margin: 0; padding: 0; }
@@ -28,8 +30,8 @@ export interface DueItem { productId: number; name: string; every: number; since
     .cap::first-letter { text-transform: uppercase; }
   `],
   template: `
-    <section class="low" aria-labelledby="low-title">
-      <h2 id="low-title">Running low?</h2>
+    <section class="low" [attr.aria-labelledby]="embedded() ? null : 'low-title'">
+      @if (!embedded()) { <h2 id="low-title">Running low?</h2> }
       <ul>
         @for (d of due(); track d.productId) {
           <li>
@@ -52,6 +54,8 @@ export interface DueItem { productId: number; name: string; every: number; since
 })
 export class RunningLowComponent {
   readonly due = input.required<DueItem[]>();
+  /** Inside the Dashboard's Kitchen card: no frame or heading of its own. */
+  readonly embedded = input(false);
   readonly add = output<string>();
   readonly open = output<number>();
   readonly notYet = output<number>();

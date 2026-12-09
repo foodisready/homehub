@@ -16,8 +16,10 @@ interface FreshItem { id: number; productId: number; name: string; day: string; 
   standalone: true,
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.embedded]': 'embedded()' },
   styles: [`
     :host { display: block; }
+    :host(.embedded) .use { margin: 0; padding: 0 0 0.2rem; border: none; background: none; }
     .use { margin: 0.9rem 0 0; padding: 0.75rem 0.9rem 0.45rem; border-radius: var(--radius); border: 1px solid var(--border); border-left: 3px solid #f59e0b; background: var(--bg-card, transparent); }
     .head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.25rem; }
     h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0; font-weight: 600; }
@@ -39,11 +41,13 @@ interface FreshItem { id: number; productId: number; name: string; day: string; 
   `],
   template: `
     @if (items().length || undone()) {
-      <section class="use" aria-labelledby="use-title">
-        <div class="head">
-          <h2 id="use-title">Use soon</h2>
-          @if (link()) { <a routerLink="/shopping">Shopping</a> }
-        </div>
+      <section class="use" [attr.aria-labelledby]="embedded() ? null : 'use-title'">
+        @if (!embedded()) {
+          <div class="head">
+            <h2 id="use-title">Use soon</h2>
+            @if (link()) { <a routerLink="/shopping">Shopping</a> }
+          </div>
+        }
         <ul>
           @for (f of items(); track f.id) {
             <li>
@@ -73,6 +77,8 @@ export class UseSoonCardComponent implements OnInit, OnDestroy {
 
   /** On the Dashboard: a link to the Shopping page. */
   readonly link = input(false);
+  /** Inside the Dashboard's Kitchen card: no frame or heading of its own. */
+  readonly embedded = input(false);
   readonly items = signal<FreshItem[]>([]);
   readonly undone = signal<{ id: number; name: string; done: 'used' | 'wasted' | 'frozen' } | null>(null);
   readonly boughtText = (day: string) => boughtText(day);

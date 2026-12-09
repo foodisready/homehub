@@ -907,9 +907,11 @@ Food sold by weight, such as bok choy, is compared by the pound. "Usually" is th
 
 ### Running low
 
+The Home dashboard shows running low, use soon and tonight's dinner together in one **Kitchen** card, one line each for **Use soon**, **Running low** and **Dinner**, only for those with something to show; with none, there's no card. Tap a line to open it, and again to close it. **Shopping ›** opens the Shopping page. It isn't on the wall display.
+
 HomeHub notices what you buy at a steady pace, and shows it at the top of the list when it's about due again: **Running low?** "Jasmine rice, every ~3 weeks · 22 days ago". There's nothing to set up: it comes from your trips, once something has been bought three times or more in the last year, at a fairly even pace.
 
-- **On the Home dashboard**, one line, only once something's usual gap has passed (not when it's merely close): "Running low · Jasmine rice, eggs and 2 more". **Add** puts all of them on the list; the names open the Shopping page; **×** hides the line on that phone until something else runs low. It isn't on the wall display.
+- **On the Home dashboard**, in the **Kitchen** card, only once something's usual gap has passed (not when it's merely close): "Running low · Jasmine rice, eggs and 2 more". **Add** puts all of them on the list. Tap the line to see each one with **＋**, **Not yet** and **Don't suggest**.
 - **＋** adds it to the list. Tap the name to see its item sheet.
 - **⋯** shows **Not yet**, which hides it for half its usual gap, and **Don't suggest**, which stops it. To suggest it again, tick **Suggest it when it's running low** on its item sheet.
 - Something on the list or in the cart isn't suggested, nor something you seem to have stopped buying (three times its usual gap).
@@ -919,7 +921,7 @@ HomeHub notices what you buy at a steady pace, and shows it at the top of the li
 
 ### Use soon
 
-Fresh food from your receipts shows in a **Use soon** card two days before it's likely to spoil, on the Shopping page and on the Dashboard: "Fish fillet · bought Sat · use today", "Tofu · bought Mon · 1 day left". How long each thing keeps comes from the receipt (tofu about 5 days, fresh fish 2, leafy greens 4, milk 10), and you can change it on its item sheet. Things that keep, such as rice, frozen or canned food, aren't shown, nor anything typed in without a receipt that HomeHub doesn't know yet.
+Fresh food from your receipts shows in a **Use soon** card two days before it's likely to spoil, on the Shopping page, and as a line in the Dashboard's **Kitchen** card ("Use soon · Fish fillet today and tofu tomorrow"; tap it for the card's buttons): "Fish fillet · bought Sat · use today", "Tofu · bought Mon · 1 day left". How long each thing keeps comes from the receipt (tofu about 5 days, fresh fish 2, leafy greens 4, milk 10), and you can change it on its item sheet. Things that keep, such as rice, frozen or canned food, aren't shown, nor anything typed in without a receipt that HomeHub doesn't know yet.
 
 - **Used** or **Thrown out** takes it off the card, on every phone; **Undo** brings it back. Left alone, it goes by itself three days after it's due.
 - **Meat and fish** (and tofu) that should be used by tomorrow say "Freeze it today and it keeps for months", with **Froze it**, which takes it off the card without counting it as thrown out.
@@ -929,7 +931,7 @@ Fresh food from your receipts shows in a **Use soon** card two days before it's 
 
 ### Tonight's dinner
 
-**Tonight's dinner?**, on the Shopping page and the Dashboard, suggests two or three everyday dishes that use what's in your kitchen, what needs eating first above all: "Mapo tofu · 麻婆豆腐 · Đậu phụ Tứ Xuyên — uses **tofu**, ground pork". What's due soon is in orange. If a dish needs something you don't have, it says so, and **Add to list** puts it on the shopping list.
+**Tonight's dinner?**, on the Shopping page and as a line in the Dashboard's **Kitchen** card ("Dinner · Beef stew · 2 more ideas"; tap it for all of them), suggests two or three everyday dishes that use what's in your kitchen, what needs eating first above all: "Mapo tofu · 麻婆豆腐 · Đậu phụ Tứ Xuyên — uses **tofu**, ground pork". What's due soon is in orange. If a dish needs something you don't have, it says so, and **Add to list** puts it on the shopping list.
 
 - **What's in the kitchen** comes from your trips: fresh food still within how long it keeps and not marked used or thrown out, and things that keep, bought in the last two months. Not what's on the list, since that's still to buy. Rice, garlic, oil and the usual sauces are taken as always there.
 - **The dishes** come from HomeHub's own recipe book: about 60 Cantonese, Mandarin, Vietnamese and American family dishes, such as 番茄炒蛋, 薑蔥蒸魚, canh chua, phở bò, chili and tacos. Nothing is sent anywhere.

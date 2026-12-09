@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, unseen } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText } from './shopping-logic.ts';
 
 describe('shopping page logic', () => {
   it('money, both ways', () => {
@@ -77,17 +77,19 @@ describe('use soon', () => {
   });
 });
 
-describe('running low on the Dashboard', () => {
+describe('the Kitchen card', () => {
   it('names two and counts the rest', () => {
     assert.equal(runningLowText(['Jasmine rice']), 'Jasmine rice');
     assert.equal(runningLowText(['Jasmine rice', 'Eggs']), 'Jasmine rice and eggs');
     assert.equal(runningLowText(['Jasmine rice', 'Eggs', '豉油']), 'Jasmine rice, eggs and 豉油');
     assert.equal(runningLowText(['香米', '豉油', 'Eggs', 'Milk']), '香米, 豉油 and 2 more');
   });
-  it('shows again only when something new runs low', () => {
-    assert.equal(unseen([1, 2], []), true);
-    assert.equal(unseen([1, 2], [1, 2]), false);
-    assert.equal(unseen([1], [1, 2]), false, 'one bought since');
-    assert.equal(unseen([1, 3], [1, 2]), true);
+  it('says what to use and when, and the dinner ideas', () => {
+    assert.equal(useSoonText([{ name: 'Fish fillet', daysLeft: 0 }]), 'Fish fillet today');
+    assert.equal(useSoonText([{ name: 'Fish fillet', daysLeft: -1 }, { name: 'Tofu', daysLeft: 1 }]), 'Fish fillet today and tofu tomorrow');
+    assert.equal(useSoonText([{ name: 'Milk', daysLeft: 2 }, { name: 'Tofu', daysLeft: 2 }, { name: 'Bok choy', daysLeft: 2 }, { name: 'Eggs', daysLeft: 2 }]), 'Milk in 2 days, tofu in 2 days and 2 more');
+    assert.equal(dinnerText(['Beef stew']), 'Beef stew');
+    assert.equal(dinnerText(['Beef stew', 'Beef pho']), 'Beef stew · 1 more idea');
+    assert.equal(dinnerText(['Beef stew', 'Beef pho', 'Tomato egg']), 'Beef stew · 2 more ideas');
   });
 });

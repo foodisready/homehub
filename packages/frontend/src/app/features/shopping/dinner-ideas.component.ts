@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, input, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { SocketService } from '../../core/socket/socket.service';
 
@@ -17,8 +17,10 @@ interface Idea {
   selector: 'app-dinner-ideas',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.embedded]': 'embedded()' },
   styles: [`
     :host { display: block; }
+    :host(.embedded) .dinner { margin: 0; padding: 0 0 0.2rem; border: none; background: none; }
     .dinner { margin: 0.9rem 0 0; padding: 0.75rem 0.9rem 0.45rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-card, transparent); }
     h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0 0 0.25rem; font-weight: 600; }
     ul { list-style: none; margin: 0; padding: 0; }
@@ -33,8 +35,8 @@ interface Idea {
   `],
   template: `
     @if (ideas().length) {
-      <section class="dinner" aria-labelledby="dinner-title">
-        <h2 id="dinner-title">Tonight’s dinner?</h2>
+      <section class="dinner" [attr.aria-labelledby]="embedded() ? null : 'dinner-title'">
+        @if (!embedded()) { <h2 id="dinner-title">Tonight’s dinner?</h2> }
         <ul>
           @for (d of ideas(); track d.id) {
             <li>
@@ -60,6 +62,8 @@ interface Idea {
 export class DinnerIdeasComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private socket = inject(SocketService);
+  /** Inside the Dashboard's Kitchen card: no frame or heading of its own. */
+  readonly embedded = input(false);
   readonly ideas = signal<Idea[]>([]);
   readonly added = signal<Set<string>>(new Set());
   private offs: (() => void)[] = [];
