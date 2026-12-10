@@ -124,7 +124,7 @@ const STEP = 5;
               @if (choosing()) { <app-spotify-browse [deviceId]="0" [busy]="busy()" (play)="play($event)" /> }
               @if (nowHere()?.item) {
                 <button class="pick-toggle" type="button" [attr.aria-expanded]="showLyrics()" (click)="showLyrics.set(!showLyrics())">{{ showLyrics() ? 'Hide lyrics' : 'Lyrics' }}</button>
-                @if (showLyrics()) { <app-lyrics [spotify]="true" [playing]="playingHere()" /> }
+                @if (showLyrics()) { <app-lyrics [spotify]="true" [playing]="playingHere()" [song]="nowHere()?.item?.title ?? null" /> }
               }
             }
           }

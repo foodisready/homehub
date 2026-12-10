@@ -110,7 +110,7 @@ const STEP = 2;
 
               @if (g.nowPlaying.title) {
                 <button class="pick-toggle" type="button" [attr.aria-expanded]="lyricsFor() === g.id" (click)="lyricsFor.set(lyricsFor() === g.id ? null : g.id)">{{ lyricsFor() === g.id ? 'Hide lyrics' : 'Lyrics' }}</button>
-                @if (lyricsFor() === g.id) { <app-lyrics [deviceId]="g.deviceId" [playing]="g.playing" /> }
+                @if (lyricsFor() === g.id) { <app-lyrics [deviceId]="g.deviceId" [playing]="g.playing" [song]="g.nowPlaying.title" /> }
               }
 
               <app-sonos-queue [deviceId]="g.deviceId" [trackKey]="g.nowPlaying.title" (changed)="refresh()" />

@@ -19,7 +19,7 @@ type Lang = 'en' | 'yue' | 'zh' | 'vi';
 interface Sounds { kind: SoundKind; synced: (string | null)[][] | null; plain: (string | null)[][] | null }
 
 interface LyricsNow {
-  song: { title: string; artist: string | null; where: string; positionMs: number | null; playing: boolean };
+  song: { title: string; artist: string | null; where: string; durationS?: number | null; positionMs: number | null; playing: boolean };
   lyrics: { title: string; artist: string; synced: Line[] | null; plain: string | null; instrumental: boolean; source: string } | null;
   script: 'traditional' | 'original';
   convertible: boolean;
@@ -107,6 +107,7 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
       background: linear-gradient(90deg, var(--lit) 0%, var(--lit) var(--p), var(--unsung) calc(var(--p) + 6%), var(--unsung) 100%);
       -webkit-background-clip: text; background-clip: text; color: transparent; }
     .note { font-size: 0.82rem; color: var(--text-muted); margin: 0.6rem 0 0; }
+    .note.loading { display: flex; align-items: center; gap: 0.5rem; padding: 0.6rem 0; }
     .err { font-size: 0.82rem; color: var(--red); margin: 0.6rem 0 0; }
     .foot { font-size: 0.7rem; color: var(--text-muted); margin: 0.55rem 0 0; }
 
@@ -174,7 +175,10 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
 
     <div class="box" aria-live="off">
       @if (zoomLabel()) { <div class="zl" aria-hidden="true">{{ zoomLabel() }}%</div> }
-      @if (data(); as d) {
+      @if (switching()) {
+        <!-- The song changed: the last song's lyrics go at once, and this shows until the new ones come. -->
+        <p class="note loading" role="status"><span class="hh-spin" aria-hidden="true"></span>{{ song() ? 'Getting the lyrics for “' + song() + '”…' : 'Getting the next song’s lyrics…' }}</p>
+      } @else if (data(); as d) {
         <div class="head">
           <div class="who">
             <b>{{ d.lyrics?.title ?? d.song.title }}</b>
@@ -236,7 +240,7 @@ const store = (key: string, v: string): void => { try { localStorage.setItem(key
       } @else if (error()) {
         <p class="err">{{ error() }}</p>
       } @else {
-        <p class="note">Looking for the lyrics…</p>
+        <p class="note loading" role="status"><span class="hh-spin" aria-hidden="true"></span>Looking for the lyrics…</p>
       }
     </div>
 
@@ -312,6 +316,14 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly spotify = input(false);
   /** Whether the card it's on shows it playing: paused or played there, the lyrics stop or go at once, not at the next resync. */
   readonly playing = input<boolean | null>(null);
+  /** The song the card shows now: when it moves on, the last song's lyrics go at once (not at the next resync). */
+  readonly song = input<string | null>(null);
+  /** The song changed and its lyrics are on their way: nothing of the last song shows meanwhile. */
+  readonly switching = signal(false);
+  /** Asked for the next song once, at the end of this one. */
+  private endAsked = false;
+  private switchTries = 0;
+  private retry?: ReturnType<typeof setTimeout>;
 
   readonly data = signal<LyricsNow | null>(null);
   readonly error = signal('');
@@ -346,6 +358,20 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   private shownLine = -1;
   /** Lines already explained: [song, line, language] → the answer. */
   private explained = new Map<string, Explanation>();
+
+  private readonly onSong = effect(() => {
+    const song = this.song();
+    untracked(() => {
+      const had = this.data()?.song.title;
+      if (song && had && song !== had) this.nextSong();
+    });
+  });
+
+  /** The song moved on: hide the last one's lyrics and ask for the new ones now. */
+  private nextSong(): void {
+    if (!this.switching()) { this.switching.set(true); this.switchTries = 0; this.closeSheet(); this.stopSaying(); }
+    this.load();
+  }
 
   private readonly onPlaying = effect(() => {
     const playing = this.playing();
@@ -423,7 +449,7 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    clearInterval(this.resync); clearTimeout(this.closing); cancelAnimationFrame(this.frame);
+    clearInterval(this.resync); clearTimeout(this.closing); clearTimeout(this.retry); cancelAnimationFrame(this.frame);
     this.endDrag();
     this.stopSaying();
     this.sheetRoot().nativeElement.remove();
@@ -447,6 +473,17 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
     this.http.get<LyricsNow>(`/api/lyrics/now?${q}`).subscribe({
       next: (d) => {
         const got = performance.now();
+        const before = this.data();
+        if (this.switching() && before) {
+          // Still the song that ended (HomeHub hasn't seen the change yet): ask again shortly, a few times.
+          const end = before.song.durationS ? before.song.durationS * 1000 : null;
+          const same = d.song.title === before.song.title && end !== null && (d.song.positionMs ?? 0) > end - 5000;
+          const wanted = this.song();
+          const notYet = same || (!!wanted && d.song.title !== wanted && d.song.title === before.song.title);
+          if (notYet && ++this.switchTries < 8) { clearTimeout(this.retry); this.retry = setTimeout(() => this.load(), 2000); return; }
+        }
+        this.switching.set(false);
+        this.endAsked = false;
         // HomeHub's `at` and `now` are its own clock: count from when the answer came, less half the trip back.
         const ms = d.song.positionMs;
         this.position = ms === null ? null : { ms: ms + (d.song.playing ? d.now - d.at + (got - sent) / 2 : 0), base: got, playing: d.song.playing };
@@ -468,6 +505,13 @@ export class LyricsComponent implements OnInit, AfterViewInit, OnDestroy {
     const p = this.position;
     if (!lines || !p) return;
     const pos = p.ms + (p.playing ? performance.now() - p.base : 0);
+    // Past the end of the song: the next one has started, so its lyrics are asked for now.
+    const dur = this.data()?.song.durationS;
+    if (p.playing && dur && pos > dur * 1000 + 800 && !this.endAsked && !this.switching()) {
+      this.endAsked = true;
+      this.zone.run(() => this.nextSong());
+      return;
+    }
     let i = -1;
     for (let k = 0; k < lines.length && lines[k].at <= pos; k++) i = k;
     if (i !== this.current()) this.zone.run(() => this.current.set(i));
