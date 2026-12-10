@@ -160,7 +160,7 @@ const SEEN_KEY = 'homehub.cameras.seenSnapshot';
   `],
   template: `
     <div class="page">
-      <h1>Cameras</h1>
+      <h1 class="hh-sticky">Cameras</h1>
 
       @if (bridge(); as b) {
         @if (b.state === 'off') {

@@ -242,7 +242,7 @@ const PANEL_IDLE_MS = 2 * 60_000;
   template: `
     <div class="page">
 
-      <div class="topbar">
+      <div class="topbar" [class.hh-sticky]="!panel()">
         <div style="display:flex; align-items:center; gap:1rem">
           <h1>{{ panel() ? 'Ask HomeHub' : 'Chat' }}</h1>
         </div>

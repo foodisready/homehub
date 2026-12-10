@@ -68,7 +68,7 @@ const STEP = 2;
   `],
   template: `
     <div class="page">
-      <div class="topbar">
+      <div class="topbar hh-sticky">
         <h1>Music</h1>
         @if (system(); as s) { <span class="note">{{ roomCount() }} {{ roomCount() === 1 ? 'room' : 'rooms' }}</span> }
       </div>

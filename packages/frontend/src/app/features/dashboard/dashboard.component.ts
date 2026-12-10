@@ -145,7 +145,7 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
     <div class="page">
 
       <!-- On wider screens the app's top bar shows the name instead -->
-      <div class="topbar">
+      <div class="topbar hh-sticky">
         <h1>HomeHub</h1>
       </div>
 

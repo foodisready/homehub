@@ -68,7 +68,7 @@ type Tone = 'good' | 'bad' | 'warn' | 'plain';
   `],
   template: `
     <div class="page">
-      <h1>Family</h1>
+      <h1 class="hh-sticky">Family</h1>
       <p class="lead">For looking after someone at home: a daily check-in, reminders the speakers say in their language, and a card of voice commands for the fridge.</p>
 
       @if (data(); as d) {

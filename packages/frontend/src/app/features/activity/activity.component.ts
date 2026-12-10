@@ -63,7 +63,7 @@ const CAUSES: { value: ActivitySource | ''; label: string }[] = [
   `],
   template: `
     <div class="page">
-      <h1>Activity</h1>
+      <h1 class="hh-sticky">Activity</h1>
 
       <div class="filters">
         <select [ngModel]="deviceId()" (ngModelChange)="setDevice($event)" aria-label="Device">

@@ -53,7 +53,7 @@ import type { FirmwareRelease } from '../../shared/models/sensor.model';
   `],
   template: `
     <div class="page">
-      <div class="topbar">
+      <div class="topbar hh-sticky">
         <div style="display:flex;align-items:center;gap:1rem">
           <h1>Firmware library</h1>
         </div>

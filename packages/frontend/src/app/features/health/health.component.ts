@@ -147,7 +147,7 @@ const RING = 2 * Math.PI * 40;
           <p class="muted">Checking…</p>
         }
       } @else {
-      <h1>Health</h1>
+      <h1 class="hh-sticky">Health</h1>
 
       @if (report(); as r) {
         <div class="card summary" [class]="'card summary ' + r.status" role="status">
