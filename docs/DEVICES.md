@@ -4,14 +4,14 @@ What to buy, and what each device needs. Everything marked **Tested** runs in a 
 
 **Local** devices are controlled over your home network and keep working when the internet is down. **Cloud sign-in** devices need their maker's account once, during setup, and some need it again later.
 
-Links go to the maker's own page. HomeHub earns nothing from them.
+Device names link to the maker's own page. Links marked **(paid link)** go to Amazon and earn HomeHub a small commission if you buy through them, at no cost to you. They don't change which devices we recommend: those are the ones tested in a real home. As an Amazon Associate I earn from qualifying purchases.
 
 ## If you're starting from scratch
 
-- **Plugs for lamps and small appliances:** [Kasa EP10](https://www.kasasmart.com/us/products/smart-plugs/kasa-smart-plug-mini-ep10). Local, cheap, found by Discover, and the most tested device in HomeHub.
-- **Wall switches and wired lights:** a [Shelly](https://us.shelly.com/collections/all-products) relay behind the switch, fitted by an electrician if you're not comfortable with mains wiring. Local, with no account at all.
-- **Motion-activated lights:** a [Shelly Motion 2](https://www.shelly.com/products/shelly-motion-2) and any plug or relay above.
-- **Garage door:** [Meross MSG100](https://shop.meross.com/products/smart-wifi-garage-door-opener). Check your opener on Meross's compatibility list first.
+- **Plugs for lamps and small appliances:** [Kasa EP10](https://www.kasasmart.com/us/products/smart-plugs/kasa-smart-plug-mini-ep10), [on Amazon](https://www.amazon.com/s?k=Kasa+EP10&tag=homehub-20) (paid link). Local, cheap, found by Discover, and the most tested device in HomeHub.
+- **Wall switches and wired lights:** a [Shelly](https://us.shelly.com/collections/all-products) relay behind the switch ([on Amazon](https://www.amazon.com/s?k=Shelly+relay&tag=homehub-20) (paid link)), fitted by an electrician if you're not comfortable with mains wiring. Local, with no account at all.
+- **Motion-activated lights:** a [Shelly Motion 2](https://www.shelly.com/products/shelly-motion-2) ([on Amazon](https://www.amazon.com/s?k=Shelly+Motion+2&tag=homehub-20) (paid link)) and any plug or relay above.
+- **Garage door:** [Meross MSG100](https://shop.meross.com/products/smart-wifi-garage-door-opener), [on Amazon](https://www.amazon.com/s?k=Meross+MSG100&tag=homehub-20) (paid link). Check your opener on Meross's compatibility list first.
 - **Anything else with the Matter logo** on the box, added from Google Home, Apple Home, Alexa or SmartThings.
 
 ## Plugs, switches and lights
@@ -40,7 +40,7 @@ Before HomeHub can find a plug, the plug has to join your Wi-Fi. How it does tha
 | **Matter** | A Matter app: Apple Home, Google Home, Alexa or SmartThings | Add it in that app first, which puts it on your Wi-Fi, then share it with HomeHub using a pairing code. On an iPhone, Apple Home is already installed. |
 | **Tuya brands** | The maker's app, and a free Tuya developer account | Set it up in the maker's app, then get its Local Key from the developer account. |
 
-To avoid the maker's app entirely, buy **Shelly**. The [Shelly Plug US Gen4](https://us.shelly.com/collections/all-products) is the plug to choose: it's marked **Should work** because HomeHub talks to it the same way as the tested Shelly relays, but that exact plug hasn't been tested yet.
+To avoid the maker's app entirely, buy **Shelly**. The [Shelly Plug US Gen4](https://us.shelly.com/collections/all-products) ([on Amazon](https://www.amazon.com/s?k=Shelly+Plug+US+Gen4&tag=homehub-20) (paid link)) is the plug to choose: it's marked **Should work** because HomeHub talks to it the same way as the tested Shelly relays, but that exact plug hasn't been tested yet.
 
 Plugs sold with Tasmota or ESPHome already installed, such as Athom's, are also set up from a web page, but HomeHub can't control them yet.
 
@@ -72,7 +72,7 @@ Garage doors are always protected: HomeHub asks you to confirm, and Chat and voi
 
 | Device | Status | Local or cloud | How it's added |
 |---|---|---|---|
-| Wyze Cam Pan v3 | ✅ Tested (3 in one home) | Cloud sign-in, then local video | Sign in to Wyze on the **Cameras** page with a free Wyze API key. Live video, snapshots, motion snapshots, pause and resume, and turning the camera from live view. |
+| Wyze Cam Pan v3, [on Amazon](https://www.amazon.com/s?k=Wyze+Cam+Pan+v3&tag=homehub-20) (paid link) | ✅ Tested (3 in one home) | Cloud sign-in, then local video | Sign in to Wyze on the **Cameras** page with a free Wyze API key. Live video, snapshots, motion snapshots, pause and resume, and turning the camera from live view. |
 | Wyze Cam v2 | ⚠️ Untested on the same network | Cloud sign-in, then local video | The same. The one tested was on another network, where no camera connects. |
 | Other Wyze cameras supported by the [camera bridge](https://github.com/IDisposable/docker-wyze-bridge) | 🟡 Should work | Cloud sign-in, then local video | The same. Check your model on the bridge's list. |
 | Reolink, Amcrest and other IP cameras with ONVIF | 🟡 Should work (tested with a simulated camera) | Local | Add it on the **Cameras** page by its address and the login set on the camera, with ONVIF on. Live video, snapshots, motion snapshots and turning. A camera with RTSP but no ONVIF can be added by its RTSP address, without motion. |
