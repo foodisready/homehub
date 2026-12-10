@@ -189,11 +189,16 @@ async function expireTimer(device: PowerDevice & { timer_off_at: string; timer_l
     logger.info({ deviceId: device.id, alias: device.alias }, 'Timer ended on a thermostat: left on, as a timer never turns one off');
     return;
   }
+  // A Sonos playing Spotify: its pause can stop the same account on another speaker (sonos/spotify-elsewhere.ts).
+  const sonos = device.driver_type === 'sonos';
+  const elsewhere = sonos ? await import('../sonos/spotify-elsewhere') : null;
+  const before = elsewhere ? await elsewhere.spotifyPlayingElsewhere().catch(() => []) : [];
   try {
     const cause = device.timer_label
       ? { source: 'schedule' as const, detail: device.timer_label }
       : { source: 'timer' as const };
     await withActivity(cause, () => sendPower(device, false));
+    if (elsewhere && before.length) void elsewhere.playAgainWhatStopped(before).catch(() => {});
   } catch (err) {
     // The timer stays set, so the next sweep tries again.
     if (!unreachable.has(device.id)) {
