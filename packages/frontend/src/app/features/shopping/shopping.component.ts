@@ -51,7 +51,8 @@ const TAB_KEY = 'homehub.shopping.tab';
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
-    .head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1.1rem; }
+    .top { margin-bottom: 0.9rem; }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
     h1 { font-size: 1.4rem; font-weight: 700; margin: 0; }
     .tabs { display: inline-flex; flex: none; gap: 0.2rem; padding: 0.2rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
     .tabs button { padding: 0.4rem 1.1rem; border-radius: 999px; background: transparent; color: var(--text-muted); font-weight: 600; min-height: 36px; }
@@ -151,20 +152,30 @@ const TAB_KEY = 'homehub.shopping.tab';
   `],
   template: `
     <div class="page">
-      <!-- One line, kept at the top on a phone: the title and List or Spending. -->
-      <div class="head hh-sticky">
-        <h1>Shopping</h1>
-        <div class="tabs" role="tablist" aria-label="Shopping">
-          <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">List</button>
-          <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">Spending</button>
+      <!-- Kept at the top on a phone: the title with List or Spending, and under it Add, or the month. -->
+      <div class="top hh-sticky">
+        <div class="head">
+          <h1>Shopping</h1>
+          <div class="tabs" role="tablist" aria-label="Shopping">
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">List</button>
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">Spending</button>
+          </div>
         </div>
+        @if (tab() === 'list') {
+          <form class="add" (submit)="$event.preventDefault(); add()">
+            <input [(ngModel)]="typed" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Add to the list" />
+            <button type="submit" class="btn-primary" [disabled]="!typed.trim()">Add</button>
+          </form>
+        } @else {
+          <div class="month-nav">
+            <button type="button" class="arrow" (click)="go(-1)" aria-label="The month before">‹</button>
+            <h2>{{ monthName(month()) }}</h2>
+            <button type="button" class="arrow" (click)="go(1)" [disabled]="month() >= thisMonth" aria-label="The month after">›</button>
+          </div>
+        }
       </div>
 
       @if (tab() === 'list') {
-        <form class="add" (submit)="$event.preventDefault(); add()">
-          <input [(ngModel)]="typed" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Add to the list" />
-          <button type="submit" class="btn-primary" [disabled]="!typed.trim()">Add</button>
-        </form>
         @for (r of recent(); track r.productId) {
           <p class="recent" role="status"><span class="cap">{{ r.name }}</span>: {{ boughtText(r.day) }}{{ r.store ? ' at ' + r.store : '' }}. Added anyway. <button type="button" (click)="removeRecent(r)">Remove</button></p>
         }
@@ -216,11 +227,6 @@ const TAB_KEY = 'homehub.shopping.tab';
       }
 
       @if (tab() === 'spending') {
-        <div class="month-nav">
-          <button type="button" class="arrow" (click)="go(-1)" aria-label="The month before">‹</button>
-          <h2>{{ monthName(month()) }}</h2>
-          <button type="button" class="arrow" (click)="go(1)" [disabled]="month() >= thisMonth" aria-label="The month after">›</button>
-        </div>
         @if (spending(); as s) {
           <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ s.trips.length }} trip{{ s.trips.length === 1 ? '' : 's' }}</span></div>
           @if (s.pace) { <p class="pace">{{ paceText(s.pace) }}</p> }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 
 /** One Settings section, as a tile: what it is, and how it's doing now. */
 export interface SettingsTile {
@@ -110,7 +110,8 @@ export class SettingsTilesComponent {
   readonly searchable = input(true);
   readonly placeholder = input('Search settings: password, wake word, backup…');
   readonly open = output<string>();
-  readonly query = signal('');
+  /** What's searched: typed here, or in a search box of the page's own ([(query)], with [searchable]="false"). */
+  readonly query = model('');
 
   private readonly matches = computed(() => {
     const words = this.query().trim().toLowerCase().split(/\s+/).filter(Boolean);

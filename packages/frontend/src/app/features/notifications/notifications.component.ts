@@ -19,6 +19,9 @@ import { NotificationHistoryService, type DispatchRow, type HistoryQuery } from 
     .back-link:hover { color: var(--text); }
 
     .filters { display: flex; gap: 0.6rem; align-items: end; flex-wrap: wrap; margin-bottom: 1rem; }
+    .top { margin-bottom: 1rem; }
+    .top .topbar { margin-bottom: 0.75rem; }
+    .top .filters { margin-bottom: 0; }
     .filter-field { display: flex; flex-direction: column; gap: 0.25rem; }
     .filter-field label { font-size: 0.75rem; color: var(--text-muted); }
     .filter-field select, .filter-field input {
@@ -60,7 +63,9 @@ import { NotificationHistoryService, type DispatchRow, type HistoryQuery } from 
   `],
   template: `
     <div class="page">
-      <div class="topbar hh-sticky">
+      <!-- Kept at the top on a phone: the title with Refresh, and the filters. -->
+      <div class="top hh-sticky">
+      <div class="topbar">
         <div style="display:flex;align-items:center;gap:1rem">
           <h1>Notifications</h1>
         </div>
@@ -96,6 +101,7 @@ import { NotificationHistoryService, type DispatchRow, type HistoryQuery } from 
             <option [ngValue]="500">500</option>
           </select>
         </div>
+      </div>
       </div>
 
       @if (loading()) {

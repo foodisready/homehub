@@ -34,7 +34,9 @@ const CAUSES: { value: ActivitySource | ''; label: string }[] = [
   standalone: true,
   imports: [FormsModule],
   styles: [`
-    h1 { font-size: 1.4rem; font-weight: 700; margin-bottom: 1rem; }
+    h1 { font-size: 1.4rem; font-weight: 700; margin-bottom: 0.6rem; }
+    .top { margin-bottom: 0.5rem; }
+    .top .filters { margin-bottom: 0; }
     .filters { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
     .filters select { flex: 1; min-width: 10rem; font-size: 0.88rem; padding: 0.45rem 0.6rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); }
     .day { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin: 1.25rem 0 0.4rem; }
@@ -63,7 +65,9 @@ const CAUSES: { value: ActivitySource | ''; label: string }[] = [
   `],
   template: `
     <div class="page">
-      <h1 class="hh-sticky">Activity</h1>
+      <!-- Kept at the top on a phone: the title and the filters. -->
+      <div class="top hh-sticky">
+      <h1>Activity</h1>
 
       <div class="filters">
         <select [ngModel]="deviceId()" (ngModelChange)="setDevice($event)" aria-label="Device">
@@ -73,6 +77,7 @@ const CAUSES: { value: ActivitySource | ''; label: string }[] = [
         <select [ngModel]="source()" (ngModelChange)="setSource($event)" aria-label="Cause">
           @for (c of causes; track c.value) { <option [ngValue]="c.value">{{ c.label }}</option> }
         </select>
+      </div>
       </div>
 
       @if (loaded() && !events().length) {

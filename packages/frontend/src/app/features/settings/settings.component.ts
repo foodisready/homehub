@@ -134,6 +134,9 @@ const DRIVER_LABEL: Record<string, string> = {
   imports: [CloseXComponent, SecretInputDirective, NicknameChipsComponent, PersonalScenesComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, MessagesEditorComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
   styles: [`
     .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; }
+    .settings-head { margin-bottom: 1.1rem; }
+    .settings-head .topbar { margin-bottom: 0; }
+    .tile-search { width: 100%; padding: 0.7rem 0.9rem; border-radius: 14px; font-size: 0.95rem; margin-top: 0.8rem; }
     .topbar h1 { font-size:1.4rem; font-weight:700; }
     .back-link { color:var(--text-muted); font-size:0.9rem; }
     .back-link:hover { color:var(--text); }
@@ -308,14 +311,21 @@ const DRIVER_LABEL: Record<string, string> = {
 
       <!-- Inside a page, its back bar is the one line at the top: Tiles or List is for the screen of all settings. -->
       @if (!(view() === 'tiles' && pageTile())) {
-        <div class="topbar hh-sticky">
-          <div style="display:flex;align-items:center;gap:1rem">
-            <h1>Settings</h1>
+        <!-- Kept at the top on a phone: the title, Tiles or List, and with tiles the search. -->
+        <div class="settings-head hh-sticky">
+          <div class="topbar">
+            <div style="display:flex;align-items:center;gap:1rem">
+              <h1>Settings</h1>
+            </div>
+            <div class="hh-seg" role="group" aria-label="Show settings as">
+              <button type="button" [attr.aria-pressed]="view() === 'tiles'" (click)="setView('tiles')">Tiles</button>
+              <button type="button" [attr.aria-pressed]="view() === 'list'" (click)="setView('list')">List</button>
+            </div>
           </div>
-          <div class="hh-seg" role="group" aria-label="Show settings as">
-            <button type="button" [attr.aria-pressed]="view() === 'tiles'" (click)="setView('tiles')">Tiles</button>
-            <button type="button" [attr.aria-pressed]="view() === 'list'" (click)="setView('list')">List</button>
-          </div>
+          @if (view() === 'tiles') {
+            <input class="tile-search" type="search" [value]="tileQuery()" (input)="tileQuery.set($any($event.target).value)" (keydown.enter)="tilesView()?.openOnly()"
+                   placeholder="Search settings: password, wake word, backup…" aria-label="Search settings" />
+          }
         </div>
       }
 
@@ -328,7 +338,7 @@ const DRIVER_LABEL: Record<string, string> = {
             <h2>{{ t.name }}</h2>
           </div>
         } @else {
-          <app-settings-tiles [tiles]="tiles()" (open)="toggleSection($event, true)" />
+          <app-settings-tiles [tiles]="tiles()" [searchable]="false" [(query)]="tileQuery" (open)="tileQuery.set(''); toggleSection($event, true)" />
         }
       }
 
@@ -1355,7 +1365,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     if (!title) return;
     // The top bar on a wide screen stays at the top; on a phone the menu is at the bottom, and Settings' own title bar stays at the top.
     const bottomOf = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().bottom ?? 0;
-    const bar = Math.max(bottomOf('.top'), bottomOf('.topbar.hh-sticky'), 0);
+    const bar = Math.max(bottomOf('.top'), bottomOf('.settings-head'), 0);
     const top = title.getBoundingClientRect().top;
     // At once, not smoothly: the page has just jumped anyway, and a smooth scroll is cut short by the
     // new section's content as it loads.
@@ -1767,6 +1777,10 @@ export class SettingsComponent implements OnInit, OnDestroy {
   kwhRateDraft = localStorage.getItem('kwhRate') ?? '0.15';
 
   private devEdit = viewChild<ElementRef<HTMLElement>>('devEdit');
+  /** The tiles, for Enter in the search box above them (it opens the one setting found). */
+  readonly tilesView = viewChild(SettingsTilesComponent);
+  /** What the tiles' search box holds; cleared on opening a page, as before. */
+  readonly tileQuery = signal('');
   private thermostatRanges = viewChild(ThermostatRangesComponent);
 
   constructor(readonly auth: AuthService, private http: HttpClient, private socket: SocketService, private system: SystemService) {
