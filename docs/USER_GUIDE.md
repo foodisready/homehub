@@ -620,6 +620,8 @@ Under the line, **Checked just now** (or **Checked 3 min ago**) says how up to d
 
 Causes include someone in the app, a scene, a schedule, a timer, a motion rule, Chat, voice, an AI assistant and automatic water shutoff. **Outside HomeHub** means a wall switch, the device's own app, or a change made while HomeHub was off. HomeHub notices those at its next check, within about a minute, and can't tell who made them.
 
+A device HomeHub can't reach in its first two minutes after starting (after an update, say) isn't listed as offline, since devices often answer a few seconds late while HomeHub starts. One still out of reach after that is.
+
 Filter by device or cause at the top. On the dashboard, a device that's on shows when it came on, and its details panel shows its recent activity.
 
 Activity is kept for 90 days. Administrators can change this at the bottom of the page, from 7 days to 2 years. JSON backups leave it out, since it's history.

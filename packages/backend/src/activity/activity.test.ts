@@ -143,6 +143,35 @@ describe('Activity', () => {
     assert.deepEqual(events().filter((e) => e.kind === 'online').map((e) => e.state), [0, 1]);
   });
 
+  it('as HomeHub starts, a device not reached yet isn\'t logged offline, then back online', async () => {
+    const online = () => events().filter((e) => e.kind === 'online').map((e) => e.state);
+    cache.noteStarted();
+    const id = addLamp();
+    relay.up = false;
+    await cache.pollDeviceNow(id);                 // the first read, as the network comes up
+    relay.up = true;
+    await cache.pollDeviceNow(id);
+    assert.deepEqual(online(), []);
+    // Still not reached once the first minutes are over: logged offline, once.
+    db.prepare('DELETE FROM devices WHERE id = ?').run(id);
+    const late = addLamp('Hall');
+    relay.up = false;
+    await cache.pollDeviceNow(late);
+    cache.noteStarted(Date.now() - cache.START_GRACE_MS - 1);
+    await cache.pollDeviceNow(late);
+    await cache.pollDeviceNow(late);
+    relay.up = true;
+    await cache.pollDeviceNow(late);
+    assert.deepEqual(online(), [0, 1]);
+    // Long after starting, a device never reached is logged at once.
+    db.prepare('DELETE FROM devices WHERE id = ?').run(late);
+    const third = addLamp('Den');
+    relay.up = false;
+    await cache.pollDeviceNow(third);
+    assert.deepEqual(online(), [0, 1, 0]);
+    relay.up = true;
+  });
+
   it('works out how long a device was on, and lists newest first with filters', async () => {
     const id = addLamp();
     const other = addLamp('Hall', '127.0.0.1:1');

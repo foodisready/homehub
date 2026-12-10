@@ -16,9 +16,22 @@ export interface DeviceState {
   lastPolled: Date;
   /** On, but drawing no power for a while: see noPowerNow. */
   noPower?: boolean;
+  /** Not reached yet, in HomeHub's first minutes: not in Activity as gone offline (see START_GRACE_MS). */
+  quietMiss?: boolean;
 }
 
 const cache = new Map<number, DeviceState>();
+
+/**
+ * As HomeHub starts (after an update or a restart), its first reads can fail before the network and
+ * the camera bridge are ready, and Activity filled with every device "offline" then "came back online"
+ * seconds later (2026-12-10). A device not reached in these first minutes isn't logged as offline; one
+ * still not reached after them is, once. Offline alerts are unchanged.
+ */
+export const START_GRACE_MS = 120_000;
+let startedAt = Date.now();
+/** When HomeHub started, for the grace above. Tests set it. */
+export function noteStarted(at = Date.now()): void { startedAt = at; }
 
 /** Device offline notifications go to admins, who can do something about them. */
 const offlineAlerts = new OfflineAlerts((id, alias) => {
@@ -199,7 +212,7 @@ async function readDevice(
       // mustn't keep motion from turning it back on. Turned on by hand: a "kept off" is over.
       cancelPowerTimer(id, state);
     }
-    if (prev && !prev.online) recordOnline(id, true);
+    if (prev && !prev.online && !prev.quietMiss) recordOnline(id, true);
     if (!prev?.online) noteNetMac(id, ip);
     offlineAlerts.reached(id);
 
@@ -228,8 +241,10 @@ async function readDevice(
       if (energy.wattage != null) emitDeviceEnergy(id, alias, energy.wattage, energy.voltage, energy.current);
     }
   } catch {
-    cache.set(id, { state: prev?.state ?? false, wattage: null, online: false, lastPolled: new Date() });
-    if (!prev || prev.online) recordOnline(id, false);
+    // Never reached since HomeHub started, and still in its first minutes: not logged yet.
+    const quiet = (!prev || !!prev.quietMiss) && Date.now() - startedAt < START_GRACE_MS;
+    cache.set(id, { state: prev?.state ?? false, wattage: null, online: false, lastPolled: new Date(), ...(quiet ? { quietMiss: true } : {}) });
+    if (!quiet && (!prev || prev.online || prev.quietMiss)) recordOnline(id, false);
     if (!prev || prev.online) emitDeviceOnline(id, alias, false);
     offlineAlerts.missed(id, alias, prev?.online);
     logger.warn({ id, ip }, 'Device unreachable during poll');
