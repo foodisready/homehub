@@ -98,6 +98,14 @@ describe('checkHealth', () => {
     try {
       let r = await checkHealth({ probe: up, now: NOW, dataDir: TMP });
       assert.match(item(r, 'devices')!.detail, /^1 of 2 aren't responding: Porch \(5 hours\)\. Check they're plugged in and on Wi-Fi\.$/);
+      // Each one, with what to do for its kind and the part of the guide about it.
+      const [porch] = item(r, 'devices')!.offline!;
+      assert.equal(porch.alias, 'Porch');
+      assert.equal(porch.kind, 'Kasa plug');
+      assert.equal(porch.silentFor, '5 hours');
+      assert.equal(porch.movedTo, null);
+      assert.match(porch.steps[0], /power/);
+      assert.equal(porch.guide, 'https://github.com/foodisready/homehub/blob/main/docs/USER_GUIDE.md#kasa-plugs');
 
       db.prepare("UPDATE devices SET net_mac = 'A1B2C3D4E5F6' WHERE id = 2").run();
       fs.writeFileSync(arp, 'IP address       HW type     Flags       HW address            Mask     Device\n'
@@ -106,6 +114,7 @@ describe('checkHealth', () => {
       assert.equal(item(r, 'devices')!.detail,
         "1 of 2 aren't responding: Porch (5 hours). Porch now answers at 10.0.0.61: in Settings → Devices, run Discover on network and choose Update address.");
       assert.equal(item(r, 'devices')!.link, '/settings');
+      assert.equal(item(r, 'devices')!.offline![0].movedTo, '10.0.0.61');
       const { macAt } = await import('../cameras/picture-status');
       assert.equal(macAt('10.0.0.61'), 'A1B2C3D4E5F6', 'the address learned as a device answers');
       assert.equal(macAt('10.0.0.99'), null);

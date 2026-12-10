@@ -63,6 +63,12 @@ const RING = 2 * Math.PI * 40;
     .label { font-size: 0.92rem; font-weight: 600; }
     .detail { font-size: 0.84rem; color: var(--text-muted); margin-top: 0.15rem; line-height: 1.45; overflow-wrap: anywhere; }
     .detail a { margin-left: 0.25rem; }
+    .fix { margin-top: 0.5rem; border: 1px solid var(--border); border-radius: 12px; padding: 0.5rem 0.75rem; background: var(--bg); }
+    .fix summary { cursor: pointer; font-size: 0.9rem; overflow-wrap: anywhere; }
+    .fix summary span { color: var(--text-muted); }
+    .fix ol { margin: 0.5rem 0 0.4rem 1.1rem; font-size: 0.85rem; line-height: 1.45; display: grid; gap: 0.3rem; }
+    .fix .moved { font-size: 0.85rem; margin-top: 0.5rem; color: #fbbf24; }
+    .fix-links { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.85rem; }
     .muted { color: var(--text-muted); font-size: 0.88rem; }
     .err { color: var(--red); font-size: 0.88rem; }
     .btn-sm { padding: 0.35rem 0.8rem; font-size: 0.8rem; }
@@ -95,7 +101,27 @@ const RING = 2 * Math.PI * 40;
                 <span class="dot" [class]="'dot ' + i.level" [attr.aria-label]="levelText[i.level]"></span>
                 <div class="body">
                   <div class="label">{{ i.label }}</div>
-                  <div class="detail">{{ i.detail }}@if (i.link && i.level !== 'ok') {<a [routerLink]="i.link">Open</a>}</div>
+                  @if (i.offline?.length) {
+                    <!-- Each device not answering, with what to do for its kind. -->
+                    <div class="detail">{{ i.offline!.length }} not answering. Tap one for what to do.</div>
+                    @for (d of i.offline!; track d.id) {
+                      <details class="fix">
+                        <summary><strong>{{ d.alias }}</strong> <span>· {{ d.kind }}{{ d.silentFor ? ' · ' + d.silentFor : '' }}</span></summary>
+                        @if (d.movedTo) {
+                          <p class="moved">It answers at {{ d.movedTo }} now: the router gave it a new address. In Settings → Devices, run Discover on network and choose Update address.</p>
+                        }
+                        <ol>
+                          @for (s of d.steps; track $index) { <li>{{ s }}</li> }
+                        </ol>
+                        <div class="fix-links">
+                          <a [href]="d.guide" target="_blank" rel="noopener">{{ d.kind }} guide ↗</a>
+                          <a routerLink="/settings" [queryParams]="{ section: 'devices' }">Settings → Devices</a>
+                        </div>
+                      </details>
+                    }
+                  } @else {
+                    <div class="detail">{{ i.detail }}@if (i.link && i.level !== 'ok') {<a [routerLink]="i.link">Open</a>}</div>
+                  }
                   <ng-container *ngTemplateOutlet="itemAction; context: { $implicit: i }" />
                 </div>
               </div>

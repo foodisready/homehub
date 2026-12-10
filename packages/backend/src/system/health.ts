@@ -16,6 +16,7 @@ import { readDiskWear, wearText } from './disk-wear';
 import { HOT_C, HWMON_ROOT, THERMAL_ROOT, lowPowerSeen, readLowPower, readTemperature, recentPeak } from './computer-watch';
 import { bridgeLastState, bridgeRestartState, bridgeSeenAt, getVoiceSettings, languagesPending, lastBridgeReport, recentBridges } from './voice-bridge';
 import { aiMode } from '../nlp/ai-choice';
+import { deviceHelp, guideLink } from './device-help';
 
 /**
  * One look at whether HomeHub is working: its services, devices, sensors,
@@ -35,6 +36,22 @@ export interface HealthItem {
   link?: string;
   /** Something an admin can do from the Health page. */
   action?: 'restart-voice-bridge';
+  /** Devices: each one not answering, with what to do about it (device-help.ts). */
+  offline?: OfflineDevice[];
+}
+
+export interface OfflineDevice {
+  id: number;
+  alias: string;
+  /** "Kasa plug". */
+  kind: string;
+  /** "5 hours", once it's been an hour or more. */
+  silentFor: string | null;
+  /** Where it answers now, when the router gave it a new address. */
+  movedTo: string | null;
+  steps: string[];
+  /** The user guide at the part for this kind of device. */
+  guide: string;
 }
 
 export interface HealthReport {
@@ -149,8 +166,8 @@ function offlineSince(id: number): number | null {
 const forHowLong = (ms: number) => ago(ms).replace(/ ago$/, '').replace(/^just now$/, 'a minute');
 
 function devices(now = Date.now()): HealthItem[] {
-  const rows = getDb().prepare('SELECT id, alias, ip, mac, net_mac FROM devices ORDER BY alias COLLATE NOCASE').all() as
-    { id: number; alias: string; ip: string; mac: string | null; net_mac: string | null }[];
+  const rows = getDb().prepare('SELECT id, alias, ip, mac, net_mac, driver_type FROM devices ORDER BY alias COLLATE NOCASE').all() as
+    { id: number; alias: string; ip: string; mac: string | null; net_mac: string | null; driver_type: string | null }[];
   if (!rows.length) return [{ id: 'devices', group: 'Devices', label: 'Devices', level: 'info', detail: 'No devices yet.', link: '/settings' }];
   const states = getAllCachedStates();
   const offline = rows.filter((r) => states.get(r.id)?.online === false)
@@ -173,6 +190,17 @@ function devices(now = Date.now()): HealthItem[] {
     return [{
       id: 'devices', group: 'Devices', label: 'Devices', level: 'warn', link: moved.length ? '/settings' : '/dashboard',
       detail: `${offline.length} of ${rows.length} aren't responding: ${list(named)}.${fix}${rest}`,
+      offline: offline.map((d) => {
+        const help = deviceHelp(d.driver_type);
+        const mac = d.net_mac ?? d.mac;
+        const at = mac ? localAddress(mac) : null;
+        return {
+          id: d.id, alias: d.alias, kind: help.kind,
+          silentFor: d.since !== null && now - d.since >= HOUR ? forHowLong(now - d.since) : null,
+          movedTo: at && at !== d.ip ? at : null,
+          steps: help.steps, guide: guideLink(help.guide),
+        };
+      }),
     }];
   }
   if (checked < rows.length) {

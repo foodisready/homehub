@@ -27,6 +27,12 @@ export interface HealthItem {
   detail: string;
   link?: string;
   action?: 'restart-voice-bridge';
+  /** Devices: each one not answering, with what to do for its kind and the guide's part about it. */
+  offline?: OfflineDevice[];
+}
+
+export interface OfflineDevice {
+  id: number; alias: string; kind: string; silentFor: string | null; movedTo: string | null; steps: string[]; guide: string;
 }
 
 export interface HealthReport {
