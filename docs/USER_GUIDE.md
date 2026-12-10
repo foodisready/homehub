@@ -969,6 +969,7 @@ Whichever you choose:
 
 - A scene never disarms. That's only done in the app, with the alarm PIN.
 - A voice speaker that hears the scene's name among other words, such as "Good night. Thank you.", asks first: "Should I run Good night? It arms the alarm." (係咪要行Good night？會開埋警報。). Say yes and it runs; no, and nothing happens. Said on its own, "Good night" runs straight away.
+- A speaker can wake by mistake while people talk nearby or a TV is on, and then hear a short phrase in what follows. For a scene that arms, choose a name and nicknames nobody says in passing, such as "Master good night" rather than "Good night", and leave out everyday words in the languages spoken at home.
 - It doesn't arm while a door or window is open. It says which ("I didn't arm the alarm: Back door is open.") and leaves the alarm disarmed; it never bypasses them.
 - An alarm that's already armed is left as it is: "The alarm is already armed Away."
 - AI assistants can't arm it through a scene.
@@ -983,6 +984,8 @@ The same words can do something different for each person. When Brenden says "go
 2. In **Settings → People** (administrators only), under that person, select **+ Their own scene**. Choose **When they say Good night, run Brenden good night**. It's saved straight away.
 
 This works when HomeHub knows who's asking: through **Siri on their own iPhone or iPad** (their own Siri key, see [Siri on iPhone and iPad](#siri-on-iphone-and-ipad)), or in **Chat** signed in as themselves. A voice speaker can't tell voices apart, so it runs the house's Good night, and so does anyone without their own. Tapping a scene runs the scene you tapped. The answer names the scene that ran, such as "Ran Brenden good night", and their scene keeps its own settings: it arms the alarm only if it's set to.
+
+Their own scene runs when they say the house scene's name or one of its nicknames. If the house scene is renamed, say from "Good night" to "Master good night", they say the new name too, or their own scene's name.
 
 ### Pause cameras by voice
 
