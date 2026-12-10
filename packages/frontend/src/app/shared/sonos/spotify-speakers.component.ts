@@ -8,7 +8,12 @@ import { SpotifyBrowseComponent } from './spotify-browse.component';
 import { SpotifyLikeComponent } from './spotify-like.component';
 
 interface Speaker { id: string; name: string; type: string; active: boolean; volume: number | null }
-interface Speakers { speakers: Speaker[]; now: { deviceId: string; playing: boolean; item: { title: string; artist: string | null; art: string | null; uri?: string } | null; leftMs?: number } | null }
+interface Speakers {
+  speakers: Speaker[];
+  now: { deviceId: string; playing: boolean; item: { title: string; artist: string | null; art: string | null; uri?: string } | null; leftMs?: number } | null;
+  /** Music HomeHub started on a speaker that Spotify hasn't said is playing yet. */
+  started?: { deviceId: string; at: string };
+}
 
 /** Spotify is asked less often than the Sonos speakers: it limits how often it's asked. */
 const REFRESH_MS = 10000;
@@ -43,6 +48,8 @@ const STEP = 5;
     .track b, .track span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .track b { font-size: 1.05rem; font-weight: 600; }
     .track span { font-size: 0.82rem; color: var(--text-muted); }
+    .track .waiting { white-space: normal; }
+    .track .waiting .hh-spin { display: inline-block; vertical-align: -0.15em; margin-right: 0.4rem; }
     .row { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
     .round { width: 2.6rem; height: 2.6rem; padding: 0; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: 50%; display: grid; place-items: center; }
     .round.main { width: 3rem; height: 3rem; background: var(--green); border-color: var(--green); color: #04140c; }
@@ -93,9 +100,13 @@ const STEP = 5;
                 <app-sonos-art [deviceId]="0" [art]="nowHere()?.item?.art" />
                 <div class="track">
                   @if (nowHere()?.item; as i) { <b>{{ i.title }}</b> @if (i.artist) { <span>{{ i.artist }}</span> } }
+                  @else if (startedHere()) { <span class="waiting"><span class="hh-spin" aria-hidden="true"></span>Started on {{ label(c) }}. Waiting for Spotify to say it’s playing…</span> }
                   @else { <span>Nothing playing on {{ label(c) }}</span> }
                 </div>
               </div>
+              @if (startedHere() && !nowHere()) {
+                <p class="note" role="status">Spotify sometimes loses track of a Google speaker. If the music is playing, pause and play it once on {{ label(c) }} or in the Spotify app, and the buttons and lyrics come back.</p>
+              }
               @if (nowHere()) {
                 <div class="row">
                   <button class="round" type="button" [disabled]="busy()" (click)="control('previous')" aria-label="Previous">
@@ -172,6 +183,11 @@ export class SpotifySpeakersComponent implements OnInit {
     return n && n.deviceId === this.chosen()?.id ? n : null;
   });
   readonly playingHere = computed(() => !!this.nowHere()?.playing);
+  /** HomeHub started music on the chosen speaker, and Spotify hasn't said it's playing there yet. */
+  readonly startedHere = computed(() => {
+    const s = this.list()?.started;
+    return !!s && s.deviceId === this.chosen()?.id && !this.nowHere();
+  });
 
   ngOnInit(): void {
     this.http.get<{ setUp: boolean; connected: boolean }>('/api/spotify').subscribe({
@@ -208,12 +224,13 @@ export class SpotifySpeakersComponent implements OnInit {
     this.error.set(''); this.wakeNote.set('');
     if (!d) { this.refresh(); return; }
     this.waking.set(true);
-    this.http.post<Speakers & { woke: boolean }>(`/api/spotify/speakers/${encodeURIComponent(d.id)}/wake`, {}).subscribe({
+    this.http.post<Speakers & { woke: boolean; held?: boolean }>(`/api/spotify/speakers/${encodeURIComponent(d.id)}/wake`, {}).subscribe({
       next: (l) => {
         this.waking.set(false);
         this.list.set(l);
         this.wakeNote.set(l.woke
           ? `Spotify is now on ${this.label(d)}, paused. If the Spotify app showed speakers as Unavailable, they should be back.`
+          : l.held ? 'Asked Spotify again. Music was just started here, so nothing was moved: that could stop it.'
           : 'Asked Spotify again. Something is playing, so nothing was moved.');
         setTimeout(() => this.refresh(), 2000);
       },

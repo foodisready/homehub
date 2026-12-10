@@ -111,6 +111,31 @@ spotifyRouter.get('/library/:what', async (req: Request, res: Response) => {
 const PLAYABLE = /^spotify:(?:track|album|playlist|artist):[A-Za-z0-9]{1,64}$/;
 const OPS: readonly ConnectOp[] = ['resume', 'pause', 'next', 'previous', 'volume'];
 
+/**
+ * What HomeHub last started on a speaker, for each person, until Spotify says it's playing there. Spotify can
+ * be slow to, or not do it at all: music started on the Office Display played, while Spotify kept saying the
+ * account was on the Alexa group, paused, for minutes (2026-12-10). Meanwhile the page says it's waiting, and
+ * ↻ moves nothing, which would stop the music Spotify has lost track of.
+ */
+const started = new Map<number, { deviceId: string; at: number }>();
+export const STARTED_HOLD_MS = 5 * 60_000;
+/** For tests. */
+export function forgetStarted(): void { started.clear(); }
+
+function startedFor(userId: number, now: { deviceId: string } | null): { deviceId: string; at: number } | null {
+  const s = started.get(userId);
+  if (!s) return null;
+  if (Date.now() - s.at > STARTED_HOLD_MS || now?.deviceId === s.deviceId) { started.delete(userId); return null; }
+  return s;
+}
+
+/** The speakers and what's playing, with what HomeHub started that Spotify hasn't said yet (`started`). */
+async function speakersFor(userId: number) {
+  const l = await homeSpeakers(userId);
+  const s = startedFor(userId, l.now);
+  return s ? { ...l, started: { deviceId: s.deviceId, at: new Date(s.at).toISOString() } } : l;
+}
+
 /** One of this person's home speakers by Spotify's id, as listed now; else answered 404 and null. */
 async function speakerFor(req: Request, res: Response) {
   const { speakers } = await homeSpeakers(userOf(req));
@@ -121,7 +146,7 @@ async function speakerFor(req: Request, res: Response) {
 
 /** GET /api/spotify/speakers — this person's Google and Echo speakers in their Spotify, and what's playing on one. */
 spotifyRouter.get('/speakers', async (req: Request, res: Response) => {
-  try { res.json(await homeSpeakers(userOf(req))); } catch (err) { failed(res, err); }
+  try { res.json(await speakersFor(userOf(req))); } catch (err) { failed(res, err); }
 });
 
 /** POST /api/spotify/speakers/:id/play { uri } — a song, album, playlist or artist on that speaker. */
@@ -132,8 +157,9 @@ spotifyRouter.post('/speakers/:id/play', async (req: Request, res: Response) => 
     const d = await speakerFor(req, res);
     if (!d) return;
     await connectPlay(userOf(req), d.id, uri);
+    started.set(userOf(req), { deviceId: d.id, at: Date.now() });
     logger.info({ device: d.name, uri, by: req.user?.sub }, 'Music started on a Spotify speaker from the Music page');
-    res.json(await homeSpeakers(userOf(req)));
+    res.json(await speakersFor(userOf(req)));
   } catch (err) { failed(res, err); }
 });
 
@@ -149,22 +175,25 @@ spotifyRouter.post('/speakers/:id/control', async (req: Request, res: Response) 
     if (!d) return;
     if (op === 'volume' && d.volume === null) return res.status(409).json({ error: 'Spotify can’t change that speaker’s volume.', code: 'FAILED' });
     await connectControl(userOf(req), d.id, op as ConnectOp, op === 'volume' ? level as number : undefined);
-    res.json(await homeSpeakers(userOf(req)));
+    res.json(await speakersFor(userOf(req)));
   } catch (err) { failed(res, err); }
 });
 
 /**
  * POST /api/spotify/speakers/:id/wake — the Music card's ↻: when nothing is playing, moves this person's
  * Spotify to the speaker without playing, which unsticks Spotify's record of where they're playing. While
- * something plays, does nothing, so music is never moved or started. Answers as GET /speakers, with `woke`.
+ * something plays, does nothing, so music is never moved or started; nor in the minutes after HomeHub started
+ * music that Spotify hasn't said is playing (`held`). Answers as GET /speakers, with `woke`.
  */
 spotifyRouter.post('/speakers/:id/wake', async (req: Request, res: Response) => {
   try {
     const d = await speakerFor(req, res);
     if (!d) return;
-    const now = await connectNowPlaying(userOf(req));
-    const woke = !now?.playing;
+    const before = await speakersFor(userOf(req));
+    const held = 'started' in before;
+    const now = held ? null : await connectNowPlaying(userOf(req));
+    const woke = !held && !now?.playing;
     if (woke) await connectWake(userOf(req), d.id);
-    res.json({ ...(await homeSpeakers(userOf(req))), woke });
+    res.json({ ...(woke ? await speakersFor(userOf(req)) : before), woke, ...(held ? { held: true } : {}) });
   } catch (err) { failed(res, err); }
 });

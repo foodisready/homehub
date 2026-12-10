@@ -1090,8 +1090,22 @@ describe('Sonos speakers', () => {
         assert.deepEqual(list.speakers.map((d) => d.id), ['dev-office', 'dev-echo'], 'not the phone, not the Sonos');
         // leftMs: how long until the song ends, so the page asks again then (2026-12-05).
         assert.deepEqual(list.now, { deviceId: 'dev-echo', playing: true, item: { title: 'Basket Case', artist: 'Green Day', art: 'https://i.scdn.co/image/x', uri: 'spotify:track:bc' }, leftMs: 11_000 });
-        assert.equal((await post('dev-office/play', { uri: `spotify:playlist:${id22('c')}` })).status, 200);
+        const played = await post('dev-office/play', { uri: `spotify:playlist:${id22('c')}` });
+        assert.equal(played.status, 200);
         assert.equal(spSent.at(-1), `PUT /me/player/play?device_id=dev-office {"context_uri":"spotify:playlist:${id22('c')}"}`);
+        // Spotify still says the Echo (2026-12-10: the Office Display played while Spotify said the Alexa group):
+        // the page hears what HomeHub started, and ↻ moves nothing meanwhile.
+        assert.equal(((await played.json()) as { started?: { deviceId: string } }).started?.deviceId, 'dev-office');
+        assert.equal(((await (await fetch(base)).json()) as { started?: { deviceId: string } }).started?.deviceId, 'dev-office');
+        const echoWas = spPlaying;
+        spPlaying = null;
+        const held = await (await post('dev-office/wake', {})).json() as { woke: boolean; held?: boolean };
+        assert.deepEqual([held.woke, held.held], [false, true]);
+        assert.ok(!spSent.some((x) => x.startsWith('PUT /me/player ')), 'just started: not moved');
+        // Once Spotify says it's playing there, that's what shows, and ↻ is as before.
+        spPlaying = { ...(echoWas as object), device: spDevices[0] } as never;
+        assert.equal(((await (await fetch(base)).json()) as { started?: unknown }).started, undefined);
+        spPlaying = echoWas;
         assert.equal((await post('dev-echo/control', { op: 'pause' })).status, 200);
         assert.equal(spSent.at(-1), 'PUT /me/player/pause?device_id=dev-echo');
         assert.equal((await post('dev-echo/control', { op: 'volume', level: 35 })).status, 200);
