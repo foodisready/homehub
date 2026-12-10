@@ -104,9 +104,16 @@ const SEEN_KEY = 'homehub.cameras.seenSnapshot';
     .chips { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
     .chip { background: transparent; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font-size: 0.8rem; padding: 0.3rem 0.8rem; }
     .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-    .find { margin-bottom: 0.85rem; }
-    .find .chips { margin-bottom: 0; }
+    .cam-top { margin-bottom: 0.85rem; }
+    .cam-top h1 { margin-bottom: 0.4rem; }
+    .cam-top .tabs { margin-bottom: 0.6rem; }
+    .find-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .find-row + .find-row { margin-top: 0.5rem; }
+    .find .chips { margin-bottom: 0; flex: 1; min-width: 0; }
+    .find .search { flex: 1 1 10rem; min-width: 0; }
+    .pause-all { flex: none; }
     .search { position: relative; margin-bottom: 0.6rem; }
+    .find .search { margin-bottom: 0; }
     .search input { width: 100%; padding-right: 2.4rem; }
     .clear {
       position: absolute; right: 0.3rem; top: 50%; transform: translateY(-50%);
@@ -160,7 +167,61 @@ const SEEN_KEY = 'homehub.cameras.seenSnapshot';
   `],
   template: `
     <div class="page">
-      <h1 class="hh-sticky">Cameras</h1>
+      <!-- Kept at the top on a phone: the title, the tabs, and on Cameras the search and buttons. -->
+      <div class="cam-top hh-sticky">
+        <h1>Cameras</h1>
+        @if (bridge()?.state !== 'off' && bridge()) {
+          <div class="tabs" role="tablist" aria-label="Cameras">
+            <button class="tab" type="button" role="tab" [class.active]="tab() === 'cameras'" [attr.aria-selected]="tab() === 'cameras'" (click)="setTab('cameras')">
+              Cameras @if (total()) { <span class="count">{{ total() }}</span> }
+            </button>
+            <button class="tab" type="button" role="tab" [class.active]="tab() === 'snapshots'" [attr.aria-selected]="tab() === 'snapshots'" (click)="setTab('snapshots')">
+              Snapshots @if (newShots(); as n) { <span class="count new">{{ n }} new</span> }
+            </button>
+            @if (isAdmin()) {
+              <button class="tab" type="button" role="tab" [class.active]="tab() === 'setup'" [attr.aria-selected]="tab() === 'setup'" (click)="setTab('setup')">Setup</button>
+            }
+          </div>
+
+          <!-- Search with Rooms or All; brand with Pause all, when there's more than one camera. -->
+          @if (tab() === 'cameras' && total() > 1) {
+            <div class="find">
+              <div class="find-row">
+                <div class="search">
+                  <input class="own-clear" type="search" [ngModel]="search()" (ngModelChange)="search.set($event)"
+                         placeholder="Search cameras" aria-label="Search cameras" autocomplete="off" />
+                  @if (search()) {
+                    <button class="clear" type="button" aria-label="Clear search" (click)="search.set('')">✕</button>
+                  }
+                </div>
+                @if (wallView(); as w) {
+                  @if (w.items().length && w.rooms()) {
+                    <div class="hh-seg" role="group" aria-label="Show cameras">
+                      <button type="button" [attr.aria-pressed]="w.grouped()" (click)="w.setGrouped(true)">Rooms</button>
+                      <button type="button" [attr.aria-pressed]="!w.grouped()" (click)="w.setGrouped(false)">All</button>
+                    </div>
+                  }
+                }
+              </div>
+              <div class="find-row">
+                @if (brandChips(); as chips) {
+                  <div class="chips" role="group" aria-label="Show cameras by brand">
+                    @for (o of chips; track o.value) {
+                      <button class="chip" type="button" [class.active]="brand() === o.value" [attr.aria-pressed]="brand() === o.value"
+                              (click)="setBrand(o.value)">{{ o.label }} {{ o.count }}</button>
+                    }
+                  </div>
+                }
+                @if (wallView(); as w) {
+                  @if (w.pausable().length) {
+                    <button type="button" class="btn-sm ghost pause-all" (click)="w.askAll()">{{ w.anyWatching() ? 'Pause all' : 'Resume all' }}</button>
+                  }
+                }
+              </div>
+            </div>
+          }
+        }
+      </div>
 
       @if (bridge(); as b) {
         @if (b.state === 'off') {
@@ -175,39 +236,6 @@ const SEEN_KEY = 'homehub.cameras.seenSnapshot';
             @if (message()) { <p class="msg" [class.err]="isError()" [class.ok]="!isError()">{{ message() }}</p> }
           </div>
         } @else {
-          <div class="tabs" role="tablist" aria-label="Cameras">
-            <button class="tab" type="button" role="tab" [class.active]="tab() === 'cameras'" [attr.aria-selected]="tab() === 'cameras'" (click)="setTab('cameras')">
-              Cameras @if (total()) { <span class="count">{{ total() }}</span> }
-            </button>
-            <button class="tab" type="button" role="tab" [class.active]="tab() === 'snapshots'" [attr.aria-selected]="tab() === 'snapshots'" (click)="setTab('snapshots')">
-              Snapshots @if (newShots(); as n) { <span class="count new">{{ n }} new</span> }
-            </button>
-            @if (isAdmin()) {
-              <button class="tab" type="button" role="tab" [class.active]="tab() === 'setup'" [attr.aria-selected]="tab() === 'setup'" (click)="setTab('setup')">Setup</button>
-            }
-          </div>
-
-          <!-- Search and brand, when there's more than one camera to look through. -->
-          @if (tab() === 'cameras' && total() > 1) {
-            <div class="find">
-              <div class="search">
-                <input class="own-clear" type="search" [ngModel]="search()" (ngModelChange)="search.set($event)"
-                       placeholder="Search cameras" aria-label="Search cameras" autocomplete="off" />
-                @if (search()) {
-                  <button class="clear" type="button" aria-label="Clear search" (click)="search.set('')">✕</button>
-                }
-              </div>
-              @if (brandChips(); as chips) {
-                <div class="chips" role="group" aria-label="Show cameras by brand">
-                  @for (o of chips; track o.value) {
-                    <button class="chip" type="button" [class.active]="brand() === o.value" [attr.aria-pressed]="brand() === o.value"
-                            (click)="setBrand(o.value)">{{ o.label }} {{ o.count }}</button>
-                  }
-                </div>
-              }
-            </div>
-          }
-
           <!-- Every camera, Wyze, Ring and IP, in one grid; on Setup, each kind's account and adding. -->
           <div [class]="tab() === 'setup' ? 'stack' : 'grid'">
             @if (tab() === 'cameras') {
@@ -244,7 +272,7 @@ const SEEN_KEY = 'homehub.cameras.seenSnapshot';
               }
              }
 
-              <app-camera-wall [items]="wallItems()" [busy]="wallBusy()" [message]="wallMessage()"
+              <app-camera-wall [items]="wallItems()" [busy]="wallBusy()" [message]="wallMessage()" [controls]="total() <= 1"
                                (act)="onWall($event)" (pauseAll)="onPauseAll($event)" (thumb)="onThumb($event)" />
               @if (cameraMsg()) { <p class="msg err span">{{ cameraMsg() }}</p> }
               @if (loaded() && total() && !matching()) {
@@ -599,6 +627,8 @@ export class CamerasComponent implements OnInit, OnDestroy {
   readonly live = signal<Camera | null>(null);
 
   // ── The camera wall ────────────────────────────────────────
+  /** The camera grid: its Rooms or All, and Pause all, sit in the pinned bar at the top. */
+  readonly wallView = viewChild(CameraWallComponent);
   private readonly ringPart = viewChild(RingCamerasComponent);
   private readonly ipPart = viewChild(IpCamerasComponent);
 

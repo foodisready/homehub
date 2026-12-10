@@ -106,13 +106,13 @@ const GROUP_KEY = 'homehub.cameras.group';
           @if (counts().offline) { <span class="count"><span class="dot offline"></span>{{ counts().offline }} offline</span> }
           @if (counts().warn) { <span class="count"><span class="dot warn"></span>{{ counts().warn }} no picture</span> }
         </div>
-        @if (rooms()) {
+        @if (controls() && rooms()) {
           <div class="hh-seg" role="group" aria-label="Show cameras">
             <button type="button" [attr.aria-pressed]="grouped()" (click)="setGrouped(true)">Rooms</button>
             <button type="button" [attr.aria-pressed]="!grouped()" (click)="setGrouped(false)">All</button>
           </div>
         }
-        @if (pausable().length) {
+        @if (controls() && pausable().length) {
           <button type="button" class="btn-sm ghost" (click)="askAll()">{{ anyWatching() ? 'Pause all' : 'Resume all' }}</button>
         }
       </div>
@@ -227,6 +227,8 @@ export class CameraWallComponent {
   readonly busy = input<string | null>(null);
   /** The last thing that went wrong, shown in the viewer. */
   readonly message = input('');
+  /** Shows Rooms or All and Pause all here; off when the page shows them at its top (Cameras). */
+  readonly controls = input(true);
   readonly act = output<{ action: WallAction; item: WallItem }>();
   readonly pauseAll = output<{ items: WallItem[]; pause: boolean }>();
   readonly thumb = output<{ key: string; ok: boolean }>();
