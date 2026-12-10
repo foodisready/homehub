@@ -1,4 +1,5 @@
 import { macAt } from '../cameras/picture-status';
+import { followMove } from '../devices/follow-move';
 import { getDb } from '../db';
 import { getDriver } from '../drivers/registry';
 import { emitDeviceState, emitDeviceOnline, emitDeviceEnergy, emitDeviceNoPower } from '../socket';
@@ -248,6 +249,12 @@ async function readDevice(
     if (!prev || prev.online) emitDeviceOnline(id, alias, false);
     offlineAlerts.missed(id, alias, prev?.online);
     logger.warn({ id, ip }, 'Device unreachable during poll');
+    // A new address from the router: look where its hardware answers now, and follow it there.
+    if (isActiveServer()) {
+      void followMove({ id, alias, ip, driverType, config: driverConfig })
+        .then((at) => { if (at) void pollDeviceNow(id); })
+        .catch((err) => logger.warn({ id, reason: (err as Error).message }, 'Couldn’t look for a device at a new address'));
+    }
   }
 }
 
