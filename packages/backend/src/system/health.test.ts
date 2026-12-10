@@ -16,7 +16,7 @@ process.env.HOMEHUB_CAMERA_BRIDGE = '0';
 
 import { getDb } from '../db';
 import { getAllCachedStates } from '../kasa/device.cache';
-import { checkHealth, temperature, ago, type HealthReport } from './health';
+import { checkHealth, offlineHelp, temperature, ago, type HealthReport } from './health';
 import { recordBridgeReport, resetBridgeReport, forgetBridge } from './voice-bridge';
 import { setAutomationsPaused } from '../automation/pause';
 
@@ -115,6 +115,11 @@ describe('checkHealth', () => {
         "1 of 2 aren't responding: Porch (5 hours). Porch now answers at 10.0.0.61: in Settings → Devices, run Discover on network and choose Update address.");
       assert.equal(item(r, 'devices')!.link, '/settings');
       assert.equal(item(r, 'devices')!.offline![0].movedTo, '10.0.0.61');
+      // The same for that one device, tapped where it shows offline (a room, the map's red !).
+      const one = offlineHelp(2, NOW)!;
+      assert.deepEqual({ ...one, online: undefined }, { ...item(r, 'devices')!.offline![0], online: undefined });
+      assert.equal(one.online, false);
+      assert.equal(offlineHelp(9999, NOW), null);
       const { macAt } = await import('../cameras/picture-status');
       assert.equal(macAt('10.0.0.61'), 'A1B2C3D4E5F6', 'the address learned as a device answers');
       assert.equal(macAt('10.0.0.99'), null);

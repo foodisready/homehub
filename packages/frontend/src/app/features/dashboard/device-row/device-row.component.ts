@@ -2,7 +2,7 @@ import { Component, OnDestroy, computed, effect, inject, input, output, signal, 
 import { LockService } from '../../../core/lock/lock.service';
 import { HttpClient } from '@angular/common/http';
 import { DecimalPipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import type { Device } from '../../../shared/models/device.model';
 import { type ActivityEvent, actionWord, causeText, clock, when } from '../../../shared/activity/activity-text';
 import { ThermostatControlComponent } from '../../../shared/thermostat/thermostat-control.component';
@@ -11,6 +11,7 @@ import { SonosRemoteComponent } from '../../../shared/sonos/sonos-remote.compone
 import { ThermostatService, offQuestion, summary } from '../../../shared/thermostat/thermostat.service';
 import { isVacuum, vacuumBusy, vacuumDetail, vacuumJobText, vacuumNeedsHelp } from '../../../shared/vacuum';
 import { AuthService } from '../../../core/auth/auth.service';
+import type { OfflineDevice } from '../../../core/services/system.service';
 
 export interface OverrideRequest { device: Device; durationMinutes: number; }
 
@@ -34,6 +35,12 @@ export interface OverrideRequest { device: Device; durationMinutes: number; }
     .dot.on.no-power { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
     .detail.no-power { color: #fbbf24; }
     .no-power-help { font-size: 0.8rem; color: #fbbf24; line-height: 1.4; margin: 0; }
+    .offline-help { font-size: 0.85rem; line-height: 1.45; margin: 0 0 0.6rem; }
+    .offline-help p { margin: 0; }
+    .offline-help .head { color: #fbbf24; }
+    .offline-help ol { margin: 0.4rem 0 0.4rem 1.1rem; padding: 0; display: grid; gap: 0.3rem; }
+    .offline-help .links { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
+    .offline-help a { color: var(--accent); }
     .dot.help { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
     .detail.help { color: #fbbf24; }
     .small.go { background: var(--green); border-color: var(--green); color: #04140c; font-weight: 600; }
@@ -42,7 +49,7 @@ export interface OverrideRequest { device: Device; durationMinutes: number; }
     .vac-msg.err { color: #fbbf24; }
     .small.picked { border-color: var(--green); color: var(--green); }
     .room-name { flex: 1 1 9rem; min-width: 0; font-size: 0.85rem; padding: 0.4rem 0.6rem; }
-    .link-btn { background: none; border: none; padding: 0; color: var(--accent, #60a5fa); font-size: 0.8rem; cursor: pointer; text-align: left; }
+    .link-btn { background: none; border: none; padding: 0; color: var(--accent); font-size: 0.8rem; cursor: pointer; text-align: left; }
 
     .name {
       flex: 1; min-width: 0; padding: 0.3rem 0; background: transparent; color: var(--text);
@@ -114,6 +121,22 @@ export interface OverrideRequest { device: Device; durationMinutes: number; }
           <p class="no-power-help">HomeHub has this on, but it isn't drawing any power. A wall switch on the same
             circuit may be off: flip it to turn the light on. If this keeps happening, that switch is wired
             into the light's power instead of to HomeHub's switch, and needs rewiring.</p>
+        }
+        @if (!device().online && help(); as h) {
+          <!-- What to check, for its kind: the same steps as Health's (backend system/device-help.ts). -->
+          <div class="offline-help">
+            <p class="head">Not answering{{ h.silentFor ? ' for ' + h.silentFor : '' }}. What to check:</p>
+            @if (h.movedTo) {
+              <p class="head">It answers at {{ h.movedTo }} now: the router gave it a new address. {{ isAdmin() ? 'In Settings → Devices, run Discover on network and choose Update address.' : 'An administrator can update it in Settings → Devices.' }}</p>
+            }
+            <ol>
+              @for (step of h.steps; track $index) { <li>{{ step }}</li> }
+            </ol>
+            <div class="links">
+              <a [href]="h.guide" target="_blank" rel="noopener">{{ h.kind }} guide ↗</a>
+              @if (isAdmin()) { <a routerLink="/settings" [queryParams]="{ section: 'devices' }">Settings → Devices</a> }
+            </div>
+          </div>
         }
         @if (isThermostat()) { <app-thermostat-control [deviceId]="device().id" /> }
         @if (isTv()) { <app-tv-remote [deviceId]="device().id" [on]="device().online && device().state" /> }
@@ -414,7 +437,17 @@ export class DeviceRowComponent implements OnDestroy {
     if (this.open()) this.loadRecent();
   }
 
+  /** What to check when it isn't answering; not on the wall display, which stays as it is. */
+  readonly help = signal<OfflineDevice | null>(null);
+  private readonly router = inject(Router);
+
   private loadRecent(): void {
+    if (!this.device().online && !this.router.url.startsWith('/wall')) {
+      this.http.get<OfflineDevice>(`/api/devices/${this.device().id}/help`).subscribe({
+        next: (h) => this.help.set(h),
+        error: () => this.help.set(null),
+      });
+    }
     this.http.get<ActivityEvent[]>(`/api/activity?deviceId=${this.device().id}&kind=power&limit=4`).subscribe({
       next: (list) => this.recent.set(list),
       error: () => this.recent.set([]),

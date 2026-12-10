@@ -13,6 +13,7 @@ import { logger } from '../logger';
 import { cancelPowerTimer, clearOverride, isProtectedDevice, notifyPowerOff, setOverride } from '../devices/power';
 import { requireAdmin } from '../middleware/auth';
 import { getVoiceSettings } from '../system/voice-bridge';
+import { offlineHelp } from '../system/health';
 import { excludedReason, setWatts, wattsFor } from '../energy/usage';
 import { learnOwners, suggestNicknames, type NicknameSuggestion, type SuggestLanguage } from '../nlp/nickname-suggest';
 import { keepSecrets, withoutSecrets } from '../devices/secrets';
@@ -196,6 +197,13 @@ devicesRouter.get('/:id', (req: Request, res: Response) => {
     .get(req.params.id, req.params.id) as DeviceRow | undefined;
   if (!device) return res.status(404).json({ error: 'Device not found', code: 'DEVICE_NOT_FOUND' });
   res.json(mergeWithCache(device));
+});
+
+// GET /api/devices/:id/help: what to check when it isn't answering (Health's steps, for one device), for anyone signed in.
+devicesRouter.get('/:id/help', (req: Request, res: Response) => {
+  const help = offlineHelp(Number(req.params.id));
+  if (!help) return res.status(404).json({ error: 'Device not found', code: 'DEVICE_NOT_FOUND' });
+  res.json(help);
 });
 
 // POST /api/devices/:id/on

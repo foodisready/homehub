@@ -165,6 +165,30 @@ function offlineSince(id: number): number | null {
 /** For how long, said briefly: "5 hours", "2 days". */
 const forHowLong = (ms: number) => ago(ms).replace(/ ago$/, '').replace(/^just now$/, 'a minute');
 
+type HelpRow = { id: number; alias: string; ip: string; mac: string | null; net_mac: string | null; driver_type: string | null };
+
+/** What to do about one device that isn't answering: its kind's steps, how long it's been silent, a new address. */
+function helpFor(d: HelpRow, since: number | null, now: number) {
+  const help = deviceHelp(d.driver_type);
+  const mac = d.net_mac ?? d.mac;
+  const at = mac ? localAddress(mac) : null;
+  return {
+    id: d.id, alias: d.alias, kind: help.kind,
+    silentFor: since !== null && now - since >= HOUR ? forHowLong(now - since) : null,
+    movedTo: at && at !== d.ip ? at : null,
+    steps: help.steps, guide: guideLink(help.guide),
+  };
+}
+
+/**
+ * The same for a device tapped where it shows offline (a room, the map's red !), for anyone signed in;
+ * null when there's no such device. Said whether or not it's answering now: the screen asked as it was.
+ */
+export function offlineHelp(id: number, now = Date.now()) {
+  const d = getDb().prepare('SELECT id, alias, ip, mac, net_mac, driver_type FROM devices WHERE id = ?').get(id) as HelpRow | undefined;
+  return d ? { ...helpFor(d, offlineSince(d.id), now), online: getAllCachedStates().get(d.id)?.online !== false } : null;
+}
+
 function devices(now = Date.now()): HealthItem[] {
   const rows = getDb().prepare('SELECT id, alias, ip, mac, net_mac, driver_type FROM devices ORDER BY alias COLLATE NOCASE').all() as
     { id: number; alias: string; ip: string; mac: string | null; net_mac: string | null; driver_type: string | null }[];
@@ -190,17 +214,7 @@ function devices(now = Date.now()): HealthItem[] {
     return [{
       id: 'devices', group: 'Devices', label: 'Devices', level: 'warn', link: moved.length ? '/settings' : '/dashboard',
       detail: `${offline.length} of ${rows.length} aren't responding: ${list(named)}.${fix}${rest}`,
-      offline: offline.map((d) => {
-        const help = deviceHelp(d.driver_type);
-        const mac = d.net_mac ?? d.mac;
-        const at = mac ? localAddress(mac) : null;
-        return {
-          id: d.id, alias: d.alias, kind: help.kind,
-          silentFor: d.since !== null && now - d.since >= HOUR ? forHowLong(now - d.since) : null,
-          movedTo: at && at !== d.ip ? at : null,
-          steps: help.steps, guide: guideLink(help.guide),
-        };
-      }),
+      offline: offline.map((d) => helpFor(d, d.since, now)),
     }];
   }
   if (checked < rows.length) {

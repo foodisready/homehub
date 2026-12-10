@@ -177,6 +177,23 @@ Cantonese, Mandarin and Vietnamese nicknames HomeHub suggests for each device, i
 
 ---
 
+### `GET /api/devices/:id/help`
+What to check when the device isn't answering: the steps Health lists for it (backend `system/device-help.ts`), for anyone signed in. The app shows them when an offline device is tapped (not on the wall display). `:id` is the numeric id.
+
+**Response 200**
+```json
+{
+  "id": 2, "alias": "Porch", "kind": "Kasa plug", "online": false,
+  "silentFor": "5 hours",
+  "movedTo": "10.0.0.61",
+  "steps": ["Check it has power: …", "Look for it in the Kasa app. …", "…"],
+  "guide": "https://github.com/foodisready/homehub/blob/main/docs/USER_GUIDE.md#kasa-plugs"
+}
+```
+`silentFor` is null under an hour; `movedTo` is null unless the device's hardware address answers at another address now. **404** `DEVICE_NOT_FOUND`.
+
+---
+
 ### `POST /api/devices/:id/on`
 Turns device on.
 
