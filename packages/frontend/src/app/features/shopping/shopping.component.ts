@@ -51,8 +51,9 @@ const TAB_KEY = 'homehub.shopping.tab';
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
-    h1 { font-size: 1.4rem; font-weight: 700; margin: 0 0 0.9rem; }
-    .tabs { display: inline-flex; gap: 0.2rem; padding: 0.2rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); margin-bottom: 1.1rem; }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1.1rem; }
+    h1 { font-size: 1.4rem; font-weight: 700; margin: 0; }
+    .tabs { display: inline-flex; flex: none; gap: 0.2rem; padding: 0.2rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
     .tabs button { padding: 0.4rem 1.1rem; border-radius: 999px; background: transparent; color: var(--text-muted); font-weight: 600; min-height: 36px; }
     .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
 
@@ -150,10 +151,13 @@ const TAB_KEY = 'homehub.shopping.tab';
   `],
   template: `
     <div class="page">
-      <h1>Shopping</h1>
-      <div class="tabs" role="tablist" aria-label="Shopping">
-        <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">List</button>
-        <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">Spending</button>
+      <!-- One line, kept at the top on a phone: the title and List or Spending. -->
+      <div class="head hh-sticky">
+        <h1>Shopping</h1>
+        <div class="tabs" role="tablist" aria-label="Shopping">
+          <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">List</button>
+          <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">Spending</button>
+        </div>
       </div>
 
       @if (tab() === 'list') {

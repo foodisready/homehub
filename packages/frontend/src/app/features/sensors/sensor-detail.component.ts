@@ -89,7 +89,7 @@ const SHUTOFF_PILL: Record<ShutoffStatus, { label: string; color: string } | nul
   `],
   template: `
     <div class="page">
-      <div class="topbar">
+      <div class="topbar hh-sticky">
         <div style="display:flex;align-items:center;gap:1rem">
           <a routerLink="/sensors" class="back-link">← All sensors</a>
           <h1>{{ sensor()?.alias ?? 'Sensor' }}</h1>

@@ -254,7 +254,7 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, short: ['Sun', 'Mon', 'Tue',
           }
         </div>
       } @else {
-        <div class="topbar">
+        <div class="topbar hh-sticky">
           <h1>Schedules</h1>
           @if (canEdit()) { <button class="btn-add" (click)="openCreate()">+ New schedule</button> }
         </div>

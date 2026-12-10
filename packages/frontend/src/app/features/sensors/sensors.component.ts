@@ -64,7 +64,7 @@ import { SettingsTilesComponent, type SettingsTile } from '../settings/settings-
   template: `
     <div class="page">
       @if (!paging()) {
-      <div class="topbar">
+      <div class="topbar hh-sticky">
         <div style="display:flex;align-items:center;gap:1rem">
           <h1>Sensors</h1>
         </div>

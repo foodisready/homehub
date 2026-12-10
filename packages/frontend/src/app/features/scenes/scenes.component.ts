@@ -106,7 +106,7 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
   `],
   template: `
     <div class="page">
-      <div class="topbar">
+      <div class="topbar hh-sticky">
         <div style="display:flex;align-items:center;gap:1rem">
           <h1>Scenes</h1>
         </div>

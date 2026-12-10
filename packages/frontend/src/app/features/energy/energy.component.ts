@@ -75,7 +75,7 @@ const hrs = (h: number) => `${h < 10 ? h.toFixed(1) : Math.round(h)} h`;
           @if (a !== 'heat' && a !== 'live' && !usage()) { <p class="muted">{{ failed() ? 'The energy figures couldn’t be loaded. Reload the page to try again.' : 'Loading…' }}</p> }
         </div>
       } @else {
-        <div class="top">
+        <div class="top hh-sticky">
           <h1>Energy</h1>
           <ng-container *ngTemplateOutlet="nav" />
         </div>

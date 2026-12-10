@@ -40,8 +40,10 @@ interface WatchdogStatus { url: string | null; lastAt: string | null; lastOk: bo
   `],
   template: `
     <div class="page">
-      <a class="back" routerLink="/health">‹ Health</a>
-      <h1>Outside watchdog</h1>
+      <div class="hh-sticky">
+        <a class="back" routerLink="/health">‹ Health</a>
+        <h1>Outside watchdog</h1>
+      </div>
       <p class="lead">If HomeHub stops (the power goes off, the computer crashes, or the Wi-Fi drops), it can’t tell anyone, and a missed check-in would go unnoticed. A watchdog is a free service outside the house: HomeHub checks in with it every 5 minutes, and it emails you when the check-ins stop. Only the check-in leaves the house, never any of your data.</p>
 
       @if (!admin()) {

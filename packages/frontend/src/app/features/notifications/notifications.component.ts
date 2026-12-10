@@ -60,7 +60,7 @@ import { NotificationHistoryService, type DispatchRow, type HistoryQuery } from 
   `],
   template: `
     <div class="page">
-      <div class="topbar">
+      <div class="topbar hh-sticky">
         <div style="display:flex;align-items:center;gap:1rem">
           <h1>Notifications</h1>
         </div>
