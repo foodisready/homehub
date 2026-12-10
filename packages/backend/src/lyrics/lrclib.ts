@@ -119,7 +119,15 @@ export function pick(found: Found[], song: SongAsked): Found | null {
   // The singer, by name, or by the album playing when their name is in another script ("Alan Tam").
   const playing = artistNames(song.artist);
   const album = (a: string | null | undefined) => toTraditional(a ?? '').toLowerCase().replace(/\s+/g, '');
-  if (song.album) for (const f of usable) if (album(f.albumName) === album(song.album)) for (const n of artistNames(f.artistName)) playing.add(n);
+  if (song.album) {
+    const playingAlbum = album(song.album);
+    for (const f of usable) {
+      const names = artistNames(f.artistName);
+      if (album(f.albumName) === playingAlbum) for (const n of names) playing.add(n);
+      // Or a Chinese name in the album's own title: Spotify's "Alan Tam" plays 「刻骨銘心 譚詠麟流行傳世自選集」.
+      for (const n of names) if (/^\p{Script=Han}{2,}$/u.test(n) && playingAlbum.includes(n)) playing.add(n);
+    }
+  }
   const theirs = near.filter((f) => sameArtist(artistNames(f.artistName), playing));
   if (theirs.length) {
     near = theirs;

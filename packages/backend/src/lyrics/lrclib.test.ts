@@ -78,6 +78,9 @@ describe('Lyrics', () => {
     assert.equal(duet?.synced?.[0].text, '松林白雪輕舖', 'the Cantonese words, not 童安格’s Mandarin ones');
     const english = await lrclib.findLyrics({ title: '明天你是否依然愛我', artist: 'Alan Tam, Shirley Kwan', album: '經典粵語老歌精選', durationS: 256 });
     assert.equal(english?.synced?.[0].text, '松林白雪輕舖', 'the singers named in English, found by their album');
+    // As Spotify really plays it: an album LRCLIB doesn't have, with the singer's Chinese name in its title.
+    const compilation = await lrclib.findLyrics({ title: '明天你是否依然愛我', artist: 'Alan Tam, Shirley Kwan', album: '刻骨銘心 譚詠麟流行傳世自選集[感激篇]', durationS: 254 });
+    assert.equal(compilation?.synced?.[0].text, '松林白雪輕舖', 'the singer found by the Chinese name in the album’s title');
     const original = await lrclib.findLyrics({ title: '明天你是否依然愛我', artist: '童安格', durationS: 256 });
     assert.equal(original?.artist, '童安格');
     assert.deepEqual([...lrclib.artistNames('Dr. Dre feat. Snoop Dogg')], ['dr.dre', 'snoopdogg']);
