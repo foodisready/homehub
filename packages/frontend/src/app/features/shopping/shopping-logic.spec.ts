@@ -1,6 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, roughMoney, paceText } from './shopping-logic.ts';
+
+describe('spending pace', () => {
+  it('rounds to $10 from $100, and says how the month compares', () => {
+    assert.equal(roughMoney(45_349), '$450');
+    assert.equal(roughMoney(123_456), '$1,230');
+    assert.equal(roughMoney(8_740), '$87');
+    assert.equal(paceText({ paceCents: 45_000, usualCents: 41_000, compared: 'more' }), 'On pace for about $450 this month, a little more than usual ($410).');
+    assert.equal(paceText({ paceCents: 41_333, usualCents: 40_000, compared: 'same' }), 'On pace for about $410 this month, about usual ($400).');
+  });
+});
 
 describe('shopping page logic', () => {
   it('money, both ways', () => {

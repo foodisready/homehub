@@ -346,6 +346,50 @@ export function spending(month = dayKey(new Date()).slice(0, 7)): MonthSpending 
   };
 }
 
+/**
+ * Spending pace: "On pace for about $450 this month, a little more than usual ($410)." No budget to set:
+ * usual is the middle of the three months before, and it's said only for the month we're in, once a week
+ * of it has gone, and once HomeHub has three whole months of trips to compare with (the first trip ever
+ * no later than the 7th of the earliest one, and a trip in each). Until then it stays quiet.
+ */
+export const PACE = { fromDay: 8, months: 3, same: 0.1, little: 0.25 } as const;
+
+export interface SpendingPace {
+  /** What the month will come to at this rate. */
+  paceCents: number;
+  /** The middle of the three months before. */
+  usualCents: number;
+  compared: 'much-less' | 'less' | 'same' | 'more' | 'much-more';
+}
+
+export function spendingPace(today = dayKey(new Date())): SpendingPace | null {
+  const month = today.slice(0, 7);
+  const day = Number(today.slice(8, 10));
+  if (!MONTH.test(month) || !(day >= PACE.fromDay)) return null;
+  const db = getDb();
+  const earliest = monthBefore(month, PACE.months);
+  const first = (db.prepare('SELECT MIN(day) AS day FROM shopping_trips').get() as { day: string | null }).day;
+  if (!first || first > `${earliest}-${String(PACE.fromDay - 1).padStart(2, '0')}`) return null;
+  const totals: number[] = [];
+  for (let n = 1; n <= PACE.months; n++) {
+    const m = monthBefore(month, n);
+    const row = db.prepare('SELECT COUNT(*) AS trips, COALESCE(SUM(total_cents), 0) AS total FROM shopping_trips WHERE day >= ? AND day < ?')
+      .get(`${m}-01`, `${monthAfter(m)}-01`) as { trips: number; total: number };
+    if (!row.trips) return null;
+    totals.push(row.total);
+  }
+  const usualCents = [...totals].sort((a, b) => a - b)[Math.floor(PACE.months / 2)];
+  if (usualCents <= 0) return null;
+  const spent = (db.prepare('SELECT COALESCE(SUM(total_cents), 0) AS total FROM shopping_trips WHERE day >= ? AND day <= ?')
+    .get(`${month}-01`, today) as { total: number }).total;
+  const [y, mo] = month.split('-').map(Number);
+  const days = new Date(y, mo, 0).getDate();
+  const paceCents = Math.round(spent * days / Math.min(day, days));
+  const r = paceCents / usualCents - 1;
+  const compared = r < -PACE.little ? 'much-less' : r < -PACE.same ? 'less' : r <= PACE.same ? 'same' : r <= PACE.little ? 'more' : 'much-more';
+  return { paceCents, usualCents, compared };
+}
+
 // ── Voice and Chat ──────────────────────────────────────────────
 
 export type ShoppingAsk = { op: 'add' | 'remove'; items: string[]; lang: Lang } | { op: 'read'; lang: Lang } | { op: 'usual'; lang: Lang };

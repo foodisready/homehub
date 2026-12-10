@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import {
-  addItems, CATEGORIES, deleteItem, deleteTrip, listItems, recentStores, renameItem, saveTrip, ShoppingError, spending, splitItems,
+  addItems, CATEGORIES, deleteItem, deleteTrip, listItems, recentStores, renameItem, saveTrip, ShoppingError, spending, spendingPace, splitItems,
   tickItem, usualItems,
 } from '../family/shopping';
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
@@ -10,6 +10,7 @@ import { boughtRecently, dueProducts, productRhythm, runningOut, setRemind, snoo
 import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
 import { dinnerIdeas, madeToday, markMade, unmarkMade, RECIPES } from '../family/dinner';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
+import { dayKey } from '../family/checkin';
 
 /**
  * The shopping list and what shopping cost, mounted at /api/shopping: the Shopping page. Everyone in the
@@ -215,7 +216,9 @@ shoppingRouter.get('/spending', (req: Request, res: Response) => {
   try {
     const month = spending(typeof req.query['month'] === 'string' ? req.query['month'] : undefined);
     // What was thrown out that month, from Use soon: shown only once there's any.
-    res.json({ ...month, thrownOut: thrownOut(month.month) });
+    // On pace for…: only for the month we're in, once there's enough to compare with (null until then).
+    const today = dayKey(new Date());
+    res.json({ ...month, thrownOut: thrownOut(month.month), pace: month.month === today.slice(0, 7) ? spendingPace(today) : null });
   } catch (err) { bad(res, err); }
 });
 

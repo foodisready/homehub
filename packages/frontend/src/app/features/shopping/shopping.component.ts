@@ -9,7 +9,7 @@ import { RunningLowComponent, type DueItem } from './running-low.component';
 import { UseSoonCardComponent } from './use-soon-card.component';
 import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
-import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, shiftMonth, today, typedItems, type Category } from './shopping-logic';
+import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedItems, type Category, type SpendingPace } from './shopping-logic';
 
 interface View {
   items: ShoppingItem[];
@@ -31,6 +31,8 @@ interface Spending {
   months: { month: string; totalCents: number; trips: number }[];
   /** Thrown out that month, from Use soon. */
   thrownOut?: { cents: number; items: number };
+  /** On pace for…: this month only, once there are three whole months before it (null until then). */
+  pace?: SpendingPace | null;
 }
 
 type Tab = 'list' | 'spending';
@@ -103,6 +105,7 @@ const TAB_KEY = 'homehub.shopping.tab';
     .total { text-align: center; margin: 0.6rem 0 1rem; }
     .total strong { display: block; font-size: 2.3rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
     .total span { color: var(--text-muted); font-size: 0.88rem; }
+    .pace { text-align: center; margin: -0.4rem 0 1rem; font-size: 0.92rem; }
     .chart { display: flex; align-items: flex-end; gap: 0.3rem; height: 6.5rem; padding: 0 0.2rem; margin-bottom: 0.3rem; }
     .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 0.25rem; background: none; border: none; padding: 0; min-width: 0; }
     .col i { display: block; width: 100%; max-width: 2rem; border-radius: 4px 4px 1px 1px; background: var(--border); min-height: 2px; }
@@ -216,6 +219,7 @@ const TAB_KEY = 'homehub.shopping.tab';
         </div>
         @if (spending(); as s) {
           <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ s.trips.length }} trip{{ s.trips.length === 1 ? '' : 's' }}</span></div>
+          @if (s.pace) { <p class="pace">{{ paceText(s.pace) }}</p> }
           @if (s.months.length > 1) {
             <div class="chart" role="img" [attr.aria-label]="chartLabel(s)">
               @for (m of s.months; track m.month) {
@@ -341,6 +345,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   readonly money = money;
   readonly monthName = monthName;
+  readonly paceText = paceText;
   readonly dayName = dayName;
   readonly categoryName = CATEGORY_NAME;
   readonly thisMonth = today().slice(0, 7);

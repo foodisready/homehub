@@ -183,6 +183,25 @@ describe('shopping list', () => {
       assert.equal(s.spending('2026-12').trips.length, 2);
     });
 
+    it('spending pace: quiet until three whole months, then the month at this rate against the middle of the three before', () => {
+      const trip = (day: string, cents: number) => s.saveTrip({ day, store: 'Kroger', totalCents: cents, source: 'typed' }, 'user:1');
+      trip('2026-09-12', 30000);
+      trip('2026-10-03', 40000); trip('2026-11-20', 50000);
+      trip('2026-12-02', 10000); trip('2026-12-09', 10000);
+      // September began on the 12th: not a whole month, so too soon.
+      assert.equal(s.spendingPace('2026-12-15'), null);
+      trip('2026-09-05', 1000);
+      // Sep 31000, Oct 40000, Nov 50000: usual 40000. 20000 by the 15th of 31 days: 41333, about the same.
+      assert.deepEqual(s.spendingPace('2026-12-15'), { paceCents: 41333, usualCents: 40000, compared: 'same' });
+      assert.equal(s.spendingPace('2026-12-07'), null, 'not in the first week');
+      assert.equal(s.spendingPace('2026-12-10')!.compared, 'much-more'); // 62000
+      assert.equal(s.spendingPace('2026-12-13')!.compared, 'more');      // 47692
+      assert.equal(s.spendingPace('2026-12-18')!.compared, 'less');      // 34444
+      assert.equal(s.spendingPace('2026-12-31')!.compared, 'much-less'); // 20000
+      db.prepare("DELETE FROM shopping_trips WHERE day LIKE '2026-10-%'").run();
+      assert.equal(s.spendingPace('2026-12-15'), null, 'a month with no trips');
+    });
+
     it('suggests what’s bought on two trips or more and isn’t on the list', () => {
       const today = new Date();
       const day = (n: number) => { const d = new Date(today.getTime() - n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

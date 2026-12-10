@@ -146,3 +146,22 @@ export function dinnerText(dishes: string[]): string {
   const more = dishes.length - 1;
   return more > 0 ? `${dishes[0]} · ${more} more idea${more > 1 ? 's' : ''}` : dishes[0] ?? '';
 }
+
+/** The backend's spending pace (family/shopping.ts spendingPace). */
+export interface SpendingPace { paceCents: number; usualCents: number; compared: 'much-less' | 'less' | 'same' | 'more' | 'much-more' }
+
+const PACE_WORDS: Record<SpendingPace['compared'], string> = {
+  'much-less': 'a lot less than usual', less: 'a little less than usual', same: 'about usual',
+  more: 'a little more than usual', 'much-more': 'a lot more than usual',
+};
+
+/** "$450" for a rough amount: to the nearest $10 from $100, the nearest dollar below. */
+export function roughMoney(cents: number): string {
+  const dollars = cents >= 10_000 ? Math.round(cents / 1000) * 10 : Math.round(cents / 100);
+  return `$${dollars.toLocaleString('en-US')}`;
+}
+
+/** "On pace for about $450 this month, a little more than usual ($410)." */
+export function paceText(p: SpendingPace): string {
+  return `On pace for about ${roughMoney(p.paceCents)} this month, ${PACE_WORDS[p.compared]} (${roughMoney(p.usualCents)}).`;
+}
