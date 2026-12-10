@@ -13,6 +13,7 @@ import { clearLimitsAfterReset } from '../auth/password-reset';
 import { homeOnlyRefusal, mayUseFrom, noteSeen, whereOf } from '../auth/home-only';
 import { checkInvite, redeemInvite, InviteError } from '../auth/invites';
 import { logger } from '../logger';
+import { getDb } from '../db';
 
 export const authRouter = Router();
 
@@ -45,6 +46,15 @@ function cookieOpts(req: Request) {
 }
 
 // POST /api/auth/login
+/**
+ * Who a login was for, by id: names can be email addresses, and what's typed as a name is sometimes the
+ * password in the wrong box, so neither goes in the log. null when no one has that name.
+ */
+function knownUserId(name: string): number | null {
+  const row = getDb().prepare('SELECT id FROM users WHERE name = ? COLLATE NOCASE').get(name) as { id: number } | undefined;
+  return row?.id ?? null;
+}
+
 authRouter.post('/login', async (req: Request, res: Response) => {
   const { username, password } = req.body as { username?: string; password?: string };
   if (!username || !password || typeof username !== 'string' || typeof password !== 'string') {
@@ -56,7 +66,7 @@ authRouter.post('/login', async (req: Request, res: Response) => {
   const attempt = startLoginAttempt(address, username);
   if (!attempt.allowed) {
     const minutes = Math.ceil(attempt.retryAfterSeconds / 60);
-    logger.warn({ username, address }, 'Login blocked by rate limit');
+    logger.warn({ userId: knownUserId(username), address }, 'Login blocked by rate limit');
     res.set('Retry-After', String(attempt.retryAfterSeconds));
     return res.status(429).json({
       error: `Too many failed login attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
@@ -66,7 +76,7 @@ authRouter.post('/login', async (req: Request, res: Response) => {
 
   const user = await validateCredentials(username, password);
   if (!user) {
-    logger.warn({ username }, 'Failed login attempt');
+    logger.warn({ userId: knownUserId(username), address }, 'Failed login attempt');
     return res.status(401).json({ error: 'Invalid credentials', code: 'UNAUTHORIZED' });
   }
 
@@ -74,14 +84,14 @@ authRouter.post('/login', async (req: Request, res: Response) => {
   // The right password, but "Home Wi-Fi only" and not at home.
   const where = whereOf(req);
   if (!mayUseFrom(user.id, where)) {
-    logger.warn({ userId: user.id, name: user.name, where }, 'Sign-in refused: home Wi-Fi only');
+    logger.warn({ userId: user.id, where }, 'Sign-in refused: home Wi-Fi only');
     return res.status(403).json(homeOnlyRefusal());
   }
   noteSeen(user.id, where);
   const { accessToken, refreshToken } = issueTokens(user);
   res.cookie(REFRESH_COOKIE, refreshToken, cookieOpts(req));
 
-  logger.info({ userId: user.id, name: user.name, where }, 'User logged in');
+  logger.info({ userId: user.id, where }, 'User logged in');
   res.json({
     accessToken,
     user: { id: user.id, name: user.name, role: user.role },
@@ -103,7 +113,7 @@ authRouter.post('/setup', async (req: Request, res: Response) => {
     const user = await createFirstAdmin(username, password);
     const { accessToken, refreshToken } = issueTokens(user);
     res.cookie(REFRESH_COOKIE, refreshToken, cookieOpts(req));
-    logger.info({ userId: user.id, name: user.name, address: req.socket.remoteAddress }, 'First admin created');
+    logger.info({ userId: user.id, address: req.socket.remoteAddress }, 'First admin created');
     res.status(201).json({ accessToken, user: { id: user.id, name: user.name, role: user.role } });
   } catch (err) {
     if (err instanceof SetupError) {
@@ -151,7 +161,7 @@ authRouter.post('/join', async (req: Request, res: Response) => {
     attempt.succeeded();
     const { accessToken, refreshToken } = issueTokens(user);
     res.cookie(REFRESH_COOKIE, refreshToken, cookieOpts(req));
-    logger.info({ userId: user.id, name: user.name }, 'Family member joined with an invite');
+    logger.info({ userId: user.id }, 'Family member joined with an invite');
     res.status(201).json({ accessToken, user: { id: user.id, name: user.name, role: user.role } });
   } catch (err) {
     if (err instanceof InviteError) {

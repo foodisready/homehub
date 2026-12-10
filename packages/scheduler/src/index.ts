@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 import express from 'express';
+import { createHash, timingSafeEqual } from 'crypto';
 import Database from 'better-sqlite3';
 import pino from 'pino';
 import { SchedulerService } from './scheduler.service';
@@ -33,7 +34,10 @@ app.get('/health', (_req, res) => {
 
 // Called by backend after any schedule change
 app.post('/reload', (req, res) => {
-  if (!INTERNAL_KEY || req.headers['x-internal-key'] !== INTERNAL_KEY) {
+  const given = req.headers['x-internal-key'];
+  const digest = (s: string) => createHash('sha256').update(s).digest();
+  // Compared in constant time: how long a wrong key takes says nothing about the right one.
+  if (!INTERNAL_KEY || typeof given !== 'string' || !timingSafeEqual(digest(given), digest(INTERNAL_KEY))) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   scheduler.load();

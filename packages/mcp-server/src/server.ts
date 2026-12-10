@@ -6,7 +6,7 @@
 
 import log4js from 'log4js';
 import express from "express";
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'crypto';
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { Request, Response } from 'express';
@@ -52,7 +52,9 @@ app.use(MCP_PATH, (req, res, next) => {
   }
 
   const auth = req.headers['authorization'] ?? '';
-  if (!auth.startsWith('Bearer ') || auth.slice(7) !== secret) {
+  const digest = (s: string) => createHash('sha256').update(s).digest();
+  // Compared in constant time: how long a wrong secret takes says nothing about the right one.
+  if (!auth.startsWith('Bearer ') || !timingSafeEqual(digest(auth.slice(7)), digest(secret))) {
     res.status(401).json({ error: 'Unauthorized', code: 'INVALID_MCP_SECRET' });
     return;
   }

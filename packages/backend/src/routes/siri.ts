@@ -118,7 +118,7 @@ async function answer(owner: Owner, raw: string, res: Response, via: 'dictation'
     // A member's reach, whoever it is: switching and asking, not setting HomeHub up by voice.
     const result = await withActivity({ source: 'voice', userId: owner.userId, userName: owner.userName },
       () => processMessage(text, [], who, 'member'));
-    logger.info({ user: owner.userName, key: owner.keyId, text, via }, 'Siri command');
+    logger.info({ userId: owner.userId, key: owner.keyId, text, via }, 'Siri command');
     const asking = isPending(who);
     // listen: the same as asking, as words, for a Shortcut's "If … is yes" (a text match is the dependable one).
     res.json({ say: forSpeaking(result.response) || 'Done.', asking, listen: asking ? 'yes' : 'no', heard: text });
@@ -201,7 +201,7 @@ siriRouter.post('/audio', express.raw({ type: () => true, limit: MAX_RECORDING }
     text = await hearRecording(recording, lang);
   } catch (err) {
     if (!(err instanceof HearingError)) throw err;
-    logger.warn({ user: owner.userName, lang, code: err.code }, 'Siri recording not heard');
+    logger.warn({ userId: owner.userId, lang, code: err.code }, 'Siri recording not heard');
     return res.status(err.status).json({ error: err.message, say: err.message, code: err.code });
   }
   await answer(owner, text, res, 'recording');
