@@ -135,14 +135,20 @@ export class TuyaDriver implements DeviceDriver {
     const { deviceId, key, version = '3.3' } = (config ?? {}) as unknown as TuyaConfig;
     if (!deviceId || !key) throw new Error('Tuya device requires deviceId and key in driver_config');
 
-    const device = makeTuyaDevice(deviceId, key, ip, version);
-    try {
-      await device.connect();
-      const status = await device.get({ dps: '1' });
-      return status === true || status === 'true' || status === 1;
-    } finally {
-      try { device.disconnect(); } catch {}
-    }
+    // Tried twice, as a switch is: one busy moment (the Smart Life app, a switch in flight) otherwise shows
+    // the plug offline until the next check, 5 minutes on. Ethan's lamp missed one right after an update
+    // and answered every read by hand (2026-12-10).
+    return withTuyaRetry(async (connectS) => {
+      const device = makeTuyaDevice(deviceId, key, ip, version);
+      device._connectTimeout = connectS;
+      try {
+        await device.connect();
+        const status = await device.get({ dps: '1' });
+        return status === true || status === 'true' || status === 1;
+      } finally {
+        try { device.disconnect(); } catch {}
+      }
+    });
   }
 
   async getEnergy(): Promise<EnergyMetrics | null> {

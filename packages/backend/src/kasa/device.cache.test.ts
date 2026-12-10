@@ -65,6 +65,25 @@ describe('checking devices on a backup HomeHub', () => {
     assert.deepEqual(reads, ['kasa 10.0.0.77'], 'a few seconds later it reads again');
   });
 
+  it('a device back when HomeHub starts is noted back in Activity, once', async () => {
+    // Brenden's lamp came back as HomeHub started, after five days away: Activity still said "went offline"
+    // on Dec 5, so the next time it stopped answering Health would have counted from then (2026-12-10).
+    role('active');
+    db.prepare("INSERT INTO devices (alias, ip, driver_type) VALUES ('Right bedside', '10.0.0.34', 'kasa')").run();
+    const lamp = id('Right bedside');
+    db.prepare("INSERT INTO device_events (device_id, device_alias, kind, state, source, at) VALUES (?, 'Right bedside', 'online', 0, 'homehub', '2026-12-05T08:38:14.361Z')").run(lamp);
+    const backs = () => (db.prepare("SELECT COUNT(*) AS n FROM device_events WHERE device_id = ? AND kind = 'online' AND state = 1").get(lamp) as { n: number }).n;
+    await cache.pollDeviceNow(lamp);
+    assert.equal(backs(), 1);
+    await cache.checkNow([lamp], Date.now() + cache.FRESH_MS);
+    assert.equal(backs(), 1, 'said once');
+
+    // One Activity never said went offline isn't said to be back.
+    db.prepare("INSERT INTO devices (alias, ip, driver_type) VALUES ('New lamp', '10.0.0.35', 'kasa')").run();
+    await cache.pollDeviceNow(id('New lamp'));
+    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM device_events WHERE device_id = ? AND kind = 'online'").get(id('New lamp')) as { n: number }).n, 0);
+  });
+
   it('leaves a garage door alone while it moves after a switch, then checks it again', async () => {
     role('active');
     const { getDriver } = await import('../drivers/registry');

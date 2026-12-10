@@ -128,6 +128,13 @@ export function recordOnline(deviceId: number, online: boolean): void {
   }
 }
 
+/** Whether Activity last said the device was online (true) or offline (false); null if it never said. */
+export function lastOnlineState(deviceId: number): boolean | null {
+  const row = getDb().prepare("SELECT state FROM device_events WHERE device_id = ? AND kind = 'online' ORDER BY id DESC LIMIT 1")
+    .get(deviceId) as LastRow | undefined;
+  return row ? row.state === 1 : null;
+}
+
 /** The last recorded power state, or null if none. */
 export function lastPowerState(deviceId: number): boolean | null {
   const row = getDb().prepare("SELECT state FROM device_events WHERE device_id = ? AND kind = 'power' ORDER BY id DESC LIMIT 1")

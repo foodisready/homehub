@@ -8,7 +8,7 @@ import { sendPushToUsers } from '../push/push.service';
 import { OfflineAlerts } from './offline-alerts';
 import { logger } from '../logger';
 import { isActiveServer } from '../system/role';
-import { lastPowerState, recordOnline, recordPower } from '../activity/activity';
+import { lastOnlineState, lastPowerState, recordOnline, recordPower } from '../activity/activity';
 
 export interface DeviceState {
   state: boolean;
@@ -214,6 +214,9 @@ async function readDevice(
       cancelPowerTimer(id, state);
     }
     if (prev && !prev.online && !prev.quietMiss) recordOnline(id, true);
+    // Back while HomeHub was starting (or first heard from since): Activity's last word may still be "went
+    // offline", days ago, and Health would count it silent since then the next time it stops answering.
+    else if ((!prev || prev.quietMiss) && lastOnlineState(id) === false) recordOnline(id, true);
     if (!prev?.online) noteNetMac(id, ip);
     offlineAlerts.reached(id);
 
@@ -241,14 +244,14 @@ async function readDevice(
       ).run(id, energy.wattage, energy.voltage, energy.current);
       if (energy.wattage != null) emitDeviceEnergy(id, alias, energy.wattage, energy.voltage, energy.current);
     }
-  } catch {
+  } catch (err) {
     // Never reached since HomeHub started, and still in its first minutes: not logged yet.
     const quiet = (!prev || !!prev.quietMiss) && Date.now() - startedAt < START_GRACE_MS;
     cache.set(id, { state: prev?.state ?? false, wattage: null, online: false, lastPolled: new Date(), ...(quiet ? { quietMiss: true } : {}) });
     if (!quiet && (!prev || prev.online || prev.quietMiss)) recordOnline(id, false);
     if (!prev || prev.online) emitDeviceOnline(id, alias, false);
     offlineAlerts.missed(id, alias, prev?.online);
-    logger.warn({ id, ip }, 'Device unreachable during poll');
+    logger.warn({ id, ip, reason: (err as Error)?.message }, 'Device unreachable during poll');
     // A new address from the router: look where its hardware answers now, and follow it there.
     if (isActiveServer()) {
       void followMove({ id, alias, ip, driverType, config: driverConfig })
