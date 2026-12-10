@@ -183,6 +183,17 @@ input.own-clear::-webkit-search-cancel-button { -webkit-appearance: none; appear
 .hh-tiles .section > :not(.section-toggle) { animation: hh-slide .28s cubic-bezier(.2, .8, .2, 1); }
 .hh-pagebar { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem; animation: hh-slide .28s cubic-bezier(.2, .8, .2, 1); }
 .hh-pagebar h2 { margin: 0; font-size: 1.2rem; font-weight: 700; }
+/* On a phone (no top menu bar; the menu is at the bottom), a page's back bar and a screen's title bar
+   stay at the top while what's under them scrolls. Edge to edge, over the page, with a soft shadow
+   that only shows once something scrolls beneath. Below the iPhone's status bar in the installed app. */
+@media (max-width: 899px) {
+  .hh-pagebar, .hh-sticky {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
+    background: var(--bg); margin-left: -1rem; margin-right: -1rem; padding: 0.55rem 1rem;
+    box-shadow: 0 10px 12px -12px rgba(0, 0, 0, 0.9);
+  }
+  .hh-pagebar h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
 .hh-back { width: 2.4rem; height: 2.4rem; border-radius: 50%; display: grid; place-items: center; padding: 0; background: var(--surface); border: 1px solid var(--border); color: var(--text); flex: none; }
 .hh-back svg { width: 1.1rem; height: 1.1rem; }
 @media (prefers-reduced-motion: reduce) { .hh-tiles .section > *, .hh-pagebar { animation: none; } }

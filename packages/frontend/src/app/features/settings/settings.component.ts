@@ -305,15 +305,18 @@ const DRIVER_LABEL: Record<string, string> = {
   template: `
     <div class="page" [class.hh-tiles]="view() === 'tiles'">
 
-      <div class="topbar">
-        <div style="display:flex;align-items:center;gap:1rem">
-          <h1>Settings</h1>
+      <!-- Inside a page, its back bar is the one line at the top: Tiles or List is for the screen of all settings. -->
+      @if (!(view() === 'tiles' && pageTile())) {
+        <div class="topbar hh-sticky">
+          <div style="display:flex;align-items:center;gap:1rem">
+            <h1>Settings</h1>
+          </div>
+          <div class="hh-seg" role="group" aria-label="Show settings as">
+            <button type="button" [attr.aria-pressed]="view() === 'tiles'" (click)="setView('tiles')">Tiles</button>
+            <button type="button" [attr.aria-pressed]="view() === 'list'" (click)="setView('list')">List</button>
+          </div>
         </div>
-        <div class="hh-seg" role="group" aria-label="Show settings as">
-          <button type="button" [attr.aria-pressed]="view() === 'tiles'" (click)="setView('tiles')">Tiles</button>
-          <button type="button" [attr.aria-pressed]="view() === 'list'" (click)="setView('list')">List</button>
-        </div>
-      </div>
+      }
 
       @if (view() === 'tiles') {
         @if (pageTile(); as t) {
@@ -1351,8 +1354,9 @@ export class SettingsComponent implements OnInit, OnDestroy {
   private bringIntoView(key: string): void {
     const title = document.getElementById(`section-${key}`);
     if (!title) return;
-    // The top bar on a wide screen stays at the top; on a phone the menu is at the bottom.
-    const bar = Math.max(document.querySelector('.top')?.getBoundingClientRect().bottom ?? 0, 0);
+    // The top bar on a wide screen stays at the top; on a phone the menu is at the bottom, and Settings' own title bar stays at the top.
+    const bottomOf = (sel: string) => document.querySelector(sel)?.getBoundingClientRect().bottom ?? 0;
+    const bar = Math.max(bottomOf('.top'), bottomOf('.topbar.hh-sticky'), 0);
     const top = title.getBoundingClientRect().top;
     // At once, not smoothly: the page has just jumped anyway, and a smooth scroll is cut short by the
     // new section's content as it loads.
