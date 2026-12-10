@@ -128,6 +128,18 @@ input.own-clear::-webkit-search-cancel-button { -webkit-appearance: none; appear
 .popup-card .close { flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; background: transparent; border: none; color: var(--text-muted); cursor: pointer; }
 .popup-card .close:hover { background: var(--bg); color: var(--text); }
 .popup-card label.f { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
+/* A popup's ✕ (shared/close-x.component.ts): pinned to the top-right corner of what scrolls, taking no room. */
+.hh-xbar { display: flex; justify-content: flex-end; position: sticky; top: 0; height: 0; z-index: 6; pointer-events: none; }
+.hh-x {
+  pointer-events: auto; flex: none; width: 2.25rem; height: 2.25rem; padding: 0; margin: -0.35rem -0.3rem 0 0;
+  display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--border); color: var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.hh-x:hover { background: var(--bg); }
+.hh-x svg { width: 1rem; height: 1rem; }
+/* The line after the ✕ (usually the title) leaves room for it. */
+.hh-xbar + * { padding-right: 2.25rem; }
 /* Save stays in view while the form scrolls. */
 .popup-card .form-foot {
   position: sticky; bottom: 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;

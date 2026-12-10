@@ -39,6 +39,7 @@ import { DeviceLockComponent } from '../../shared/lock/device-lock.component';
 import { SpotifyConnectComponent } from '../../shared/spotify/spotify-connect.component';
 import { SiriSetupComponent } from '../../shared/siri/siri-setup.component';
 import { LockService } from '../../core/lock/lock.service';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 interface ChatStats {
   total: number;
@@ -130,7 +131,7 @@ const DRIVER_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [SecretInputDirective, NicknameChipsComponent, PersonalScenesComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, MessagesEditorComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
+  imports: [CloseXComponent, SecretInputDirective, NicknameChipsComponent, PersonalScenesComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, MessagesEditorComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
   styles: [`
     .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; }
     .topbar h1 { font-size:1.4rem; font-weight:700; }
@@ -357,14 +358,12 @@ const DRIVER_LABEL: Record<string, string> = {
                        sat under the row above it and read as that device's. -->
                   <div class="popup-overlay" (keydown.escape)="cancelDeviceEdit()">
                   <div #devEdit class="card popup-card dev-edit" role="dialog" aria-modal="true" aria-labelledby="dev-edit-title" tabindex="-1">
+                    <app-close-x label="Close without saving" (closed)="cancelDeviceEdit()" />
                     <div class="form-head">
                       <div>
                         <h2 id="dev-edit-title">{{ d.alias }}</h2>
                         <span class="row-meta">{{ driverLabel(d.driverType) }}{{ noAddress(d) ? '' : ' · ' + d.ip }}{{ d.room ? ' · ' + d.room : '' }}</span>
                       </div>
-                      <button type="button" class="close" (click)="cancelDeviceEdit()" aria-label="Close without saving">
-                        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-                      </button>
                     </div>
                     <div class="edit-row">
                       <label class="f">Name

@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth/auth.service';
 import { Device } from '../../shared/models/device.model';
 import { type PlayChoice, type SonosChoice, allChoices, loadSonosLibrary } from '../../shared/sonos/sonos-library';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 interface SceneAction { deviceId: number; alias: string; state: boolean; camera?: boolean; play?: PlayChoice; volume?: number; offAfter?: number }
 /** 'stay': arms Stay however the scene is run. 'away': arms Away only when tapped in the app. Never disarms. */
@@ -17,7 +18,7 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
 @Component({
   selector: 'app-scenes',
   standalone: true,
-  imports: [FormsModule],
+  imports: [CloseXComponent, FormsModule],
   styles: [`
     .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; }
     .topbar h1 { font-size:1.4rem; font-weight:700; }
@@ -86,7 +87,7 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
     .in-scene { font-weight:400; }
     .play-pick { padding:0 0 0.5rem; border-bottom:1px solid var(--border); }
     .play-pick { display:flex; gap:0.4rem; flex-wrap:wrap; }
-    .play-pick select { font-size:0.82rem; flex:1 1 12rem; width:auto; }
+    .play-pick select { font-size:0.82rem; flex:1 1 12rem; width:auto; min-width:0; max-width:100%; }
     .play-pick select.vol { flex:0 1 9rem; }
     .form-actions { display:flex; gap:0.75rem; margin-top:1.25rem; }
     .btn-cancel { flex:1; background:transparent; border:1px solid var(--border); color:var(--text-muted); }
@@ -161,6 +162,7 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
     @if (showForm()) {
       <div class="form-overlay" (click)="closeForm()">
         <div class="card form-card" (click)="$event.stopPropagation()">
+          <app-close-x (closed)="closeForm()" />
           <h2>{{ editingId() === null ? 'New Scene' : 'Edit Scene' }}</h2>
 
           <div class="field">

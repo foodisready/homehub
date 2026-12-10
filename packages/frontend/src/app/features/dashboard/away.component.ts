@@ -5,6 +5,7 @@ import { Observable, of, switchMap } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { AutomationsService } from '../../core/services/automations.service';
 import { shown, step, toC } from '../../shared/thermostat/thermostat.service';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 interface Targets { heat: number | null; cool: number | null }
 interface AwaySettings {
@@ -84,7 +85,7 @@ export function fromWallClock(value: string, tz: string): Date | null {
 @Component({
   selector: 'app-away',
   standalone: true,
-  imports: [FormsModule],
+  imports: [CloseXComponent, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; margin-bottom: 1rem; }
@@ -177,6 +178,7 @@ export function fromWallClock(value: string, tz: string): Date | null {
     @if (dialog(); as d) {
       <div class="overlay" (click)="close()">
         <div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="away-title" (click)="$event.stopPropagation()">
+          <app-close-x (closed)="close()" />
           <h3 id="away-title">{{ view()?.active ? 'Change Away mode' : 'Away mode' }}</h3>
           <p class="lead">For when everyone's out for a day or more. {{ isAdmin() ? '' : 'An administrator chooses what it does.' }}</p>
 
@@ -281,6 +283,7 @@ export function fromWallClock(value: string, tz: string): Date | null {
     @if (pinAsk(); as armed) {
       <div class="overlay" (click)="pinAsk.set(null)">
         <div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="away-pin-title" (click)="$event.stopPropagation()">
+          <app-close-x (closed)="pinAsk.set(null)" />
           <h3 id="away-pin-title">Welcome back</h3>
           <p class="lead">The alarm is armed ({{ armedWords(armed) }}). Enter the alarm PIN to disarm it as Away mode ends.</p>
           <input class="pin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore aria-label="Alarm PIN" maxlength="8" [ngModel]="pin()" (ngModelChange)="pin.set($event)" (keydown.enter)="end(true)" />

@@ -4,6 +4,7 @@ import { ThermostatService, shown, step, toC, type SchedulePoint, type Thermosta
 import {
   EVERY_DAY, WEEKDAYS, WEEKENDS, WEEK_ORDER, describeDays, describeNext, describeTargets, describeWhen, pointOrder,
 } from './schedule-text';
+import { CloseXComponent } from '../close-x.component';
 
 const DAY_LETTERS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -27,7 +28,7 @@ interface Form {
 @Component({
   selector: 'app-thermostat-schedule',
   standalone: true,
-  imports: [FormsModule],
+  imports: [CloseXComponent, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
@@ -132,6 +133,7 @@ interface Form {
     @if (form(); as f) {
       <div class="overlay" (click)="close()">
         <div class="card form" role="dialog" aria-modal="true" [attr.aria-label]="(editing() === null ? 'New change for ' : 'Edit change for ') + alias()" (click)="$event.stopPropagation()">
+          <app-close-x (closed)="close()" />
           <h3>{{ editing() === null ? 'New change' : 'Edit change' }} · {{ alias() }}</h3>
 
           <div class="field">

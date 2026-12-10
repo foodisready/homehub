@@ -11,6 +11,7 @@ import { Device } from '../../shared/models/device.model';
 import { SOLAR_EVENTS, cronProblem, daysTimeCron, describeCron, describeDuration, describeTiming, readDaysTime, timingOrder } from './schedule-text';
 import { isVacuum } from '../../shared/vacuum';
 import { type PlayChoice, type SonosChoice, loadSonosLibrary } from '../../shared/sonos/sonos-library';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 interface Schedule {
   id: number;
@@ -78,7 +79,7 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, short: ['Sun', 'Mon', 'Tue',
 @Component({
   selector: 'app-schedules',
   standalone: true,
-  imports: [FormsModule, ThermostatScheduleComponent, SettingsTilesComponent],
+  imports: [CloseXComponent, FormsModule, ThermostatScheduleComponent, SettingsTilesComponent],
   styles: [`
     .topbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.5rem; }
     .topbar h1 { font-size: 1.4rem; font-weight: 700; }
@@ -294,6 +295,7 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, short: ['Sun', 'Mon', 'Tue',
       <div class="hh-scrim" (click)="deleting.set(null)">
         <div class="hh-sheet" role="dialog" aria-modal="true" aria-labelledby="del-title" (click)="$event.stopPropagation()">
           <div class="hh-grab"></div>
+          <app-close-x (closed)="deleting.set(null)" />
           <h3 id="del-title">Delete this schedule?</h3>
           <p>{{ nameOf(s) }}: {{ timing(s) }}, {{ actionWord(s).toLowerCase() }}. To stop it for a while instead, pause it with its switch.</p>
           <div class="hh-acts"><button type="button" (click)="deleting.set(null)">Cancel</button><button type="button" class="danger" (click)="deleteSchedule(s)">Delete</button></div>
@@ -306,6 +308,7 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0].map((n) => ({ n, short: ['Sun', 'Mon', 'Tue',
       <div class="hh-scrim" (click)="closeForm()">
         <div class="hh-sheet form-card" role="dialog" aria-modal="true" aria-labelledby="form-title" (click)="$event.stopPropagation()">
           <div class="hh-grab"></div>
+          <app-close-x (closed)="closeForm()" />
           <h2 id="form-title">{{ editingId() ? 'Edit schedule' : 'New schedule' }}</h2>
 
           <div class="field">

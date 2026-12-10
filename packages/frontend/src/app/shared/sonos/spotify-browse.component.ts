@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { SonosArtComponent } from './sonos-art.component';
+import { CloseXComponent } from '../close-x.component';
 
 interface Item { uri: string; kind: 'track' | 'album' | 'playlist'; title: string; note: string | null; art: string | null; album?: { uri: string; title: string } }
 interface OwnPlaylist { uri: string; title: string; art: string | null }
@@ -27,7 +28,7 @@ const SHELVES: { key: Shelf; label: string }[] = [
 @Component({
   selector: 'app-spotify-browse',
   standalone: true,
-  imports: [FormsModule, RouterLink, SonosArtComponent, NgTemplateOutlet, ShelfArrowsDirective],
+  imports: [CloseXComponent, FormsModule, RouterLink, SonosArtComponent, NgTemplateOutlet, ShelfArrowsDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
@@ -102,6 +103,7 @@ const SHELVES: { key: Shelf; label: string }[] = [
     @if (choosing(); as c) {
       <div class="hh-scrim" (click)="choosing.set(null)">
         <div class="hh-sheet" role="dialog" aria-modal="true" aria-labelledby="sp-save" (click)="$event.stopPropagation()">
+          <app-close-x (closed)="choosing.set(null)" />
           <h3 id="sp-save">“{{ c.title }}”</h3>
           @if (!lists()) {
             <div class="choices">

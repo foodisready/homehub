@@ -1,5 +1,6 @@
 import { AfterViewInit, Component, ElementRef, NgZone, OnDestroy, inject, signal, viewChild } from '@angular/core';
 import { speakOnPhone, type SpeakLang } from './lyrics-speak';
+import { CloseXComponent } from '../close-x.component';
 
 type Kind = 'jyutping' | 'pinyin';
 
@@ -37,6 +38,7 @@ const LETTERS: Record<Kind, [string, string][]> = {
  */
 @Component({
   selector: 'app-sound-guide',
+  imports: [CloseXComponent],
   standalone: true,
   styles: [`
     .root { position: fixed; inset: 0; z-index: 1100; visibility: hidden; pointer-events: none; --lit: #1ed760; }
@@ -79,7 +81,8 @@ const LETTERS: Record<Kind, [string, string][]> = {
       <div class="scrim" (click)="close()"></div>
       <section class="sheet" #sheet role="dialog" aria-modal="true" [attr.aria-label]="title()" tabindex="-1" (keydown.escape)="close()">
         @if (kind(); as k) {
-          <div class="top"><h2>{{ title() }}</h2><button type="button" class="x" (click)="close()" aria-label="Close">×</button></div>
+          <app-close-x (closed)="close()" />
+          <div class="top"><h2>{{ title() }}</h2></div>
           @if (k === 'jyutping') {
             <p class="lead">Cantonese has six tones: the same syllable means different things depending on how the voice moves. Jyutping writes the tone as a number after each syllable, so <b>si1</b> and <b>si4</b> are different words. Tap one to hear it.</p>
           } @else {

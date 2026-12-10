@@ -8,6 +8,7 @@ import { ThermostatService, offQuestion, shown } from '../../shared/thermostat/t
 import { wallGoHome } from '../../core/wall-home';
 import { DeviceRowComponent, OverrideRequest } from './device-row/device-row.component';
 import { isVacuum, vacuumWord } from '../../shared/vacuum';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 /** What a device is, for its bubble: lights glow warm, plugs show watts, the rest have their own look. */
 type Kind = 'light' | 'plug' | 'thermostat' | 'camera' | 'door' | 'vacuum' | 'speaker' | 'tv';
@@ -105,7 +106,7 @@ function saveAll(on: boolean): void {
 @Component({
   selector: 'app-rooms-view',
   standalone: true,
-  imports: [DeviceRowComponent, NgTemplateOutlet],
+  imports: [CloseXComponent, DeviceRowComponent, NgTemplateOutlet],
   styles: [`
     :host { display: block; scroll-margin-top: 4.5rem; --warm: #fbbf24; --heat: #fb923c; --cool: #60a5fa; --line: #33445e; --surface-2: #26354d; }
     .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 190px), 1fr)); gap: 0.75rem; }
@@ -299,6 +300,7 @@ function saveAll(on: boolean): void {
       <div class="hh-scrim" (click)="asking.set(null)">
         <div class="hh-sheet" role="alertdialog" aria-modal="true" [attr.aria-label]="a.question" (click)="$event.stopPropagation()">
           <div class="hh-grab"></div>
+          <app-close-x (closed)="asking.set(null)" />
           <h3>{{ a.question }}</h3>
           @if (a.detail) { <p>{{ a.detail }}</p> }
           <div class="hh-acts">
@@ -313,6 +315,7 @@ function saveAll(on: boolean): void {
       <div class="hh-scrim" (click)="controls.set(null)">
         <div class="hh-sheet" role="dialog" aria-modal="true" [attr.aria-label]="d.alias" (click)="$event.stopPropagation()">
           <div class="hh-grab"></div>
+          <app-close-x (closed)="controls.set(null)" />
           <app-device-row [device]="d" [busy]="busyIds().has(d.id)" [startOpen]="true"
                           (toggled)="toggled.emit($event)" (overrideSet)="overrideSet.emit($event)" (overrideCancelled)="overrideCancelled.emit($event)" />
         </div>

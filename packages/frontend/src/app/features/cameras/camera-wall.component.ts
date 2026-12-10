@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, HostListener, computed, input, outp
 import { NgTemplateOutlet } from '@angular/common';
 import { AuthImgComponent } from './auth-img.component';
 import type { CameraBrand } from './camera-filter';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 /** One camera on the wall, whatever its kind: what it shows and what can be done with it. */
 export interface WallItem {
@@ -45,7 +46,7 @@ const GROUP_KEY = 'homehub.cameras.group';
 @Component({
   selector: 'app-camera-wall',
   standalone: true,
-  imports: [AuthImgComponent, NgTemplateOutlet],
+  imports: [CloseXComponent, AuthImgComponent, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: contents; }
@@ -173,6 +174,7 @@ const GROUP_KEY = 'homehub.cameras.group';
       <div class="hh-scrim" (click)="asking.set(null)">
         <div class="hh-sheet" role="dialog" aria-modal="true" aria-labelledby="cam-ask" (click)="$event.stopPropagation()">
           <div class="hh-grab"></div>
+          <app-close-x (closed)="asking.set(null)" />
           @switch (a.kind) {
             @case ('pause') {
               <h3 id="cam-ask">Pause {{ a.item!.name }}?</h3>

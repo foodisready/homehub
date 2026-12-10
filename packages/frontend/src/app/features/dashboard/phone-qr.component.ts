@@ -1,11 +1,13 @@
 import { Component, OnInit, computed, inject, output, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import qrcode from 'qrcode-generator';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 const QUIET_ZONE = 4;   // blank modules around the code, which scanners need
 
 @Component({
   selector: 'app-phone-qr',
+  imports: [CloseXComponent],
   standalone: true,
   styles: [`
     .backdrop {
@@ -46,6 +48,7 @@ const QUIET_ZONE = 4;   // blank modules around the code, which scanners need
   template: `
     <div class="backdrop" (click)="closed.emit()">
       <div class="panel" role="dialog" aria-label="Open HomeHub on your phone" (click)="$event.stopPropagation()">
+        <app-close-x (closed)="closed.emit()" />
         <h2>Open on your phone</h2>
         @if (url()) {
           <svg class="qr" [attr.viewBox]="viewBox()" role="img" [attr.aria-label]="'QR code for ' + url()">

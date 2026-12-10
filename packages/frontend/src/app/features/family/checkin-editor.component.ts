@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject, debounceTime, switchMap, catchError, of } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LANGUAGE_NAME, WEEKDAYS, clockText, errorText, minutes, timeIn, type Checkin, type Family, type PreviewDay, type VoiceLanguage } from './family.types';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 interface DeviceLite { id: number; alias: string; room: string | null; power?: { excluded: string | null } }
 
@@ -15,7 +16,7 @@ interface DeviceLite { id: number; alias: string; room: string | null; power?: {
 @Component({
   selector: 'app-checkin-editor',
   standalone: true,
-  imports: [FormsModule],
+  imports: [CloseXComponent, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .popup-card { max-width: 620px; }
@@ -73,9 +74,9 @@ interface DeviceLite { id: number; alias: string; room: string | null; power?: {
   template: `
     <div class="popup-overlay" (click)="closed.emit()">
       <div class="card popup-card" role="dialog" aria-modal="true" aria-labelledby="ci-title" (click)="$event.stopPropagation()">
+        <app-close-x (closed)="closed.emit()" />
         <div class="form-head">
           <h2 id="ci-title">{{ existing() ? 'Edit daily check-in' : 'Daily check-in' }}</h2>
-          <button type="button" class="close" (click)="closed.emit()" aria-label="Close">✕</button>
         </div>
         <p class="sub">For someone who lives alone. If nothing at home shows they’re up and about by the check time, everyone with HomeHub alerts is told, and told again when HomeHub sees activity.</p>
 

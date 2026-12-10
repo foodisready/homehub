@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { SocketService } from '../../core/socket/socket.service';
 import { AuthService } from '../../core/auth/auth.service';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 type ArmState = 'disarmed' | 'armed-stay' | 'armed-away' | 'armed-night' | 'unknown';
 type SensorKind = 'door' | 'window' | 'motion' | 'glass' | 'smoke' | 'co' | 'temperature' | 'other';
@@ -67,7 +68,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
 @Component({
   selector: 'app-alarm-card',
   standalone: true,
-  imports: [RouterLink],
+  imports: [CloseXComponent, RouterLink],
   styles: [`
     :host { display: block; }
     .alarm { padding: 0; margin-bottom: 1rem; overflow: hidden; }
@@ -178,6 +179,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
         <div class="hh-scrim" (click)="close()">
           <div class="hh-sheet" role="dialog" aria-modal="true" aria-labelledby="alarm-ask" (click)="$event.stopPropagation()">
             <div class="hh-grab"></div>
+            <app-close-x (closed)="close()" />
             @if (a.kind === 'arm') {
               @if (a.open) {
                 <h3 id="alarm-ask">{{ a.open.join(', ') }} {{ a.open.length === 1 ? 'is' : 'are' }} open</h3>

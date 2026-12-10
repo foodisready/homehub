@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { CATEGORY_NAME, money, moneyInput, parseMoney, photoSize, receiptCheck, today, type Category } from './shopping-logic';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 export interface ShoppingItem {
   id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null;
@@ -63,7 +64,7 @@ async function shrink(file: File): Promise<Photo> {
 @Component({
   selector: 'app-done-shopping',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [CloseXComponent, FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .popup-card { max-width: 620px; }
@@ -132,11 +133,11 @@ async function shrink(file: File): Promise<Photo> {
   template: `
     <div class="popup-overlay" (click)="close()">
       <div class="popup-card card" role="dialog" aria-modal="true" aria-labelledby="done-title" tabindex="-1" #card (click)="$event.stopPropagation()">
+        <app-close-x (closed)="close()" />
         <div class="form-head">
           <div>
             <h2 id="done-title">{{ title() }}</h2>
           </div>
-          <button type="button" class="close" (click)="close()" aria-label="Close">✕</button>
         </div>
 
         @switch (step()) {

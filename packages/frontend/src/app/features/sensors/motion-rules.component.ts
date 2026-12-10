@@ -7,6 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { SocketService } from '../../core/socket/socket.service';
 import type { Device } from '../../shared/models/device.model';
 import { SecretInputDirective } from '../../shared/secret-input/secret-input.directive';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 interface MotionRule {
   id:              number;
@@ -56,7 +57,7 @@ interface FoundSensor { ip: string; name: string; model: string; needsLogin: boo
 @Component({
   selector: 'app-motion-rules',
   standalone: true,
-  imports: [SecretInputDirective, DatePipe, FormsModule],
+  imports: [CloseXComponent, SecretInputDirective, DatePipe, FormsModule],
   styles: [`
     .title { font-size: 1.1rem; font-weight: 700; margin: 2rem 0 0.25rem; }
     .sub { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.75rem; }
@@ -333,6 +334,7 @@ interface FoundSensor { ip: string; name: string; model: string; needsLogin: boo
       <div class="hh-scrim" (click)="removing.set(null)">
         <div class="hh-sheet" role="dialog" aria-modal="true" aria-labelledby="rm-title" (click)="$event.stopPropagation()">
           <div class="hh-grab"></div>
+          <app-close-x (closed)="removing.set(null)" />
           <h3 id="rm-title">Remove {{ r.name }}?</h3>
           <p class="meta" style="margin:0 0 1rem;line-height:1.45">Motion stops switching {{ r.lights.length > 1 ? 'these lights' : 'this light' }}. The lights and the sensor themselves aren't changed.</p>
           <div class="hh-acts"><button type="button" (click)="removing.set(null)">Cancel</button><button type="button" class="danger" (click)="remove(r)">Remove</button></div>

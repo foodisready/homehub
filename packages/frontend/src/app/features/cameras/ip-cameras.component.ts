@@ -9,6 +9,7 @@ import { AuthImgComponent } from './auth-img.component';
 import { LiveViewComponent } from './live-view.component';
 import { NO_FILTER, brandShown, cameraMatches, type CameraFilter } from './camera-filter';
 import { SecretInputDirective } from '../../shared/secret-input/secret-input.directive';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 export interface IpSnapshot { id: number; deviceId: number | null; camera: string; cameraName: string; trigger: 'motion' | 'manual' | 'doorbell'; sizeBytes: number; takenAt: string }
 type MotionState = 'off' | 'unsupported' | 'standby' | 'connecting' | 'watching' | 'error';
@@ -40,7 +41,7 @@ interface IpInfo { relay: { state: 'ready' } | { state: 'unreachable'; detail: s
 @Component({
   selector: 'app-ip-cameras',
   standalone: true,
-  imports: [SecretInputDirective, FormsModule, AuthImgComponent, LiveViewComponent, NgTemplateOutlet],
+  imports: [CloseXComponent, SecretInputDirective, FormsModule, AuthImgComponent, LiveViewComponent, NgTemplateOutlet],
   styleUrls: ['./camera-layout.css'],
   styles: [`
     h2 { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin: 1.75rem 0 0.75rem; }
@@ -202,6 +203,7 @@ interface IpInfo { relay: { state: 'ready' } | { state: 'unreachable'; detail: s
       <div class="hh-scrim" (click)="editing.set(null)">
         <div class="hh-sheet" role="dialog" aria-modal="true" aria-labelledby="ip-edit-title" (click)="$event.stopPropagation()">
           <div class="hh-grab"></div>
+          <app-close-x (closed)="editing.set(null)" />
           <h3 id="ip-edit-title">Edit {{ c.name }}</h3>
           <ng-container *ngTemplateOutlet="editForm; context: { $implicit: c }" />
           @if (cameraMsg()) { <p class="msg err">{{ cameraMsg() }}</p> }

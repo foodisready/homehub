@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNext
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { CATEGORY_NAME, dayName, daysAgoText, everyText, money, type Category } from './shopping-logic';
+import { CloseXComponent } from '../../shared/close-x.component';
 
 interface Product {
   id: number; slug: string; name: string; yue: string | null; zh: string | null; vi: string | null;
@@ -27,7 +28,7 @@ interface Sheet {
 @Component({
   selector: 'app-item-sheet',
   standalone: true,
-  imports: [FormsModule],
+  imports: [CloseXComponent, FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .popup-card { max-width: 460px; }
@@ -70,12 +71,12 @@ interface Sheet {
   template: `
     <div class="popup-overlay" (click)="close()">
       <div class="popup-card card" role="dialog" aria-modal="true" aria-labelledby="item-title" tabindex="-1" #card (click)="$event.stopPropagation()">
+        <app-close-x (closed)="close()" />
         <div class="form-head">
           <div>
             <h2 id="item-title">{{ sheet()?.product?.name ?? 'Item' }}</h2>
             @if (otherNames()) { <p class="names">{{ otherNames() }}</p> }
           </div>
-          <button type="button" class="close" (click)="close()" aria-label="Close">✕</button>
         </div>
 
         @if (sheet(); as s) {
