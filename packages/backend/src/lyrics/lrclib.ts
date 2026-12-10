@@ -3,10 +3,14 @@
  * timed to the music for many songs. Looked up only when someone asks to see them; only the song's title,
  * artist, album and length are sent. Kept in memory for a while, never stored (docs: USER_GUIDE "Lyrics").
  *
- * Found by an exact match first, then by its title: the artist often doesn't match across scripts (Spotify's
+ * Found by an exact match and by its title together: the artist often doesn't match across scripts (Spotify's
  * "Hacken Lee" is LRCLIB's 李克勤), so the song's length picks the right recording, and timed lyrics win.
+ * When the artist does match, their own recordings come first, and among those, words of their own over words
+ * copied from another singer's version: LRCLIB has 譚詠麟 and 關淑怡's Cantonese 明天你是否依然愛我 under both
+ * its Cantonese words and 童安格's Mandarin ones, at the same length (2026-12-10).
  */
 import { logger } from '../logger';
+import { toTraditional } from '../language/traditional';
 
 /** A word (or a character) with when it's sung, when LRCLIB has word timing ("enhanced" lyrics). */
 export interface LyricWord { at: number; text: string }
@@ -72,12 +76,57 @@ async function get<T>(path: string, query: Record<string, string>): Promise<T | 
   return await res.json() as T;
 }
 
-/** The best of what a title search found: the length closest to the one playing, timed lyrics first. */
+/** Each name in an artist line ("譚詠麟 & 關淑怡", "譚詠麟.關淑怡", "A, B feat. C"), in one script, for matching. */
+export function artistNames(artist: string | null | undefined): Set<string> {
+  const out = new Set<string>();
+  // A dot between Chinese names joins two singers (譚詠麟.關淑怡); in "Dr. Dre" it's part of the name.
+  const line = toTraditional(artist ?? '').toLowerCase().replace(/(?<=\p{Script=Han})\s*[.·．・]\s*(?=\p{Script=Han})/gu, '&');
+  for (const n of line.split(/\s*(?:[&,，、;；\/＆+]|\bfeat\.|\bfeat\b|\bft\.|\band\b|\bwith\b)\s*/)) {
+    const name = n.replace(/\s+/g, '');
+    if (name) out.add(name);
+  }
+  return out;
+}
+const sameArtist = (a: Set<string>, b: Set<string>) => [...a].some((n) => b.has(n));
+
+/** Two-character pieces of the words, in one script, letters and characters only: to tell copied words apart. */
+function pieces(f: Found): Set<string> {
+  const text = toTraditional((f.syncedLyrics || f.plainLyrics || '').replace(/\[[^\]]*\]|<[^>]*>/g, '')).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const out = new Set<string>();
+  for (let i = 0; i + 1 < text.length; i++) out.add(text.slice(i, i + 2));
+  return out;
+}
+/** Mostly the same words: most of the shorter one's pieces are in the other. */
+export function sameWords(a: Found, b: Found): boolean {
+  const pa = pieces(a), pb = pieces(b);
+  const [small, big] = pa.size <= pb.size ? [pa, pb] : [pb, pa];
+  if (small.size < 8) return false;
+  let shared = 0;
+  for (const x of small) if (big.has(x)) shared++;
+  return shared / small.size >= 0.5;
+}
+
+/**
+ * The best of what was found: the length closest to the one playing, timed lyrics first. When some are by the
+ * artist playing (or on the album playing), only theirs; and when theirs disagree, the words no other artist has, over words that are
+ * another singer's version copied in.
+ */
 export function pick(found: Found[], song: SongAsked): Found | null {
   const usable = found.filter((f) => f.syncedLyrics || f.plainLyrics || f.instrumental);
   const d = song.durationS ?? null;
-  const near = d ? usable.filter((f) => typeof f.duration === 'number' && Math.abs(f.duration - d) <= CLOSE_S) : usable;
+  let near = d ? usable.filter((f) => typeof f.duration === 'number' && Math.abs(f.duration - d) <= CLOSE_S) : usable;
   if (!near.length) return null;
+  // The singer, by name, or by the album playing when their name is in another script ("Alan Tam").
+  const playing = artistNames(song.artist);
+  const album = (a: string | null | undefined) => toTraditional(a ?? '').toLowerCase().replace(/\s+/g, '');
+  if (song.album) for (const f of usable) if (album(f.albumName) === album(song.album)) for (const n of artistNames(f.artistName)) playing.add(n);
+  const theirs = near.filter((f) => sameArtist(artistNames(f.artistName), playing));
+  if (theirs.length) {
+    near = theirs;
+    const others = usable.filter((f) => !sameArtist(artistNames(f.artistName), playing) && !f.instrumental);
+    const own = theirs.filter((f) => !others.some((o) => sameWords(f, o)));
+    if (own.length && own.length < theirs.length) near = own;
+  }
   const off = (f: Found) => (d && typeof f.duration === 'number' ? Math.abs(f.duration - d) : 0);
   return [...near].sort((a, b) => Number(!!b.syncedLyrics) - Number(!!a.syncedLyrics) || off(a) - off(b))[0];
 }
@@ -90,16 +139,17 @@ export async function findLyrics(song: SongAsked): Promise<Lyrics | null> {
   const hit = kept.get(key);
   if (hit && Date.now() - hit.at < (hit.lyrics ? KEEP_MS : KEEP_MISS_MS)) return hit.lyrics;
 
-  let found: Found | null = null;
-  // Exactly this recording, when LRCLIB knows it by these names.
-  if (song.artist && song.durationS) {
-    found = await get<Found>('/api/get', {
+  // Exactly this recording, when LRCLIB knows it by these names, and everything under its title, together:
+  // the exact match can be another singer's words copied in, which only the others show.
+  const exact = song.artist && song.durationS
+    ? get<Found>('/api/get', {
       track_name: title, artist_name: song.artist.split(/,\s*/)[0], ...(song.album ? { album_name: song.album } : {}), duration: String(Math.round(song.durationS)),
-    }).catch(() => null);
-    if (found && !(found.syncedLyrics || found.plainLyrics || found.instrumental)) found = null;
-  }
-  // Else by its title, the length picking the recording.
-  if (!found) found = pick(await get<Found[]>('/api/search', { track_name: title }) ?? [], song);
+    }).catch(() => null)
+    : Promise.resolve(null);
+  const [one, many] = await Promise.all([exact, get<Found[]>('/api/search', { track_name: title })]);
+  const all = [...(many ?? [])];
+  if (one && !all.some((f) => f.id === one.id)) all.unshift(one);
+  const found = pick(all, song);
 
   const lyrics = found ? asLyrics(found) : null;
   if (kept.size >= MAX_KEPT) kept.delete(kept.keys().next().value!);

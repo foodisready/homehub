@@ -24,6 +24,14 @@ const server = http.createServer((req, res) => {
       { id: 3, trackName: '总有你鼓励', artistName: '谭咏麟, 李克勤', duration: 255, plainLyrics: '别离夜', syncedLyrics: '[00:19.80] 别离夜 像溶化了一切\n[00:23.68] 夜雨中她的影子渐细' },
     ]));
   }
+  if (u.pathname === '/api/search' && u.searchParams.get('track_name') === '明天你是否依然愛我') {
+    const mandarin = '[00:29.58] 午夜的收音機\n[00:33.00] 輕輕傳來一首歌\n[00:36.00] 那是你我都已熟悉的旋律\n[00:40.00] 在你遺忘的時候 我依然還記得';
+    return res.end(JSON.stringify([
+      { id: 11, trackName: '明天你是否依然愛我', artistName: '童安格', duration: 256, plainLyrics: 'x', syncedLyrics: mandarin.replace('機', '机') },
+      { id: 12, trackName: '明天你是否依然愛我', artistName: '譚詠麟 & 關淑怡', duration: 256, plainLyrics: 'x', syncedLyrics: mandarin },
+      { id: 13, trackName: '明天你是否依然愛我', artistName: '譚詠麟；關淑怡', albumName: '經典粵語老歌精選', duration: 257, plainLyrics: 'x', syncedLyrics: '[00:27.34] 松林白雪輕舖\n[00:30.46] 愛於小屋中過渡\n[00:34.20] 纏綿是最好\n[00:37.18] 四周冰山都仰慕' },
+    ]));
+  }
   return res.end('[]');
 });
 
@@ -63,6 +71,17 @@ describe('Lyrics', () => {
     assert.equal(l?.synced?.[0].text, '别离夜 像溶化了一切');
     assert.equal(l?.artist, '谭咏麟, 李克勤', 'not the cover four seconds away… nor a closer one without timing');
     assert.ok(asked.some((a) => a.startsWith('/api/get?')), 'tried the exact match first');
+  });
+
+  it('takes the artist’s own words over another singer’s copied in at the same length; the original keeps its own', async () => {
+    const duet = await lrclib.findLyrics({ title: '明天你是否依然愛我', artist: '譚詠麟.關淑怡', durationS: 256 });
+    assert.equal(duet?.synced?.[0].text, '松林白雪輕舖', 'the Cantonese words, not 童安格’s Mandarin ones');
+    const english = await lrclib.findLyrics({ title: '明天你是否依然愛我', artist: 'Alan Tam, Shirley Kwan', album: '經典粵語老歌精選', durationS: 256 });
+    assert.equal(english?.synced?.[0].text, '松林白雪輕舖', 'the singers named in English, found by their album');
+    const original = await lrclib.findLyrics({ title: '明天你是否依然愛我', artist: '童安格', durationS: 256 });
+    assert.equal(original?.artist, '童安格');
+    assert.deepEqual([...lrclib.artistNames('Dr. Dre feat. Snoop Dogg')], ['dr.dre', 'snoopdogg']);
+    assert.deepEqual([...lrclib.artistNames('谭咏麟、李克勤')], ['譚詠麟', '李克勤']);
   });
 
   it('never guesses: no recording near that length is no lyrics', async () => {
