@@ -1065,7 +1065,7 @@ This only stops motion turning the light on. The light still turns off after no 
 
 After the sensor detects motion, it ignores new motion for about a minute. If you turn the light off in HomeHub during that time, HomeHub resets the sensor so your next movement counts, usually within about 5 seconds. A wall switch can't do this, so wait about a minute before motion will turn the light back on.
 
-A light on a keep-on timer stays on, and protected devices can't be used. If a sensor's battery runs out, HomeHub isn't told, so the light still turns off after the set time. If HomeHub moves to a new address, select **Connect sensor** again. When the sensor gets a new address from the router, HomeHub follows it the next time it reports motion.
+A light on a keep-on timer stays on, and protected devices can't be used. If a sensor's battery runs out, HomeHub isn't told, so the light still turns off after the set time. If HomeHub moves to a new address, select **Connect sensor** again. When the sensor gets a new address from the router, HomeHub follows it the next time it reports motion, once it has recognised the sensor's hardware from an earlier report.
 
 ## Wave sensors
 

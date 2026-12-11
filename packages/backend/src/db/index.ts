@@ -130,6 +130,8 @@ function migrate(db: Database.Database): void {
   // Additive migrations — safe to re-run (SQLite ignores duplicate column errors)
   try { db.exec('ALTER TABLE motion_rules ADD COLUMN turn_on_with_motion INTEGER NOT NULL DEFAULT 0'); } catch {}
   try { db.exec('ALTER TABLE motion_rules ADD COLUMN sensor_ip TEXT'); } catch {}
+  // The motion sensor's hardware address, noted when it calls from sensor_ip: a new address is followed only for it.
+  try { db.exec('ALTER TABLE motion_rules ADD COLUMN sensor_mac TEXT'); } catch {}
   try { db.exec('ALTER TABLE motion_rules ADD COLUMN sensor_username TEXT'); } catch {}
   try { db.exec('ALTER TABLE motion_rules ADD COLUMN sensor_password TEXT'); } catch {}
   // When motion may turn the light on: 'always', 'dark' (sensor's light reading), 'sun' or 'hours'.

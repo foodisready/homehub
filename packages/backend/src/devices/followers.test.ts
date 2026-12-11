@@ -65,13 +65,19 @@ describe('following sensors to a new address', () => {
     db.prepare("INSERT INTO motion_rules (name, token, device_id, off_after_minutes, sensor_ip) VALUES ('Hall', 'tok-hall', ?, 5, '192.168.86.198')").run(lamp);
     db.prepare("INSERT INTO motion_rules (name, token, device_id, off_after_minutes) VALUES ('Porch', 'tok-porch', ?, 5)").run(lamp);
     const ipOf = (t: string) => (db.prepare('SELECT sensor_ip FROM motion_rules WHERE token = ?').get(t) as { sensor_ip: string | null }).sensor_ip;
-    assert.equal(motion.followMotionSensor('tok-hall', '::ffff:192.168.86.198', HOME), null, 'same address');
-    assert.equal(motion.followMotionSensor('tok-hall', '172.18.0.3', HOME), null, 'through the app’s web server: not the sensor');
-    assert.equal(motion.followMotionSensor('tok-hall', '100.64.1.2', HOME), null, 'from away');
+    const macs: Record<string, string> = { '192.168.86.198': MAC, '192.168.86.205': MAC, '192.168.86.66': 'B827EB000001' };
+    const macOf = (ip: string) => macs[ip] ?? null;
+    const follow = (from: string) => motion.followMotionSensor('tok-hall', from, HOME, macOf);
+    assert.equal(follow('192.168.86.205'), null, 'its hardware not noted yet: a new address isn’t trusted');
+    assert.equal(follow('::ffff:192.168.86.198'), null, 'from its own address: its hardware is noted');
+    assert.equal((db.prepare("SELECT sensor_mac FROM motion_rules WHERE token = 'tok-hall'").get() as { sensor_mac: string }).sensor_mac, MAC);
+    assert.equal(follow('192.168.86.66'), null, 'another computer with the token: never followed (the password would go there)');
+    assert.equal(follow('172.18.0.3'), null, 'through the app’s web server: not the sensor');
+    assert.equal(follow('100.64.1.2'), null, 'from away');
     assert.equal(ipOf('tok-hall'), '192.168.86.198');
-    assert.equal(motion.followMotionSensor('tok-hall', '::ffff:192.168.86.205', HOME), '192.168.86.205');
+    assert.equal(follow('::ffff:192.168.86.205'), '192.168.86.205');
     assert.equal(ipOf('tok-hall'), '192.168.86.205');
-    assert.equal(motion.followMotionSensor('tok-porch', '192.168.86.40', HOME), null, 'never connected: nothing to follow');
+    assert.equal(motion.followMotionSensor('tok-porch', '192.168.86.40', HOME, () => MAC), null, 'never connected: nothing to follow');
     assert.equal(ipOf('tok-porch'), null);
   });
 

@@ -8,7 +8,7 @@ import { withActivity } from '../activity/activity';
 import { emitMotion } from '../socket';
 import { automationsPaused } from '../automation/pause';
 import { decideTurnOn, type WhenRule } from './motion-when';
-import { inNetworks, localNetworks, type LocalNetwork } from '../cameras/picture-status';
+import { inNetworks, localNetworks, macAt, type LocalNetwork } from '../cameras/picture-status';
 
 const SWEEP_INTERVAL_MS = 15_000;
 // A lost "clear" event must not keep a room occupied forever.
@@ -134,15 +134,26 @@ function noteMotionSeen(ruleId: number, now: Date): void {
 /**
  * The sensor calls HomeHub itself (its action URL, with the rule's token): when it calls from a new address on
  * HomeHub's own network, the router gave it one, and its light reading and its on/off are asked there from now
- * on. Only a call straight from the home network counts, not one through the app's web server or from away.
- * Returns the new address, or null.
+ * on. The token alone isn't trusted for that, since the sensor's password goes wherever sensor_ip points: the
+ * hardware address of the sensor is noted when it calls from its own address, and a new address is followed only
+ * when the call comes from that same hardware. Only a call straight from the home network counts, not one through
+ * the app's web server or from away. Returns the new address, or null.
  */
-export function followMotionSensor(token: string, from: string | undefined, nets: LocalNetwork[] = localNetworks()): string | null {
+export function followMotionSensor(token: string, from: string | undefined, nets: LocalNetwork[] = localNetworks(),
+  macOf: (ip: string) => string | null = (ip) => { try { return macAt(ip); } catch { return null; } }): string | null {
   const ip = (from ?? '').replace(/^::ffff:/, '');
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || inNetworks(ip, nets) !== true) return null;
-  const rule = getDb().prepare('SELECT id, name, sensor_ip FROM motion_rules WHERE token = ?').get(token) as { id: number; name: string; sensor_ip: string | null } | undefined;
-  if (!rule?.sensor_ip || rule.sensor_ip === ip) return null;
-  if (!getDb().prepare('UPDATE motion_rules SET sensor_ip = ? WHERE id = ? AND sensor_ip = ?').run(ip, rule.id, rule.sensor_ip).changes) return null;
+  const db = getDb();
+  const rule = db.prepare('SELECT id, name, sensor_ip, sensor_mac FROM motion_rules WHERE token = ?').get(token) as
+    { id: number; name: string; sensor_ip: string | null; sensor_mac: string | null } | undefined;
+  if (!rule?.sensor_ip) return null;
+  const mac = macOf(ip);
+  if (rule.sensor_ip === ip) {
+    if (mac && !rule.sensor_mac) db.prepare('UPDATE motion_rules SET sensor_mac = ? WHERE id = ?').run(mac, rule.id);
+    return null;
+  }
+  if (!rule.sensor_mac || !mac || mac !== rule.sensor_mac) return null;
+  if (!db.prepare('UPDATE motion_rules SET sensor_ip = ? WHERE id = ? AND sensor_ip = ?').run(ip, rule.id, rule.sensor_ip).changes) return null;
   logger.info({ rule: rule.id, from: rule.sensor_ip, to: ip }, `${rule.name}'s motion sensor got a new address from the router; HomeHub follows it there`);
   return ip;
 }

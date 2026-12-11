@@ -217,7 +217,7 @@ motionRouter.patch('/:id', (req: Request, res: Response) => {
   if (typeof ringCameraId === 'number' && rule.ring_camera_id !== ringCameraId) {
     db.prepare(`
       UPDATE motion_rules
-         SET sensor_ip = NULL, sensor_username = NULL, sensor_password = NULL, token = ?,
+         SET sensor_ip = NULL, sensor_mac = NULL, sensor_username = NULL, sensor_password = NULL, token = ?,
              turn_on_when = CASE turn_on_when WHEN 'dark' THEN 'sun' ELSE turn_on_when END
        WHERE id = ?
     `).run(crypto.randomBytes(16).toString('hex'), rule.id);
@@ -268,7 +268,7 @@ motionRouter.post('/:id/connect', async (req: Request, res: Response) => {
   const password = newPassword || (rule.sensor_password ?? '');
   // A rule has one sensor: a Shelly Motion replaces a Ring camera.
   const saveLogin = () => getDb().prepare(
-    'UPDATE motion_rules SET sensor_ip = ?, sensor_username = ?, sensor_password = ?, ring_camera_id = NULL WHERE id = ?',
+    'UPDATE motion_rules SET sensor_ip = ?, sensor_mac = NULL, sensor_username = ?, sensor_password = ?, ring_camera_id = NULL WHERE id = ?',
   ).run(sensorIp, username, password, rule.id);
 
   try {
