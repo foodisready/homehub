@@ -193,6 +193,8 @@ const CATEGORY_IDS = {
 export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): ShoppingAnswer {
   // "Beets and limes": each, one after the other (2026-12-10, when only the beets were answered).
   if (ask.items && ask.items.length > 1) {
+    const together = ask.q === 'bought' || ask.q === 'cost' ? boughtTogether({ ...ask, items: ask.items.slice(0, MOST_ITEMS) }, today) : null;
+    if (together) return together;
     const each = ask.items.slice(0, MOST_ITEMS).map((item) => runPurchaseAsk({ ...ask, item, items: undefined }, today).response);
     return answer(each, ask.lang);
   }
@@ -337,6 +339,52 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
   }
 }
 
+/** "beets" as asked: in English the word said, in the others the thing's own name in that language. */
+function askedName(said: string, lang: Lang): string {
+  const word = /^[A-Z][a-z]/.test(said) ? said[0].toLowerCase() + said.slice(1) : said;
+  return lang === 'en' ? word : itemName(findProduct(word), word, lang);
+}
+
+/**
+ * Several things, each bought once in the period: said together by trip, "Yes, you bought beets ($1.76) and
+ * limes ($1.78) on November 29 at Buford Highway Farmers Market.", and those not bought after. Null when one was
+ * bought more than once, or none was: then each is answered on its own.
+ */
+function boughtTogether(ask: PurchaseAsk, today: string): ShoppingAnswer | null {
+  productCache.clear();
+  const { lang } = ask;
+  const p = ask.period ?? period('ever', today);
+  const store = ask.store ? knownStore(ask.store) ?? ask.store : null;
+  const all = tripsIn(p).filter((t) => atStore(t, store));
+  const groups = new Map<string, { day: string; store: string | null; items: string[] }>();
+  const missing: string[] = [];
+  for (const said of ask.items ?? []) {
+    const name = askedName(said, lang);
+    const hits = hitsOf(all, findProduct(said)?.id ?? null);
+    if (hits.length > 1) return null;
+    if (!hits.length) { missing.push(name); continue; }
+    const h = hits[0];
+    const key = `${h.day}|${h.store ?? ''}`;
+    const g = groups.get(key) ?? { day: h.day, store: h.store, items: [] };
+    g.items.push(h.cents !== null ? say('purchases.item_price', lang, { item: name, price: $(h.cents, lang) }) : name);
+    groups.set(key, g);
+  }
+  if (!groups.size) return null;
+  const parts = [...groups.values()].sort((a, b) => a.day.localeCompare(b.day)).map((g, i) => {
+    const when = dayWhen(g.day, lang, today);
+    if (i === 0) return g.store ? say('purchases.bought_together', lang, { items: g.items, when, store: g.store }) : say('purchases.bought_together_nostore', lang, { items: g.items, when });
+    return g.store ? say('purchases.also_bought', lang, { items: g.items, when, store: g.store }) : say('purchases.also_bought_nostore', lang, { items: g.items, when });
+  });
+  if (missing.length) {
+    // "ginger or carrot" in English; the others list them.
+    const items = lang === 'en' && missing.length > 1 ? `${missing.slice(0, -1).join(', ')} or ${missing[missing.length - 1]}` : missing;
+    parts.push(say('purchases.not_these', lang, { items, period: periodWords(p, lang, today) }));
+    const untold = all.filter((t) => !t.items.length).length;
+    if (untold) parts.push(untold === 1 ? say('purchases.untold_one', lang) : say('purchases.untold', lang, { n: untold }));
+  }
+  return answer(parts, lang);
+}
+
 const productCache = new Map<number, Product | null>();
 function productById(id: number): Product | null {
   if (!productCache.has(id)) {
@@ -458,7 +506,23 @@ const VI_CATEGORY: [RegExp, Category][] = [
 ];
 const VI_TOTAL = /^(?:đồ|đi chợ|mua sắm|đồ ăn|tất cả|chợ)?$/iu;
 
-const cleanItem = (said: string) => cleanName(said).replace(/^(?:the|a|an|some|any|our|my)\s+/i, '').replace(/^(?:啲|D|d|些|嗰啲|那些)/u, '').trim();
+// "buy buy ginger" (a word said twice, 2026-12-10): the verb isn't the thing.
+const cleanItem = (said: string) => cleanName(said).replace(/^(?:(?:buy|get|bought|got|purchase|purchased|pick\s+up|picked\s+up)\s+)+/i, '').replace(/^(?:the|a|an|some|any|our|my)\s+/i, '').replace(/^(?:啲|D|d|些|嗰啲|那些)/u, '').trim();
+
+/** "ginger carrot" → ginger and carrot, when each is something bought before and together they're not; else as said. */
+function knownRun(part: string): string[] {
+  const words = part.split(/\s+/);
+  if (words.length < 2 || findProduct(part)) return [part];
+  const out: string[] = [];
+  for (let i = 0; i < words.length;) {
+    let j = words.length;
+    while (j > i && !findProduct(words.slice(i, j).join(' '))) j--;
+    if (j === i) return [part];
+    out.push(words.slice(i, j).join(' '));
+    i = j;
+  }
+  return out;
+}
 
 /** Who's asking about something they named: a known thing, a shop, or (without Claude to ask) anything plainly bought. */
 interface Reading { ask: PurchaseAsk; known: boolean; unsure?: true }
@@ -484,7 +548,8 @@ function withItem(q: PurchaseQ, lang: Lang, said: string, p: Period | null, extr
   if (at && knownStore(at[2])) { item = at[1].trim(); store = at[2].trim(); }
   if (!item || item.length > 80) return null;
   // "beets and limes", 蒜頭同青檸: several things, unless it's one thing's name ("mac and cheese", 和牛).
-  const parts = findProduct(item) ? [item] : splitItems(item);
+  // "ginger carrot", said without a comma: known things one after another.
+  const parts = findProduct(item) ? [item] : splitItems(item).flatMap(knownRun);
   if (parts.length > 1 && parts.length <= MOST_ITEMS) {
     return { ask: { q, lang, item: parts[0], items: parts, period: p, ...extra, ...(store ? { store } : {}) }, known: parts.some((x) => !!findProduct(x)) };
   }

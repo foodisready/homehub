@@ -923,7 +923,7 @@ Ask by voice or in Chat about what you've bought, and HomeHub answers from the t
 
 Say when, or leave it out: "today", "yesterday", "this week", "last week", "this month", "last month", "this year", "in November", "on Saturday", "in the last 2 weeks", 今個月, 上個星期, 十一月, "tháng trước". Without one, a question about spending means this month, and the others mean everything saved so far.
 
-Ask about several things at once, such as "did we buy beets and limes last month?" or 上個月有冇買牛奶同蒜頭？, and each gets its own answer.
+Ask about several things at once, such as "did we buy beets and limes last month?" or 上個月有冇買牛奶同蒜頭？. Things bought on the same trip are said together, "Yes, you bought beets ($1.76) and limes ($1.78) on November 29 at Buford Highway Farmers Market.", then any not bought. Things you've bought before are recognised even without a comma between them ("ginger carrot").
 
 The answer says what it looked at: "No, garlic isn't on the one shopping trip saved in November." A trip typed in with only its total has no items, so HomeHub says when there were such trips it can't tell about. The more receipts you save, the more it can answer. In Chat with Claude, any other way of asking works too: Claude looks the answer up in your HomeHub, and never makes one up.
 

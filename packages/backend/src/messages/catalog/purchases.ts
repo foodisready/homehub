@@ -70,6 +70,27 @@ export const purchases = {
     zh: '有，{period}买过{item}{times}，最近一次是{last}。', vi: 'Có, {period} đã mua {item} {times}, lần gần nhất {last}.',
     params: ['item', 'times', 'period', 'last'],
   },
+  'purchases.bought_together': {
+    en: 'Yes, you bought {items:and} {when} at {store}.', yue: '有，{when}喺{store}買咗{items:list}。',
+    zh: '有，{when}在{store}买了{items:list}。', vi: 'Có, {when} đã mua {items:and} ở {store}.',
+    params: ['items', 'when', 'store'], note: 'Several things on one trip; items: purchases.item_price',
+  },
+  'purchases.bought_together_nostore': {
+    en: 'Yes, you bought {items:and} {when}.', yue: '有，{when}買咗{items:list}。', zh: '有，{when}买了{items:list}。', vi: 'Có, {when} đã mua {items:and}.',
+    params: ['items', 'when'],
+  },
+  'purchases.also_bought': {
+    en: 'And {items:and} {when} at {store}.', yue: '仲有{when}喺{store}買咗{items:list}。', zh: '还有{when}在{store}买了{items:list}。', vi: 'Và {items:and} {when} ở {store}.',
+    params: ['items', 'when', 'store'], note: 'After purchases.bought_together: another trip',
+  },
+  'purchases.also_bought_nostore': {
+    en: 'And {items:and} {when}.', yue: '仲有{when}買咗{items:list}。', zh: '还有{when}买了{items:list}。', vi: 'Và {items:and} {when}.',
+    params: ['items', 'when'],
+  },
+  'purchases.not_these': {
+    en: 'I don’t see {items} {period}.', yue: '{period}冇見到{items:list}。', zh: '{period}没看到{items:list}。', vi: '{period:cap} không thấy {items:and}.',
+    params: ['items', 'period'], note: 'After purchases.bought_together: the things not bought then',
+  },
   'purchases.not_bought': {
     en: 'No, {item} isn’t on any of the {trips} shopping trips saved {period}.', yue: '冇，{period}記低咗{trips}次買嘢，都冇{item}。',
     zh: '没有，{period}记录的{trips}次购物里都没有{item}。', vi: 'Không, {period} có {trips} lần đi chợ được lưu, không lần nào có {item}.',

@@ -116,14 +116,18 @@ describe('what was bought', () => {
   });
 
   it('several things in one question, each answered (beets and limes, 2026-12-10)', () => {
-    assert.equal(ask('Did we buy milk and garlic last month?'),
-      'Yes, you bought milk on November 29 at Kroger ($3.59). No, garlic isn’t on the one shopping trip saved last month.');
+    assert.equal(ask('Did we buy milk and garlic last month?'), 'Yes, you bought milk ($3.59) on November 29 at Kroger. I don’t see garlic last month.');
+    // Said together by trip; "buy buy" and "beef milk" without a comma, as typed on 2026-12-10.
+    assert.equal(ask('Did I buy buy beef milk, eggs and tofu last month'),
+      'Yes, you bought beef ($12.99), milk ($3.59) and eggs ($3.49) on November 29 at Kroger. I don’t see tofu last month.');
+    assert.equal(ask('did we get garlic and beef this year'), 'Yes, you bought beef ($12.99) on November 29 at Kroger. And garlic ($3.98) today at H Mart.');
+    assert.equal(ask('did we get tofu, limes and garlic last month'), 'No, tofu isn’t on the one shopping trip saved last month. No, limes isn’t on the one shopping trip saved last month. No, garlic isn’t on the one shopping trip saved last month.', 'none bought: each said');
     assert.equal(ask('when did we last buy beef, garlic and tofu'),
       'You last bought beef on November 29 at Kroger ($12.99). That’s 11 days ago. You last bought garlic today at H Mart ($3.98). I don’t see tofu on any shopping trip saved yet. One more had only a total, so I can’t tell for it.');
-    assert.equal(ask('上個月有冇買牛奶同蒜頭'), '有，11月29號喺Kroger（3.59蚊）買過牛奶。冇，上個月淨係記低咗一次買嘢，冇蒜頭。');
+    assert.equal(ask('上個月有冇買牛奶同蒜頭'), '有，11月29號喺Kroger買咗牛奶（3.59蚊）。上個月冇見到蒜頭。');
     assert.equal(ask('did we buy tofu and limes last month', true), null, 'none bought before: Claude reads it');
     assert.equal((pu.runPurchaseTool({ question: 'bought', items: ['beef', 'garlic'], from: '2026-11-01', to: '2026-11-30' }, 'en', TODAY) as { response: string }).response,
-      'Yes, you bought beef on November 29 at Kroger ($12.99). No, garlic isn’t on the one shopping trip saved in November.');
+      'Yes, you bought beef ($12.99) on November 29 at Kroger. I don’t see garlic in November.');
   });
 
   it('Claude’s tool: any wording, the same answers', () => {
