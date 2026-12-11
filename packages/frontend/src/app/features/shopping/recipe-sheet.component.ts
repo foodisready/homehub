@@ -49,7 +49,7 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
           <div class="scroll">
             <header class="hero">
               <div class="grab" (pointerdown)="dragStart($event)"><span></span></div>
-              <button type="button" class="x" (click)="close()" [attr.aria-label]="t('close')">✕</button>
+              <button type="button" class="x" (click)="close()" [attr.aria-label]="t('close')"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
               <div class="emoji" aria-hidden="true">{{ look().emoji }}</div>
               <h2 [attr.lang]="tag()">{{ name(v.names) }}</h2>
               <p class="others">{{ otherNames(v.names) }}</p>
@@ -129,7 +129,7 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
           @if (cooking()) {
             <section class="rc-cook" [attr.lang]="tag()" (pointerdown)="swipeStart($event)" (pointerup)="swipeEnd($event)" aria-live="polite">
               <div class="rc-top">
-                <button type="button" class="rc-round" (click)="cooking.set(false)" [attr.aria-label]="t('close')">✕</button>
+                <button type="button" class="rc-round" (click)="cooking.set(false)" [attr.aria-label]="t('close')"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
                 <div class="rc-dots" aria-hidden="true">@for (s of v.card.steps; track $index) { <span [class.on]="$index <= step()"></span> }</div>
                 <button type="button" class="rc-round" [class.on]="peek()" (click)="peek.set(!peek())" [attr.aria-label]="t('ingredientsPeek')" [attr.aria-pressed]="peek()">🥢</button>
                 <button type="button" class="rc-round" [class.on]="speaking()" (click)="readStep()" [attr.aria-label]="t('read')">🔊</button>
