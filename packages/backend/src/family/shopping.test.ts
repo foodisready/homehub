@@ -237,6 +237,17 @@ describe('shopping list', () => {
       assert.deepEqual(p.productHistory(id!), { trips: 2, lastDay: '2026-12-05', lastStore: 'Kroger' });
     });
 
+    it('knows a thing by another name for it: scallions are green onions', () => {
+      const a = receipt('2026-12-02', [{ name: 'Green onions', category: 'produce', priceCents: 99, product: { slug: 'green onion', yue: '蔥', zh: '葱', vi: 'hành lá', keepsDays: 7 } }]);
+      const id = a.items[0].productId;
+      assert.ok(id);
+      for (const said of ['scallion', 'Scallions', 'spring onions', 'green onion', '蔥']) assert.equal(p.findProduct(said)?.id, id, said);
+      assert.equal(p.findProduct('onion'), null, 'an onion isn’t a green onion');
+      assert.equal(p.findProduct('leek'), null);
+      const said = s.runShoppingCommand('How much did I pay for scallion?', 'user:1', 'en', true)?.response ?? '';
+      assert.match(said, /\$0\.99/, said);
+    });
+
     it('learns the list’s word for a thing, only when it was agreed bought', () => {
       s.addItems(['豉油', '腐乳'], 'user:1');
       const [soy, furu] = s.listItems();

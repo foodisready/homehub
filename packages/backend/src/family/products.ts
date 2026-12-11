@@ -93,13 +93,53 @@ export const unitOf = (v: unknown): Unit | null => (UNITS.includes(v as Unit) ? 
  */
 const NOT_A_THING = /^(?:savings?|discounts?|coupons?|promo(?:tion)?s?|member savings|instant savings|bag(?:s| fee)?|paper bags?|plastic bags?|bottle deposits?|deposits?|crv|fees?|tax|tips?|grocery|groceries|produce|meat|meats|deli|dairy|bakery|seafood|frozen|misc(?:ellaneous)?|general merchandise|household|health (?:and|&) beauty|other)$/i;
 
-/** The product a name is known by, if any. */
+/**
+ * Other names for the same thing, so asking "how much were scallions?" finds green onion though no receipt has
+ * said "scallion" yet. Only names that are truly the same thing; leek isn't green onion, yam isn't sweet potato.
+ */
+const SAME_THING: readonly (readonly string[])[] = [
+  ['green onion', 'scallion', 'spring onion'],
+  ['cilantro', 'coriander', 'coriander leaf', 'chinese parsley'],
+  ['eggplant', 'aubergine'],
+  ['zucchini', 'courgette'],
+  ['bok choy', 'bok choi', 'pak choi', 'pak choy'],
+  ['chickpea', 'garbanzo', 'garbanzo bean'],
+  ['bell pepper', 'capsicum', 'sweet pepper'],
+  ['shrimp', 'prawn'],
+  ['ground beef', 'minced beef', 'beef mince'],
+  ['ground pork', 'minced pork', 'pork mince'],
+  ['snow pea', 'mangetout'],
+  ['arugula', 'rocket'],
+  ['napa cabbage', 'chinese cabbage', 'wombok'],
+  ['daikon', 'white radish', 'daikon radish'],
+  ['gai lan', 'chinese broccoli', 'kai lan'],
+  ['choy sum', 'yu choy', 'yu choy sum'],
+  ['cornstarch', 'corn starch', 'cornflour'],
+  ['powdered sugar', 'icing sugar', 'confectioners sugar'],
+];
+let sameThing: Map<string, string[]> | null = null;
+/** The other names for what this name (as a key) is, as keys. */
+function otherNames(key: string): string[] {
+  if (!sameThing) {
+    sameThing = new Map();
+    for (const group of SAME_THING) {
+      const keys = group.map(sameKey);
+      for (const k of keys) sameThing.set(k, keys.filter((o) => o !== k));
+    }
+  }
+  return sameThing.get(key) ?? [];
+}
+
+/** The product a name is known by, if any; or, when none, by another name for the same thing. */
 export function findProduct(name: string): Product | null {
   const key = sameKey(name);
   if (!key) return null;
-  const row = getDb().prepare(`SELECT p.* FROM shopping_product_names n JOIN shopping_products p ON p.id = n.product_id WHERE n.name_key = ?`)
-    .get(key) as ProductRow | undefined;
-  return row ? toProduct(row) : null;
+  const find = getDb().prepare(`SELECT p.* FROM shopping_product_names n JOIN shopping_products p ON p.id = n.product_id WHERE n.name_key = ?`);
+  for (const k of [key, ...otherNames(key)]) {
+    const row = find.get(k) as ProductRow | undefined;
+    if (row) return toProduct(row);
+  }
+  return null;
 }
 
 export function getProduct(id: number): Product | null {
