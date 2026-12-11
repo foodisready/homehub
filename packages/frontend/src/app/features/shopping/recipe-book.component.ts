@@ -2,13 +2,14 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject
 import { HttpClient } from '@angular/common/http';
 import { SocketService } from '../../core/socket/socket.service';
 import { RecipeSheetComponent } from './recipe-sheet.component';
+import { RecipeEditorComponent } from './recipe-editor.component';
 import {
   RECIPE_LANGS, dishLook, duration, recipeOrder, recipeScore, storedRecipeLang, ui,
   type RecipeLang, type RecipeSummary, type UiWord,
 } from './recipe-logic';
 
-type Kind = 'all' | RecipeSummary['cuisine'];
-const KINDS: Kind[] = ['all', 'chinese', 'vietnamese', 'american'];
+type Kind = 'all' | 'family' | RecipeSummary['cuisine'];
+const KINDS: Kind[] = ['all', 'family', 'chinese', 'vietnamese', 'american'];
 
 /**
  * The whole recipe book, on the Shopping page's Recipes tab: every dish HomeHub knows, found by any name or
@@ -18,7 +19,7 @@ const KINDS: Kind[] = ['all', 'chinese', 'vietnamese', 'american'];
 @Component({
   selector: 'app-recipe-book',
   standalone: true,
-  imports: [RecipeSheetComponent],
+  imports: [RecipeSheetComponent, RecipeEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
@@ -46,20 +47,26 @@ const KINDS: Kind[] = ['all', 'chinese', 'vietnamese', 'american'];
       <input class="find" type="search" [value]="typed()" (input)="typed.set($any($event.target).value)" [placeholder]="t('search')" [attr.aria-label]="t('recipes')" enterkeyhint="search" />
       <div class="kinds" role="group" [attr.aria-label]="t('recipes')">
         @for (k of kinds; track k) {
-          <button type="button" [attr.aria-pressed]="kind() === k" (click)="kind.set(k)">{{ t(k) }}</button>
+          @if (k !== 'family' || hasOwn()) {
+            <button type="button" [attr.aria-pressed]="kind() === k" (click)="kind.set(k)">{{ k === 'family' ? '♥ ' + t(k) : t(k) }}</button>
+          }
         }
       </div>
       @if (recipes() === null) {
         <p class="loading">…</p>
-      } @else if (!shown().length) {
+      } @else if (!shown().length && typed().trim()) {
         <p class="none">{{ t('noMatch') }}</p>
       } @else {
         <ul class="grid">
+          @if (!typed().trim() && (kind() === 'all' || kind() === 'family')) {
+            <li><button type="button" class="add-tile" (click)="editing.set({ id: null })"><span aria-hidden="true">👵🏻</span><b>{{ t('addRecipe') }}</b></button></li>
+          }
           @for (r of shown(); track r.id) {
             @let look = lookOf(r);
             <li>
               <button type="button" class="card" (click)="open.set(r.id)" [style.--from]="look.from" [style.--to]="look.to">
                 <span class="pic"><span aria-hidden="true">{{ look.emoji }}</span>
+                  @if (r.own) { <span class="ownlabel">♥ {{ r.own.label || t('familyRecipe') }}</span> }
                   @if (r.of) {
                     <span class="badge" [class.full]="r.have === r.of" [class.soon]="r.useSoon && r.have < r.of" [attr.aria-label]="t('have', { n: r.have, of: r.of })">
                       {{ r.useSoon ? '⏳ ' : r.have === r.of ? '✓ ' : '' }}{{ r.have }}/{{ r.of }}</span>
@@ -76,7 +83,10 @@ const KINDS: Kind[] = ['all', 'chinese', 'vietnamese', 'american'];
         </ul>
       }
     </div>
-    <app-recipe-sheet [recipeId]="open()" (closed)="closed()" />
+    <app-recipe-sheet [recipeId]="open()" [canEdit]="canEdit(open())" (closed)="closed()" (edit)="editing.set({ id: $event })" />
+    @if (editing(); as e) {
+      <app-recipe-editor [recipeId]="e.id" [canRead]="canRead()" (closed)="editing.set(null)" (saved)="saved($event)" />
+    }
   `,
 })
 export class RecipeBookComponent implements OnInit, OnDestroy {
@@ -88,10 +98,16 @@ export class RecipeBookComponent implements OnInit, OnDestroy {
   readonly typed = signal('');
   readonly kind = signal<Kind>('all');
   readonly open = signal<string | null>(null);
+  /** The family recipe being added (id null) or changed. */
+  readonly editing = signal<{ id: string | null } | null>(null);
+  readonly canRead = signal(false);
+  private me: number | null = null;
+  private admin = false;
+  readonly hasOwn = computed(() => (this.recipes() ?? []).some((r) => r.own));
   readonly lang = signal<RecipeLang>(storedRecipeLang());
   readonly tag = computed(() => RECIPE_LANGS.find((l) => l.id === this.lang())!.tag);
   readonly shown = computed(() => (this.recipes() ?? [])
-    .filter((r) => this.kind() === 'all' || r.cuisine === this.kind())
+    .filter((r) => this.kind() === 'all' || (this.kind() === 'family' ? !!r.own : r.cuisine === this.kind()))
     .map((r) => ({ r, score: recipeScore(r, this.typed()) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || recipeOrder(a.r, b.r))
@@ -106,7 +122,25 @@ export class RecipeBookComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void { this.offs.forEach((off) => off()); }
 
   private load(): void {
-    this.http.get<{ recipes: RecipeSummary[] }>('/api/shopping/recipes').subscribe({ next: (r) => this.recipes.set(r.recipes), error: () => this.recipes.set(this.recipes() ?? []) });
+    this.http.get<{ recipes: RecipeSummary[]; canRead: boolean; me: number; admin: boolean }>('/api/shopping/recipes').subscribe({
+      next: (r) => { this.recipes.set(r.recipes); this.canRead.set(r.canRead); this.me = r.me; this.admin = r.admin; },
+      error: () => this.recipes.set(this.recipes() ?? []),
+    });
+  }
+
+  /** A family recipe this person may change: their own, or any for an administrator. */
+  canEdit(id: string | null): boolean {
+    const r = id ? (this.recipes() ?? []).find((x) => x.id === id) : null;
+    return !!r?.own && (this.admin || (r.own.addedBy !== null && r.own.addedBy === this.me));
+  }
+
+  /** Kept: shown at once; deleted: the card closes. */
+  saved(id: string | null): void {
+    this.editing.set(null);
+    this.open.set(null);
+    this.lang.set(storedRecipeLang());
+    this.load();
+    if (id) setTimeout(() => this.open.set(id), 450);
   }
 
   /** The card closed: its language may have changed, and what's on the list. */

@@ -51,7 +51,7 @@ describe('recipe card', () => {
   });
 
   it('finds a recipe by any name or ingredient, Vietnamese without its marks', () => {
-    const pho: RecipeSummary = { id: 'pho-bo', names: { en: 'Beef pho', yue: '越南牛肉河', zh: '越南牛肉粉', vi: 'Phở bò' }, cuisine: 'vietnamese', minutes: 200, have: 1, of: 4, useSoon: false, words: ['Beef brisket', '牛腩', '牛腩', 'Nạm bò'] };
+    const pho: RecipeSummary = { id: 'pho-bo', names: { en: 'Beef pho', yue: '越南牛肉河', zh: '越南牛肉粉', vi: 'Phở bò' }, cuisine: 'vietnamese', minutes: 200, have: 1, of: 4, useSoon: false, words: ['Beef brisket', '牛腩', '牛腩', 'Nạm bò'], own: null };
     assert.equal(searchKey('Gà Đồng'), 'ga dong');
     for (const q of ['pho', 'PHỞ', 'pho bo', '牛肉', '牛腩', 'brisket', 'nam bo', '']) assert.ok(recipeMatches(pho, q), q);
     assert.ok(!recipeMatches(pho, 'chicken'));
@@ -66,8 +66,9 @@ describe('recipe card', () => {
 
   it('puts first what needs using, then what you have most of, then the quickest', () => {
     const r = (id: string, have: number, of: number, minutes: number, useSoon = false): RecipeSummary =>
-      ({ id, names: { en: id, yue: id, zh: id, vi: id }, cuisine: 'chinese', minutes, have, of, useSoon, words: [] });
-    const sorted = [r('a', 1, 4, 10), r('b', 3, 3, 40), r('c', 3, 3, 20), r('d', 0, 2, 5, true)].sort(recipeOrder).map((x) => x.id);
-    assert.deepEqual(sorted, ['d', 'c', 'b', 'a']);
+      ({ id, names: { en: id, yue: id, zh: id, vi: id }, cuisine: 'chinese', minutes, have, of, useSoon, words: [], own: null });
+    const mine = { ...r('mine', 0, 0, 90), own: { label: 'Grandma’s', addedBy: 1 } };
+    const sorted = [r('a', 1, 4, 10), r('b', 3, 3, 40), mine, r('c', 3, 3, 20), r('d', 0, 2, 5, true)].sort(recipeOrder).map((x) => x.id);
+    assert.deepEqual(sorted, ['mine', 'd', 'c', 'b', 'a'], 'the family’s own first');
   });
 });

@@ -58,6 +58,47 @@ const UI = {
   readyNow: { en: 'You have what it needs', yue: '材料齊', zh: '材料齐', vi: 'Đủ nguyên liệu' },
   noMatch: { en: 'No recipe has that.', yue: '冇食譜有呢樣。', zh: '没有食谱有这个。', vi: 'Không có món nào như vậy.' },
   recipes: { en: 'Recipes', yue: '食譜', zh: '食谱', vi: 'Công thức' },
+  family: { en: 'Family', yue: '屋企', zh: '家传', vi: 'Nhà làm' },
+  other: { en: 'Other', yue: '其他', zh: '其他', vi: 'Khác' },
+  familyRecipe: { en: 'Family recipe', yue: '屋企食譜', zh: '家传食谱', vi: 'Món nhà làm' },
+  addRecipe: { en: 'Add a family recipe', yue: '加屋企食譜', zh: '添加家传食谱', vi: 'Thêm món nhà làm' },
+  editRecipe: { en: 'Change the recipe', yue: '改食譜', zh: '修改食谱', vi: 'Sửa công thức' },
+  edit: { en: 'Edit', yue: '修改', zh: '修改', vi: 'Sửa' },
+  writtenIn: { en: 'Written in', yue: '用咩語言寫', zh: '用什么语言写', vi: 'Viết bằng' },
+  fromPhoto: { en: 'From a photo', yue: '影相', zh: '拍照', vi: 'Từ ảnh chụp' },
+  fromPhotoSub: { en: 'A recipe card, a cookbook page or a message', yue: '食譜卡、食譜書或者訊息', zh: '食谱卡、菜谱书或消息', vi: 'Thẻ công thức, trang sách hoặc tin nhắn' },
+  typeIt: { en: 'Type or paste it', yue: '打字或者貼上', zh: '输入或粘贴', vi: 'Gõ hoặc dán vào' },
+  typeItSub: { en: 'Any way, in any language', yue: '點寫都得，咩語言都得', zh: '怎么写都行，任何语言', vi: 'Viết sao cũng được, tiếng nào cũng được' },
+  fillIn: { en: 'Fill it in yourself', yue: '自己填', zh: '自己填写', vi: 'Tự điền' },
+  fillInSub: { en: 'Name, ingredients, steps', yue: '餸名、材料、做法', zh: '菜名、材料、做法', vi: 'Tên món, nguyên liệu, cách làm' },
+  needsClaude: { en: 'Needs Claude: Settings → AI', yue: '要用Claude：設定 → AI', zh: '需要Claude：设置 → AI', vi: 'Cần Claude: Cài đặt → AI' },
+  addPhoto: { en: '📷 Take or choose a photo', yue: '📷 影相或者揀相', zh: '📷 拍照或选照片', vi: '📷 Chụp hoặc chọn ảnh' },
+  addAnother: { en: '+ Another photo', yue: '+ 再加一張', zh: '+ 再加一张', vi: '+ Thêm ảnh' },
+  readIt: { en: 'Read the recipe', yue: '讀食譜', zh: '读取食谱', vi: 'Đọc công thức' },
+  reading: { en: 'Reading the recipe…', yue: '讀緊食譜…', zh: '正在读取食谱…', vi: 'Đang đọc công thức…' },
+  pasteHere: { en: 'Type or paste the recipe here, any way you like', yue: '喺度打或者貼上食譜，點寫都得', zh: '在这里输入或粘贴食谱，怎么写都行', vi: 'Gõ hoặc dán công thức vào đây, viết sao cũng được' },
+  dishName: { en: 'Name of the dish', yue: '餸名', zh: '菜名', vi: 'Tên món' },
+  whose: { en: 'Whose recipe? (Grandma’s, Mom’s)', yue: '邊個嘅食譜？（婆婆、媽媽）', zh: '谁的食谱？（外婆、妈妈）', vi: 'Công thức của ai? (Bà, Mẹ)' },
+  kind: { en: 'Kind', yue: '菜式', zh: '菜系', vi: 'Loại món' },
+  prepLabel: { en: 'Prep, min', yue: '準備（分鐘）', zh: '准备（分钟）', vi: 'Sơ chế (phút)' },
+  cookLabel: { en: 'Cooking, min', yue: '煮（分鐘）', zh: '烹饪（分钟）', vi: 'Nấu (phút)' },
+  servesLabel: { en: 'Serves', yue: '幾多人食', zh: '几人份', vi: 'Số người ăn' },
+  ingredientName: { en: 'Ingredient', yue: '材料', zh: '材料', vi: 'Nguyên liệu' },
+  amount: { en: 'How much', yue: '份量', zh: '用量', vi: 'Lượng' },
+  addIngredient: { en: '+ Ingredient', yue: '+ 材料', zh: '+ 材料', vi: '+ Nguyên liệu' },
+  addStep: { en: '+ Step', yue: '+ 步驟', zh: '+ 步骤', vi: '+ Bước' },
+  timerMin: { en: 'Timer, min', yue: '計時（分鐘）', zh: '计时（分钟）', vi: 'Hẹn giờ (phút)' },
+  pantryShort: { en: 'Always home', yue: '屋企常備', zh: '家里常备', vi: 'Có sẵn' },
+  tipLabel: { en: 'Tip (if any)', yue: '貼士（如果有）', zh: '小贴士（如果有）', vi: 'Mẹo (nếu có)' },
+  original: { en: 'As first written', yue: '原本點寫', zh: '原文', vi: 'Bản gốc' },
+  save: { en: 'Save', yue: '儲存', zh: '保存', vi: 'Lưu' },
+  saving: { en: 'Saving, and writing it in the other languages…', yue: '儲存緊，同埋寫成其他語言…', zh: '正在保存，并翻译成其他语言…', vi: 'Đang lưu và viết sang các tiếng khác…' },
+  savingPlain: { en: 'Saving…', yue: '儲存緊…', zh: '正在保存…', vi: 'Đang lưu…' },
+  cancel: { en: 'Cancel', yue: '取消', zh: '取消', vi: 'Hủy' },
+  delete: { en: 'Delete', yue: '刪除', zh: '删除', vi: 'Xóa' },
+  deleteSure: { en: 'Delete this recipe? Nobody at home will see it any more.', yue: '真係要刪除呢個食譜？屋企人都會睇唔到。', zh: '确定删除这个食谱？家人都会看不到。', vi: 'Xóa công thức này? Cả nhà sẽ không thấy nữa.' },
+  checkIt: { en: 'Check it, then save: Claude can misread a handwritten amount.', yue: '睇清楚先儲存：手寫嘅份量，Claude可能讀錯。', zh: '请检查后再保存：手写的用量Claude可能会读错。', vi: 'Kiểm tra rồi lưu: Claude có thể đọc nhầm lượng viết tay.' },
+  privacy: { en: 'The photo or text goes to Claude to be read and isn’t kept there. The recipe stays on your HomeHub, for your home only.', yue: '相或者文字會交俾Claude讀，Claude唔會保留。食譜只會留喺你部HomeHub，只係屋企人睇到。', zh: '照片或文字会交给Claude读取，Claude不会保留。食谱只保存在你的HomeHub上，只有家人能看到。', vi: 'Ảnh hoặc chữ được gửi cho Claude đọc và không được giữ lại. Công thức chỉ lưu trên HomeHub của bạn, chỉ người trong nhà thấy.' },
 } as const satisfies Record<string, Words>;
 
 export type UiWord = keyof typeof UI;
@@ -84,7 +125,7 @@ export function clock(ms: number): string {
 
 export interface DishLook { emoji: string; from: string; to: string }
 
-export type Cuisine = 'chinese' | 'vietnamese' | 'american';
+export type Cuisine = 'chinese' | 'vietnamese' | 'american' | 'other';
 
 /** A dish's picture, from what it is (soup, fish, noodles…), and its colours, from where it's from. */
 export function dishLook(id: string, en: string, cuisine: Cuisine = 'chinese'): DishLook {
@@ -115,6 +156,8 @@ export function dishLook(id: string, en: string, cuisine: Cuisine = 'chinese'): 
     : /cheese/.test(n) ? '🧀'
     : '🍽️';
   // Vietnamese dishes in fresh herb greens, American in warm blues, Chinese home cooking in red and gold.
+  // A family recipe from elsewhere: plum and rose.
+  if (cuisine === 'other') return { emoji, from: '#4c1d95', to: '#db2777' };
   return cuisine === 'vietnamese' ? { emoji, from: '#14532d', to: '#65a30d' }
     : cuisine === 'american' ? { emoji, from: '#1e3a8a', to: '#c2410c' }
     : { emoji, from: '#7f1d1d', to: '#d97706' };
@@ -126,12 +169,12 @@ export function watchUrl(names: Words, lang: RecipeLang): string {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
 }
 
-export type HaveState = 'kitchen' | 'list' | 'pantry' | 'need';
+export type HaveState = 'kitchen' | 'list' | 'pantry' | 'need' | 'plain';
 export interface HaveLike { have: HaveState; optional?: boolean }
 
 /** Of the things to buy for it (not the pantry, not the optional), how many are home, and how many needed. */
 export function haveCount(items: readonly HaveLike[]): { have: number; of: number } {
-  const counted = items.filter((i) => i.have !== 'pantry' && !i.optional);
+  const counted = items.filter((i) => i.have !== 'pantry' && i.have !== 'plain' && !i.optional);
   return { have: counted.filter((i) => i.have === 'kitchen').length, of: counted.length };
 }
 
@@ -164,6 +207,8 @@ export function searchKey(s: string): string {
 export interface RecipeSummary {
   id: string; names: Words; cuisine: Cuisine; minutes: number;
   have: number; of: number; useSoon: boolean; words: string[];
+  /** A family recipe: its label ("Grandma’s"), and who added it. */
+  own: { label: string | null; addedBy: number | null } | null;
 }
 
 /** Lower case, spaces tidied; with its Vietnamese marks, unlike searchKey. */
@@ -189,8 +234,8 @@ export function recipeScore(r: RecipeSummary, typed: string): number {
 
 export const recipeMatches = (r: RecipeSummary, typed: string): boolean => recipeScore(r, typed) > 0;
 
-/** Best first: something needing using soon, then the most of it home, then quickest. */
+/** Best first: the family's own, then something needing using soon, then the most of it home, then quickest. */
 export function recipeOrder(a: RecipeSummary, b: RecipeSummary): number {
   const share = (r: RecipeSummary) => (r.of ? r.have / r.of : 0);
-  return Number(b.useSoon) - Number(a.useSoon) || share(b) - share(a) || a.minutes - b.minutes;
+  return Number(!!b.own) - Number(!!a.own) || Number(b.useSoon) - Number(a.useSoon) || share(b) - share(a) || a.minutes - b.minutes;
 }

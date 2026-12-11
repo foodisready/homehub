@@ -59,7 +59,8 @@ interface Idea {
           @for (d of ideas(); track d.id) {
             <li>
               <button type="button" class="dish" (click)="openRecipe.set(d.id)" [attr.aria-label]="'Recipe for ' + d.en">{{ d.en }} <span class="other" lang="zh-Hant">· {{ d.yue }}</span> <span class="other" lang="vi">· {{ d.vi }}</span>
-                @if (d.favourite) { <span class="fav" [title]="'Made ' + d.made + ' times lately'"> ♥ family favourite</span> }
+                @if (d.id.startsWith('own-')) { <span class="fav"> ♥ family recipe</span> }
+                @else if (d.favourite) { <span class="fav" [title]="'Made ' + d.made + ' times lately'"> ♥ family favourite</span> }
                 <span class="recipe" aria-hidden="true">📖 Recipe</span></button>
               <span class="uses">Uses
                 @for (u of d.uses; track u.productId; let last = $last) {

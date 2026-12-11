@@ -926,4 +926,21 @@ function migrate(db: Database.Database): void {
       UNIQUE (recipe_id, day)
     );
   `);
+  // The household's own recipes (family/recipes/own.ts): names and card as JSON in the four languages, written in
+  // source_lang; original is the recipe as it was written or read from a photo. version: the card's format.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS household_recipes (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      label       TEXT,
+      added_by    INTEGER,
+      source_lang TEXT    NOT NULL,
+      original    TEXT,
+      cuisine     TEXT    NOT NULL,
+      names       TEXT    NOT NULL,
+      card        TEXT    NOT NULL,
+      version     INTEGER NOT NULL DEFAULT 1,
+      created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+      updated_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
 }

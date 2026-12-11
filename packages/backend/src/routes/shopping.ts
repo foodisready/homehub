@@ -8,8 +8,10 @@ import { getProduct, listProducts, mergeProducts, productHistory, updateProduct,
 import { flagLines, listEstimate, priceSummary } from '../family/prices';
 import { boughtRecently, dueProducts, productRhythm, runningOut, setRemind, snooze } from '../family/restock';
 import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
-import { dinnerIdeas, madeToday, markMade, unmarkMade, RECIPES } from '../family/dinner';
+import { allRecipes, dinnerIdeas, madeToday, markMade, unmarkMade } from '../family/dinner';
 import { recipeList, recipeView } from '../family/recipes';
+import { emitShopping } from '../socket';
+import { canReadRecipes, deleteOwn, draftOf, LANGS, ownRecipe, readOwnRecipe, RecipeError, saveOwn, type Lang, type Who } from '../family/recipes/own';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 import { dayKey } from '../family/checkin';
 
@@ -30,7 +32,7 @@ const bad = (res: Response, err: unknown) => {
 /** An item with why HomeHub added it in words: "for Beef pho", "running low". */
 function withReason<T extends { addedFor: string | null }>(i: T): T & { reason: string | null } {
   const f = i.addedFor;
-  const dish = f?.startsWith('dinner:') ? RECIPES.find((r) => r.id === f.slice(7)) : undefined;
+  const dish = f?.startsWith('dinner:') ? allRecipes().find((r) => r.id === f.slice(7)) : undefined;
   return { ...i, reason: dish ? `for ${dish.en}` : f === 'low' ? 'running low' : null };
 }
 
@@ -62,7 +64,7 @@ shoppingRouter.post('/items', (req: Request, res: Response) => {
   try {
     // dish: a dinner idea's id, when its Add to list adds what it needs; low: added as running low.
     const { names, text, dish, low } = req.body as { names?: unknown; text?: unknown; dish?: unknown; low?: unknown };
-    if (dish !== undefined && (typeof dish !== 'string' || !RECIPES.some((r) => r.id === dish))) {
+    if (dish !== undefined && (typeof dish !== 'string' || !allRecipes().some((r) => r.id === dish))) {
       return res.status(400).json({ error: 'That dish isn’t known.', code: 'VALIDATION_ERROR' });
     }
     const addedFor = typeof dish === 'string' ? `dinner:${dish}` : low === true ? 'low' : null;
@@ -184,8 +186,55 @@ shoppingRouter.post('/dinner/:recipeId/made', (req: Request, res: Response) => {
   try { res.json({ id: markMade(String(req.params['recipeId']), Number(req.user!.sub)) }); } catch (err) { bad(res, err); }
 });
 
-// GET /api/shopping/recipes: the whole recipe book, with what the household has for each (family/recipes).
-shoppingRouter.get('/recipes', (_req: Request, res: Response) => { res.json({ recipes: recipeList() }); });
+// GET /api/shopping/recipes: the whole recipe book, the family's own first, with what the household has for each
+// (family/recipes). canRead: Claude can read and translate a family recipe; me and admin: whose recipes this person
+// may change (their own, or all for an administrator).
+shoppingRouter.get('/recipes', (req: Request, res: Response) => {
+  res.json({ recipes: recipeList(), canRead: canReadRecipes(), me: Number(req.user!.sub), admin: req.user!.role === 'admin' });
+});
+
+/** A family recipe's error, as said to the person. */
+function recipeBad(res: Response, err: unknown): void {
+  if (err instanceof ReceiptError && err.reason === 'bad_photo') { res.status(400).json({ error: err.message, code: 'BAD_PHOTO' }); return; }
+  if (!(err instanceof RecipeError)) throw err;
+  const status = { bad: 400, not_found: 404, not_yours: 403, no_claude: 409, over_limit: 429, too_many: 429, not_recipe: 422, failed: 502, full: 409 }[err.reason];
+  res.status(status).json({ error: err.message, code: err.reason.toUpperCase() });
+}
+const whoIs = (req: Request): Who => ({ userId: Number(req.user!.sub) || null, admin: req.user!.role === 'admin' });
+
+// POST /api/shopping/recipes/read { lang, text?, photos? }: a family recipe read by Claude into a draft in lang, to
+// check before it's kept. Photos as for a receipt; they aren't kept.
+shoppingRouter.post('/recipes/read', async (req: Request, res: Response) => {
+  try {
+    const b = (req.body ?? {}) as { lang?: unknown; text?: unknown; photos?: unknown };
+    const lang = LANGS.includes(b.lang as Lang) ? (b.lang as Lang) : 'en';
+    const photos = Array.isArray(b.photos) && b.photos.length ? checkPhotos(b.photos) : [];
+    res.json({ draft: await readOwnRecipe({ text: typeof b.text === 'string' ? b.text : null, photos }, lang, who(req)) });
+  } catch (err) { recipeBad(res, err); }
+});
+
+// POST /api/shopping/recipes { draft }: keeps a family recipe, in four languages with Claude. → { id: 'own-N' }.
+shoppingRouter.post('/recipes', async (req: Request, res: Response) => {
+  try { const id = await saveOwn((req.body as { draft?: unknown })?.draft, whoIs(req)); emitShopping(); res.json({ id }); } catch (err) { recipeBad(res, err); }
+});
+
+// GET /api/shopping/recipes/:id/draft?lang=: a family recipe as written in one language, to change it.
+shoppingRouter.get('/recipes/:id/draft', (req: Request, res: Response) => {
+  const o = ownRecipe(String(req.params['id']));
+  if (!o) { res.status(404).json({ error: 'That recipe isn’t here any more.', code: 'NOT_FOUND' }); return; }
+  const lang = LANGS.includes(req.query['lang'] as Lang) ? (req.query['lang'] as Lang) : o.sourceLang;
+  res.json({ draft: draftOf(o, lang) });
+});
+
+// PUT /api/shopping/recipes/:id { draft }: changes a family recipe (whoever added it, or an administrator).
+shoppingRouter.put('/recipes/:id', async (req: Request, res: Response) => {
+  try { const id = await saveOwn((req.body as { draft?: unknown })?.draft, whoIs(req), String(req.params['id'])); emitShopping(); res.json({ id }); } catch (err) { recipeBad(res, err); }
+});
+
+// DELETE /api/shopping/recipes/:id: deletes a family recipe (whoever added it, or an administrator).
+shoppingRouter.delete('/recipes/:id', (req: Request, res: Response) => {
+  try { deleteOwn(String(req.params['id']), whoIs(req)); emitShopping(); res.json({ ok: true }); } catch (err) { recipeBad(res, err); }
+});
 
 // GET /api/shopping/dinner/:recipeId/recipe: how to make a dish, in four languages, with what the household has for
 // it (family/recipes). 404 for a dish with no recipe.

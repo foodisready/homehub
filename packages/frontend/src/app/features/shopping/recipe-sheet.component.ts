@@ -16,6 +16,7 @@ interface RecipeView {
   card: { serves: number; prepMin: number; cookMin: number; steps: Step[]; tip?: Words };
   ingredients: Ingredient[];
   wikibooks: { title: string; url: string } | null;
+  own: { label: string | null; addedBy: number | null; sourceLang: string; original: string | null } | null;
   madeToday: number | null;
 }
 
@@ -57,7 +58,8 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
               <div class="pills">
                 <span class="pill">⏱ {{ dur(v.card.prepMin + v.card.cookMin) }}</span>
                 <span class="pill">👥 {{ t('serves', { n: v.card.serves }) }}</span>
-                @if (favourite()) { <span class="pill fav">♥ {{ t('favourite') }}</span> }
+                @if (v.own) { <span class="pill fav">♥ {{ v.own.label || t('familyRecipe') }}</span> }
+                @else if (favourite()) { <span class="pill fav">♥ {{ t('favourite') }}</span> }
               </div>
             </header>
             <div class="body" [attr.lang]="tag()">
@@ -67,6 +69,7 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
                 }
               </div>
 
+              @if (have().of) {
               <div class="have">
                 <div class="ring" [style.--p]="have().of ? (have().have / have().of) * 100 : 100"><span>{{ have().have }}/{{ have().of }}</span></div>
                 <div class="have-text">
@@ -76,6 +79,7 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
                 @if (added()) { <span class="add done" role="status">✓ {{ t('added') }}</span> }
                 @else if (toBuy().length) { <button type="button" class="add" (click)="addMissing()" [disabled]="busy()">+ {{ t('addMissing', { n: toBuy().length }) }}</button> }
               </div>
+              }
 
               <h3>{{ t('ingredients') }}</h3>
               <ul class="ings">
@@ -112,7 +116,11 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
               @if (v.card.tip; as tip) {
                 <div class="tip"><b>💡 {{ t('tip') }}</b><p>{{ tip[lang()] }}</p></div>
               }
+              @if (v.own?.original; as orig) {
+                <details class="orig"><summary>{{ t('original') }}</summary><pre>{{ orig }}</pre></details>
+              }
               <div class="links">
+                @if (canEdit()) { <button type="button" class="editbtn" (click)="edit.emit(v.id)">✎ {{ t('edit') }}</button> }
                 <a [href]="watch()" target="_blank" rel="noopener">▶ {{ t('watch') }} ↗</a>
                 @if (v.wikibooks; as w) { <a [href]="w.url" target="_blank" rel="noopener" lang="en">📖 {{ t('wikibooks') }} ↗</a> }
               </div>
@@ -189,6 +197,9 @@ export class RecipeSheetComponent implements OnDestroy {
   /** The dish to show; null when closed. */
   readonly recipeId = input<string | null>(null);
   readonly favourite = input(false);
+  /** A family recipe this person may change: Edit, which the parent opens. */
+  readonly canEdit = input(false);
+  readonly edit = output<string>();
   readonly closed = output<void>();
   /** "We made it" (or undone) from the card: the id of today's, or null. */
   readonly madeChange = output<{ id: string; madeToday: number | null }>();
@@ -246,18 +257,19 @@ export class RecipeSheetComponent implements OnDestroy {
   t(word: UiWord, values: Record<string, string | number> = {}): string { return ui(word, this.lang(), values); }
   dur(min: number): string { return duration(min, this.lang()); }
   name(n: Words): string { return n[this.lang()]; }
-  otherNames(n: Words): string { return RECIPE_LANGS.filter((l) => l.id !== this.lang()).map((l) => n[l.id]).filter((x, i, all) => all.indexOf(x) === i).join(' · '); }
+  otherNames(n: Words): string { return RECIPE_LANGS.filter((l) => l.id !== this.lang()).map((l) => n[l.id]).filter((x, i, all) => x !== n[this.lang()] && all.indexOf(x) === i).join(' · '); }
 
   setLang(l: RecipeLang): void { this.lang.set(l); store(LANG_KEY, l); this.sayNote.set(''); }
 
   stateClass(i: Ingredient): string {
-    if (i.have === 'need' && i.optional) return 'extra';
+    if ((i.have === 'need' && i.optional) || i.have === 'plain') return 'extra';
     return i.have === 'kitchen' && i.daysLeft !== null && i.daysLeft <= 2 ? 'soon' : i.have;
   }
 
   stateText(i: Ingredient): string {
     if (i.have === 'kitchen') return i.daysLeft !== null && i.daysLeft <= 2 ? `${this.t('useSoon')}` : this.t('kitchen');
     if (i.have === 'list') return this.t('list');
+    if (i.have === 'plain') return '';
     return i.optional ? '' : this.t('need');
   }
 
@@ -273,6 +285,8 @@ export class RecipeSheetComponent implements OnDestroy {
       this.step.set(0);
     }
     this.error.set('');
+    // In the language last chosen, here or in the editor.
+    this.lang.set(startLang(stored(LANG_KEY), typeof navigator === 'undefined' ? [] : navigator.languages ?? []));
     this.load(id);
     this.shown.set(true);
     document.body.style.overflow = 'hidden';

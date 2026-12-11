@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNext
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { CATEGORY_NAME, money, moneyInput, parseMoney, photoSize, receiptCheck, today, type Category } from './shopping-logic';
+import { CATEGORY_NAME, money, moneyInput, parseMoney, receiptCheck, today, type Category } from './shopping-logic';
+import { shrink, type Photo } from './photo';
 import { CloseXComponent } from '../../shared/close-x.component';
 
 export interface ShoppingItem {
@@ -25,37 +26,11 @@ interface Draft {
   items: { name: string; priceCents: number; quantity: number | null; category: Category; listItemId: number | null; product: ProductHint | null; unit: string | null; priceFlag?: { dir: 'up' | 'down'; pct: number } | null }[];
   bought: number[];
 }
-interface Photo { url: string; data: string; type: string; bytes: number }
 
 type Step = 'choose' | 'typed' | 'photos' | 'reading' | 'review';
 
 const MAX_PHOTOS = 4;
 
-/** A photo as sent: no bigger than Claude reads it, as JPEG, well under the upload limit. */
-async function shrink(file: File): Promise<Photo> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.decoding = 'async';
-    img.src = url;
-    await img.decode();
-    let { width, height } = photoSize(img.naturalWidth, img.naturalHeight);
-    for (let quality = 0.85; ; quality -= 0.1) {
-      const canvas = document.createElement('canvas');
-      canvas.width = width; canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('no canvas');
-      ctx.drawImage(img, 0, 0, width, height);
-      const dataUrl = canvas.toDataURL('image/jpeg', quality);
-      const data = dataUrl.slice(dataUrl.indexOf(',') + 1);
-      const bytes = Math.floor(data.length * 3 / 4);
-      if (bytes <= 1_000_000 || quality < 0.5) return { url: dataUrl, data, type: 'image/jpeg', bytes };
-      if (quality < 0.6) { width = Math.round(width * 0.8); height = Math.round(height * 0.8); }
-    }
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 /**
  * Done shopping: what the trip cost, typed in or read from the receipt, and what comes off the list. A receipt

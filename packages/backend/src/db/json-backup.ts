@@ -51,6 +51,8 @@ export const BACKUP_TABLES = [
   'shopping_trip_items',
   // Dishes the family made, so the ones they like come first (family/dinner.ts).
   'dinner_made',
+  // The household's own recipes (family/recipes/own.ts).
+  'household_recipes',
 ] as const;
 type TableName = typeof BACKUP_TABLES[number];
 
@@ -58,6 +60,7 @@ type TableName = typeof BACKUP_TABLES[number];
 const JSON_COLUMNS: Partial<Record<TableName, string[]>> = {
   devices: ['driver_config'],
   sensors: ['config'],
+  household_recipes: ['names', 'card'],
 };
 
 /** Columns holding a picture or other bytes: base64 text in the file. */

@@ -17,6 +17,7 @@ import { CARDS as H } from './batch-h';
 import { CARDS as I } from './batch-i';
 import { CARDS as J } from './batch-j';
 import type { RecipeCard, RecipeIngredient, Words } from './types';
+import { isOwnKey, ownRecipe, ownRecipes } from './own';
 
 export type { RecipeCard, RecipeIngredient, RecipeStep, Words } from './types';
 
@@ -55,7 +56,8 @@ const KEEPS = new Set(['oyster sauce', 'hoisin sauce', 'peanut butter', 'chili f
   'rice flour', 'coconut milk', 'tamarind', 'peanut', 'curry powder'].map(sameKey));
 
 /** Where an ingredient is: in the kitchen (and how soon it needs using), on the list, always there, or to buy. */
-export type HaveState = 'kitchen' | 'list' | 'pantry' | 'need';
+/** plain: a family recipe's ingredient that names no product, so whether it's home isn't known. */
+export type HaveState = 'kitchen' | 'list' | 'pantry' | 'need' | 'plain';
 
 export interface RecipeView {
   id: string;
@@ -64,6 +66,8 @@ export interface RecipeView {
   card: RecipeCard;
   ingredients: (RecipeIngredient & { have: HaveState; daysLeft: number | null })[];
   wikibooks: { title: string; url: string } | null;
+  /** A family recipe (own.ts): its label ("Grandma's"), who added it (a user id), and how it was first written. */
+  own: { label: string | null; addedBy: number | null; sourceLang: string; original: string | null } | null;
 }
 
 /** What's home and what's on the list, worked out once for many recipes. */
@@ -76,13 +80,17 @@ function homeNow(have: InKitchen[] = kitchen()): Home {
 
 /** A recipe as shown: the card, and for each ingredient whether the household has it. Null for no such dish. */
 export function recipeView(id: string, have: InKitchen[] | Home = kitchen()): RecipeView | null {
-  const recipe = RECIPES.find((r) => r.id === id);
-  const card = CARDS.get(id);
-  if (!recipe || !card) return null;
+  const mine = isOwnKey(id) ? ownRecipe(id) : null;
+  const builtIn = mine ? null : RECIPES.find((r) => r.id === id);
+  const card = mine ? mine.card : CARDS.get(id);
+  const names: Words | null = mine ? mine.names : builtIn ? { en: builtIn.en, yue: builtIn.yue, zh: builtIn.zh, vi: builtIn.vi } : null;
+  if (!names || !card) return null;
   const home = Array.isArray(have) ? homeNow(have) : have;
   const { listed, listedSlugs } = home;
   const ingredients = card.ingredients.map((ing) => {
-    if (ing.pantry || !ing.match) return { ...ing, have: 'pantry' as HaveState, daysLeft: null };
+    if (ing.pantry || (!ing.match && !mine)) return { ...ing, have: 'pantry' as HaveState, daysLeft: null };
+    // A family recipe's ingredient with no product named (written without Claude): listed as it is.
+    if (!ing.match) return { ...ing, have: 'plain' as HaveState, daysLeft: null };
     const words = ing.match.split('|');
     // Its own name first ("ginger" of "ginger|green onion", as "Ginger, half sliced" names it), then any of its group.
     // Only where the dish splits its group into things of their own (ginger, and green onion, both for
@@ -100,13 +108,15 @@ export function recipeView(id: string, have: InKitchen[] | Home = kitchen()): Re
   });
   const title = WIKIBOOKS[id];
   return {
-    id, names: { en: recipe.en, yue: recipe.yue, zh: recipe.zh, vi: recipe.vi }, cuisine: cuisineOf(id), card, ingredients,
+    id, names, cuisine: mine ? mine.cuisine : cuisineOf(id), card, ingredients,
     wikibooks: title ? { title: title.replace(/^Cookbook:/, ''), url: `https://en.wikibooks.org/wiki/${encodeURIComponent(title.replace(/ /g, '_')).replace(/%3A/g, ':')}` } : null,
+    own: mine ? { label: mine.label, addedBy: mine.addedBy, sourceLang: mine.sourceLang, original: mine.original } : null,
   };
 }
 
 /** Where a dish is from, for the Recipes page's groups (dinner.ts lists them in this order). */
-export type Cuisine = 'chinese' | 'vietnamese' | 'american';
+/** Where a dish is from; a family recipe may be from anywhere ('other'). */
+export type Cuisine = 'chinese' | 'vietnamese' | 'american' | 'other';
 const VIETNAMESE = new Set(['pho-bo', 'canh-chua', 'thit-kho', 'ca-kho', 'bun-thit-nuong', 'goi-cuon', 'ga-xao-sa-ot', 'bo-luc-lac', 'bun-bo-hue',
   'rau-muong', 'tofu-tomato', 'papaya-salad', 'cha-trung', 'banh-xeo', 'taro-soup', 'ca-ri-ga', 'canh-ca-chua',
   'bun-cha', 'com-tam', 'chao-ga', 'bo-kho', 'banh-mi', 'ga-kho-gung', 'muc-xao', 'suon-ram']);
@@ -122,20 +132,25 @@ export interface RecipeSummary {
   useSoon: boolean;
   /** Its ingredients in all four languages, for searching ("牛肉", "gà"). */
   words: string[];
+  /** A family recipe: its label, and who added it. */
+  own: { label: string | null; addedBy: number | null } | null;
 }
 
 /** Every recipe in the book, with what the household has for each: the Recipes page. */
 export function recipeList(have: InKitchen[] = kitchen()): RecipeSummary[] {
   const home = homeNow(have);
-  return RECIPES.flatMap((r) => {
-    const v = recipeView(r.id, home);
+  // The family's own first, newest first, then the book.
+  const ids = [...ownRecipes().map((o) => o.key).reverse(), ...RECIPES.map((r) => r.id)];
+  return ids.flatMap((id) => {
+    const v = recipeView(id, home);
     if (!v) return [];
-    const counted = v.ingredients.filter((i) => i.have !== 'pantry' && !i.optional);
+    const counted = v.ingredients.filter((i) => i.have !== 'pantry' && i.have !== 'plain' && !i.optional);
     return [{
-      id: r.id, names: v.names, cuisine: cuisineOf(r.id), minutes: v.card.prepMin + v.card.cookMin,
+      id, names: v.names, cuisine: v.cuisine, minutes: v.card.prepMin + v.card.cookMin,
       have: counted.filter((i) => i.have === 'kitchen').length, of: counted.length,
       useSoon: v.ingredients.some((i) => i.have === 'kitchen' && i.daysLeft !== null && i.daysLeft <= 2),
       words: v.ingredients.filter((i) => i.have !== 'pantry').flatMap((i) => [i.en, i.yue, i.zh, i.vi]),
+      own: v.own ? { label: v.own.label, addedBy: v.own.addedBy } : null,
     }];
   });
 }

@@ -24,6 +24,7 @@ import { nameIn } from './restock';
 import { listItems, sameKey, ShoppingError, type ShoppingAnswer } from './shopping';
 import { emitShopping } from '../socket';
 import { findProduct } from './products';
+import { isOwnKey, ownNeeds, ownRecipes } from './recipes/own';
 
 export interface Recipe { id: string; en: string; yue: string; zh: string; vi: string; needs: string[][] }
 
@@ -131,6 +132,14 @@ export const RECIPES: Recipe[] = [
   R('french-toast', 'French toast', '西多士', '法式吐司', 'Bánh mì nướng kiểu Pháp', 'bread', 'egg', 'milk'),
 ];
 
+/**
+ * The built-in book and the household's own recipes (recipes/own.ts), whose needs are what's bought for them. A
+ * family recipe is a favourite from the start.
+ */
+export function allRecipes(): Recipe[] {
+  return [...RECIPES, ...ownRecipes().map((o) => ({ id: o.key, en: o.names.en, yue: o.names.yue, zh: o.names.zh, vi: o.names.vi, needs: ownNeeds(o) }))];
+}
+
 /** Things that end like another but aren't it: green onion isn't onion, sweet potato isn't potato. */
 const DISTINCT = new Set(['green onion', 'spring onion', 'sweet potato', 'bitter melon', 'winter melon', 'coconut milk', 'peanut butter',
   'chili sauce', 'oyster sauce', 'soy milk', 'fish sauce', 'fish ball', 'egg noodle', 'rice paper', 'rice cake', 'mung bean', 'green bean',
@@ -191,7 +200,7 @@ export function madeLately(today = dayKey(new Date())): Map<string, Made> {
 
 /** "We made it": kept once a dish a day. Its id, to undo it. */
 export function markMade(recipeId: string, userId: number | null, today = dayKey(new Date())): number {
-  if (!RECIPES.some((r) => r.id === recipeId)) throw new ShoppingError('That dish isn’t known.');
+  if (!allRecipes().some((r) => r.id === recipeId)) throw new ShoppingError('That dish isn’t known.');
   const db = getDb();
   db.prepare('INSERT OR IGNORE INTO dinner_made (recipe_id, day, made_by) VALUES (?, ?, ?)').run(recipeId, today, userId);
   const id = (db.prepare('SELECT id FROM dinner_made WHERE recipe_id = ? AND day = ?').get(recipeId, today) as { id: number }).id;
@@ -237,11 +246,11 @@ export function dinnerIdeas(today = dayKey(new Date()), limit = 3, have: InKitch
   const listed = listItems().map((i) => sameKey(i.name));
   const listedProducts = listItems().map((i) => findProduct(i.name)?.slug).filter((x): x is string => !!x);
   const onTheList = (group: string[]) => group.some((w) => listed.some((k) => isIngredient(k, w)) || listedProducts.some((s) => isIngredient(s, w)));
-  for (const recipe of RECIPES) {
+  for (const recipe of allRecipes()) {
     const m = made.get(recipe.id);
     // Made in the last few days: not suggested yet. Made today stays on the card (keepToday), so it can be undone.
     if (m && between(m.last, today) < FAVOURITE.rest && !(keepToday && m.last === today)) continue;
-    const favourite = (m?.times ?? 0) >= FAVOURITE.often;
+    const favourite = (m?.times ?? 0) >= FAVOURITE.often || isOwnKey(recipe.id);
     const uses: InKitchen[] = [];
     const missing: string[] = [];
     const onList: string[] = [];
@@ -254,7 +263,8 @@ export function dinnerIdeas(today = dayKey(new Date()), limit = 3, have: InKitch
     const fresh = uses.filter((u) => u.daysLeft !== null);
     if (favourite ? !uses.length : !fresh.length || uses.length * 2 < recipe.needs.length) continue;
     // Among favourites, the more it's made the better; a dish made once counts a little.
-    const liked = favourite ? Math.min(m!.times, 6) : m ? 1 : 0;
+    // A family recipe not made yet counts as made twice: a favourite from the start.
+    const liked = favourite ? Math.min(m?.times ?? FAVOURITE.often, 6) : m ? 1 : 0;
     const score = uses.reduce((s, u) => s + (u.daysLeft === null ? 1 : u.daysLeft <= 2 ? 4 : 2), 0) - missing.length * 1.5 + liked;
     ideas.push({ recipe, uses: [...new Map(uses.map((u) => [u.product.id, u])).values()].sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999)), missing, onList, score, made: m?.times ?? 0, favourite });
   }
