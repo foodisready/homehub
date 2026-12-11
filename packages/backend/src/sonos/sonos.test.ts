@@ -813,6 +813,13 @@ describe('Sonos speakers', () => {
         ['phát bài Diễm Xưa', { op: 'play', what: 'Diễm Xưa', kind: 'track', lang: 'vi' }],
         ['phát nhạc Trịnh Công Sơn ở phòng khách', { op: 'play', what: 'Trịnh Công Sơn', kind: 'artist', room: 'phòng khách' }],
         ['bài tiếp theo', { op: 'next' }], ['âm lượng 20', { op: 'volume', level: 20 }],
+        // Skipping and going back as people say it (2026-12-11): some were read as a song called "上一首".
+        ...['next one', 'skip it', 'skip this one', 'go to the next song', 'next song please', '轉歌', '換歌', '切歌', '跳去下一首', '聽下一首',
+          'qua bài', 'bài kế tiếp', 'chuyển bài khác', 'nghe bài tiếp'].map((t): [string, Record<string, unknown>] => [t, { op: 'next' }]),
+        ...['go back to the previous song', 'rewind to the previous song', 'play the song before', 'previous one', 'go back one song',
+          '翻上一首', '播返上一首', '播放上一首', '再聽上一首', '返轉頭上一首', 'lùi bài', 'bài lúc nãy', 'phát bài trước', 'trở lại bài trước']
+          .map((t): [string, Record<string, unknown>] => [t, { op: 'previous' }]),
+        ['qua bài', { op: 'next', lang: 'vi' }], ['play Beyoncé', { op: 'play', what: 'Beyoncé', lang: 'en' }], ['play Next by Ariana', { op: 'play', what: 'Next' }],
         ['turn on the kitchen lights', null], ['turn off the kitchen sonos', null], ['what is playing', null],
         ['開廚房燈', null], ['放水', null], ['bật đèn bếp', null],
         // Asking what can be done, not naming anything.

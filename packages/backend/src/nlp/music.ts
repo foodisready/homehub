@@ -12,7 +12,7 @@
  * carries on with what the speaker last played.
  */
 import { joinAnd, say } from '../messages/say';
-import { chineseLang, packOf } from '../language/lang';
+import { chineseLang, hasVietnamese, packOf } from '../language/lang';
 import { getDb } from '../db';
 import { logger } from '../logger';
 import { fold, hasChinese } from './native-commands';
@@ -66,8 +66,10 @@ export function chineseNumber(s: string): number | null {
 
 const EN_CONTROLS: [RegExp, Control][] = [
   [/^(?:restart|replay|start (?:it )?over|restart (?:the |this )?(?:song|track)|replay (?:the |this )?(?:song|track)|start (?:the |this )?(?:song|track) (?:over|again)|play (?:it|this|that|this song|that song|the song) (?:again|from the (?:beginning|start|top))|(?:go )?back to the (?:beginning|start) of (?:the |this )?(?:song|track))$/, 'restart'],
-  [/^(?:skip|next|next (?:song|track)|skip (?:this |the )?(?:song|track)|(?:play|skip to) the next (?:song|track))$/, 'next'],
-  [/^(?:previous|previous (?:song|track)|last song|go back a (?:song|track)|play the (?:previous|last) (?:song|track)|back one (?:song|track))$/, 'previous'],
+  // "Next one", "skip it", "go to the next song" (2026-12-11: only "next song" and "skip" were read).
+  [/^(?:skip|next|next (?:song|track|one)|next one|skip (?:it|this|that)|skip (?:this |that |the )?(?:song|track|one)|(?:play|skip to|go to|move to|jump to|on to) the next(?: (?:song|track|one))?|next (?:song|track|one)? ?please|play (?:the )?next(?: (?:song|track|one))?)$/, 'next'],
+  // "Go back to the previous song", "rewind to the last song", "play the song before": not a song called that.
+  [/^(?:previous|previous (?:song|track|one)|last song|(?:go )?back (?:a|one) (?:song|track)|go back one|(?:play )?the (?:previous|last) (?:song|track|one)(?: again)?|play (?:the )?previous(?: (?:song|track|one))?|play the (?:song|track|one) before(?: this(?: one)?)?|(?:go|skip|jump|rewind|move)(?: back)? to the (?:previous|last) (?:song|track|one)|rewind back to the (?:previous|last) (?:song|track|one)|go back to the (?:song|track|one) before|back to the (?:previous|last) (?:song|track|one))$/, 'previous'],
   [/^(?:louder|a (?:bit|little) louder|make it louder|volume up|turn (?:it|the music|the volume|the sound) up|turn up (?:the )?(?:music|volume|sound))$/, 'louder'],
   [/^(?:quieter|softer|a (?:bit|little) (?:quieter|softer)|make it (?:quieter|softer)|volume down|turn (?:it|the music|the volume|the sound) down|turn down (?:the )?(?:music|volume|sound))$/, 'quieter'],
   [/^(?:pause|pause (?:the |this )?(?:music|song)|stop (?:the |this )?(?:music|song)|turn off the music)$/, 'pause'],
@@ -76,8 +78,10 @@ const EN_CONTROLS: [RegExp, Control][] = [
 
 const ZH_CONTROLS: [RegExp, Control][] = [
   [/^(?:重新播(?:放)?|重播|由頭(?:再)?播|從頭(?:再)?播(?:放)?|从头(?:再)?播(?:放)?|再播(?:一次|一遍|多次)|播多(?:一)?次)(?:呢首|這首|这首|首)?(?:歌)?$/, 'restart'],
-  [/^(?:下一首|播下一首|跳(?:過|过)(?:呢首|這首|这首)?(?:歌)?|(?:換|换|轉|转)(?:下)?一首)(?:歌)?$/, 'next'],
-  [/^(?:上一首|播上一首|(?:返|回到)上一首)(?:歌)?$/, 'previous'],
+  // 轉歌, 換歌, 切歌, 跳去下一首, 聽下一首 too (2026-12-11).
+  [/^(?:下一首|下首|播下一首|播放下一首|(?:聽|听|放)下一首|跳(?:去|到)?下一首|跳(?:過|过)(?:呢首|這首|这首)?(?:歌)?|(?:換|换|轉|转)(?:下)?一首|(?:換|换|轉|转|切)歌)(?:歌)?$/, 'next'],
+  // 播返上一首, 翻上一首, 再聽上一首: back a song, not a song called 上一首.
+  [/^(?:上一首|上首|(?:播|放|聽|听)(?:放)?(?:返|番|回)?上一首|播放上一首|(?:返|翻|番|回到?|返轉頭|返转头)(?:去)?(?:聽|听|播)?上一首|再(?:聽|听|播)(?:返|番|一次)?上一首)(?:歌)?$/, 'previous'],
   [/^(?:大聲|大声|較大聲|校大聲|調大聲|调大声|(?:聲|声)音?大|音量大|调大(?:音量|声音)?|調大(?:音量|聲音)?)(?:一)?(?:啲|點|点|些)?$/, 'louder'],
   [/^(?:細聲|细声|小聲|小声|較細聲|校細聲|調細聲|调小声|(?:聲|声)音?(?:細|细|小)|音量(?:細|细|小)|调小(?:音量|声音)?|調小(?:音量|聲音)?)(?:一)?(?:啲|點|点|些)?$/, 'quieter'],
   [/^(?:暫停|暂停)(?:播放)?(?:音樂|音乐|啲歌|首歌|歌)?$|^(?:停|停止|熄|關|关)(?:咗|掉)?(?:啲|嘅)?(?:音樂|音乐|歌)$/, 'pause'],
@@ -87,8 +91,10 @@ const ZH_CONTROLS: [RegExp, Control][] = [
 
 const VI_CONTROLS: [RegExp, Control][] = [
   [/^(?:phat lai(?: bai nay)?(?: tu dau)?|nghe lai(?: bai nay)?(?: tu dau)?|phat tu dau)$/, 'restart'],
-  [/^(?:bai tiep(?: theo)?|bai sau|chuyen bai|qua bai|bo qua bai(?: nay)?)$/, 'next'],
-  [/^(?:bai truoc|quay lai bai truoc|phat lai bai truoc)$/, 'previous'],
+  // "Bài kế tiếp", "qua bài", "nghe bài tiếp" too (2026-12-11).
+  [/^(?:bai (?:tiep|ke)(?: theo| tiep)?|bai sau|(?:chuyen|qua|sang|doi) bai(?: (?:khac|tiep|ke|sau))?|bo qua bai(?: nay)?|(?:nghe|phat|mo|cho) bai (?:tiep|ke|sau)(?: theo| tiep)?)$/, 'next'],
+  // "Lùi bài", "bài lúc nãy", "phát bài trước": back a song, not a song called that.
+  [/^(?:bai (?:truoc|luc nay|hoi nay|vua roi)|lui (?:lai )?bai(?: truoc)?|(?:quay|tro|phat|nghe|mo) lai bai (?:truoc|luc nay|hoi nay|vua roi)|(?:nghe|phat|mo|cho) bai (?:truoc|luc nay|hoi nay|vua roi)|quay ve bai truoc)$/, 'previous'],
   [/^(?:to len|to hon|tang am luong|van to(?: len)?|mo to(?: len)?)$/, 'louder'],
   [/^(?:nho lai|nho hon|giam am luong|van nho(?: lai)?)$/, 'quieter'],
   [/^(?:tam dung(?: nhac)?|dung nhac|tat nhac)$/, 'pause'],
@@ -210,7 +216,10 @@ export function readMusic(text: string, rooms = true): MusicAsk | null {
     return { op: 'play', ...what, lang, ...(room ? { room } : {}) };
   }
 
-  const vi = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỷỹỵ]/i.test(t) || /^(?:phat|bai|nhac)\b/i.test(t);
+  // Vietnamese by its own letters (language/lang.ts), or a Vietnamese control said whole ("qua bài" has only à,
+  // which French and English names have too: "play Beyoncé" stays English).
+  const folded = fold(t).replace(/\s+/g, ' ').trim().toLowerCase();
+  const vi = hasVietnamese(t, true) || /^(?:phat|bai|nhac)\b/i.test(t) || VI_CONTROLS.some(([re]) => re.test(folded));
   if (vi) {
     let s = t.replace(/^(?:làm ơn|hãy|cho tôi|cho mình)\s+/i, '').replace(/\s+(?:đi|nhé|nha|giùm|giúp tôi)$/i, '');
     let room: string | undefined;
