@@ -40,6 +40,8 @@ export const BACKUP_TABLES = [
   // Wave sensors and what each gesture does.
   'wave_sensors',
   'wave_gestures',
+  // Each gesture's devices. Older backups don't have it: a gesture then has its one device (wave_gestures.device_id).
+  'wave_gesture_devices',
   // The shopping list, and the trips that record what was spent and bought.
   'shopping_items',
   // What's bought, whatever it's called, and every name it goes by (family/products.ts).
@@ -104,9 +106,9 @@ function filePath(name: string): string {
   return path.join(backupDir(), name);
 }
 
-const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' ? 'floor_id' : table === 'wave_gestures' ? 'sensor_id' : table === 'shopping_product_names' ? 'name_key' : 'id');
+const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' ? 'floor_id' : (table === 'wave_gestures' || table === 'wave_gesture_devices') ? 'sensor_id' : table === 'shopping_product_names' ? 'name_key' : 'id');
 /** The order rows are written in; a floor's pins, a wave sensor's gestures and a product's names have no id of their own. */
-const orderOf = (table: string) => (table === 'floor_pins' ? 'floor_id, room' : table === 'wave_gestures' ? 'sensor_id, gesture' : pkOf(table));
+const orderOf = (table: string) => (table === 'floor_pins' ? 'floor_id, room' : table === 'wave_gestures' ? 'sensor_id, gesture' : table === 'wave_gesture_devices' ? 'sensor_id, gesture, device_id' : pkOf(table));
 
 function columns(db: Database.Database, table: string): Set<string> {
   return new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));

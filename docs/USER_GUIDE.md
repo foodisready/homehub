@@ -1083,7 +1083,7 @@ To set one up:
 
 1. Open **Sensors**, and under **Wave sensors** select **+ Add wave sensor**.
 2. Enter a name, the sensor's address on your network (like `192.168.1.50`) and its password, which was set when its firmware was made.
-3. For each gesture, choose a light or device and **Turn on**, **Turn off** or **On or off**, or a scene to run, or **Does nothing**.
+3. For each gesture, choose one or more lights or devices (**Add another light or device…** adds more, **✕** takes one off) and **Turn on**, **Turn off** or **On or off** for all of them, and a scene to run, or both. A gesture with neither does nothing. With **On or off** and several lights, the gesture turns them all off when any is on, and all on when they're all off. With a scene too, the scene runs first, then the chosen lights are switched, so they end as you chose.
 
 Make a gesture and it shows on the sensor's card as **Last gesture**, so you can try each one. Each switch appears in **Activity** as "by a wave" with the sensor's name.
 

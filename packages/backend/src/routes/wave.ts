@@ -3,7 +3,7 @@ import { getDb } from '../db';
 import { isProtectedDevice, type PowerDevice } from '../devices/power';
 import { GESTURES, isGesture } from '../wave/sse';
 import {
-  POWERS, gestureActions, linkStatus, refreshWaveSensor, setGestureAction, waveSensor, waveSensors,
+  MAX_GESTURE_DEVICES, POWERS, gestureActions, linkStatus, refreshWaveSensor, setGestureAction, waveSensor, waveSensors,
   type GestureAction, type Power, type WaveSensorRow,
 } from '../wave/wave';
 
@@ -79,29 +79,35 @@ waveRouter.patch('/:id', (req: Request, res: Response) => {
   res.json(toPublic(waveSensor(id)!));
 });
 
-// PUT /api/wave/:id/gestures/:gesture — { deviceId, power } or { sceneId }, or {} for nothing
+// PUT /api/wave/:id/gestures/:gesture — { deviceIds, power, sceneId }: devices switched together and a scene
+// run, either or both; neither, or {}, for nothing. { deviceId, power } and { sceneId } alone are still taken.
 waveRouter.put('/:id/gestures/:gesture', (req: Request, res: Response) => {
   const id = Number(req.params.id);
   if (!waveSensor(id)) return res.status(404).json({ error: 'Wave sensor not found', code: 'NOT_FOUND' });
   const gesture = req.params.gesture;
   if (!isGesture(gesture)) return bad(res, `The gesture must be one of: ${GESTURES.join(', ')}`);
-  const { deviceId, sceneId, power } = (req.body ?? {}) as { deviceId?: unknown; sceneId?: unknown; power?: unknown };
+  const body = (req.body ?? {}) as { deviceIds?: unknown; deviceId?: unknown; sceneId?: unknown; power?: unknown };
 
-  let action: GestureAction | null = null;
-  if (deviceId != null) {
-    if (!Number.isInteger(deviceId)) return bad(res, 'deviceId must be a number');
-    if (!(POWERS as readonly unknown[]).includes(power)) return bad(res, `power must be one of: ${POWERS.join(', ')}`);
+  const ids = body.deviceIds !== undefined ? body.deviceIds : body.deviceId != null ? [body.deviceId] : [];
+  if (!Array.isArray(ids) || !ids.every((x) => Number.isInteger(x))) return bad(res, 'deviceIds must be a list of numbers');
+  const deviceIds = [...new Set(ids as number[])];
+  if (deviceIds.length > MAX_GESTURE_DEVICES) return bad(res, `A gesture can switch up to ${MAX_GESTURE_DEVICES} devices`);
+  const power = body.power ?? 'toggle';
+  if (deviceIds.length && !(POWERS as readonly unknown[]).includes(power)) return bad(res, `power must be one of: ${POWERS.join(', ')}`);
+  for (const deviceId of deviceIds) {
     const device = getDb().prepare('SELECT * FROM devices WHERE id = ?').get(deviceId) as PowerDevice | undefined;
     if (!device) return res.status(404).json({ error: 'Device not found', code: 'DEVICE_NOT_FOUND' });
     if (isProtectedDevice(device)) return res.status(400).json({ error: `${device.alias} is protected`, code: 'DEVICE_PROTECTED' });
-    action = { kind: 'device', deviceId: deviceId as number, power: power as Power };
-  } else if (sceneId != null) {
-    if (!Number.isInteger(sceneId)) return bad(res, 'sceneId must be a number');
-    if (!getDb().prepare('SELECT 1 FROM scenes WHERE id = ?').get(sceneId)) {
+  }
+  let sceneId: number | null = null;
+  if (body.sceneId != null) {
+    if (!Number.isInteger(body.sceneId)) return bad(res, 'sceneId must be a number');
+    if (!getDb().prepare('SELECT 1 FROM scenes WHERE id = ?').get(body.sceneId)) {
       return res.status(404).json({ error: 'Scene not found', code: 'NOT_FOUND' });
     }
-    action = { kind: 'scene', sceneId: sceneId as number };
+    sceneId = body.sceneId as number;
   }
+  const action: GestureAction | null = deviceIds.length || sceneId != null ? { deviceIds, power: power as Power, sceneId } : null;
   setGestureAction(id, gesture, action);
   res.json(toPublic(waveSensor(id)!));
 });

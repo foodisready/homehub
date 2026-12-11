@@ -895,6 +895,15 @@ function migrate(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_shopping_product_names_product ON shopping_product_names(product_id);
   `);
+  // A gesture's devices, several since 2026-12-10 (wave_gestures.device_id was the one device before).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS wave_gesture_devices (
+      sensor_id  INTEGER NOT NULL REFERENCES wave_sensors(id) ON DELETE CASCADE,
+      gesture    TEXT    NOT NULL,
+      device_id  INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+      PRIMARY KEY (sensor_id, gesture, device_id)
+    );
+  `);
   // The wave sensor's hardware address, noted as it connects, so it's followed to a new address (wave/wave.ts).
   try { db.exec('ALTER TABLE wave_sensors ADD COLUMN net_mac TEXT'); } catch {}
   // A trip's item: which product it is, its unit ('lb', 'kg', 'oz', 'each'), and, for fresh food, when it was

@@ -76,6 +76,7 @@ describe('Wave sensors', () => {
     cache.clear();
     db.prepare("DELETE FROM settings WHERE key = 'server_role'").run();
     db.prepare('DELETE FROM wave_gestures').run();
+    db.prepare('DELETE FROM wave_gesture_devices').run();
     db.prepare('DELETE FROM device_events').run();
   });
 
@@ -85,8 +86,8 @@ describe('Wave sensors', () => {
   });
 
   it('switches the light each gesture is set to, and records it as the wave sensor', async () => {
-    wave.setGestureAction(sensorId, 'swipe_right', { kind: 'device', deviceId: lightId, power: 'on' });
-    wave.setGestureAction(sensorId, 'swipe_left', { kind: 'device', deviceId: lightId, power: 'off' });
+    wave.setGestureAction(sensorId, 'swipe_right', { deviceIds: [lightId], power: 'on', sceneId: null });
+    wave.setGestureAction(sensorId, 'swipe_left', { deviceIds: [lightId], power: 'off', sceneId: null });
 
     assert.equal(await wave.runGesture(sensorId, 'swipe_right'), 'done');
     assert.equal(await wave.runGesture(sensorId, 'swipe_left'), 'done');
@@ -99,7 +100,7 @@ describe('Wave sensors', () => {
   });
 
   it('switches a light over: off when it is on, on when it is off', async () => {
-    wave.setGestureAction(sensorId, 'hold', { kind: 'device', deviceId: lightId, power: 'toggle' });
+    wave.setGestureAction(sensorId, 'hold', { deviceIds: [lightId], power: 'toggle', sceneId: null });
     cache.set(lightId, { state: true, wattage: null, online: true, lastPolled: new Date() });
     await wave.runGesture(sensorId, 'hold');
     cache.set(lightId, { state: false, wattage: null, online: true, lastPolled: new Date() });
@@ -109,7 +110,7 @@ describe('Wave sensors', () => {
 
   it('does nothing for a gesture set to nothing, and nothing at all on a backup HomeHub', async () => {
     assert.equal(await wave.runGesture(sensorId, 'swipe_right'), 'nothing');
-    wave.setGestureAction(sensorId, 'swipe_right', { kind: 'device', deviceId: lightId, power: 'on' });
+    wave.setGestureAction(sensorId, 'swipe_right', { deviceIds: [lightId], power: 'on', sceneId: null });
     db.prepare("INSERT INTO settings (key, value) VALUES ('server_role', 'backup')").run();
     assert.equal(await wave.runGesture(sensorId, 'swipe_right'), 'standby');
     assert.deepEqual(calls, []);
@@ -117,9 +118,47 @@ describe('Wave sensors', () => {
     assert.equal(wave.waveSensor(sensorId)!.last_gesture, 'swipe_right');
   });
 
+  it('switches several lights together, and runs a scene too (2026-12-10)', async () => {
+    const lamp = Number(db.prepare("INSERT INTO devices (alias, ip) VALUES ('Island pendants', '10.0.0.9')").run().lastInsertRowid);
+    wave.setGestureAction(sensorId, 'swipe_left', { deviceIds: [lightId, lamp], power: 'off', sceneId: null });
+    assert.deepEqual(wave.gestureActions(sensorId).swipe_left, { deviceIds: [lamp, lightId], power: 'off', sceneId: null }, 'by name');
+    assert.equal(await wave.runGesture(sensorId, 'swipe_left'), 'done');
+    assert.deepEqual(calls.map((c) => c.ip).sort(), ['10.0.0.7', '10.0.0.9']);
+    assert.ok(calls.every((c) => c.state === false));
+    // "On or off": off when any is on, on when all are off.
+    calls = [];
+    wave.setGestureAction(sensorId, 'hold', { deviceIds: [lightId, lamp], power: 'toggle', sceneId: null });
+    cache.set(lamp, { state: true, wattage: null, online: true, lastPolled: new Date() });
+    await wave.runGesture(sensorId, 'hold');
+    assert.ok(calls.length === 2 && calls.every((c) => c.state === false));
+    calls = [];
+    cache.clear();
+    await wave.runGesture(sensorId, 'hold');
+    assert.ok(calls.length === 2 && calls.every((c) => c.state === true));
+    // A scene and devices together: the scene first, then the gesture's own devices, so they end as chosen.
+    calls = [];
+    const scene = Number(db.prepare("INSERT INTO scenes (name) VALUES ('Cooking')").run().lastInsertRowid);
+    db.prepare('INSERT INTO scene_actions (scene_id, device_id, state) VALUES (?, ?, 1)').run(scene, lamp);
+    wave.setGestureAction(sensorId, 'swipe_right', { deviceIds: [lightId], power: 'on', sceneId: scene });
+    assert.equal(await wave.runGesture(sensorId, 'swipe_right'), 'done');
+    assert.deepEqual(calls, [{ ip: '10.0.0.9', state: true }, { ip: '10.0.0.7', state: true }]);
+    wave.setGestureAction(sensorId, 'swipe_right', { deviceIds: [], power: 'on', sceneId: scene });
+    assert.deepEqual(wave.gestureActions(sensorId).swipe_right, { deviceIds: [], power: 'on', sceneId: scene }, 'a scene alone');
+    db.prepare('DELETE FROM scenes WHERE id = ?').run(scene);
+    // A device removed leaves the others.
+    db.prepare('DELETE FROM devices WHERE id = ?').run(lamp);
+    assert.deepEqual(wave.gestureActions(sensorId).hold?.deviceIds, [lightId]);
+    // A gesture set before several (one device_id on the row) still works.
+    db.prepare("INSERT OR REPLACE INTO wave_gestures (sensor_id, gesture, device_id, power) VALUES (?, 'swipe_right', ?, 'on')").run(sensorId, lightId);
+    assert.deepEqual(wave.gestureActions(sensorId).swipe_right, { deviceIds: [lightId], power: 'on', sceneId: null });
+    // Nothing chosen: nothing.
+    wave.setGestureAction(sensorId, 'hold', { deviceIds: [], power: 'on', sceneId: null });
+    assert.equal(wave.gestureActions(sensorId).hold, undefined);
+  });
+
   it('forgets a gesture’s light when the light is removed', () => {
     const other = Number(db.prepare("INSERT INTO devices (alias, ip) VALUES ('Lamp', '10.0.0.8')").run().lastInsertRowid);
-    wave.setGestureAction(sensorId, 'hold', { kind: 'device', deviceId: other, power: 'toggle' });
+    wave.setGestureAction(sensorId, 'hold', { deviceIds: [other], power: 'toggle', sceneId: null });
     db.prepare('DELETE FROM devices WHERE id = ?').run(other);
     assert.equal(wave.gestureActions(sensorId).hold, undefined);
   });
@@ -139,7 +178,7 @@ describe('Wave sensors', () => {
     const port = (sensor.address() as AddressInfo).port;
     try {
       db.prepare('UPDATE wave_sensors SET host = ? WHERE id = ?').run(`127.0.0.1:${port}`, sensorId);
-      wave.setGestureAction(sensorId, 'swipe_right', { kind: 'device', deviceId: lightId, power: 'on' });
+      wave.setGestureAction(sensorId, 'swipe_right', { deviceIds: [lightId], power: 'on', sceneId: null });
       wave.refreshWaveSensor(sensorId);
 
       for (let i = 0; i < 100 && wave.linkStatus(sensorId) !== 'connected'; i++) await new Promise((r) => setTimeout(r, 20));

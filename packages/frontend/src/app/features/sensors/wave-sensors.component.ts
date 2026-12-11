@@ -8,7 +8,8 @@ import { SecretInputDirective } from '../../shared/secret-input/secret-input.dir
 
 type Gesture = 'swipe_right' | 'swipe_left' | 'hold';
 type Power = 'on' | 'off' | 'toggle';
-type Action = { kind: 'device'; deviceId: number; power: Power } | { kind: 'scene'; sceneId: number } | null;
+/** Lights and devices switched together, and a scene run: either or both (several since 2026-12-10). */
+type Action = { deviceIds: number[]; power: Power; sceneId: number | null } | null;
 
 interface WaveSensor {
   id:            number;
@@ -64,6 +65,11 @@ const REFRESH_MS = 10_000;
     .pick { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     .pick select { flex: 1 1 11rem; min-width: 0; }
     .pick select.power { flex: 0 1 9rem; }
+    .chosen { display: flex; flex-direction: column; gap: 0.35rem; }
+    .device { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+    .device .alias { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .btn-x { background: transparent; border: 1px solid var(--border); color: var(--text-muted); padding: 0.3rem 0.6rem; font-size: 0.8rem; line-height: 1; }
+    .none { font-size: 0.8rem; color: var(--text-muted); }
     select { font-family: inherit; font-size: 1rem; background: var(--bg); color: var(--text);
       border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem 0.9rem; }
     details summary { cursor: pointer; font-size: 0.85rem; color: var(--text-muted); }
@@ -76,7 +82,7 @@ const REFRESH_MS = 10_000;
   `],
   template: `
     <h2 class="title">Wave sensors</h2>
-    <p class="sub">Wave a hand over the sensor to switch a light or run a scene. Choose what each gesture does; try one and it shows here.</p>
+    <p class="sub">Wave a hand over the sensor to switch lights or run a scene. Choose what each gesture does: one or more lights or devices, a scene, or both. Try one and it shows here.</p>
 
     @for (s of sensors(); track s.id) {
       <div class="card">
@@ -95,21 +101,24 @@ const REFRESH_MS = 10_000;
         @for (g of gestures; track g.key) {
           <div class="gesture" [class.just]="isJust(s) && s.lastGesture === g.key">
             <span class="name">{{ g.label }}</span>
-            <div class="pick">
-              <!-- Each option says whether it's chosen: the lights load after the sensor, and a [value] on
-                   the select set before its option exists shows "Does nothing" (2026-12-06). -->
-              <select (change)="setTarget(s, g.key, $any($event.target).value)" [attr.aria-label]="g.label + ': what it does'">
-                <option value="" [selected]="!s.gestures[g.key]">Does nothing</option>
-                <optgroup label="Lights and devices">
-                  @for (d of devices(); track d.id) { <option [value]="'d:' + d.id" [selected]="targetOf(s.gestures[g.key]) === 'd:' + d.id">{{ d.alias }}</option> }
-                </optgroup>
-                @if (scenes().length) {
-                  <optgroup label="Scenes">
-                    @for (sc of scenes(); track sc.id) { <option [value]="'s:' + sc.id" [selected]="targetOf(s.gestures[g.key]) === 's:' + sc.id">Run {{ sc.name }}</option> }
-                  </optgroup>
+            @if (s.gestures[g.key]?.deviceIds?.length) {
+              <div class="chosen" role="group" [attr.aria-label]="g.label + ': lights and devices'">
+                @for (id of s.gestures[g.key]!.deviceIds; track id) {
+                  <div class="device">
+                    <span class="alias">{{ aliasOf(id) }}</span>
+                    <button class="btn-x" type="button" [attr.aria-label]="'Remove ' + aliasOf(id) + ' from ' + g.label" title="Remove" (click)="removeDevice(s, g.key, id)">✕</button>
+                  </div>
                 }
-              </select>
-              @if (s.gestures[g.key]?.kind === 'device') {
+              </div>
+            }
+            <div class="pick">
+              @if (unchosen(s, g.key).length) {
+                <select (change)="addDevice(s, g.key, $event)" [attr.aria-label]="g.label + ': add a light or device'">
+                  <option value="" selected disabled>{{ s.gestures[g.key]?.deviceIds?.length ? 'Add another light or device…' : 'Choose a light or device…' }}</option>
+                  @for (d of unchosen(s, g.key); track d.id) { <option [value]="d.id">{{ d.alias }}</option> }
+                </select>
+              }
+              @if (s.gestures[g.key]?.deviceIds?.length) {
                 <select class="power" (change)="setPower(s, g.key, $any($event.target).value)" [attr.aria-label]="g.label + ': on or off'">
                   <option value="on" [selected]="powerOf(s.gestures[g.key]) === 'on'">Turn on</option>
                   <option value="off" [selected]="powerOf(s.gestures[g.key]) === 'off'">Turn off</option>
@@ -117,6 +126,14 @@ const REFRESH_MS = 10_000;
                 </select>
               }
             </div>
+            @if (scenes().length) {
+              <!-- Each option says whether it's chosen: the scenes load after the sensor (2026-12-06). -->
+              <select (change)="setScene(s, g.key, $any($event.target).value)" [attr.aria-label]="g.label + ': scene'">
+                <option value="" [selected]="!s.gestures[g.key]?.sceneId">{{ s.gestures[g.key]?.deviceIds?.length ? 'And no scene' : 'No scene' }}</option>
+                @for (sc of scenes(); track sc.id) { <option [value]="sc.id" [selected]="s.gestures[g.key]?.sceneId === sc.id">{{ s.gestures[g.key]?.deviceIds?.length ? 'And run ' : 'Run ' }}{{ sc.name }}</option> }
+              </select>
+            }
+            @if (!s.gestures[g.key]) { <span class="none">Does nothing</span> }
           </div>
         }
 
@@ -213,22 +230,35 @@ export class WaveSensorsComponent implements OnInit, OnDestroy {
   gestureName(g: Gesture): string { return GESTURES.find((x) => x.key === g)?.label.toLowerCase() ?? g; }
   isJust(s: WaveSensor): boolean { return !!s.lastGestureAt && this.now() - Date.parse(s.lastGestureAt) < JUST_MS; }
 
-  targetOf(a: Action): string { return !a ? '' : a.kind === 'device' ? `d:${a.deviceId}` : `s:${a.sceneId}`; }
-  powerOf(a: Action): Power { return a?.kind === 'device' ? a.power : 'toggle'; }
+  powerOf(a: Action): Power { return a?.power ?? 'toggle'; }
+  aliasOf(id: number): string { return this.allDevices().find((d) => d.id === id)?.alias ?? 'A device'; }
+  /** The lights and devices not chosen for this gesture yet. */
+  unchosen(s: WaveSensor, g: Gesture): Device[] {
+    const chosen = new Set(s.gestures[g]?.deviceIds ?? []);
+    return this.devices().filter((d) => !chosen.has(d.id));
+  }
 
-  setTarget(s: WaveSensor, g: Gesture, value: string): void {
-    const [kind, id] = [value.slice(0, 1), Number(value.slice(2))];
-    // A new light starts as "on or off", which suits most; a light kept keeps its choice.
+  private save(s: WaveSensor, g: Gesture, change: Partial<NonNullable<Action>>): void {
     const was = s.gestures[g];
-    const body = kind === 'd' ? { deviceId: id, power: was?.kind === 'device' ? was.power : 'toggle' } : kind === 's' ? { sceneId: id } : {};
+    // A first device starts as "on or off", which suits most; devices kept keep their choice.
+    const body = { deviceIds: was?.deviceIds ?? [], power: was?.power ?? 'toggle', sceneId: was?.sceneId ?? null, ...change };
     this.http.put<WaveSensor>(`/api/wave/${s.id}/gestures/${g}`, body).subscribe({ next: (x) => this.replace(x), error: (e) => { this.failed(s.id, e); this.load(); } });
   }
 
-  setPower(s: WaveSensor, g: Gesture, power: Power): void {
-    const a = s.gestures[g];
-    if (a?.kind !== 'device') return;
-    this.http.put<WaveSensor>(`/api/wave/${s.id}/gestures/${g}`, { deviceId: a.deviceId, power }).subscribe({ next: (x) => this.replace(x), error: (e) => this.failed(s.id, e) });
+  addDevice(s: WaveSensor, g: Gesture, event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const id = Number(select.value);
+    select.value = '';
+    if (id) this.save(s, g, { deviceIds: [...(s.gestures[g]?.deviceIds ?? []), id] });
   }
+
+  removeDevice(s: WaveSensor, g: Gesture, id: number): void {
+    this.save(s, g, { deviceIds: (s.gestures[g]?.deviceIds ?? []).filter((x) => x !== id) });
+  }
+
+  setPower(s: WaveSensor, g: Gesture, power: Power): void { this.save(s, g, { power }); }
+
+  setScene(s: WaveSensor, g: Gesture, value: string): void { this.save(s, g, { sceneId: value ? Number(value) : null }); }
 
   rename(s: WaveSensor, name: string): void {
     if (!name.trim() || name.trim() === s.name) return;

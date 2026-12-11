@@ -33,9 +33,15 @@ export interface WaveSensorRow {
   net_mac?:        string | null;
 }
 
-export type GestureAction =
-  | { kind: 'device'; deviceId: number; power: Power }
-  | { kind: 'scene'; sceneId: number };
+/**
+ * What a gesture does: switches its lights and devices (all on, all off, or over together), and runs a scene,
+ * either or both. Several devices and a scene at once since 2026-12-10 ("swipe left turns off all the
+ * kitchen lights").
+ */
+export interface GestureAction { deviceIds: number[]; power: Power; sceneId: number | null }
+
+/** At most this many devices for one gesture. */
+export const MAX_GESTURE_DEVICES = 20;
 
 export const POWERS = ['on', 'off', 'toggle'] as const;
 export type Power = typeof POWERS[number];
@@ -52,33 +58,40 @@ export function waveSensor(id: number): WaveSensorRow | undefined {
 
 /** What each of the sensor's gestures does; a gesture set to nothing isn't in it. */
 export function gestureActions(sensorId: number): Partial<Record<Gesture, GestureAction>> {
-  const rows = getDb().prepare('SELECT gesture, device_id, scene_id, power FROM wave_gestures WHERE sensor_id = ?')
-    .all(sensorId) as GestureRow[];
+  const db = getDb();
+  const rows = db.prepare('SELECT gesture, device_id, scene_id, power FROM wave_gestures WHERE sensor_id = ?').all(sensorId) as GestureRow[];
+  const links = db.prepare(`SELECT l.gesture, l.device_id FROM wave_gesture_devices l JOIN devices d ON d.id = l.device_id
+    WHERE l.sensor_id = ? ORDER BY d.alias COLLATE NOCASE`).all(sensorId) as { gesture: string; device_id: number }[];
   const out: Partial<Record<Gesture, GestureAction>> = {};
   for (const r of rows) {
     if (!(GESTURES as readonly string[]).includes(r.gesture)) continue;
-    if (r.device_id != null) out[r.gesture as Gesture] = { kind: 'device', deviceId: r.device_id, power: (POWERS as readonly string[]).includes(r.power ?? '') ? r.power as Power : 'toggle' };
-    else if (r.scene_id != null) out[r.gesture as Gesture] = { kind: 'scene', sceneId: r.scene_id };
+    // device_id: the one device a gesture had before several (and in older backups).
+    const deviceIds = [...new Set([...(r.device_id != null ? [r.device_id] : []), ...links.filter((l) => l.gesture === r.gesture).map((l) => l.device_id)])];
+    if (!deviceIds.length && r.scene_id == null) continue;
+    out[r.gesture as Gesture] = {
+      deviceIds, sceneId: r.scene_id,
+      power: (POWERS as readonly string[]).includes(r.power ?? '') ? r.power as Power : 'toggle',
+    };
   }
   return out;
 }
 
-/** Sets what a gesture does, or nothing (null). The caller has checked the device or scene. */
+/** Sets what a gesture does, or nothing (null, or no devices and no scene). The caller has checked the devices and scene. */
 export function setGestureAction(sensorId: number, gesture: Gesture, action: GestureAction | null): void {
   const db = getDb();
-  if (!action) {
-    db.prepare('DELETE FROM wave_gestures WHERE sensor_id = ? AND gesture = ?').run(sensorId, gesture);
-    return;
-  }
-  db.prepare(`
-    INSERT INTO wave_gestures (sensor_id, gesture, device_id, scene_id, power) VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(sensor_id, gesture) DO UPDATE SET device_id = excluded.device_id, scene_id = excluded.scene_id, power = excluded.power
-  `).run(
-    sensorId, gesture,
-    action.kind === 'device' ? action.deviceId : null,
-    action.kind === 'scene' ? action.sceneId : null,
-    action.kind === 'device' ? action.power : null,
-  );
+  db.transaction(() => {
+    db.prepare('DELETE FROM wave_gesture_devices WHERE sensor_id = ? AND gesture = ?').run(sensorId, gesture);
+    if (!action || (!action.deviceIds.length && action.sceneId == null)) {
+      db.prepare('DELETE FROM wave_gestures WHERE sensor_id = ? AND gesture = ?').run(sensorId, gesture);
+      return;
+    }
+    db.prepare(`
+      INSERT INTO wave_gestures (sensor_id, gesture, device_id, scene_id, power) VALUES (?, ?, NULL, ?, ?)
+      ON CONFLICT(sensor_id, gesture) DO UPDATE SET device_id = NULL, scene_id = excluded.scene_id, power = excluded.power
+    `).run(sensorId, gesture, action.sceneId, action.power);
+    const link = db.prepare('INSERT OR IGNORE INTO wave_gesture_devices (sensor_id, gesture, device_id) VALUES (?, ?, ?)');
+    for (const id of action.deviceIds) link.run(sensorId, gesture, id);
+  })();
 }
 
 export type GestureOutcome = 'done' | 'nothing' | 'standby' | 'protected' | 'gone' | 'failed';
@@ -96,22 +109,34 @@ export async function runGesture(sensorId: number, gesture: Gesture, now = new D
   if (!action) return 'nothing';
 
   const ctx = { source: 'wave' as const, detail: sensor.name };
-  try {
-    if (action.kind === 'scene') {
+  let done = false, failed = false;
+  // The scene first, then the devices chosen for the gesture itself, so they end as chosen.
+  if (action.sceneId != null) {
+    try {
       // As a schedule runs it: a wave never arms the alarm.
-      const ran = await withActivity(ctx, () => runScheduledScene(action.sceneId));
-      return ran ? 'done' : 'gone';
+      if (await withActivity(ctx, () => runScheduledScene(action.sceneId!))) done = true;
+    } catch (err) {
+      failed = true;
+      logger.warn({ err, sensorId, gesture }, 'A wave gesture could not run its scene');
     }
-    const device = getDb().prepare('SELECT * FROM devices WHERE id = ?').get(action.deviceId) as PowerDevice | undefined;
-    if (!device) return 'gone';
-    if (isProtectedDevice(device)) return 'protected';
-    const on = action.power === 'on' ? true : action.power === 'off' ? false : !(getCachedState(device.id)?.state ?? false);
-    await withActivity(ctx, () => applyPower(device, on));
-    return 'done';
-  } catch (err) {
-    logger.warn({ err, sensorId, gesture }, 'A wave gesture could not switch');
-    return 'failed';
   }
+  const devices = action.deviceIds
+    .map((id) => getDb().prepare('SELECT * FROM devices WHERE id = ?').get(id) as PowerDevice | undefined)
+    .filter((d): d is PowerDevice => !!d);
+  const usable = devices.filter((d) => !isProtectedDevice(d));
+  if (usable.length) {
+    // "On or off" for several: off when any is on, as a room's switch does; on when all are off.
+    const on = action.power === 'on' ? true : action.power === 'off' ? false : !usable.some((d) => getCachedState(d.id)?.state ?? false);
+    const results = await Promise.allSettled(usable.map((d) => withActivity(ctx, () => applyPower(d, on))));
+    for (const r of results) {
+      if (r.status === 'fulfilled') done = true;
+      else { failed = true; logger.warn({ err: r.reason, sensorId, gesture }, 'A wave gesture could not switch'); }
+    }
+  }
+  if (done) return 'done';
+  if (failed) return 'failed';
+  if (devices.length && !usable.length && action.sceneId == null) return 'protected';
+  return 'gone';
 }
 
 // ── Listening to each sensor ────────────────────────────────────
