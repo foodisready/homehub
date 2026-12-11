@@ -60,6 +60,9 @@ class FakeSonos {
   /** Songs in the queue, for reading it. */
   queueSongs = 120;
   playMode = 'NORMAL';
+  /** Where the queue is: song `at` of `of`; Next past the last, or Previous before the first, is refused. */
+  at = 73;
+  of = 120;
   /** What GetPositionInfo says the current track's address is. */
   trackUri = 'x-file-cifs://nas/music/blue.flac';
 
@@ -104,16 +107,18 @@ class FakeSonos {
         if (this.radio) { fault(701); return; }
         this.state[host] = 'PAUSED_PLAYBACK'; ok(); return;
       case 'Stop': this.state[host] = 'STOPPED'; ok(); return;
-      case 'Next': case 'Previous': if (this.radio) { fault(711); return; } ok(); return;
+      case 'Next': case 'Previous':
+        if (this.radio || (action === 'Next' ? this.at >= this.of : this.at <= 1)) { fault(711); return; }
+        this.at += action === 'Next' ? 1 : -1; ok(); return;
       case 'GetPositionInfo':
         ok(this.radio
           ? `<TrackMetaData>${DIDL('<dc:title>x-sonosapi-stream:s1234</dc:title><r:streamContent>Nina Simone - Feeling Good</r:streamContent>')}</TrackMetaData>`
-          : `<Track>73</Track><TrackURI>${enc(this.trackUri)}</TrackURI><TrackMetaData>${DIDL('<dc:title>Blue in Green</dc:title><dc:creator>Miles Davis</dc:creator><upnp:album>Kind of Blue</upnp:album><upnp:albumArtURI>/getaa?s=1&amp;u=blue</upnp:albumArtURI>')}</TrackMetaData>`);
+          : `<Track>${this.at}</Track><TrackURI>${enc(this.trackUri)}</TrackURI><TrackMetaData>${DIDL('<dc:title>Blue in Green</dc:title><dc:creator>Miles Davis</dc:creator><upnp:album>Kind of Blue</upnp:album><upnp:albumArtURI>/getaa?s=1&amp;u=blue</upnp:albumArtURI>')}</TrackMetaData>`);
         return;
       case 'GetMediaInfo':
         ok(this.radio
           ? `<CurrentURI>x-sonosapi-stream:s999?sid=254&amp;flags=8224&amp;sn=0</CurrentURI><CurrentURIMetaData>${DIDL('<dc:title>Jazz FM</dc:title><upnp:class>object.item.audioItem.audioBroadcast</upnp:class>')}</CurrentURIMetaData>`
-          : `<CurrentURI>x-rincon-queue:${KITCHEN}#0</CurrentURI><CurrentURIMetaData>${DIDL('<dc:title>Jazz FM</dc:title>')}</CurrentURIMetaData>`);
+          : `<NrTracks>${this.of}</NrTracks><CurrentURI>x-rincon-queue:${KITCHEN}#0</CurrentURI><CurrentURIMetaData>${DIDL('<dc:title>Jazz FM</dc:title>')}</CurrentURIMetaData>`);
         return;
       case 'Browse': {
         const objectId = /<ObjectID>([^<]*)/.exec(body)?.[1] ?? '';
@@ -182,6 +187,7 @@ describe('Sonos speakers', () => {
   beforeEach(() => {
     sonos.grouped = false; sonos.queued = true; sonos.radio = false; sonos.sent = [];
     sonos.favorites = FAVORITES; sonos.trackUri = 'x-file-cifs://nas/music/blue.flac'; sonos.queueLength = 5; sonos.playMode = 'NORMAL';
+    sonos.at = 73; sonos.of = 120;
     sonos.state = { '127.0.0.1': 'PAUSED_PLAYBACK', localhost: 'PAUSED_PLAYBACK' };
   });
 
@@ -849,6 +855,18 @@ describe('Sonos speakers', () => {
         if (!want) { assert.equal(got, null, text); continue; }
         for (const [k, v] of Object.entries(want)) assert.deepEqual(got?.[k], v, `${text}: ${k}`);
       }
+    });
+
+    it('says it’s the last song, or the first, when there’s none after or before (2026-12-11: 換歌, then 下一首 on 11 of 11)', async () => {
+      sonos.state['127.0.0.1'] = 'PLAYING';
+      sonos.at = 10; sonos.of = 11;
+      assert.match((await nlp.runMusicCommand('換歌', who))?.response ?? '', /下一首/);
+      assert.equal(sonos.at, 11);
+      assert.equal((await nlp.runMusicCommand('下一首', who))?.response, '呢首已經係最後一首，冇下一首喇。');
+      sonos.at = 1;
+      assert.equal((await nlp.runMusicCommand('go back to the previous song', who))?.response, 'That’s the first song in the queue: there’s none before it.');
+      sonos.radio = true;
+      assert.equal((await nlp.runMusicCommand('next song', who))?.response, 'What’s playing can’t skip.', 'a radio station: no next song at all');
     });
 
     it('plays a Sonos Favorite by name, in the room said', async () => {

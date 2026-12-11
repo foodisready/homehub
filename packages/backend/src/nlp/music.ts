@@ -22,7 +22,7 @@ import { nameIn, type Lang } from './confirm';
 import { nameIn as roomIn } from './indoor';
 import type { ActionTaken } from './nlp.service';
 import { leaderFor, playChoice } from '../drivers/SonosDriver';
-import { SonosError, pause, play, setVolume, skip, soap, stepGroupVolume, stepVolume } from '../sonos/protocol';
+import { SonosError, pause, play, queueEnd, setVolume, skip, soap, stepGroupVolume, stepVolume } from '../sonos/protocol';
 import { libraryOf, parseSpotifyLink, type Playable } from '../sonos/music';
 import { setPlayOn, soundSystem } from '../sonos/system';
 import { playSpotifyOn } from '../sonos/play';
@@ -611,6 +611,8 @@ const SAY = {
     op === 'volume' ? say('music.done.volume', lang, { room, level: level ?? '' }) : say(`music.done.${op}`, lang, { room }),
   cantRestart: (lang: Lang) => say('music.cant_restart', lang),
   cantSkip: (lang: Lang) => say('music.cant_skip', lang),
+  lastSong: (lang: Lang) => say('music.last_song', lang),
+  firstSong: (lang: Lang) => say('music.first_song', lang),
   nothing: (lang: Lang) => say('music.nothing', lang),
 };
 
@@ -811,7 +813,17 @@ async function runMusicAsk(ask: MusicAsk, who: string, text: string): Promise<Mu
         noteState(speaker.id, false);
         emitDeviceState(speaker.id, speaker.alias, false, null);
         break;
-      case 'next': case 'previous': await skip(leaderIp, ask.op === 'next'); break;
+      case 'next': case 'previous':
+        try { await skip(leaderIp, ask.op === 'next'); }
+        catch (err) {
+          // Refused: on the queue's last song (2026-12-11, 換歌 then 下一首 on song 11 of 11), or its first, say so.
+          if (!(err instanceof SonosError && err.upnpCode === 711)) throw err;
+          const end = await queueEnd(leaderIp);
+          if (end === 'last' && ask.op === 'next') return { response: SAY.lastSong(lang), actions: [], lang };
+          if (end === 'first' && ask.op === 'previous') return { response: SAY.firstSong(lang), actions: [], lang };
+          throw err;
+        }
+        break;
       case 'restart':
         // A radio station or a stream has no start to go back to.
         try { await soap(leaderIp, 'AVTransport', 'Seek', { InstanceID: 0, Unit: 'REL_TIME', Target: '0:00:00' }); }

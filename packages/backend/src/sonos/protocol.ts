@@ -213,6 +213,25 @@ export async function skip(leaderIp: string, next: boolean): Promise<void> {
   await soap(leaderIp, 'AVTransport', next ? 'Next' : 'Previous', { InstanceID: 0 });
 }
 
+/**
+ * Where a queue is: on its last song (nothing next) or its first (nothing before), else null, as for a radio
+ * station, which has neither. Asked when a skip is refused, to say why.
+ */
+export async function queueEnd(leaderIp: string): Promise<'last' | 'first' | null> {
+  try {
+    const [media, pos] = await Promise.all([
+      soap(leaderIp, 'AVTransport', 'GetMediaInfo', { InstanceID: 0 }),
+      soap(leaderIp, 'AVTransport', 'GetPositionInfo', { InstanceID: 0 }),
+    ]);
+    if (!(tagOf(media, 'CurrentURI') ?? '').startsWith('x-rincon-queue:')) return null;
+    const of = Number(tagOf(media, 'NrTracks')), at = Number(tagOf(pos, 'Track'));
+    if (!Number.isInteger(of) || !Number.isInteger(at) || of < 1) return null;
+    return at >= of ? 'last' : at <= 1 ? 'first' : null;
+  } catch {
+    return null;
+  }
+}
+
 // ── Volume ─────────────────────────────────────────────────────
 
 export async function volumeOf(ip: string): Promise<{ volume: number; muted: boolean }> {

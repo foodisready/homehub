@@ -67,6 +67,14 @@ export const music = {
   'music.cant_skip': {
     en: 'What’s playing can’t skip.', yue: '而家播緊嘅嘢唔可以跳。', zh: '现在播放的内容不能跳过。', vi: 'Nội dung đang phát không thể chuyển bài.',
   },
+  'music.last_song': {
+    en: 'That’s the last song in the queue: there’s no next one.', yue: '呢首已經係最後一首，冇下一首喇。',
+    zh: '这已经是最后一首，没有下一首了。', vi: 'Đây là bài cuối trong danh sách, không còn bài tiếp theo.',
+  },
+  'music.first_song': {
+    en: 'That’s the first song in the queue: there’s none before it.', yue: '呢首已經係第一首，冇上一首喇。',
+    zh: '这已经是第一首，没有上一首了。', vi: 'Đây là bài đầu tiên trong danh sách, không có bài trước.',
+  },
   'music.nothing': {
     en: 'There’s nothing to play on it yet: ask for a song, album or playlist.', yue: '佢仲未有嘢播：講首歌、專輯或者歌單。',
     zh: '它还没有可播放的内容：说一首歌、专辑或歌单。', vi: 'Chưa có gì để phát: hãy nói tên bài hát, album hoặc playlist.',
