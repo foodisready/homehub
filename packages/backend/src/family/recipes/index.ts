@@ -61,13 +61,21 @@ export interface RecipeView {
   wikibooks: { title: string; url: string } | null;
 }
 
+/** What's home and what's on the list, worked out once for many recipes. */
+interface Home { have: InKitchen[]; listed: string[]; listedSlugs: string[] }
+
+function homeNow(have: InKitchen[] = kitchen()): Home {
+  const items = listItems();
+  return { have, listed: items.map((i) => sameKey(i.name)), listedSlugs: items.map((i) => findProduct(i.name)?.slug).filter((s): s is string => !!s) };
+}
+
 /** A recipe as shown: the card, and for each ingredient whether the household has it. Null for no such dish. */
-export function recipeView(id: string, have: InKitchen[] = kitchen()): RecipeView | null {
+export function recipeView(id: string, have: InKitchen[] | Home = kitchen()): RecipeView | null {
   const recipe = RECIPES.find((r) => r.id === id);
   const card = CARDS.get(id);
   if (!recipe || !card) return null;
-  const listed = listItems().map((i) => sameKey(i.name));
-  const listedSlugs = listItems().map((i) => findProduct(i.name)?.slug).filter((s): s is string => !!s);
+  const home = Array.isArray(have) ? homeNow(have) : have;
+  const { listed, listedSlugs } = home;
   const ingredients = card.ingredients.map((ing) => {
     if (ing.pantry || !ing.match) return { ...ing, have: 'pantry' as HaveState, daysLeft: null };
     const words = ing.match.split('|');
@@ -78,7 +86,7 @@ export function recipeView(id: string, have: InKitchen[] = kitchen()): RecipeVie
     const named = ` ${sameKey(ing.en)} `;
     const own = split ? words.filter((w) => named.includes(` ${sameKey(w)} `)) : [];
     const tryWords = own.length ? own : words;
-    const found = have.filter((k) => tryWords.some((w) => isIngredient(k.product.slug, w)))
+    const found = home.have.filter((k) => tryWords.some((w) => isIngredient(k.product.slug, w)))
       .sort((a, b) => (a.daysLeft ?? 999) - (b.daysLeft ?? 999))[0];
     if (found) return { ...ing, have: 'kitchen' as HaveState, daysLeft: found.daysLeft };
     const onList = tryWords.some((w) => listed.some((k) => isIngredient(k, w)) || listedSlugs.some((s) => isIngredient(s, w)));
@@ -90,4 +98,38 @@ export function recipeView(id: string, have: InKitchen[] = kitchen()): RecipeVie
     id, names: { en: recipe.en, yue: recipe.yue, zh: recipe.zh, vi: recipe.vi }, card, ingredients,
     wikibooks: title ? { title: title.replace(/^Cookbook:/, ''), url: `https://en.wikibooks.org/wiki/${encodeURIComponent(title.replace(/ /g, '_')).replace(/%3A/g, ':')}` } : null,
   };
+}
+
+/** Where a dish is from, for the Recipes page's groups (dinner.ts lists them in this order). */
+export type Cuisine = 'chinese' | 'vietnamese' | 'american';
+const VIETNAMESE = new Set(['pho-bo', 'canh-chua', 'thit-kho', 'ca-kho', 'bun-thit-nuong', 'goi-cuon', 'ga-xao-sa-ot', 'bo-luc-lac', 'bun-bo-hue',
+  'rau-muong', 'tofu-tomato', 'papaya-salad', 'cha-trung', 'banh-xeo', 'taro-soup', 'ca-ri-ga', 'canh-ca-chua']);
+const AMERICAN = new Set(['chili', 'spaghetti', 'tacos', 'roast-chicken', 'omelette', 'baked-salmon', 'grilled-cheese', 'mac-cheese', 'burgers',
+  'chicken-salad', 'pancakes', 'beef-stew', 'pork-chops']);
+export const cuisineOf = (id: string): Cuisine => (VIETNAMESE.has(id) ? 'vietnamese' : AMERICAN.has(id) ? 'american' : 'chinese');
+
+export interface RecipeSummary {
+  id: string; names: Words; cuisine: Cuisine; minutes: number;
+  /** Of what's bought for it (not the pantry, not the optional): how many are home. */
+  have: number; of: number;
+  /** Something for it needs using in the next two days. */
+  useSoon: boolean;
+  /** Its ingredients in all four languages, for searching ("牛肉", "gà"). */
+  words: string[];
+}
+
+/** Every recipe in the book, with what the household has for each: the Recipes page. */
+export function recipeList(have: InKitchen[] = kitchen()): RecipeSummary[] {
+  const home = homeNow(have);
+  return RECIPES.flatMap((r) => {
+    const v = recipeView(r.id, home);
+    if (!v) return [];
+    const counted = v.ingredients.filter((i) => i.have !== 'pantry' && !i.optional);
+    return [{
+      id: r.id, names: v.names, cuisine: cuisineOf(r.id), minutes: v.card.prepMin + v.card.cookMin,
+      have: counted.filter((i) => i.have === 'kitchen').length, of: counted.length,
+      useSoon: v.ingredients.some((i) => i.have === 'kitchen' && i.daysLeft !== null && i.daysLeft <= 2),
+      words: v.ingredients.filter((i) => i.have !== 'pantry').flatMap((i) => [i.en, i.yue, i.zh, i.vi]),
+    }];
+  });
 }

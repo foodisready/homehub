@@ -9,7 +9,7 @@ import { flagLines, listEstimate, priceSummary } from '../family/prices';
 import { boughtRecently, dueProducts, productRhythm, runningOut, setRemind, snooze } from '../family/restock';
 import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
 import { dinnerIdeas, madeToday, markMade, unmarkMade, RECIPES } from '../family/dinner';
-import { recipeView } from '../family/recipes';
+import { recipeList, recipeView } from '../family/recipes';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 import { dayKey } from '../family/checkin';
 
@@ -183,6 +183,9 @@ shoppingRouter.get('/dinner', (_req: Request, res: Response) => {
 shoppingRouter.post('/dinner/:recipeId/made', (req: Request, res: Response) => {
   try { res.json({ id: markMade(String(req.params['recipeId']), Number(req.user!.sub)) }); } catch (err) { bad(res, err); }
 });
+
+// GET /api/shopping/recipes: the whole recipe book, with what the household has for each (family/recipes).
+shoppingRouter.get('/recipes', (_req: Request, res: Response) => { res.json({ recipes: recipeList() }); });
 
 // GET /api/shopping/dinner/:recipeId/recipe: how to make a dish, in four languages, with what the household has for
 // it (family/recipes). 404 for a dish with no recipe.

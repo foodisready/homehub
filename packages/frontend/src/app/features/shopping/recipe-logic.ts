@@ -50,6 +50,14 @@ const UI = {
   close: { en: 'Close', yue: '關閉', zh: '关闭', vi: 'Đóng' },
   favourite: { en: 'Family favourite', yue: '屋企最愛', zh: '家人最爱', vi: 'Món cả nhà thích' },
   done: { en: 'Done', yue: '完成', zh: '完成', vi: 'Xong' },
+  search: { en: 'Search: pho, 牛肉, gà…', yue: '搵：牛肉、pho、gà…', zh: '搜索：牛肉、pho、gà…', vi: 'Tìm: gà, pho, 牛肉…' },
+  all: { en: 'All', yue: '全部', zh: '全部', vi: 'Tất cả' },
+  chinese: { en: 'Chinese', yue: '中式', zh: '中式', vi: 'Món Hoa' },
+  vietnamese: { en: 'Vietnamese', yue: '越南菜', zh: '越南菜', vi: 'Món Việt' },
+  american: { en: 'American', yue: '西式', zh: '西式', vi: 'Món Âu Mỹ' },
+  readyNow: { en: 'You have what it needs', yue: '材料齊', zh: '材料齐', vi: 'Đủ nguyên liệu' },
+  noMatch: { en: 'No recipe has that.', yue: '冇食譜有呢樣。', zh: '没有食谱有这个。', vi: 'Không có món nào như vậy.' },
+  recipes: { en: 'Recipes', yue: '食譜', zh: '食谱', vi: 'Công thức' },
 } as const satisfies Record<string, Words>;
 
 export type UiWord = keyof typeof UI;
@@ -129,4 +137,51 @@ export function startLang(stored: string | null, browser: readonly string[]): Re
     if (/^en/.test(t)) return 'en';
   }
   return 'en';
+}
+
+/** The language last chosen on a recipe, else the phone's: the Recipes page and the card agree. */
+export const RECIPE_LANG_KEY = 'hh.recipe.lang';
+export function storedRecipeLang(): RecipeLang {
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(RECIPE_LANG_KEY); } catch { /* private browsing */ }
+  return startLang(saved, typeof navigator === 'undefined' ? [] : navigator.languages ?? []);
+}
+
+/** For searching: lower case, Vietnamese marks off ("gà" is "ga"), đ as d. Chinese as it is. */
+export function searchKey(s: string): string {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
+}
+
+export interface RecipeSummary {
+  id: string; names: Words; cuisine: 'chinese' | 'vietnamese' | 'american'; minutes: number;
+  have: number; of: number; useSoon: boolean; words: string[];
+}
+
+/** Lower case, spaces tidied; with its Vietnamese marks, unlike searchKey. */
+const exactKey = (s: string) => s.toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim();
+const HAN = /\p{Script=Han}/u;
+
+/** Whether `text` has what was typed: Chinese anywhere in it; other words at the start of one of its words, each. */
+function has(text: string, typed: string): boolean {
+  if (HAN.test(typed)) return text.includes(typed.trim());
+  // Typed with Vietnamese marks, they must match ("gà" isn't "ga"); typed without, any marks do.
+  const marked = searchKey(typed) !== exactKey(typed).replace(/đ/g, 'd');
+  const key = marked ? exactKey : searchKey;
+  const words = key(text).split(/[\s,()（）、/-]+/);
+  return key(typed).split(' ').every((q) => words.some((w) => w.startsWith(q)));
+}
+
+/** How well a recipe is what was typed: 2 by its name, 1 by an ingredient, 0 not at all. Nothing typed: 1. */
+export function recipeScore(r: RecipeSummary, typed: string): number {
+  if (!typed.trim()) return 1;
+  if ([r.names.en, r.names.yue, r.names.zh, r.names.vi].some((n) => has(n, typed))) return 2;
+  return r.words.some((w) => has(w, typed)) ? 1 : 0;
+}
+
+export const recipeMatches = (r: RecipeSummary, typed: string): boolean => recipeScore(r, typed) > 0;
+
+/** Best first: something needing using soon, then the most of it home, then quickest. */
+export function recipeOrder(a: RecipeSummary, b: RecipeSummary): number {
+  const share = (r: RecipeSummary) => (r.of ? r.have / r.of : 0);
+  return Number(b.useSoon) - Number(a.useSoon) || share(b) - share(a) || a.minutes - b.minutes;
 }

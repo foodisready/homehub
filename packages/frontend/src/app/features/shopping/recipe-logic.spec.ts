@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, dishLook, duration, haveCount, startLang, ui, watchUrl } from './recipe-logic.ts';
+import { clock, dishLook, duration, haveCount, recipeMatches, recipeOrder, recipeScore, searchKey, startLang, ui, watchUrl, type RecipeSummary } from './recipe-logic.ts';
 
 describe('recipe card', () => {
   it('says its own words in the language chosen', () => {
@@ -46,5 +46,26 @@ describe('recipe card', () => {
     assert.equal(startLang(null, ['zh-HK', 'en']), 'yue');
     assert.equal(startLang(null, ['zh-CN']), 'zh');
     assert.equal(startLang('klingon', ['fr-FR']), 'en');
+  });
+
+  it('finds a recipe by any name or ingredient, Vietnamese without its marks', () => {
+    const pho: RecipeSummary = { id: 'pho-bo', names: { en: 'Beef pho', yue: '越南牛肉河', zh: '越南牛肉粉', vi: 'Phở bò' }, cuisine: 'vietnamese', minutes: 200, have: 1, of: 4, useSoon: false, words: ['Beef brisket', '牛腩', '牛腩', 'Nạm bò'] };
+    assert.equal(searchKey('Gà Đồng'), 'ga dong');
+    for (const q of ['pho', 'PHỞ', 'pho bo', '牛肉', '牛腩', 'brisket', 'nam bo', '']) assert.ok(recipeMatches(pho, q), q);
+    assert.ok(!recipeMatches(pho, 'chicken'));
+    const egg: RecipeSummary = { ...pho, id: 'chives-egg', names: { en: 'Chives with egg', yue: '韭菜炒蛋', zh: '韭菜炒蛋', vi: 'Hẹ xào trứng' }, words: ['Eggs', '雞蛋', '鸡蛋', 'Trứng gà', 'Garlic chives'] };
+    const chicken: RecipeSummary = { ...pho, id: 'soy-chicken', names: { en: 'Soy sauce chicken', yue: '豉油雞', zh: '豉油鸡', vi: 'Gà xì dầu' }, words: [] };
+    assert.equal(recipeScore(chicken, 'gà'), 2, 'by its name');
+    assert.equal(recipeScore(egg, 'gà'), 1, 'only by an ingredient: after');
+    assert.equal(recipeScore(egg, 'gá'), 0, 'marks typed must match');
+    assert.equal(recipeScore(egg, 'ga'), 1, 'no marks typed: gà, and garlic');
+    assert.equal(recipeScore(pho, 'rlic'), 0, 'from the start of a word');
+  });
+
+  it('puts first what needs using, then what you have most of, then the quickest', () => {
+    const r = (id: string, have: number, of: number, minutes: number, useSoon = false): RecipeSummary =>
+      ({ id, names: { en: id, yue: id, zh: id, vi: id }, cuisine: 'chinese', minutes, have, of, useSoon, words: [] });
+    const sorted = [r('a', 1, 4, 10), r('b', 3, 3, 40), r('c', 3, 3, 20), r('d', 0, 2, 5, true)].sort(recipeOrder).map((x) => x.id);
+    assert.deepEqual(sorted, ['d', 'c', 'b', 'a']);
   });
 });

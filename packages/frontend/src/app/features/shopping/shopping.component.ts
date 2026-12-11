@@ -7,6 +7,7 @@ import { DoneShoppingComponent, type ShoppingItem } from './done-shopping.compon
 import { ItemSheetComponent } from './item-sheet.component';
 import { RunningLowComponent, type DueItem } from './running-low.component';
 import { UseSoonCardComponent } from './use-soon-card.component';
+import { RecipeBookComponent } from './recipe-book.component';
 import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
 import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedItems, type Category, type SpendingPace } from './shopping-logic';
@@ -35,7 +36,7 @@ interface Spending {
   pace?: SpendingPace | null;
 }
 
-type Tab = 'list' | 'spending';
+type Tab = 'list' | 'spending' | 'recipes';
 /** Just added, but bought very recently (the backend's family/restock.ts boughtRecently). */
 interface Recent { name: string; productId: number; day: string; store: string | null; since: number }
 const TAB_KEY = 'homehub.shopping.tab';
@@ -47,7 +48,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, UseSoonReminderComponent, DinnerIdeasComponent],
+  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -152,13 +153,14 @@ const TAB_KEY = 'homehub.shopping.tab';
   `],
   template: `
     <div class="page">
-      <!-- Kept at the top on a phone: the title with List or Spending, and under it Add, or the month. -->
+      <!-- Kept at the top on a phone: the title with List, Spending or Recipes, and under it Add, or the month. -->
       <div class="top hh-sticky">
         <div class="head">
           <h1>Shopping</h1>
           <div class="tabs" role="tablist" aria-label="Shopping">
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">List</button>
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">Spending</button>
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'recipes'" (click)="setTab('recipes')">Recipes</button>
           </div>
         </div>
         @if (tab() === 'list') {
@@ -166,7 +168,7 @@ const TAB_KEY = 'homehub.shopping.tab';
             <input [(ngModel)]="typed" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Add to the list" />
             <button type="submit" class="btn-primary" [disabled]="!typed.trim()">Add</button>
           </form>
-        } @else {
+        } @else if (tab() === 'spending') {
           <div class="month-nav">
             <button type="button" class="arrow" (click)="go(-1)" aria-label="The month before">‹</button>
             <h2>{{ monthName(month()) }}</h2>
@@ -225,6 +227,8 @@ const TAB_KEY = 'homehub.shopping.tab';
           </div>
         </div>
       }
+
+      @if (tab() === 'recipes') { <app-recipe-book /> }
 
       @if (tab() === 'spending') {
         @if (spending(); as s) {
@@ -389,7 +393,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void { this.offs.forEach((off) => off()); }
 
   private savedTab(): Tab {
-    try { return localStorage.getItem(TAB_KEY) === 'spending' ? 'spending' : 'list'; } catch { return 'list'; }
+    try { const t = localStorage.getItem(TAB_KEY); return t === 'spending' || t === 'recipes' ? t : 'list'; } catch { return 'list'; }
   }
 
   setTab(t: Tab): void {

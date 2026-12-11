@@ -88,6 +88,13 @@ describe('recipe book', () => {
     const soup = rc.recipeView('canh-chua', [fish])!;
     assert.equal(soup.ingredients.find((i) => i.match?.includes('tilapia'))?.have, 'kitchen');
     assert.equal(rc.recipeView('no-such-dish'), null);
+    const list = rc.recipeList([fish, onion]);
+    assert.equal(list.length, dn.RECIPES.length, 'the whole book');
+    const sf = list.find((r) => r.id === 'steamed-fish')!;
+    assert.deepEqual([sf.cuisine, sf.have, sf.of, sf.useSoon], ['chinese', 2, 3, true]);
+    assert.equal(list.find((r) => r.id === 'pho-bo')!.cuisine, 'vietnamese');
+    assert.equal(list.find((r) => r.id === 'tacos')!.cuisine, 'american');
+    assert.ok(sf.words.includes('薑（一半切片，一半切幼絲）') || sf.words.some((w) => w.startsWith('薑')));
     assert.equal(rc.recipeView('mapo-tofu', [])!.wikibooks?.url, 'https://en.wikibooks.org/wiki/Cookbook:Mapo_Tofu');
   });
 });
