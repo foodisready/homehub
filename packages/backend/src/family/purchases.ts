@@ -507,7 +507,7 @@ const VI_CATEGORY: [RegExp, Category][] = [
 const VI_TOTAL = /^(?:đồ|đi chợ|mua sắm|đồ ăn|tất cả|chợ)?$/iu;
 
 // "buy buy ginger" (a word said twice, 2026-12-10): the verb isn't the thing.
-const cleanItem = (said: string) => cleanName(said).replace(/^(?:(?:buy|get|bought|got|purchase|purchased|pick\s+up|picked\s+up)\s+)+/i, '').replace(/^(?:the|a|an|some|any|our|my)\s+/i, '').replace(/^(?:啲|D|d|些|嗰啲|那些)/u, '').trim();
+export const cleanItem = (said: string) => cleanName(said).replace(/^(?:(?:buy|get|bought|got|purchase|purchased|pick\s+up|picked\s+up)\s+)+/i, '').replace(/^(?:the|a|an|some|any|our|my)\s+/i, '').replace(/^(?:啲|些|嗰啲|那些|[Dd](?=\s*\p{Script=Han}))\s*/u, '').trim();
 
 /** "ginger carrot" → ginger and carrot, when each is something bought before and together they're not; else as said. */
 function knownRun(part: string): string[] {

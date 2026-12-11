@@ -148,6 +148,27 @@ export const shopping = {
     en: 'on {weekday}', yue: '{weekday}', zh: '{weekday}', vi: 'vào {weekday}',
     params: ['weekday'], note: 'In the last week: setup.day.*',
   },
+  'shopping.taught': {
+    en: 'Got it: when you say “{said}”, I’ll know you mean {item}.',
+    yue: '知道喇：{said}即係{item}，之後我會記得。',
+    zh: '好的：{said}就是{item}，以后我会记住。',
+    vi: 'Đã nhớ: {said} là {item}. Từ giờ tôi sẽ hiểu tên này.',
+    params: ['said', 'item'],
+  },
+  'shopping.taught_already': {
+    en: 'I already know “{said}” means {item}.',
+    yue: '我已經知{said}即係{item}。',
+    zh: '我已经知道{said}就是{item}。',
+    vi: 'Tôi đã biết {said} là {item}.',
+    params: ['said', 'item'],
+  },
+  'shopping.taught_both': {
+    en: '“{said}” and {item} are both things you’ve bought. To make them one, open one on the Shopping page and choose Same as another item.',
+    yue: '{said}同{item}都係你買過嘅嘢。想當佢哋係同一樣，喺購物頁打開其中一樣，揀「Same as another item」。',
+    zh: '{said}和{item}都是你买过的东西。想把它们当成同一样，在购物页打开其中一样，选“Same as another item”。',
+    vi: '{said} và {item} đều là món bạn đã mua. Muốn gộp lại, hãy mở một món trên trang Mua sắm và chọn Same as another item.',
+    params: ['said', 'item'],
+  },
   'shopping.when.date': {
     en: 'on {monthName} {day}', yue: '{month}月{day}號', zh: '{month}月{day}日', vi: 'ngày {day} tháng {month}',
     params: ['monthName', 'month', 'day'],

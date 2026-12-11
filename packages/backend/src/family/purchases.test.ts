@@ -58,6 +58,13 @@ describe('what was bought', () => {
     assert.equal(ask('how much beef did we buy this year'), '2.1 pounds of beef this year, bought once.');
   });
 
+  it('keeps a word starting with d: only Cantonese D before a Chinese name is taken off', () => {
+    assert.equal(pu.cleanItem('dates'), 'dates');
+    assert.equal(pu.cleanItem('dasheen'), 'dasheen');
+    assert.equal(pu.cleanItem('D菜心'), '菜心');
+    assert.equal(pu.cleanItem('啲芋頭'), '芋頭');
+  });
+
   it('says what it can’t tell, and what it never saw', () => {
     assert.equal(ask('did we buy eggs in October last year'), 'There are no shopping trips saved last year, so I can’t tell.', 'the year said last wins');
     assert.equal(ask('did we buy milk last week'), 'There are no shopping trips saved last week, so I can’t tell.');

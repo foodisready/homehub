@@ -28,6 +28,7 @@ import { runUseSoonAsk, runUseSoonCommand } from './use-soon';
 import { runDinnerAsk, runDinnerCommand } from './dinner';
 import { runPurchaseCommand, runPurchaseTool } from './purchases';
 import { PURCHASE_QS } from './purchase-questions';
+import { knownItemNames, learnSameAs, runTeachCommand, unknownItems } from './same-names';
 
 // ── What's kept ─────────────────────────────────────────────────
 
@@ -547,7 +548,8 @@ export function runShoppingCommand(text: string, who: string, heard?: Lang | nul
   // "How much was milk last time?", 上次牛奶幾錢？: price memory (family/prices.ts).
   // "What should we use up?", 雪櫃有咩要食咗佢？: fresh food to eat first (family/use-soon.ts).
   // "What's for dinner?", 今晚食咩好？: dishes from what's in the kitchen (family/dinner.ts).
-  return runPurchaseCommand(text, heard, aiAvailable) ?? runPriceCommand(text, heard, aiAvailable) ?? runUseSoonCommand(text, heard) ?? runDinnerCommand(text, heard);
+  // "Scallions are green onions", 蔥即係青蔥: another name for something bought (family/same-names.ts).
+  return runTeachCommand(text, heard) ?? runPurchaseCommand(text, heard, aiAvailable) ?? runPriceCommand(text, heard, aiAvailable) ?? runUseSoonCommand(text, heard) ?? runDinnerCommand(text, heard);
 }
 
 /**
@@ -593,11 +595,46 @@ export const SHOPPING_TOOL = {
         from: { type: 'string', description: 'For history: the first day asked about, YYYY-MM-DD.' },
         to: { type: 'string', description: 'For history: the last day asked about, YYYY-MM-DD.' },
         price: { type: 'number', description: 'For history’s good_price: the price asked about, in dollars.' },
+        same_as: {
+          type: 'array',
+          description: 'For price and history, only when asking again after notKnown: for each word the person said that is another name for exactly the same thing as one in knownItems (scallion and green onion; not onion and green onion, or milk and oat milk, which are different things), the word they said and the known name now in items. HomeHub remembers it.',
+          items: { type: 'object', properties: { said: { type: 'string' }, known: { type: 'string' } }, required: ['said', 'known'] },
+        },
       },
       required: ['action'],
     },
   },
 };
+
+/** One Claude turn's shopping tool calls: whether the known names were given yet, and the answer given then. */
+export interface ShoppingToolTurn { offered: boolean; missed: ShoppingAnswer | null }
+
+/**
+ * A shopping tool call from Claude, in Chat or on a voice speaker. A price or history question about a name HomeHub
+ * doesn't know isn't the answer yet, the first time: Claude is given the names of what the household has bought, to
+ * ask again with the one that's the same thing (family/same-names.ts), and HomeHub's answer is kept in case it
+ * doesn't (`turn.missed`, said when Claude stops). heard: what the person said, so only their words are learned.
+ */
+export function shoppingToolStep(args: Record<string, unknown>, who: string, lang: Lang, heard: string, turn: ShoppingToolTurn):
+  { final: ShoppingAnswer } | { reply: Record<string, unknown> } | { error: string } {
+  const asks = args['action'] === 'price' || args['action'] === 'history';
+  if (asks) learnSameAs(args['same_as'], heard);
+  const r = runShoppingTool(args, who, lang);
+  if ('error' in r) return r;
+  if (asks && !turn.offered) {
+    const notKnown = unknownItems(args);
+    const knownItems = notKnown.length ? knownItemNames() : [];
+    if (knownItems.length) {
+      turn.offered = true;
+      turn.missed = r;
+      return { reply: {
+        notKnown, knownItems,
+        note: 'HomeHub has nothing saved by the names in notKnown. If one is another name for exactly the same thing as one in knownItems, call shopping_list once more with that known name in items and same_as [{said, known}]. If none is, call nothing more: HomeHub will answer.',
+      } };
+    }
+  }
+  return { final: r };
+}
 
 export function runShoppingTool(args: Record<string, unknown>, who: string, lang: Lang): ShoppingAnswer | { error: string } {
   const op = args['action'];

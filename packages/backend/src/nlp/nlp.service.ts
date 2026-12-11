@@ -29,7 +29,7 @@ import { runVacuumQuestion } from './vacuum-question';
 import { runThermostatCommand, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
 import { writtenDegrees } from './spoken';
 import { langOf, runPageCommand, runPageTool } from '../family/page';
-import { itemsNotSaid, runShoppingCommand, runShoppingTool, SHOPPING_TOOL, SHOPPING_WORDS } from '../family/shopping';
+import { itemsNotSaid, runShoppingCommand, shoppingToolStep, SHOPPING_TOOL, SHOPPING_WORDS, type ShoppingToolTurn } from '../family/shopping';
 import SunCalc from 'suncalc';
 import { solarLocation } from '../home/home-settings';
 import { getDb } from '../db';
@@ -1031,6 +1031,7 @@ export async function musicOrPageForVoice(text: string, lang: Lang | null, wake 
   const said = lang ?? langOf(text);
   const allowed = new Set([...(music ? ['play_music', 'page'] : []), ...(shopping ? [SHOPPING_TOOL.function.name] : [])]);
   let done: { response: string; actions: ActionTaken[]; lang: Lang; listen?: true } | null = null;
+  const shop: ShoppingToolTurn = { offered: false, missed: null };
   const execute = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
     if (done) return { error: 'Already done. Stop.' };
     if (!allowed.has(name)) return { error: 'Not available here.' };
@@ -1038,8 +1039,10 @@ export async function musicOrPageForVoice(text: string, lang: Lang | null, wake 
       const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string') : [];
       const ungroundedItems = (args['action'] === 'add' || args['action'] === 'remove') ? itemsNotSaid(items, text) : null;
       if (ungroundedItems) return { error: ungroundedItems };
-      const s = runShoppingTool(args, 'voice', said);
-      if ('error' in s) return s;
+      const step = shoppingToolStep(args, 'voice', said, text, shop);
+      if ('error' in step) return step;
+      if ('reply' in step) return step.reply;
+      const s = step.final;
       done = { response: s.response, actions: s.actions, lang: said };
       return { success: true, note: s.response };
     }
@@ -1061,8 +1064,10 @@ export async function musicOrPageForVoice(text: string, lang: Lang | null, wake 
   } catch (err) {
     const e = err as ClaudeChatError;
     logger.warn({ err: e.message, status: e.status }, 'Claude could not read a voice command for music, a page or shopping');
-    if (!done) return null;
+    if (!done && !shop.missed) return null;
   }
+  // Asked about a name HomeHub didn't know, and none of the household's was the same thing: HomeHub's answer.
+  if (!done && shop.missed) done = { response: shop.missed.response, actions: shop.missed.actions, lang: said };
   const finished = done as { response: string; actions: ActionTaken[]; lang: Lang; listen?: true } | null;
   if (!finished) return null;
   logger.info({ actions: finished.actions.map((a) => a.tool) }, 'Voice command read by Claude for music, a page or shopping');
@@ -1113,6 +1118,7 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
   if (!key) return null;
   // Claude never switches anything itself either: a switch becomes "Did you mean…?", as with the form.
   let asked: Handled | null = null;
+  const shop: ShoppingToolTurn = { offered: false, missed: null };
   const ctx: ToolContext = { who, admin };
   const execute = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
     if (name === HISTORY_TOOL.function.name) return runHistoryTool(args);
@@ -1141,8 +1147,10 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
     if (name === SHOPPING_TOOL.function.name) {
       // The shopping list: done at once, as when the rules read it, and HomeHub's own answer is the reply.
       if (asked) return { error: 'HomeHub is already answering about one thing. Wait for the user.' };
-      const r = runShoppingTool(args, who, lang ?? langOf(text));
-      if ('error' in r) return r;
+      const step = shoppingToolStep(args, who, lang ?? langOf(text), text, shop);
+      if ('error' in step) return step;
+      if ('reply' in step) return step.reply;
+      const r = step.final;
       asked = { response: r.response, actions: r.actions };
       return { success: true, note: r.response };
     }
@@ -1179,6 +1187,8 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
     });
     recordClaudeUse(r.inputTokens, r.outputTokens);
     if (asked) return asked;
+    // Asked about a name HomeHub didn't know, and none of the household's was the same thing: HomeHub's answer.
+    if (shop.missed) return { response: shop.missed.response, actions: shop.missed.actions };
     for (const a of r.actions) logger.info({ tool: a.tool, args: a.args }, 'Claude tool call');
     const response = r.response
       ? honestReply(r.response, r.actions)

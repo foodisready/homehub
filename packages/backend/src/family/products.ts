@@ -41,7 +41,7 @@ export interface ProductHint { slug: string; yue: string | null; zh: string | nu
 
 export const PRODUCT_LIMITS = { slug: 60, name: 80, keepsDays: 365 };
 
-type Source = 'receipt' | 'list' | 'claude' | 'household';
+export type Source = 'receipt' | 'list' | 'claude' | 'household';
 
 interface ProductRow {
   id: number; slug: string; name_en: string; name_yue: string | null; name_zh: string | null; name_vi: string | null;
@@ -156,7 +156,7 @@ export function listProducts(): Product[] {
  * Another name for a product. A name already taken by another product moves only when the new source is
  * surer: the household's own word always wins, a list match beats what a receipt or Claude said.
  */
-function addName(productId: number, name: string | null, source: Source): void {
+export function addName(productId: number, name: string | null, source: Source): void {
   const key = name ? sameKey(name) : '';
   if (!key) return;
   const db = getDb();

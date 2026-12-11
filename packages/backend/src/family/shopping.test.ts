@@ -248,6 +248,61 @@ describe('shopping list', () => {
       assert.match(said, /\$0\.99/, said);
     });
 
+    const taro = { slug: 'taro', yue: '芋頭', zh: '芋头', vi: 'khoai môn', keepsDays: 14 };
+    const taroReceipt = () => receipt('2026-12-03', [{ name: 'Taro root', category: 'produce', priceCents: 249, product: taro }]).items[0].productId!;
+
+    it('is taught another name in each language, and says so', () => {
+      const id = taroReceipt();
+      assert.equal(s.runShoppingCommand('Dasheen is taro', 'user:1')?.response, 'Got it: when you say “Dasheen”, I’ll know you mean taro.');
+      assert.equal(p.findProduct('dasheen')?.id, id);
+      assert.equal(s.runShoppingCommand('芋仔即係芋頭', 'user:1')?.response, '知道喇：芋仔即係芋頭，之後我會記得。');
+      assert.equal(s.runShoppingCommand('芋艿就是芋头', 'user:1', 'zh')?.response, '好的：芋艿就是芋头，以后我会记住。');
+      assert.equal(s.runShoppingCommand('khoai sọ là khoai môn', 'user:1')?.response, 'Đã nhớ: khoai sọ là khoai môn. Từ giờ tôi sẽ hiểu tên này.');
+      for (const w of ['芋仔', '芋艿', 'khoai sọ']) assert.equal(p.findProduct(w)?.id, id, w);
+      assert.equal(s.runShoppingCommand('taro is also called eddo', 'user:1')?.response, 'Got it: when you say “eddo”, I’ll know you mean taro.', 'either way round, said clearly');
+      assert.equal(s.runShoppingCommand('dasheen is the same as taro', 'user:1')?.response, 'I already know “dasheen” means taro.');
+      assert.match(s.runShoppingCommand('how much did I pay for dasheen', 'user:1', 'en', true)?.response ?? '', /\$2\.49/);
+    });
+
+    it('isn’t taught by what only sounds like it', () => {
+      taroReceipt();
+      receipt('2026-12-03', [{ name: 'Green onions', category: 'produce', priceCents: 99, product: { slug: 'green onion', yue: '蔥', zh: '葱', vi: 'hành lá', keepsDays: 7 } }]);
+      for (const t of ['taro is out', 'the taro is bad', 'dinner is taro', 'this one is taro', 'today is a good day', 'onion is green onion', '今晚係芋頭', '芋頭係咪好貴',
+        'taro is green onion', 'the kids are hungry', 'what is taro']) {
+        const said = s.runShoppingCommand(t, 'user:1')?.response ?? '';
+        assert.doesNotMatch(said, /Got it|知道喇|好的：|Đã nhớ/, t);
+      }
+      assert.equal(p.findProduct('out'), null);
+      assert.equal(p.findProduct('onion'), null);
+      assert.match(s.runShoppingCommand('taro and green onion are the same thing', 'user:1')?.response ?? '', /both things you’ve bought/);
+    });
+
+    it('gives Claude the names it has, once, and keeps the one it matched', () => {
+      const id = taroReceipt();
+      const turn = { offered: false, missed: null };
+      const first = s.shoppingToolStep({ action: 'price', items: ['dasheen'] }, 'user:1', 'en', 'how much was dasheen?', turn);
+      assert.ok('reply' in first);
+      assert.deepEqual((first.reply as { notKnown: string[] }).notKnown, ['dasheen']);
+      assert.ok((first.reply as { knownItems: string[] }).knownItems.includes('Taro'));
+      const again = s.shoppingToolStep({ action: 'price', items: ['taro'], same_as: [{ said: 'dasheen', known: 'taro' }] }, 'user:1', 'en', 'how much was dasheen?', turn);
+      assert.ok('final' in again);
+      assert.match(again.final.response, /\$2\.49/);
+      assert.equal(p.findProduct('dasheen')?.id, id, 'kept: HomeHub answers it next time');
+
+      // Not kept: a word nobody said, or one that's part of the other.
+      const t2 = { offered: true, missed: null };
+      s.shoppingToolStep({ action: 'price', items: ['taro'], same_as: [{ said: 'eddo', known: 'taro' }] }, 'user:1', 'en', 'how much was taro?', t2);
+      assert.equal(p.findProduct('eddo'), null);
+      s.shoppingToolStep({ action: 'history', question: 'bought', items: ['taro'], same_as: [{ said: 'taro root chips', known: 'taro' }] }, 'user:1', 'en', 'did I buy taro root chips', t2);
+      assert.equal(p.findProduct('taro root chips'), null);
+
+      // Nothing the same: HomeHub's own answer, kept for when Claude stops.
+      const t3 = { offered: false, missed: null as unknown };
+      const miss = s.shoppingToolStep({ action: 'price', items: ['durian'] }, 'user:1', 'en', 'how much was durian', t3 as never);
+      assert.ok('reply' in miss);
+      assert.match((t3.missed as { response: string }).response, /don’t have a price for durian/);
+    });
+
     it('learns the list’s word for a thing, only when it was agreed bought', () => {
       s.addItems(['豉油', '腐乳'], 'user:1');
       const [soy, furu] = s.listItems();
