@@ -52,6 +52,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Done shopping](#done-shopping)
   - [Spending](#spending)
   - [Price memory](#price-memory)
+  - [What you bought](#what-you-bought)
   - [Running low](#running-low)
   - [Use soon](#use-soon)
   - [Tonight's dinner](#tonights-dinner)
@@ -910,6 +911,19 @@ HomeHub remembers what each thing cost on your receipts.
 - **Checking a receipt**, a line that costs much more than usual is marked, such as "↑ 32% more than usual, or misread?", and one much cheaper too. Worth a look: it may be a price that went up, or one read wrong.
 
 Food sold by weight, such as bok choy, is compared by the pound. "Usually" is the middle of the last six months' prices, once there are three. Prices stay on your HomeHub.
+
+### What you bought
+
+Ask by voice or in Chat about what you've bought, and HomeHub answers from the trips you've saved:
+
+- **Whether and when:** "Did I get garlic in November?", "did we buy eggs last week?", "when did we last buy rice?", "how often do we buy milk?", "where did we get the tofu?". 十一月有冇買蒜頭？, 上次幾時買雞蛋？, 雞蛋幾耐買一次？, 上个月有没有买大蒜？, "tháng 11 có mua tỏi không?", "mua trứng lần cuối khi nào?".
+- **Spending:** "How much did we spend this month?", "…at H Mart in November?", "…on eggs this year?", "…on meat last month?", "how much tax did we pay last month?". 上個月喺H Mart使咗幾多錢？, 今個月使咗幾多錢？, "tháng này tiêu bao nhiêu?".
+- **A trip or a shop:** "What did we buy at Costco last time?", "what did we get on Saturday?", "when did we last go to Costco?", "which store do we go to most?", "what do we spend the most on?", "what was the most expensive thing this month?", "what was our biggest shop this year?". 上次喺Costco買咗咩？
+- **Prices:** "How much did I pay for garlic in November?" lists each time, with its price. "Has milk gone up?", 牛奶貴咗未？, compares the last price with the usual. "Is $4.50 a good price for eggs?", 雞蛋4.5蚊平唔平？, compares it with what you usually pay, and names the cheapest shop when it's more.
+
+Say when, or leave it out: "today", "yesterday", "this week", "last week", "this month", "last month", "this year", "in November", "on Saturday", "in the last 2 weeks", 今個月, 上個星期, 十一月, "tháng trước". Without one, a question about spending means this month, and the others mean everything saved so far.
+
+The answer says what it looked at: "No, garlic isn't on the one shopping trip saved in November." A trip typed in with only its total has no items, so HomeHub says when there were such trips it can't tell about. The more receipts you save, the more it can answer. In Chat with Claude, any other way of asking works too: Claude looks the answer up in your HomeHub, and never makes one up.
 
 ### Running low
 

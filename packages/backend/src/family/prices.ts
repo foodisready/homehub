@@ -61,7 +61,7 @@ const quantile = (sorted: number[], q: number): number => {
   return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo));
 };
 
-const daysAgo = (today: string, n: number) => dayKey(new Date(Date.parse(`${today}T12:00:00`) - n * 86_400_000));
+export const daysAgo = (today: string, n: number) => dayKey(new Date(Date.parse(`${today}T12:00:00`) - n * 86_400_000));
 
 /** What the prices say, or null without any. `points` oldest first. */
 export function summarize(points: PricePoint[], today = dayKey(new Date())): PriceSummary | null {
@@ -249,14 +249,14 @@ export function when(day: string, lang: Lang, today: string): string {
 }
 
 /** "$3.49", 3.49蚊, "3.49 đô"; by the pound for something weighed. */
-function money(cents: number, basis: Basis, lang: Lang): string {
+export function money(cents: number, basis: Basis, lang: Lang): string {
   const amount = (cents / 100).toFixed(2).replace(/\.00$/, '');
   const m = say('shopping.money', lang, { amount });
   return basis === 'lb' ? say('shopping.per_pound', lang, { price: m }) : m;
 }
 
 /** The thing, named in the language asked when its name in it is known. */
-function itemName(p: Product | null, said: string, lang: Lang): string {
+export function itemName(p: Product | null, said: string, lang: Lang): string {
   if (!p) return said;
   const own = lang === 'yue' ? p.yue : lang === 'zh' ? p.zh : lang === 'vi' ? p.vi : null;
   if (own) return own;

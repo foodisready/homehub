@@ -1,6 +1,6 @@
 # Shopping smarts: price memory, running low, use soon
 
-Status: products v0.4.37, price memory v0.4.38, running low v0.4.39, use soon v0.4.40; already got it and freeze it in time v0.4.41; tonight's dinner v0.4.42–43; dishes the family likes v0.5.0; spending pace built 2026-12-09 (shows once there are three whole months of trips). Next: month in a sentence, cheaper at…, before the holidays.
+Status: products v0.4.37, price memory v0.4.38, running low v0.4.39, use soon v0.4.40; already got it and freeze it in time v0.4.41; tonight's dinner v0.4.42–43; dishes the family likes v0.5.0; spending pace built 2026-12-09 (shows once there are three whole months of trips). What you bought (questions over the saved trips, family/purchases.ts) built 2026-12-10. Next: month in a sentence, cheaper at…, before the holidays.
 
 Three things HomeHub can do with the receipts and trips it already keeps:
 

@@ -141,7 +141,7 @@ describe('shopping list', () => {
     it('Claude’s tool adds, takes off and reads, and needs items', () => {
       assert.equal((s.runShoppingTool({ action: 'add', items: ['豉油'] }, 'user:1', 'yue') as { response: string }).response, '已經將豉油加咗落購物清單。');
       assert.deepEqual(s.runShoppingTool({ action: 'add' }, 'user:1', 'en'), { error: 'items is required: what to add or remove' });
-      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove, read, usual, use_soon, dinner or price' });
+      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove, read, usual, use_soon, dinner, price or history' });
       assert.equal((s.runShoppingTool({ action: 'read' }, 'user:1', 'en') as { response: string }).response, 'On the shopping list: 豉油.');
     });
   });

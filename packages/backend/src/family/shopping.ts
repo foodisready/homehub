@@ -26,6 +26,8 @@ import { boughtRecently, dueProducts, nameIn } from './restock';
 import { when } from './prices';
 import { runUseSoonAsk, runUseSoonCommand } from './use-soon';
 import { runDinnerAsk, runDinnerCommand } from './dinner';
+import { runPurchaseCommand, runPurchaseTool } from './purchases';
+import { PURCHASE_QS } from './purchase-questions';
 
 // ── What's kept ─────────────────────────────────────────────────
 
@@ -540,17 +542,19 @@ export function runShoppingAsk(ask: ShoppingAsk, who: string): ShoppingAnswer {
 export function runShoppingCommand(text: string, who: string, heard?: Lang | null, aiAvailable = false): ShoppingAnswer | null {
   const ask = readShopping(text);
   if (ask) return runShoppingAsk({ ...ask, lang: asHeard(ask.lang, heard) }, who);
+  // "Did I get garlic in November?", 上個月喺H Mart使咗幾多錢？: what was bought (family/purchases.ts), before the
+  // price questions, so "how much did I pay for garlic in November?" is November's, not the last time's.
   // "How much was milk last time?", 上次牛奶幾錢？: price memory (family/prices.ts).
   // "What should we use up?", 雪櫃有咩要食咗佢？: fresh food to eat first (family/use-soon.ts).
   // "What's for dinner?", 今晚食咩好？: dishes from what's in the kitchen (family/dinner.ts).
-  return runPriceCommand(text, heard, aiAvailable) ?? runUseSoonCommand(text, heard) ?? runDinnerCommand(text, heard);
+  return runPurchaseCommand(text, heard, aiAvailable) ?? runPriceCommand(text, heard, aiAvailable) ?? runUseSoonCommand(text, heard) ?? runDinnerCommand(text, heard);
 }
 
 /**
  * Words that may be about shopping, for the voice speaker's Claude fallback (nlp.service.ts): a price, buying,
  * running out, the list, the fridge, dinner. Only then is Claude given the shopping tool for what was heard.
  */
-export const SHOPPING_WORDS = /幾錢|几钱|多少錢|多少钱|價|价|買|买|冇晒|冇咗|沒有了|没有了|没了|用晒|用完|食晒|吃完|購物|购物|清單|清单|街市|餸|雪櫃|雪柜|冰箱|今晚食|今晚吃|今晚煮|\b(?:price|cost|costs|pay|paid|how much|going for|buy|bought|shopping|grocer(?:y|ies)|list|out of|run out|ran out|running low|dinner|cook|use up|fridge)\b|bao nhiêu|giá|mua|hết|chợ|danh sách|nấu|ăn gì|tủ lạnh/i;
+export const SHOPPING_WORDS = /幾錢|几钱|多少錢|多少钱|價|价|買|买|冇晒|冇咗|沒有了|没有了|没了|用晒|用完|食晒|吃完|購物|购物|清單|清单|街市|餸|雪櫃|雪柜|冰箱|今晚食|今晚吃|今晚煮|使咗|花咗|花了|收據|收据|\b(?:price|cost|costs|pay|paid|how much|going for|buy|bought|shopping|grocer(?:y|ies)|list|out of|run out|ran out|running low|dinner|cook|use up|fridge|spend|spent|receipts?|tax)\b|bao nhiêu|giá|mua|hết|chợ|danh sách|nấu|ăn gì|tủ lạnh|tiêu|hóa đơn/i;
 
 /**
  * What Claude would add or take off, each as it was said: a word that wasn't in what was heard isn't taken (Claude
@@ -570,13 +574,25 @@ export const SHOPPING_TOOL = {
     name: 'shopping_list',
     description: 'The household’s shopping list. "add" what someone says they need to buy or have run out of; "remove" what they say to take off it; '
       + '"read" to say what is on it; "use_soon" for fresh food to eat first; "dinner" for dinner ideas from what is in the kitchen; "usual" to add what the household is running low on ("add the usual"); "price" for what one thing cost, from the household’s receipts (mode "last": last time, "usual": usually, '
-      + '"cheapest": which shop is cheapest). Use only items the person named, each short, as they said it ("milk", "雞蛋", "nước mắm").',
+      + '"cheapest": which shop is cheapest); "history" for what was bought, from the household’s saved trips: say which "question" '
+      + '(bought: whether and when a thing was bought; last: when it was last bought; often: how often; amount: how much of it; cost: what it cost each time; '
+      + 'spent: money spent, on a thing in items, a category, at a store, or in all; trip: what was bought on a trip, at a store or on a day; where: which shops it was bought at; '
+      + 'last_visit: the last trip to a store; top_items: what most was spent on; dearest: the most expensive thing; top_stores: the shops gone to most; '
+      + 'biggest: the biggest trip; tax: tax paid; trend: whether a thing’s price went up or down; good_price: whether "price" is a good price for it), '
+      + 'with "from" and "to" (YYYY-MM-DD, both included) when a time was said ("in November": its first and last day). Never make up an answer: say what it returns. '
+      + 'Use only items the person named, each short, as they said it ("milk", "雞蛋", "nước mắm").',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['add', 'remove', 'read', 'price', 'usual', 'use_soon', 'dinner'] },
-        items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items. For price: the one thing.' },
+        action: { type: 'string', enum: ['add', 'remove', 'read', 'price', 'usual', 'use_soon', 'dinner', 'history'] },
+        items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items. For price and history: the one thing.' },
         mode: { type: 'string', enum: ['last', 'usual', 'cheapest'], description: 'For price.' },
+        question: { type: 'string', enum: [...PURCHASE_QS], description: 'For history.' },
+        store: { type: 'string', description: 'For history: a shop, as said.' },
+        category: { type: 'string', enum: [...CATEGORIES], description: 'For history’s spent: a kind of thing.' },
+        from: { type: 'string', description: 'For history: the first day asked about, YYYY-MM-DD.' },
+        to: { type: 'string', description: 'For history: the last day asked about, YYYY-MM-DD.' },
+        price: { type: 'number', description: 'For history’s good_price: the price asked about, in dollars.' },
       },
       required: ['action'],
     },
@@ -588,13 +604,14 @@ export function runShoppingTool(args: Record<string, unknown>, who: string, lang
   if (op === 'read' || op === 'usual') return runShoppingAsk(op === 'read' ? { op, lang } : { op, lang }, who);
   if (op === 'use_soon') return runUseSoonAsk(lang);
   if (op === 'dinner') return runDinnerAsk(lang);
+  if (op === 'history') return runPurchaseTool(args, lang);
   if (op === 'price') {
     const item = Array.isArray(args['items']) && typeof args['items'][0] === 'string' ? cleanName(args['items'][0]) : '';
     if (!item) return { error: 'items is required: the one thing to price' };
     const mode: PriceMode = args['mode'] === 'usual' || args['mode'] === 'cheapest' ? args['mode'] : 'last';
     return runPriceAsk({ item, mode, lang, known: true });
   }
-  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove, read, usual, use_soon, dinner or price' };
+  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove, read, usual, use_soon, dinner, price or history' };
   const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string').map(cleanName).filter(Boolean) : [];
   if (!items.length) return { error: 'items is required: what to add or remove' };
   return runShoppingAsk({ op, items, lang }, who);
