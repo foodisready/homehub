@@ -25,8 +25,10 @@ describe('recipe card', () => {
     assert.equal(dishLook('pho-bo', 'Beef pho').emoji, '🍜');
     assert.equal(dishLook('steamed-fish', 'Steamed fish with ginger and green onion').emoji, '🐟');
     assert.equal(dishLook('watercress-soup', 'Watercress and pork soup').emoji, '🍲');
-    assert.equal(dishLook('pho-bo', 'Beef pho').from, '#14532d', 'Vietnamese: greens');
-    assert.equal(dishLook('chili', 'Chili').from, '#1e3a8a', 'American: blues');
+    assert.equal(dishLook('pho-bo', 'Beef pho', 'vietnamese').from, '#14532d', 'Vietnamese: greens');
+    assert.equal(dishLook('chili', 'Chili', 'american').from, '#1e3a8a', 'American: blues');
+    assert.equal(dishLook('wonton-soup', 'Wonton soup').emoji, '🥟');
+    assert.equal(dishLook('claypot-rice', 'Chicken and sausage claypot rice').emoji, '🍚');
     assert.equal(dishLook('mapo-tofu', 'Mapo tofu').from, '#7f1d1d', 'Chinese: red and gold');
   });
 

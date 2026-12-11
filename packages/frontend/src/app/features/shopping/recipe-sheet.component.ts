@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { speakOnPhone } from '../../shared/sonos/lyrics-speak';
 import {
   RECIPE_LANGS, clock, dishLook, duration, haveCount, startLang, ui, watchUrl,
-  type HaveState, type RecipeLang, type UiWord, type Words,
+  type Cuisine, type HaveState, type RecipeLang, type UiWord, type Words,
 } from './recipe-logic';
 
 /** GET /api/shopping/dinner/:id/recipe (backend family/recipes). */
@@ -12,6 +12,7 @@ interface Step extends Words { min?: number }
 interface RecipeView {
   id: string;
   names: Words;
+  cuisine: Cuisine;
   card: { serves: number; prepMin: number; cookMin: number; steps: Step[]; tip?: Words };
   ingredients: Ingredient[];
   wikibooks: { title: string; url: string } | null;
@@ -218,7 +219,7 @@ export class RecipeSheetComponent implements OnDestroy {
   private swipeX: number | null = null;
 
   readonly tag = computed(() => RECIPE_LANGS.find((l) => l.id === this.lang())!.tag);
-  readonly look = computed(() => { const v = this.view(); return v ? dishLook(v.id, v.names.en) : dishLook('', ''); });
+  readonly look = computed(() => { const v = this.view(); return v ? dishLook(v.id, v.names.en, v.cuisine) : dishLook('', ''); });
   readonly bought = computed(() => (this.view()?.ingredients ?? []).filter((i) => i.have !== 'pantry'));
   readonly pantry = computed(() => (this.view()?.ingredients ?? []).filter((i) => i.have === 'pantry'));
   readonly have = computed(() => haveCount(this.view()?.ingredients ?? []));

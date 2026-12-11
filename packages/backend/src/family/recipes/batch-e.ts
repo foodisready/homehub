@@ -151,7 +151,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Add the fish sauce, sugar and 1/4 cup of water. Put the tofu back, stir gently and simmer on low so the tofu soaks up the sauce.',
         yue: '落魚露、糖同1/4杯水。放返豆腐落去，輕手兜勻，細火煮，等豆腐索晒汁。',
         zh: '加鱼露、糖和1/4杯水。把豆腐放回去，轻轻拌匀，小火煮，让豆腐吸满汤汁。',
-        vi: 'Nêm nước mắm, đường và 1/4 chén nước. Cho đậu vào lại, đảo nhẹ tay, để lửa nhỏ liu riu cho đậu thấm sốt.',
+        vi: 'Nêm nước mắm, đường và 1/4 cốc nước. Cho đậu vào lại, đảo nhẹ tay, để lửa nhỏ liu riu cho đậu thấm sốt.',
         min: 5,
       },
       {
@@ -203,7 +203,7 @@ export const CARDS: RecipeCard[] = [
       },
       {
         en: 'Roasted peanuts, crushed', yue: '烘花生，拍碎', zh: '烤花生，压碎', vi: 'Đậu phộng rang, giã dập',
-        amount: { en: '1/4 cup', yue: '1/4杯', zh: '1/4杯', vi: '1/4 chén' },
+        amount: { en: '1/4 cup', yue: '1/4杯', zh: '1/4杯', vi: '1/4 cốc' },
         match: 'peanut',
         optional: true,
       },
@@ -394,7 +394,7 @@ export const CARDS: RecipeCard[] = [
       },
       {
         en: 'Coconut milk', yue: '椰汁', zh: '椰浆', vi: 'Nước cốt dừa',
-        amount: { en: '1 cup', yue: '1杯', zh: '1杯', vi: '1 chén' },
+        amount: { en: '1 cup', yue: '1杯', zh: '1杯', vi: '1 cốc' },
         match: 'coconut milk',
         optional: true,
       },
@@ -455,7 +455,7 @@ export const CARDS: RecipeCard[] = [
       },
       {
         en: 'Cooking oil', yue: '油', zh: '食用油', vi: 'Dầu ăn',
-        amount: { en: '1/3 cup', yue: '1/3杯', zh: '1/3杯', vi: '1/3 chén' },
+        amount: { en: '1/3 cup', yue: '1/3杯', zh: '1/3杯', vi: '1/3 cốc' },
         pantry: true,
       },
     ],
@@ -464,7 +464,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Whisk the flour, coconut milk, turmeric and the water the bag asks for (about 2 1/2 cups) into a thin batter. Stir in the green onions and let it rest.',
         yue: '將粉、椰汁、黃薑粉同包裝講嘅水量（大約2杯半）攪成稀粉漿，落蔥粒攪勻，放埋一邊等佢唞吓。',
         zh: '把粉、椰浆、姜黄粉和包装上说的水量（约2杯半）搅成稀面糊，加葱花拌匀，静置一会儿。',
-        vi: 'Khuấy bột, nước cốt dừa, bột nghệ với lượng nước ghi trên gói (khoảng 2 chén rưỡi) thành bột loãng. Cho hành lá vào khuấy đều rồi để bột nghỉ.',
+        vi: 'Khuấy bột, nước cốt dừa, bột nghệ với lượng nước ghi trên gói (khoảng 2 cốc rưỡi) thành bột loãng. Cho hành lá vào khuấy đều rồi để bột nghỉ.',
         min: 30,
       },
       {
@@ -477,7 +477,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Make the dipping sauce: stir 3 tbsp each of sugar, lime juice and fish sauce into 1/2 cup of warm water, then add the rest of the garlic.',
         yue: '整蘸汁：糖、青檸汁、魚露各3湯匙，加半杯暖水攪勻，再落返剩低嘅蒜蓉。',
         zh: '调蘸汁：糖、青柠汁、鱼露各3汤匙，加半杯温水搅匀，再放剩下的蒜末。',
-        vi: 'Pha nước mắm chấm: 3 muỗng canh đường, 3 muỗng canh nước cốt chanh, 3 muỗng canh nước mắm khuấy với nửa chén nước ấm, rồi cho phần tỏi còn lại vào.',
+        vi: 'Pha nước mắm chấm: 3 muỗng canh đường, 3 muỗng canh nước cốt chanh, 3 muỗng canh nước mắm khuấy với nửa cốc nước ấm, rồi cho phần tỏi còn lại vào.',
       },
       {
         en: 'Heat 1 tsp of oil in a nonstick pan over medium-high. Fry a few slices of pork and a few shrimp for 1 to 2 minutes, until the shrimp turn pink and the pork is no longer pink.',
@@ -489,7 +489,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Stir the batter, pour in about 1/3 cup and swirl the pan so it spreads thin; it should sizzle. Add a handful of bean sprouts and cover for 2 minutes.',
         yue: '攪勻粉漿，倒大約1/3杯落鑊，轉個鑊等粉漿攤到薄薄一層，會聽到「吱吱」聲。放一揸芽菜，冚蓋煮2分鐘。',
         zh: '把面糊搅匀，倒约1/3杯进锅，转动锅让面糊摊成薄薄一层，会听到“滋滋”声。放一把豆芽，盖上盖子煮2分钟。',
-        vi: 'Khuấy đều bột, múc khoảng 1/3 chén đổ vào chảo, nghiêng chảo cho bột tráng thật mỏng, nghe kêu xèo xèo là được. Cho một nắm giá lên, đậy nắp 2 phút.',
+        vi: 'Khuấy đều bột, múc khoảng 1/3 cốc đổ vào chảo, nghiêng chảo cho bột tráng thật mỏng, nghe kêu xèo xèo là được. Cho một nắm giá lên, đậy nắp 2 phút.',
       },
       {
         en: 'Uncover, drizzle a little oil around the edge and cook until the edges are crisp and golden, 3 to 4 minutes. Fold in half and slide onto a plate. Repeat with the rest.',
@@ -590,7 +590,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Add 6 cups of water and bring to a boil. Add the taro and simmer on medium-low until soft and a few pieces start to break down.',
         yue: '加6杯水煲滾，落芋頭，中細火煮到芋頭腍晒，有幾舊開始散開。',
         zh: '加6杯水烧开，放芋头，中小火煮到芋头软烂，有几块开始化开。',
-        vi: 'Đổ 6 chén nước vào, đun sôi rồi cho khoai môn vào, hạ lửa vừa nhỏ nấu đến khi khoai mềm, vài miếng bắt đầu bở ra.',
+        vi: 'Đổ 6 cốc nước vào, đun sôi rồi cho khoai môn vào, hạ lửa vừa nhỏ nấu đến khi khoai mềm, vài miếng bắt đầu bở ra.',
         min: 20,
       },
       {
@@ -678,7 +678,7 @@ export const CARDS: RecipeCard[] = [
       },
       {
         en: 'Cooking oil', yue: '油', zh: '食用油', vi: 'Dầu ăn',
-        amount: { en: '1/4 cup', yue: '1/4杯', zh: '1/4杯', vi: '1/4 chén' },
+        amount: { en: '1/4 cup', yue: '1/4杯', zh: '1/4杯', vi: '1/4 cốc' },
         pantry: true,
       },
       {
@@ -712,7 +712,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Add about 3 cups of water, just to cover, and the carrots. Cover and simmer on low.',
         yue: '加大約3杯水，啱啱浸過雞，落紅蘿蔔。冚蓋細火煮。',
         zh: '加约3杯水，刚好没过鸡块，放胡萝卜。盖上盖子小火煮。',
-        vi: 'Đổ khoảng 3 chén nước, vừa ngập gà, cho cà rốt vào. Đậy nắp, hầm lửa nhỏ.',
+        vi: 'Đổ khoảng 3 cốc nước, vừa ngập gà, cho cà rốt vào. Đậy nắp, hầm lửa nhỏ.',
         min: 20,
       },
       {
@@ -813,7 +813,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Add 5 cups of water, bring to a boil and simmer so the tomato flavors the soup.',
         yue: '加5杯水煲滾，再滾一陣等番茄味出晒嚟。',
         zh: '加5杯水烧开，再煮一会儿让番茄味出来。',
-        vi: 'Đổ 5 chén nước vào, đun sôi rồi nấu thêm cho nước canh ngọt vị cà chua.',
+        vi: 'Đổ 5 cốc nước vào, đun sôi rồi nấu thêm cho nước canh ngọt vị cà chua.',
         min: 3,
       },
       {

@@ -12,11 +12,15 @@ import { CARDS as C } from './batch-c';
 import { CARDS as D } from './batch-d';
 import { CARDS as E } from './batch-e';
 import { CARDS as F } from './batch-f';
+import { CARDS as G } from './batch-g';
+import { CARDS as H } from './batch-h';
+import { CARDS as I } from './batch-i';
+import { CARDS as J } from './batch-j';
 import type { RecipeCard, RecipeIngredient, Words } from './types';
 
 export type { RecipeCard, RecipeIngredient, RecipeStep, Words } from './types';
 
-export const CARDS: ReadonlyMap<string, RecipeCard> = new Map([...A, ...B, ...C, ...D, ...E, ...F].map((c) => [c.id, c]));
+export const CARDS: ReadonlyMap<string, RecipeCard> = new Map([...A, ...B, ...C, ...D, ...E, ...F, ...G, ...H, ...I, ...J].map((c) => [c.id, c]));
 
 /** Wikibooks Cookbook pages for the same dish (checked 2026-12-11). */
 export const WIKIBOOKS: Readonly<Record<string, string>> = {
@@ -56,6 +60,7 @@ export type HaveState = 'kitchen' | 'list' | 'pantry' | 'need';
 export interface RecipeView {
   id: string;
   names: Words;
+  cuisine: Cuisine;
   card: RecipeCard;
   ingredients: (RecipeIngredient & { have: HaveState; daysLeft: number | null })[];
   wikibooks: { title: string; url: string } | null;
@@ -95,7 +100,7 @@ export function recipeView(id: string, have: InKitchen[] | Home = kitchen()): Re
   });
   const title = WIKIBOOKS[id];
   return {
-    id, names: { en: recipe.en, yue: recipe.yue, zh: recipe.zh, vi: recipe.vi }, card, ingredients,
+    id, names: { en: recipe.en, yue: recipe.yue, zh: recipe.zh, vi: recipe.vi }, cuisine: cuisineOf(id), card, ingredients,
     wikibooks: title ? { title: title.replace(/^Cookbook:/, ''), url: `https://en.wikibooks.org/wiki/${encodeURIComponent(title.replace(/ /g, '_')).replace(/%3A/g, ':')}` } : null,
   };
 }
@@ -103,9 +108,10 @@ export function recipeView(id: string, have: InKitchen[] | Home = kitchen()): Re
 /** Where a dish is from, for the Recipes page's groups (dinner.ts lists them in this order). */
 export type Cuisine = 'chinese' | 'vietnamese' | 'american';
 const VIETNAMESE = new Set(['pho-bo', 'canh-chua', 'thit-kho', 'ca-kho', 'bun-thit-nuong', 'goi-cuon', 'ga-xao-sa-ot', 'bo-luc-lac', 'bun-bo-hue',
-  'rau-muong', 'tofu-tomato', 'papaya-salad', 'cha-trung', 'banh-xeo', 'taro-soup', 'ca-ri-ga', 'canh-ca-chua']);
+  'rau-muong', 'tofu-tomato', 'papaya-salad', 'cha-trung', 'banh-xeo', 'taro-soup', 'ca-ri-ga', 'canh-ca-chua',
+  'bun-cha', 'com-tam', 'chao-ga', 'bo-kho', 'banh-mi', 'ga-kho-gung', 'muc-xao', 'suon-ram']);
 const AMERICAN = new Set(['chili', 'spaghetti', 'tacos', 'roast-chicken', 'omelette', 'baked-salmon', 'grilled-cheese', 'mac-cheese', 'burgers',
-  'chicken-salad', 'pancakes', 'beef-stew', 'pork-chops']);
+  'chicken-salad', 'pancakes', 'beef-stew', 'pork-chops', 'meatloaf', 'chicken-noodle-soup', 'sheet-pan-sausage', 'shrimp-scampi', 'quesadillas', 'french-toast']);
 export const cuisineOf = (id: string): Cuisine => (VIETNAMESE.has(id) ? 'vietnamese' : AMERICAN.has(id) ? 'american' : 'chinese');
 
 export interface RecipeSummary {

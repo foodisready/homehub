@@ -84,30 +84,39 @@ export function clock(ms: number): string {
 
 export interface DishLook { emoji: string; from: string; to: string }
 
-/** A dish's picture and colours, from what it is: soup, fish, noodles… and where it's from. */
-export function dishLook(id: string, en: string): DishLook {
+export type Cuisine = 'chinese' | 'vietnamese' | 'american';
+
+/** A dish's picture, from what it is (soup, fish, noodles…), and its colours, from where it's from. */
+export function dishLook(id: string, en: string, cuisine: Cuisine = 'chinese'): DishLook {
   const n = `${id} ${en}`.toLowerCase();
   const emoji =
-    /soup|canh|congee|chè|mung/.test(n) ? '🍲'
-    : /pho|noodle|chow|bun-|vermicelli|spaghetti|mac/.test(n) ? '🍜'
+    /dumpling|wonton/.test(n) ? '🥟'
+    : /claypot|com-tam|broken rice/.test(n) ? '🍚'
+    : /scallion-pancake|lo-bak|turnip/.test(n) ? '🫓'
+    : /banh-mi/.test(n) ? '🥖'
+    : /squid|muc-/.test(n) ? '🦑'
+    : /clam/.test(n) ? '🦪'
+    : /quesadilla|taco/.test(n) ? '🌮'
+    : /sausage/.test(n) ? '🌭'
+    : /french-toast/.test(n) ? '🍞'
+    : /soup|canh|congee|chao|chè|mung/.test(n) ? '🍲'
+    : /pho|noodle|chow|bun-|vermicelli|spaghetti|mac|scampi/.test(n) ? '🍜'
     : /fish|salmon|ca-kho|canh-chua/.test(n) ? '🐟'
     : /shrimp/.test(n) ? '🍤'
-    : /chicken|ga-/.test(n) ? '🍗'
-    : /beef|bo-|burger|chili|taco|stew/.test(n) ? '🥩'
-    : /pork|ribs|thit|cha-/.test(n) ? '🍖'
+    : /chicken|wings|ga-/.test(n) ? '🍗'
+    : /beef|bo-|burger|chili|stew/.test(n) ? '🥩'
+    : /pork|ribs|thit|cha-|char-siu|meatloaf|suon/.test(n) ? '🍖'
     : /tofu/.test(n) ? '🧈'
     : /egg|omelette/.test(n) ? '🍳'
     : /pancake/.test(n) ? '🥞'
     : /salad|cucumber|papaya/.test(n) ? '🥗'
     : /rice/.test(n) ? '🍚'
-    : /green|spinach|rau|cabbage|melon|eggplant|potato|taro/.test(n) ? '🥬'
+    : /green|spinach|rau|cabbage|melon|eggplant|potato|taro|bean/.test(n) ? '🥬'
     : /cheese/.test(n) ? '🧀'
     : '🍽️';
   // Vietnamese dishes in fresh herb greens, American in warm blues, Chinese home cooking in red and gold.
-  const vietnamese = /pho|canh|thit-kho|ca-kho|bun-|goi-|ga-xao|bo-luc|rau-|tofu-tomato|papaya-salad|cha-trung|banh-xeo|taro-soup|ca-ri/.test(id);
-  const american = /chili|spaghetti|tacos|roast-chicken|omelette|salmon|grilled-cheese|mac-cheese|burgers|chicken-salad|pancakes|beef-stew|pork-chops/.test(id);
-  return vietnamese ? { emoji, from: '#14532d', to: '#65a30d' }
-    : american ? { emoji, from: '#1e3a8a', to: '#c2410c' }
+  return cuisine === 'vietnamese' ? { emoji, from: '#14532d', to: '#65a30d' }
+    : cuisine === 'american' ? { emoji, from: '#1e3a8a', to: '#c2410c' }
     : { emoji, from: '#7f1d1d', to: '#d97706' };
 }
 
@@ -153,7 +162,7 @@ export function searchKey(s: string): string {
 }
 
 export interface RecipeSummary {
-  id: string; names: Words; cuisine: 'chinese' | 'vietnamese' | 'american'; minutes: number;
+  id: string; names: Words; cuisine: Cuisine; minutes: number;
   have: number; of: number; useSoon: boolean; words: string[];
 }
 

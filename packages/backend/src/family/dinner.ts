@@ -6,7 +6,7 @@
  * out, and things that keep, bought in the last two months. Not what's on the list: that's still to buy. Rice,
  * garlic, oil and the usual sauces are taken as always there.
  *
- * The recipe book is built in, about sixty dishes from Cantonese, Mandarin, Vietnamese and American family
+ * The recipe book is built in, 88 dishes from Cantonese, Mandarin, Vietnamese and American family
  * cooking, each with the main things it needs (any one of the alternatives in a group). Nothing is sent anywhere.
  *
  * Dishes the family likes: "We made it" on an idea is kept (`dinner_made`). A dish made twice in half a year is a
@@ -69,6 +69,19 @@ export const RECIPES: Recipe[] = [
   R('papaya-fish-soup', 'Papaya and fish soup', '木瓜魚湯', '木瓜鱼汤', 'Canh đu đủ cá', 'papaya', FISH),
   R('tomato-beef', 'Tomato beef', '番茄牛肉', '番茄牛肉', 'Bò xào cà chua', 'tomato', BEEF),
   R('cabbage-pork', 'Napa cabbage with pork', '白菜炒肉片', '白菜炒肉片', 'Cải thảo xào thịt', 'napa cabbage|cabbage', 'pork|ground pork|pork loin'),
+  R('char-siu', 'Char siu barbecue pork', '叉燒', '叉烧', 'Xá xíu', 'pork shoulder|pork butt|pork belly|pork'),
+  R('salt-pepper-shrimp', 'Salt and pepper shrimp', '椒鹽蝦', '椒盐虾', 'Tôm rang muối', 'shrimp'),
+  R('lo-bak-go', 'Turnip cake', '蘿蔔糕', '萝卜糕', 'Bánh củ cải', 'daikon|white radish|radish', 'rice flour'),
+  R('hot-sour-soup', 'Hot and sour soup', '酸辣湯', '酸辣汤', 'Súp chua cay', 'tofu', 'mushroom|shiitake|wood ear mushroom|egg'),
+  R('pork-dumplings', 'Pork and cabbage dumplings', '豬肉白菜餃子', '猪肉白菜饺子', 'Sủi cảo thịt heo cải thảo', 'ground pork', 'napa cabbage|cabbage', 'dumpling wrapper'),
+  R('wonton-soup', 'Wonton soup', '雲吞湯', '馄饨汤', 'Súp hoành thánh', 'ground pork|shrimp', 'wonton wrapper'),
+  R('red-braised-pork', 'Red-braised pork belly', '紅燒肉', '红烧肉', 'Thịt kho tàu kiểu Hoa', 'pork belly'),
+  R('cola-wings', 'Cola chicken wings', '可樂雞翼', '可乐鸡翅', 'Cánh gà sốt cola', 'chicken wing'),
+  R('black-bean-clams', 'Clams with black bean sauce', '豉椒炒蜆', '豉椒炒蛤蜊', 'Nghêu xào tàu xì', 'clam', 'bell pepper|onion|green onion'),
+  R('lotus-root-soup', 'Lotus root and pork soup', '蓮藕豬骨湯', '莲藕排骨汤', 'Canh củ sen hầm sườn', 'lotus root', 'pork rib|pork bone|pork'),
+  R('claypot-rice', 'Chicken and sausage claypot rice', '臘腸雞煲仔飯', '腊肠鸡煲仔饭', 'Cơm niêu gà lạp xưởng', CHICKEN, 'chinese sausage|lap cheong|shiitake'),
+  R('dry-fried-beans', 'Dry-fried green beans', '乾煸四季豆', '干煸四季豆', 'Đậu que xào khô', 'green bean', 'ground pork|pork'),
+  R('scallion-pancake', 'Scallion pancakes', '蔥油餅', '葱油饼', 'Bánh hành chiên', 'green onion', 'flour'),
   // Vietnamese home cooking.
   R('pho-bo', 'Beef pho', '越南牛肉河', '越南牛肉粉', 'Phở bò', RICE_NOODLE, BEEF, 'onion|ginger|thai basil|bean sprout|lime'),
   R('canh-chua', 'Sour fish soup', '越南酸魚湯', '越南酸鱼汤', 'Canh chua cá', FISH, 'tomato|pineapple|tamarind|bean sprout'),
@@ -87,6 +100,14 @@ export const RECIPES: Recipe[] = [
   R('taro-soup', 'Taro soup', '芋頭湯', '芋头汤', 'Canh khoai môn', 'taro', 'ground pork|pork rib|shrimp'),
   R('ca-ri-ga', 'Vietnamese chicken curry', '越式咖喱雞', '越式咖喱鸡', 'Cà ri gà', CHICKEN, 'potato|sweet potato|carrot', 'coconut milk|lemongrass'),
   R('canh-ca-chua', 'Tomato egg soup', '番茄蛋花湯', '番茄蛋花汤', 'Canh cà chua trứng', 'tomato', 'egg', 'green onion|cilantro'),
+  R('bun-cha', 'Grilled pork patties with noodles', '越式烤豬肉餅檬', '越式烤肉饼米粉', 'Bún chả', RICE_NOODLE, 'ground pork|pork belly|pork', 'lettuce|mint|cucumber'),
+  R('com-tam', 'Broken rice with grilled pork chop', '越式豬扒碎米飯', '越式猪排碎米饭', 'Cơm tấm sườn nướng', 'pork chop|pork loin', 'egg|cucumber|tomato'),
+  R('chao-ga', 'Vietnamese chicken rice porridge', '越式雞粥', '越式鸡粥', 'Cháo gà', CHICKEN, 'ginger|green onion'),
+  R('bo-kho', 'Vietnamese beef stew', '越式炆牛腩', '越式炖牛肉', 'Bò kho', 'beef brisket|beef shank|stew beef|beef', 'carrot|lemongrass'),
+  R('banh-mi', 'Bánh mì sandwich', '越式法包', '越南法棍三明治', 'Bánh mì thịt', 'baguette|bread', 'pork|ground pork|chicken|pork belly', 'cucumber|carrot|daikon|cilantro'),
+  R('ga-kho-gung', 'Ginger braised chicken', '越式薑燜雞', '越式姜焖鸡', 'Gà kho gừng', CHICKEN, 'ginger'),
+  R('muc-xao', 'Stir-fried squid with vegetables', '越式炒魷魚', '越式炒鱿鱼', 'Mực xào thập cẩm', 'squid', 'bell pepper|onion|celery|pineapple|tomato'),
+  R('suon-ram', 'Caramelized pork ribs', '越式焦糖排骨', '越式焦糖排骨', 'Sườn ram mặn', 'pork rib|spare rib'),
   // American family cooking.
   R('chili', 'Chili', '美式辣肉醬', '美式辣肉酱', 'Món chili', 'ground beef|beef', 'kidney bean|black bean|pinto bean|chili bean', 'tomato|onion|bell pepper'),
   R('spaghetti', 'Spaghetti with meat sauce', '肉醬意粉', '肉酱意面', 'Mì Ý sốt thịt bằm', 'pasta|spaghetti', 'ground beef|ground pork|italian sausage', 'tomato|tomato sauce|onion'),
@@ -102,12 +123,18 @@ export const RECIPES: Recipe[] = [
   R('beef-stew', 'Beef stew with potatoes', '薯仔炆牛腩', '土豆炖牛肉', 'Bò hầm khoai tây', BEEF, 'potato', 'carrot|onion|celery'),
   R('pork-chops', 'Pan-fried pork chops', '煎豬扒', '煎猪排', 'Sườn heo chiên', 'pork chop|pork loin', 'potato|apple|broccoli'),
   R('shrimp-fried-rice', 'Shrimp fried rice', '蝦仁炒飯', '虾仁炒饭', 'Cơm chiên tôm', 'shrimp', 'egg|pea|carrot|green onion'),
+  R('meatloaf', 'Meatloaf', '美式焗肉卷', '美式烤肉卷', 'Thịt xay nướng kiểu Mỹ', 'ground beef|ground pork', 'egg', 'onion|bread'),
+  R('chicken-noodle-soup', 'Chicken noodle soup', '雞湯麵', '鸡汤面', 'Súp gà nui', CHICKEN, 'egg noodle|pasta', 'carrot|celery|onion'),
+  R('sheet-pan-sausage', 'Sheet-pan sausage and vegetables', '焗香腸雜菜', '烤香肠蔬菜', 'Xúc xích nướng rau củ', 'italian sausage|sausage|kielbasa', 'potato|bell pepper|broccoli|onion'),
+  R('shrimp-scampi', 'Shrimp scampi pasta', '蒜蓉牛油蝦意粉', '蒜香黄油虾意面', 'Mì Ý tôm bơ tỏi', 'shrimp', 'pasta|spaghetti|linguine'),
+  R('quesadillas', 'Chicken quesadillas', '雞肉芝士薄餅', '鸡肉奶酪饼', 'Bánh quesadilla gà', 'tortilla', 'cheese', 'chicken|chicken breast|chicken thigh|bell pepper|onion'),
+  R('french-toast', 'French toast', '西多士', '法式吐司', 'Bánh mì nướng kiểu Pháp', 'bread', 'egg', 'milk'),
 ];
 
 /** Things that end like another but aren't it: green onion isn't onion, sweet potato isn't potato. */
 const DISTINCT = new Set(['green onion', 'spring onion', 'sweet potato', 'bitter melon', 'winter melon', 'coconut milk', 'peanut butter',
   'chili sauce', 'oyster sauce', 'soy milk', 'fish sauce', 'fish ball', 'egg noodle', 'rice paper', 'rice cake', 'mung bean', 'green bean',
-  'bean sprout', 'soy bean', 'red bean', 'jelly bean', 'rice noodle', 'glass noodle'].map((n) => sameKey(n)));
+  'bean sprout', 'soy bean', 'red bean', 'jelly bean', 'rice noodle', 'glass noodle', 'chinese sausage', 'lotus root', 'rice flour'].map((n) => sameKey(n)));
 
 /** Whether a product (by its slug) is this ingredient: the same, or a kind of it ("firm tofu", "roma tomato"). */
 export function isIngredient(slug: string, want: string): boolean {

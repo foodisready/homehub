@@ -19,7 +19,7 @@ export const CARDS: RecipeCard[] = [
       },
       {
         en: 'Bean sprouts', yue: '芽菜', zh: '豆芽', vi: 'Giá đỗ',
-        amount: { en: '2 cups', yue: '2杯', zh: '2杯', vi: '2 chén' },
+        amount: { en: '2 cups', yue: '2杯', zh: '2杯', vi: '2 cốc' },
         match: 'bean sprout|green onion',
       },
       {
@@ -28,12 +28,12 @@ export const CARDS: RecipeCard[] = [
         match: 'bean sprout|green onion',
       },
       {
-        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Xì dầu',
+        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Nước tương',
         amount: { en: '2 tbsp', yue: '2湯匙', zh: '2汤匙', vi: '2 muỗng canh' },
         pantry: true,
       },
       {
-        en: 'Dark soy sauce', yue: '老抽', zh: '老抽', vi: 'Xì dầu đen (hắc xì dầu)',
+        en: 'Dark soy sauce', yue: '老抽', zh: '老抽', vi: 'Nước tương đen ',
         amount: { en: '1 tbsp', yue: '1湯匙', zh: '1汤匙', vi: '1 muỗng canh' },
         pantry: true,
       },
@@ -58,7 +58,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Mix the beef with 1 tbsp light soy sauce, the cornstarch and 1 tsp oil. Let it sit 15 minutes.',
         yue: '牛肉落1湯匙生抽、生粉同1茶匙油撈勻，醃15分鐘。',
         zh: '牛肉加1汤匙生抽、淀粉和1茶匙油抓匀，腌15分钟。',
-        vi: 'Ướp thịt bò với 1 muỗng canh xì dầu, bột bắp và 1 muỗng cà phê dầu. Để 15 phút.',
+        vi: 'Ướp thịt bò với 1 muỗng canh nước tương, bột bắp và 1 muỗng cà phê dầu. Để 15 phút.',
         min: 15,
       },
       {
@@ -83,7 +83,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Add the rest of the light soy sauce, the dark soy sauce and the sugar. Toss gently with chopsticks until the noodles are evenly brown.',
         yue: '落埋剩低嘅生抽、老抽同糖，用筷子輕手兜勻，等河粉均勻上色。',
         zh: '加入剩下的生抽、老抽和白糖，用筷子轻轻翻匀，让河粉均匀上色。',
-        vi: 'Cho phần xì dầu còn lại, xì dầu đen và đường vào. Dùng đũa đảo nhẹ đến khi bánh phở đều màu.',
+        vi: 'Cho phần nước tương còn lại, nước tương đen và đường vào. Dùng đũa đảo nhẹ đến khi bánh phở đều màu.',
       },
       {
         en: 'Add the bean sprouts, green onions and beef. Toss on high heat for about 1 minute, just until the sprouts soften, and serve.',
@@ -112,7 +112,7 @@ export const CARDS: RecipeCard[] = [
       },
       {
         en: 'Bean sprouts', yue: '芽菜', zh: '豆芽', vi: 'Giá đỗ',
-        amount: { en: '2 cups', yue: '2杯', zh: '2杯', vi: '2 chén' },
+        amount: { en: '2 cups', yue: '2杯', zh: '2杯', vi: '2 cốc' },
         match: 'bean sprout|green onion|onion',
       },
       {
@@ -126,12 +126,12 @@ export const CARDS: RecipeCard[] = [
         match: 'bean sprout|green onion|onion',
       },
       {
-        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Xì dầu',
+        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Nước tương',
         amount: { en: '2 tbsp', yue: '2湯匙', zh: '2汤匙', vi: '2 muỗng canh' },
         pantry: true,
       },
       {
-        en: 'Dark soy sauce', yue: '老抽', zh: '老抽', vi: 'Xì dầu đen (hắc xì dầu)',
+        en: 'Dark soy sauce', yue: '老抽', zh: '老抽', vi: 'Nước tương đen ',
         amount: { en: '1 tbsp', yue: '1湯匙', zh: '1汤匙', vi: '1 muỗng canh' },
         pantry: true,
       },
@@ -162,7 +162,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Mix the light soy sauce, dark soy sauce, sugar and 1 tbsp water in a small bowl.',
         yue: '用碗將生抽、老抽、糖同1湯匙水撈勻。',
         zh: '把生抽、老抽、白糖和1汤匙水在小碗里调匀。',
-        vi: 'Trộn xì dầu, xì dầu đen, đường và 1 muỗng canh nước trong chén nhỏ.',
+        vi: 'Trộn nước tương, nước tương đen, đường và 1 muỗng canh nước trong chén nhỏ.',
       },
       {
         en: 'Heat 1 tbsp oil in a wok on high and fry the onion 1 minute until fragrant. Push it to the side.',
@@ -233,7 +233,7 @@ export const CARDS: RecipeCard[] = [
         pantry: true,
       },
       {
-        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Xì dầu',
+        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Nước tương',
         amount: { en: '1 tbsp', yue: '1湯匙', zh: '1汤匙', vi: '1 muỗng canh' },
         pantry: true,
       },
@@ -270,7 +270,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Mix the sauce: soy sauce, vinegar, sugar, cornstarch and 4 tbsp water.',
         yue: '調汁：生抽、醋、糖、生粉同4湯匙水撈勻。',
         zh: '调鱼香汁：生抽、醋、白糖、淀粉和4汤匙清水搅匀。',
-        vi: 'Pha nước sốt: xì dầu, giấm, đường, bột bắp và 4 muỗng canh nước.',
+        vi: 'Pha nước sốt: nước tương, giấm, đường, bột bắp và 4 muỗng canh nước.',
       },
       {
         en: 'Heat 3 tbsp oil on medium-high and fry the eggplant 5 to 6 minutes, turning, until soft and golden at the edges. Take it out.',
@@ -341,12 +341,12 @@ export const CARDS: RecipeCard[] = [
         pantry: true,
       },
       {
-        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Xì dầu',
+        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Nước tương',
         amount: { en: '1 tbsp', yue: '1湯匙', zh: '1汤匙', vi: '1 muỗng canh' },
         pantry: true,
       },
       {
-        en: 'Dark soy sauce', yue: '老抽', zh: '老抽', vi: 'Xì dầu đen (hắc xì dầu)',
+        en: 'Dark soy sauce', yue: '老抽', zh: '老抽', vi: 'Nước tương đen ',
         amount: { en: '1 tsp', yue: '1茶匙', zh: '1茶匙', vi: '1 muỗng cà phê' },
         pantry: true,
       },
@@ -371,7 +371,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Pat the tofu dry with a towel. Mix the oyster sauce, both soy sauces, sugar and 1/2 cup water (or mushroom soaking water).',
         yue: '用毛巾索乾豆腐。蠔油、生抽、老抽、糖同半杯水（或浸冬菇水）撈勻。',
         zh: '用厨房纸吸干豆腐表面水分。把蚝油、生抽、老抽、白糖和半杯水（或泡香菇的水）调匀。',
-        vi: 'Thấm khô đậu phụ bằng khăn. Trộn dầu hào, xì dầu, xì dầu đen, đường và nửa chén nước (hoặc nước ngâm nấm).',
+        vi: 'Thấm khô đậu phụ bằng khăn. Trộn dầu hào, nước tương, nước tương đen, đường và nửa cốc nước (hoặc nước ngâm nấm).',
       },
       {
         en: 'Heat the oil in a pan on medium-high. Fry the tofu 2 to 3 minutes a side until golden, then take it out.',
@@ -460,7 +460,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Bring about 10 cups of water to a full boil. Add the pork, ginger, dates and tangerine peel.',
         yue: '煲滾大約10杯水，落豬骨、薑、蜜棗同陳皮。',
         zh: '烧开约10杯水，放入猪骨、姜片、蜜枣和陈皮。',
-        vi: 'Đun sôi khoảng 10 chén nước. Cho xương heo, gừng, táo tàu và vỏ quýt vào.',
+        vi: 'Đun sôi khoảng 10 cốc nước. Cho xương heo, gừng, táo tàu và vỏ quýt vào.',
       },
       {
         en: 'Add the watercress only once the water is boiling hard, so it doesn’t turn bitter. Boil 15 minutes on high.',
@@ -543,7 +543,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Bring about 10 cups of water to a boil. Add the ribs, ginger and scallops with their soaking water.',
         yue: '煲滾大約10杯水，落排骨、薑同瑤柱（連浸瑤柱水）。',
         zh: '烧开约10杯水，放入排骨、姜片和干贝（连同泡干贝的水）。',
-        vi: 'Đun sôi khoảng 10 chén nước. Cho sườn, gừng và sò điệp (cả nước ngâm) vào.',
+        vi: 'Đun sôi khoảng 10 cốc nước. Cho sườn, gừng và sò điệp (cả nước ngâm) vào.',
       },
       {
         en: 'Turn to low, cover and simmer 1 hour.',
@@ -595,7 +595,7 @@ export const CARDS: RecipeCard[] = [
         pantry: true,
       },
       {
-        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Xì dầu',
+        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Nước tương',
         amount: { en: '1 tbsp', yue: '1湯匙', zh: '1汤匙', vi: '1 muỗng canh' },
         pantry: true,
       },
@@ -643,7 +643,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Mix the ribs with the black bean and garlic, soy sauce, sugar and cornstarch. Marinate 20 minutes.',
         yue: '排骨落豆豉蒜茸、生抽、糖同生粉撈勻，醃20分鐘。',
         zh: '排骨加豆豉蒜末、生抽、白糖和淀粉拌匀，腌20分钟。',
-        vi: 'Trộn sườn với tàu xì tỏi, xì dầu, đường và bột bắp. Ướp 20 phút.',
+        vi: 'Trộn sườn với tàu xì tỏi, nước tương, đường và bột bắp. Ướp 20 phút.',
         min: 20,
       },
       {
@@ -686,7 +686,7 @@ export const CARDS: RecipeCard[] = [
       },
       {
         en: 'Roasted unsalted peanuts', yue: '炒香嘅花生（無鹽）', zh: '炸花生米（无盐）', vi: 'Đậu phộng rang (không muối)',
-        amount: { en: '1/2 cup', yue: '半杯', zh: '半杯', vi: 'nửa chén' },
+        amount: { en: '1/2 cup', yue: '半杯', zh: '半杯', vi: 'nửa cốc' },
         match: 'peanut|bell pepper|green onion|celery',
       },
       {
@@ -715,7 +715,7 @@ export const CARDS: RecipeCard[] = [
         pantry: true,
       },
       {
-        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Xì dầu',
+        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Nước tương',
         amount: { en: '2 tbsp', yue: '2湯匙', zh: '2汤匙', vi: '2 muỗng canh' },
         pantry: true,
       },
@@ -745,14 +745,14 @@ export const CARDS: RecipeCard[] = [
         en: 'Mix the chicken with 1 tbsp soy sauce and 1 tsp cornstarch. Let it sit 15 minutes.',
         yue: '雞粒落1湯匙生抽同1茶匙生粉撈勻，醃15分鐘。',
         zh: '鸡丁加1汤匙生抽和1茶匙淀粉抓匀，腌15分钟。',
-        vi: 'Ướp gà với 1 muỗng canh xì dầu và 1 muỗng cà phê bột bắp. Để 15 phút.',
+        vi: 'Ướp gà với 1 muỗng canh nước tương và 1 muỗng cà phê bột bắp. Để 15 phút.',
         min: 15,
       },
       {
         en: 'Mix the sauce: the rest of the soy sauce, vinegar, sugar, the rest of the cornstarch and 3 tbsp water.',
         yue: '調汁：剩低嘅生抽、醋、糖、剩低嘅生粉同3湯匙水撈勻。',
         zh: '调碗汁：剩下的生抽、醋、白糖、剩下的淀粉和3汤匙清水搅匀。',
-        vi: 'Pha nước sốt: phần xì dầu còn lại, giấm, đường, phần bột bắp còn lại và 3 muỗng canh nước.',
+        vi: 'Pha nước sốt: phần nước tương còn lại, giấm, đường, phần bột bắp còn lại và 3 muỗng canh nước.',
       },
       {
         en: 'Heat the oil on medium-low. Fry the dried chilies and Sichuan peppercorns 30 seconds until dark red and fragrant, not black.',
@@ -813,7 +813,7 @@ export const CARDS: RecipeCard[] = [
         pantry: true,
       },
       {
-        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Xì dầu',
+        en: 'Light soy sauce', yue: '生抽', zh: '生抽', vi: 'Nước tương',
         amount: { en: '1 tbsp', yue: '1湯匙', zh: '1汤匙', vi: '1 muỗng canh' },
         pantry: true,
       },
@@ -862,7 +862,7 @@ export const CARDS: RecipeCard[] = [
         en: 'Mix the garlic, vinegar, soy sauce, sugar, sesame oil and chili oil until the sugar dissolves.',
         yue: '蒜茸、醋、生抽、糖、麻油同辣椒油撈勻，等糖溶晒。',
         zh: '把蒜末、醋、生抽、白糖、香油和辣椒油调匀，至糖溶化。',
-        vi: 'Trộn tỏi, giấm, xì dầu, đường, dầu mè và dầu ớt đến khi đường tan.',
+        vi: 'Trộn tỏi, giấm, nước tương, đường, dầu mè và dầu ớt đến khi đường tan.',
       },
       {
         en: 'Pour the dressing over the cucumber, toss well, top with cilantro and serve cold.',

@@ -114,7 +114,7 @@ export class RecipeBookComponent implements OnInit, OnDestroy {
 
   t(word: UiWord, values: Record<string, string | number> = {}): string { return ui(word, this.lang(), values); }
   dur(min: number): string { return duration(min, this.lang()); }
-  lookOf(r: RecipeSummary) { return dishLook(r.id, r.names.en); }
+  lookOf(r: RecipeSummary) { return dishLook(r.id, r.names.en, r.cuisine); }
   /** Its name in one other language: English under Chinese or Vietnamese, Cantonese under English. */
   other(r: RecipeSummary): string { return this.lang() === 'en' ? r.names.yue : r.names.en; }
 }
