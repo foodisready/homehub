@@ -7,8 +7,8 @@ import { turnPins } from './clean-plan';
 import { PATHS, kindOf, roomIcon } from './rooms-view.component';
 import { CleanPlanComponent } from './clean-plan.component';
 
-/** How a room on the map looks: lit by its lights, and how many things are on. */
-interface RoomState { lit: number; on: number; of: number; offline: number }
+/** How a room on the map looks: lit by its lights, how many things are on, and garage doors left open. */
+interface RoomState { lit: number; on: number; of: number; offline: number; open: number }
 
 const FLOOR_KEY = 'homehub.map.floor';
 const ZOOMS = [1, 1.5, 2, 3];
@@ -69,6 +69,9 @@ function readFloor(): number | null {
     .pin.away .dot { border-style: dashed; opacity: 0.7; }
     .count { position: absolute; top: -0.35rem; right: -0.45rem; min-width: 1.3rem; height: 1.3rem; border-radius: 999px; background: #16a34a; color: #fff; font-size: 0.75rem; font-weight: 700; display: grid; place-items: center; padding: 0 0.25rem; }
     .warn { background: #dc2626; }
+    /* A garage door left open: an orange ring and an "Open" tag, as the room tile's chip. */
+    .pin.open .dot { border-color: #ea580c; outline: 3px solid #fb923c; outline-offset: 1px; }
+    .open-tag { position: absolute; top: -0.35rem; left: -0.9rem; height: 1.3rem; border-radius: 999px; background: #ea580c; color: #fff; font-size: 0.7rem; font-weight: 700; display: grid; place-items: center; padding: 0 0.35rem; white-space: nowrap; }
     .name {
       background: rgba(255, 255, 255, 0.94); color: #0f172a; border-radius: 999px; padding: 0.15rem 0.55rem;
       font-size: 0.85rem; font-weight: 700; white-space: nowrap; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.3);
@@ -153,13 +156,14 @@ function readFloor(): number | null {
             @if (picture()) {
               @for (p of shownPins(); track p.room) {
                 @if (state(p.room); as s) {
-                  <button type="button" class="pin" [class.lit]="s.lit > 0" [style.--lit]="s.lit" [class.away]="s.of === 0 && s.offline > 0"
+                  <button type="button" class="pin" [class.lit]="s.lit > 0" [style.--lit]="s.lit" [class.away]="s.of === 0 && s.offline > 0" [class.open]="s.open > 0"
                           [class.chosen]="editing() && chosen() === p.room" [class.stale]="editing() && !exists(p.room)"
                           [style.left.%]="p.x * 100" [style.top.%]="p.y * 100"
-                          [attr.aria-label]="p.room + (s.of ? ', ' + (s.on ? s.on + ' on' : 'all off') : '') + (editing() ? '. Drag to move.' : '. Tap to go in.')"
+                          [attr.aria-label]="p.room + (s.of ? ', ' + (s.on ? s.on + ' on' : 'all off') : '') + (s.open ? ', ' + (s.open === 1 ? 'a garage door is open' : s.open + ' garage doors are open') : '') + (editing() ? '. Drag to move.' : '. Tap to go in.')"
                           (pointerdown)="pinDown($event, p)" (click)="pinTap($event, p.room)">
                     <span class="dot">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="iconPath(p.room)" /></svg>
+                      @if (s.open) { <span class="open-tag" [title]="s.open === 1 ? 'A garage door is open' : s.open + ' garage doors are open'">{{ s.open > 1 ? s.open + ' open' : 'Open' }}</span> }
                       @if (s.on) { <span class="count">{{ s.on }}</span> }
                       @else if (s.offline) { <span class="count warn" title="Offline">!</span> }
                     </span>
@@ -383,6 +387,8 @@ export class FloorMapComponent implements OnDestroy {
         of: switchable.length,
         lit: lights.length ? lights.filter((d) => d.online && d.state).length / lights.length : 0,
         offline: devices.filter((d) => !d.online).length,
+        // Garage door openers: "on" means open, as on the room tiles.
+        open: devices.filter((d) => kindOf(d) === 'door' && d.online && d.state).length,
       });
     }
     return out;
@@ -390,7 +396,7 @@ export class FloorMapComponent implements OnDestroy {
 
   /** A room's look; a room with no devices any more shows only while editing. */
   state(room: string): RoomState | null {
-    return this.states().get(room) ?? (this.editing() ? { lit: 0, on: 0, of: 0, offline: 0 } : null);
+    return this.states().get(room) ?? (this.editing() ? { lit: 0, on: 0, of: 0, offline: 0, open: 0 } : null);
   }
   exists(room: string): boolean { return this.states().has(room); }
 

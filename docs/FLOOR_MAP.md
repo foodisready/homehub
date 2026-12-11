@@ -12,8 +12,8 @@ things are rather than by reading names, such as elders and family who don't rea
 - **Rooms placed by hand.** In **Edit map**, the rooms HomeHub knows (from its devices' rooms) are
   listed. Tap one, then tap where it is on the picture. Drag a marker to move it, or remove it.
 - **The picture shows what's on.** A room's marker glows warm when its lights are on, and says how
-  many things are on. A thermostat's temperature, an open door and offline devices show as on the
-  room tiles.
+  many things are on. A garage door left open puts an orange ring and an **Open** tag on its room's
+  marker. A thermostat's temperature and offline devices show as on the room tiles.
 - **Tap a room** and it opens just as in the Rooms view: its devices as large bubbles, tap to switch,
   press and hold for controls, **All off**. **Back** returns to the map.
 - **Names people can read.** A marker shows the room's name as the room is called in HomeHub, so a
