@@ -61,6 +61,9 @@ describe('family recipes', () => {
     assert.equal(d.steps[3].text.length, own.OWN_LIMITS.step);
     assert.equal(d.steps[3].min, null);
     assert.equal(d.ingredients[2].match, null, 'the pantry names no product');
+    const named = own.checkDraft({ ...grandma, ingredients: [{ name: '蔥', amount: '', match: 'Scallion' }, { name: '冬菇', amount: '4粒', match: 'shiitake mushroom' }] });
+    assert.equal(named.ingredients[0].match, 'green onion', 'the name HomeHub uses for it');
+    assert.equal(named.ingredients[1].match, 'shiitake mushroom', 'kept when nothing else is known');
   });
 
   it('keeps it in four languages from the checked draft, and as written where a translation didn’t come', async () => {

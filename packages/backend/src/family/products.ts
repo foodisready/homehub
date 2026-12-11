@@ -130,6 +130,13 @@ function otherNames(key: string): string[] {
   return sameThing.get(key) ?? [];
 }
 
+/** The name HomeHub uses for a thing with other names ("scallion" → "green onion"); else the name as it is. */
+export function usualName(name: string): string {
+  const key = sameKey(name);
+  const group = SAME_THING.find((g) => g.some((n) => sameKey(n) === key));
+  return group ? group[0] : name;
+}
+
 /** The product a name is known by, if any; or, when none, by another name for the same thing. */
 export function findProduct(name: string): Product | null {
   const key = sameKey(name);

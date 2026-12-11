@@ -15,6 +15,7 @@ import { getDb } from '../../db';
 import { logger } from '../../logger';
 import { aiMode, anthropicOptions, CLAUDE_MODEL, claudeErrorText, explainKey, overLimit, recordClaudeFailure, recordClaudeUse } from '../../nlp/ai-choice';
 import type { Photo } from '../receipts';
+import { findProduct, listProducts, usualName } from '../products';
 import type { RecipeCard, RecipeIngredient, RecipeStep, Words } from './types';
 
 export type Lang = keyof Words;
@@ -69,7 +70,9 @@ export function checkDraft(raw: unknown): RecipeDraft {
     const i = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
     const n = text(i['name'], OWN_LIMITS.ingredient);
     if (!n) return [];
-    const match = text(i['match'], 40).toLowerCase() || null;
+    const said = text(i['match'], 40).toLowerCase();
+    // The name HomeHub uses: what the household has bought by another name, or the usual one (scallion: green onion).
+    const match = said ? (findProduct(said)?.slug ?? usualName(said)) : null;
     return [{ name: n, amount: text(i['amount'], OWN_LIMITS.amount), match: i['pantry'] === true ? null : match, pantry: i['pantry'] === true, optional: i['optional'] === true }];
   });
   if (!ingredients.length) throw new RecipeError('bad', 'Add what goes in it.');
@@ -283,7 +286,8 @@ const READ_SCHEMA = {
 const READ_SYSTEM = (lang: Lang) => `You turn a family's recipe into a tidy recipe card for their home app. The recipe may be a photo of a handwritten card, a cookbook page or a message, or text typed any way, in any language.
 Write the card in ${LANG_NAME[lang]}, keeping the family's own way of making it: don't add ingredients or steps that aren't there, and don't change amounts. Where an amount isn't given, leave it empty rather than guess.
 - name: the dish's everyday name.
-- ingredients: each with its amount as written (converted to the card's language, keeping the numbers and units); match: the everyday English name of what's bought, singular and lower case ("chicken thigh", "bok choy", "ground pork"), or null for water; pantry: true for what's always in the kitchen (oil, salt, sugar, soy sauce, garlic, the usual sauces and spices); optional: true for garnish or "if you like".
+- serves, prep_min, cook_min: as the recipe says; where it doesn't, what a home cook would expect (most dishes serve 4; prep is the chopping, mixing and marinating before cooking, rarely 0).
+- ingredients: each with its amount as written (converted to the card's language, keeping the numbers and units); match: the plainest everyday English name of what's bought, singular and lower case ("chicken thigh", "bok choy", "ground pork", "shiitake", "green onion"), and when it's one of the household's things listed below, that name exactly; or null for water; pantry: true for what's always in the kitchen (oil, salt, sugar, soy sauce, garlic, the usual sauces and spices); optional: true for garnish or "if you like".
 - steps: short, in order; min: the minutes a step mostly waits (steaming, simmering, marinating, baking), else null.
 - tip: a tip given in the recipe, else null.
 - original: the recipe exactly as written or as it reads in the photo, in its own language, line by line.
@@ -298,7 +302,7 @@ export async function readOwnRecipe(given: { text?: string | null; photos?: Phot
   if (!allowed(who)) throw new RecipeError('too_many', 'That’s a lot of recipes in an hour. Try again a little later.');
   const content = [
     ...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })),
-    { type: 'text', text: typed ? `The recipe:\n${typed}` : 'The recipe is in the photos, in order.' },
+    { type: 'text', text: `${typed ? `The recipe:\n${typed}` : 'The recipe is in the photos, in order.'}\n\nThe household's things, as HomeHub names them: ${JSON.stringify(listProducts().map((p) => p.slug).slice(0, 400))}` },
   ];
   const t0 = Date.now();
   const got = await ask(client, READ_SYSTEM(lang), content, READ_SCHEMA, photos.length ? 16_000 : 4_000, 'Family recipe read');
@@ -329,7 +333,7 @@ export function claudeTranslator(opts: { client?: Client } = {}): Translator | n
     const client = await clientFor(60_000, opts.client);
     const source = { name: d.name, ingredients: d.ingredients.map((i) => ({ name: i.name, amount: i.amount })), steps: d.steps.map((s) => s.text), tip: d.tip };
     const got = await ask(client,
-      `You translate a family's recipe for their home app into ${LANG_NAME[to]}, as a home cook in that language would say it. Keep every ingredient, amount and step, in the same order, one for one; keep numbers and units (in Chinese 湯匙/汤匙 for tbsp, 茶匙 for tsp; in Vietnamese muỗng canh, muỗng cà phê, cốc). The dish's name: its usual name in that language, if it has one. An empty amount stays empty.`,
+      `You translate a family's recipe for their home app into ${LANG_NAME[to]}, as a home cook in that language would say it. Keep every ingredient, amount and step, in the same order, one for one; keep numbers and units (in Chinese 湯匙/汤匙 for tbsp, 茶匙 for tsp; in Vietnamese muỗng canh, muỗng cà phê, cốc, and soy sauce is nước tương). Translate what's meant, not word for word: 熟油 is oil heated until hot, not an oil of something; a family's name for the dish ("Grandma's") stays in it. The dish's name: its usual name in that language, if it has one. An empty amount stays empty.`,
       [{ type: 'text', text: JSON.stringify(source) }], TRANSLATE_SCHEMA, 4_000, 'Family recipe translated');
     const ing = Array.isArray(got['ingredients']) ? got['ingredients'] as Record<string, unknown>[] : [];
     return {
