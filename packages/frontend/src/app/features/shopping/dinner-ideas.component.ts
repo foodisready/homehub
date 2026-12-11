@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { SocketService } from '../../core/socket/socket.service';
+import { RecipeSheetComponent } from './recipe-sheet.component';
 
 /** A dish that uses what's in the kitchen (the backend's family/dinner.ts). */
 interface Idea {
@@ -24,6 +25,7 @@ interface Idea {
 @Component({
   selector: 'app-dinner-ideas',
   standalone: true,
+  imports: [RecipeSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.embedded]': 'embedded()' },
   styles: [`
@@ -34,7 +36,10 @@ interface Idea {
     ul { list-style: none; margin: 0; padding: 0; }
     li { padding: 0.45rem 0; border-top: 1px solid var(--border); }
     li:first-child { border-top: none; }
-    .dish { font-weight: 600; overflow-wrap: anywhere; }
+    .dish { all: unset; display: block; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .dish:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+    .recipe { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.15rem; padding: 0.12rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 650; vertical-align: 0.1em;
+      color: #fbbf24; background: color-mix(in srgb, #f59e0b 16%, transparent); border: 1px solid color-mix(in srgb, #f59e0b 45%, transparent); white-space: nowrap; }
     .other { font-weight: 400; color: var(--text-muted); }
     .uses, .needs { display: block; font-size: 0.8rem; color: var(--text-muted); overflow-wrap: anywhere; }
     .uses b { color: #f59e0b; font-weight: 500; }
@@ -53,8 +58,9 @@ interface Idea {
         <ul>
           @for (d of ideas(); track d.id) {
             <li>
-              <span class="dish">{{ d.en }} <span class="other" lang="zh-Hant">· {{ d.yue }}</span> <span class="other" lang="vi">· {{ d.vi }}</span>
-                @if (d.favourite) { <span class="fav" [title]="'Made ' + d.made + ' times lately'"> ♥ family favourite</span> }</span>
+              <button type="button" class="dish" (click)="openRecipe.set(d.id)" [attr.aria-label]="'Recipe for ' + d.en">{{ d.en }} <span class="other" lang="zh-Hant">· {{ d.yue }}</span> <span class="other" lang="vi">· {{ d.vi }}</span>
+                @if (d.favourite) { <span class="fav" [title]="'Made ' + d.made + ' times lately'"> ♥ family favourite</span> }
+                <span class="recipe" aria-hidden="true">📖 Recipe</span></button>
               <span class="uses">Uses
                 @for (u of d.uses; track u.productId; let last = $last) {
                   @if (u.daysLeft !== null && u.daysLeft <= 2) { <b>{{ lower(u.name) }}</b> } @else { {{ lower(u.name) }} }{{ last ? '' : ', ' }}
@@ -81,6 +87,7 @@ interface Idea {
         </ul>
       </section>
     }
+    <app-recipe-sheet [recipeId]="openRecipe()" [favourite]="openFavourite()" (closed)="openRecipe.set(null)" (madeChange)="madeFromRecipe($event)" />
   `,
 })
 export class DinnerIdeasComponent implements OnInit, OnDestroy {
@@ -91,6 +98,9 @@ export class DinnerIdeasComponent implements OnInit, OnDestroy {
   readonly ideas = signal<Idea[]>([]);
   readonly added = signal<Set<string>>(new Set());
   readonly busy = signal(false);
+  /** The dish whose recipe is open. */
+  readonly openRecipe = signal<string | null>(null);
+  readonly openFavourite = computed(() => this.ideas().find((d) => d.id === this.openRecipe())?.favourite ?? false);
   private offs: (() => void)[] = [];
 
   ngOnInit(): void {
@@ -123,6 +133,11 @@ export class DinnerIdeasComponent implements OnInit, OnDestroy {
       next: () => { this.busy.set(false); this.ideas.update((all) => all.map((x) => (x.id === d.id ? { ...x, madeToday: null } : x))); },
       error: () => { this.busy.set(false); this.load(); },
     });
+  }
+
+  /** "We made it" from the recipe card, kept here too. */
+  madeFromRecipe(e: { id: string; madeToday: number | null }): void {
+    this.ideas.update((all) => all.map((x) => (x.id === e.id ? { ...x, madeToday: e.madeToday } : x)));
   }
 
   /** What it needs that isn't on the list yet. */

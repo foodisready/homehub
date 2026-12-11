@@ -9,6 +9,7 @@ import { flagLines, listEstimate, priceSummary } from '../family/prices';
 import { boughtRecently, dueProducts, productRhythm, runningOut, setRemind, snooze } from '../family/restock';
 import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
 import { dinnerIdeas, madeToday, markMade, unmarkMade, RECIPES } from '../family/dinner';
+import { recipeView } from '../family/recipes';
 import { aiMode, relayUrl } from '../nlp/ai-choice';
 import { dayKey } from '../family/checkin';
 
@@ -181,6 +182,15 @@ shoppingRouter.get('/dinner', (_req: Request, res: Response) => {
 // POST /api/shopping/dinner/:recipeId/made: "We made it". → { id }, to undo.
 shoppingRouter.post('/dinner/:recipeId/made', (req: Request, res: Response) => {
   try { res.json({ id: markMade(String(req.params['recipeId']), Number(req.user!.sub)) }); } catch (err) { bad(res, err); }
+});
+
+// GET /api/shopping/dinner/:recipeId/recipe: how to make a dish, in four languages, with what the household has for
+// it (family/recipes). 404 for a dish with no recipe.
+shoppingRouter.get('/dinner/:recipeId/recipe', (req: Request, res: Response) => {
+  const view = recipeView(String(req.params['recipeId']));
+  if (!view) { res.status(404).json({ error: 'No recipe for that dish.', code: 'NOT_FOUND' }); return; }
+  const made = madeToday().get(view.id) ?? null;
+  res.json({ ...view, madeToday: made });
 });
 
 // DELETE /api/shopping/dinner/made/:id: undo "We made it".
