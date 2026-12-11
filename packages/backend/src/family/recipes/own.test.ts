@@ -84,6 +84,20 @@ describe('family recipes', () => {
     assert.equal(again.names.yue, 'yue:外婆酱油鸡');
   });
 
+  it('isn’t translated again when its words didn’t change, and saving counts toward the hourly limit', async () => {
+    let calls = 0;
+    const counting: import('./own').Translator = async (d, to) => { calls++; return fake(d, to); };
+    const key = await own.saveOwn(grandma, ME, null, counting);
+    assert.equal(calls, 3);
+    await own.saveOwn({ ...grandma, label: 'Mom’s', serves: 6, steps: grandma.steps.map((s) => ({ ...s, min: 5 })) }, ME, key, counting);
+    assert.equal(calls, 3, 'only who it’s from, servings and timers changed: no Claude');
+    assert.equal(own.ownRecipe(key)!.names.zh, 'zh:婆婆豉油雞', 'the translations kept');
+    assert.equal(own.ownRecipe(key)!.card.steps[0].min, 5);
+    own.forgetRecipeAsks();
+    for (let n = 0; n < own.OWN_LIMITS.perHour; n++) await own.saveOwn({ ...grandma, name: `菜${n}` }, ME, key, counting);
+    await assert.rejects(own.saveOwn({ ...grandma, name: '再改' }, ME, key, counting), /a lot of recipes in an hour/);
+  });
+
   it('doesn’t use a translation that skips a step', async () => {
     const short: import('./own').Translator = async (d, to) => ({ ...(await fake(d, 'vi'))!, name: `${to}!`, steps: ['only one'] });
     const o = own.ownRecipe(await own.saveOwn(grandma, ME, null, short))!;

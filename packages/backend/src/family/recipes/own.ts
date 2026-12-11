@@ -172,7 +172,13 @@ export async function saveOwn(raw: unknown, who: Who, key: string | null = null,
     throw new RecipeError('full', `HomeHub keeps up to ${OWN_LIMITS.recipes} family recipes.`);
   }
   const tr: Partial<Record<Lang, Translation>> = {};
-  if (translate) {
+  // Its words not changed (only who it's from, the times or its kind): the translations it has, without Claude.
+  const same = was && was.sourceLang === d.lang && sameWords(draftOf(was, d.lang), d);
+  if (same) {
+    for (const l of LANGS) if (l !== d.lang) tr[l] = translationOf(was, l);
+  } else if (translate) {
+    // Each save asks Claude three times: it counts toward the same hourly limit as reading one.
+    if (!allowed(`user:${who.userId ?? 0}`)) throw new RecipeError('too_many', 'That’s a lot of recipes in an hour. Try again a little later.');
     const others = LANGS.filter((l) => l !== d.lang);
     const got = await Promise.all(others.map((l) => translate(d, l).catch((err: Error) => { logger.warn({ to: l, err: err.message }, 'A family recipe wasn’t translated; kept as written there'); return null; })));
     others.forEach((l, k) => { const t = got[k]; if (t && fits(t, d)) tr[l] = t; });
@@ -186,6 +192,17 @@ export async function saveOwn(raw: unknown, who: Who, key: string | null = null,
     .run(d.label, d.lang, d.original, d.cuisine, JSON.stringify(names), JSON.stringify(stored), id);
   logger.info({ id, lang: d.lang, translated: Object.keys(tr) }, was ? 'Family recipe changed' : 'Family recipe added');
   return keyOf(id);
+}
+
+/** The words Claude would translate are the same: name, ingredients and amounts, steps, tip. */
+function sameWords(a: RecipeDraft, b: RecipeDraft): boolean {
+  const words = (d: RecipeDraft) => JSON.stringify([d.name, d.ingredients.map((i) => [i.name, i.amount]), d.steps.map((s) => s.text), d.tip ?? '']);
+  return words(a) === words(b);
+}
+
+/** A kept recipe's words in one language, as a translation. */
+function translationOf(o: OwnRecipe, l: Lang): Translation {
+  return { name: o.names[l], ingredients: o.card.ingredients.map((i) => ({ name: i[l], amount: i.amount[l] })), steps: o.card.steps.map((s) => s[l]), tip: o.card.tip?.[l] ?? null };
 }
 
 /** A translation with every field the draft has, in the same order; else it isn't used. */
