@@ -121,6 +121,67 @@ export function localAddress(mac: string): string | null {
   return arpTable()?.get(mac.replace(/[^0-9a-f]/gi, '').toUpperCase()) ?? null;
 }
 
+// ── Every device on the network, in the table ───────────────────
+
+const SWEEP_EVERY_MS = 10 * 60_000;
+/** A network bigger than this (a /22) isn't swept. */
+const SWEEP_MOST = 1024;
+let sweptAt = -Infinity;
+let sweeping: Promise<void> | null = null;
+
+/** Every address on HomeHub's own networks, but its own. */
+export function neighbourAddresses(nets: LocalNetwork[] = localNetworks()): string[] {
+  const out: string[] = [];
+  for (const net of nets) {
+    const a = ipv4(net.address), m = ipv4(net.netmask);
+    if (a === null || m === null) continue;
+    const size = 2 ** 32 - m;
+    if (size > SWEEP_MOST || size < 4) continue;
+    const base = a - (a % size);
+    for (let i = 1; i < size - 1; i++) {
+      const n = base + i;
+      if (n === a) continue;
+      out.push([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'));
+    }
+  }
+  return out;
+}
+
+/**
+ * Sends one harmless packet (the discard port) to every address on HomeHub's own networks, so the address table
+ * lists every device that's on, even one HomeHub hasn't talked to at its new address. At most every 10 minutes;
+ * looking for several devices at once shares one sweep.
+ */
+export function sweepNeighbours(now = Date.now()): Promise<void> {
+  if (sweeping) return sweeping;
+  if (now - sweptAt < SWEEP_EVERY_MS) return Promise.resolve();
+  sweptAt = now;
+  sweeping = new Promise<void>((resolve) => {
+    const socket = dgram.createSocket('udp4');
+    const done = () => { try { socket.close(); } catch { /* closed */ } sweeping = null; resolve(); };
+    socket.on('error', () => { /* one address can't be sent to: the rest still are */ });
+    const targets = neighbourAddresses();
+    let i = 0;
+    const next = () => {
+      if (i >= targets.length) { setTimeout(done, 2000); return; }
+      socket.send(Buffer.alloc(1), 9, targets[i++], next);
+    };
+    next();
+  });
+  return sweeping;
+}
+
+/** Where this hardware answers now: from the table, or after a sweep of the network when it isn't in it. */
+export async function findHardware(mac: string): Promise<string | null> {
+  const at = localAddress(mac);
+  if (at) return at;
+  await sweepNeighbours();
+  return localAddress(mac);
+}
+
+/** For tests: sweep again at once. */
+export function forgetSweep(): void { sweptAt = -Infinity; }
+
 // ── Is the camera's address on one of HomeHub's networks? ───────
 
 export interface LocalNetwork { address: string; netmask: string }

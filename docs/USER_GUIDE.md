@@ -923,6 +923,8 @@ Ask by voice or in Chat about what you've bought, and HomeHub answers from the t
 
 Say when, or leave it out: "today", "yesterday", "this week", "last week", "this month", "last month", "this year", "in November", "on Saturday", "in the last 2 weeks", 今個月, 上個星期, 十一月, "tháng trước". Without one, a question about spending means this month, and the others mean everything saved so far.
 
+Ask about several things at once, such as "did we buy beets and limes last month?" or 上個月有冇買牛奶同蒜頭？, and each gets its own answer.
+
 The answer says what it looked at: "No, garlic isn't on the one shopping trip saved in November." A trip typed in with only its total has no items, so HomeHub says when there were such trips it can't tell about. The more receipts you save, the more it can answer. In Chat with Claude, any other way of asking works too: Claude looks the answer up in your HomeHub, and never makes one up.
 
 ### Running low
@@ -1063,7 +1065,7 @@ This only stops motion turning the light on. The light still turns off after no 
 
 After the sensor detects motion, it ignores new motion for about a minute. If you turn the light off in HomeHub during that time, HomeHub resets the sensor so your next movement counts, usually within about 5 seconds. A wall switch can't do this, so wait about a minute before motion will turn the light back on.
 
-A light on a keep-on timer stays on, and protected devices can't be used. If a sensor's battery runs out, HomeHub isn't told, so the light still turns off after the set time. If HomeHub moves to a new address, select **Connect sensor** again.
+A light on a keep-on timer stays on, and protected devices can't be used. If a sensor's battery runs out, HomeHub isn't told, so the light still turns off after the set time. If HomeHub moves to a new address, select **Connect sensor** again. When the sensor gets a new address from the router, HomeHub follows it the next time it reports motion.
 
 ## Wave sensors
 
@@ -1088,7 +1090,7 @@ Make a gesture and it shows on the sensor's card as **Last gesture**, so you can
 - A scene run by a wave never arms the alarm.
 - Gestures still work while automations are paused (**Settings → Preferences**), because a wave is someone's own action. A backup HomeHub shows them but doesn't act on them.
 - Protected devices can't be chosen.
-- **Can't reach it** means HomeHub can't connect: check the sensor has power and its address is right. **It refused the password** means the password is wrong: enter it again under **Sensor address and password**.
+- **Can't reach it** means HomeHub can't connect: check the sensor has power and is on Wi-Fi. HomeHub notes the sensor's hardware address once it connects, so when the router later gives it a new address, HomeHub follows it there by itself within about 10 minutes. **It refused the password** means the password is wrong: enter it again under **Sensor address and password**.
 
 ## Protected devices
 
@@ -1340,7 +1342,7 @@ To reach HomeHub away from home, set up [Remote Access](./REMOTE_ACCESS.md). Don
 
 **More → Health** shows whether HomeHub is working, in plain words: its services, devices that aren't responding, voice speakers, the nightly backup, disk space and the computer's temperature. A ring at the top counts the checks that are fine and those that need a look, and **Check again** runs them all now. Below it, a tile for each area (HomeHub, Devices, Voice, Data, Computer and Settings) says how it's doing, with a yellow **Look** badge when something there needs a look, or a red **Fix** when something is wrong. Tap a tile for its checks, problems first, each with what to do about it; the arrow at the top, or your phone's Back button, goes back. Admins also see a notice on the Home page when something needs a look.
 
-Under Devices, a device that isn't responding is named with how long it's been silent once that's an hour or more, longest first, such as "Bedroom lamp (5 hours)". HomeHub notes each device's hardware address whenever it answers, so it can recognise it at a new address. When the router gives a device a new one, HomeHub follows it there by itself, usually within a few minutes, once the device answers at that address; its schedules, scenes and nicknames stay as they were. If it can't (another device is saved at that address), Health says where it answers, such as "now answers at 192.168.86.61", and to run **Discover on network** in **Settings → Devices** and choose **Update address**.
+Under Devices, a device that isn't responding is named with how long it's been silent once that's an hour or more, longest first, such as "Bedroom lamp (5 hours)". HomeHub notes each device's hardware address whenever it answers, so it can recognise it at a new address. When the router gives a device a new one, HomeHub follows it there by itself, usually within a few minutes, once the device answers at that address (if it isn't seen on the network yet, HomeHub looks across the whole network for it; a Tuya plug is also found by its own ID, which it announces); its schedules, scenes and nicknames stay as they were. If it can't (another device is saved at that address), Health says where it answers, such as "now answers at 192.168.86.61", and to run **Discover on network** in **Settings → Devices** and choose **Update address**.
 
 Each device that isn't responding is listed on its own under Devices, with what it is (such as **Kasa plug** or **Shelly**). Tap one for what to check, in order, for that kind of device: its power, its Wi-Fi, then the maker's app, which tells whether the device or HomeHub is the problem. The link under the steps opens this guide at that kind of device, and **Settings → Devices** is one tap away.
 

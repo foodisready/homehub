@@ -5,7 +5,7 @@ import { isProtectedDevice, type PowerDevice } from '../devices/power';
 import { logger } from '../logger';
 import { getDriver } from '../drivers/registry';
 import { isMotionShelly } from '../drivers/ShellyDriver';
-import {
+import { followMotionSensor,
   MAX_RULE_LIGHTS, SensorLoginError, SensorResponseError, connectSensor, createMotionRule, handleMotion, motionStatus,
   ruleLights, ruleStatus, setRuleLights, type RuleWithDevice,
 } from '../sensors/motion';
@@ -113,6 +113,8 @@ motionEventsRouter.get('/:token/:event', async (req: Request, res: Response) => 
   const { token, event } = req.params;
   if (event !== 'on' && event !== 'off') return res.status(404).end();
   if (!getDb().prepare('SELECT 1 FROM motion_rules WHERE token = ?').get(String(token))) return res.status(404).end();
+  // Called from a new address: the router gave the sensor one (sensors/motion.ts).
+  try { followMotionSensor(String(token), req.socket.remoteAddress); } catch (err) { logger.warn({ err }, 'Couldn’t follow a motion sensor to a new address'); }
   // Records the event at once. Answering before the light is switched lets the
   // sensor, which may be asked for its light reading next, finish its request first.
   const work = handleMotion(String(token), event === 'on');

@@ -893,6 +893,8 @@ function migrate(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_shopping_product_names_product ON shopping_product_names(product_id);
   `);
+  // The wave sensor's hardware address, noted as it connects, so it's followed to a new address (wave/wave.ts).
+  try { db.exec('ALTER TABLE wave_sensors ADD COLUMN net_mac TEXT'); } catch {}
   // A trip's item: which product it is, its unit ('lb', 'kg', 'oz', 'each'), and, for fresh food, when it was
   // used up or thrown out (wasted = 1).
   // Why HomeHub put an item on the list, when it did: 'dinner:<recipe id>' (a dinner idea's Add to list) or 'low'

@@ -20,7 +20,7 @@ import { dayKey } from './checkin';
 import { langOf } from './page';
 import { findProduct, unitOf, type Product, type Unit } from './products';
 import { daysAgo, itemName, money, priceSummary } from './prices';
-import { CATEGORIES, cleanName, type Category, type ShoppingAnswer } from './shopping';
+import { CATEGORIES, cleanName, splitItems, type Category, type ShoppingAnswer } from './shopping';
 import { PURCHASE_QS, type PurchaseQ } from './purchase-questions';
 
 // ── Periods ─────────────────────────────────────────────────────
@@ -142,6 +142,8 @@ export interface PurchaseAsk {
   lang: Lang;
   /** The thing, as said. */
   item?: string;
+  /** Several things, as said ("beets and limes"): each answered in turn. */
+  items?: string[];
   /** A shop, as said. */
   store?: string;
   category?: Category;
@@ -150,6 +152,9 @@ export interface PurchaseAsk {
   /** For good_price: the price asked about, in cents. */
   priceCents?: number;
 }
+
+/** At most this many things in one question. */
+const MOST_ITEMS = 6;
 
 const DEFAULT_PERIOD: Partial<Record<PurchaseQ, PeriodKind>> = { top_items: 'this_month', dearest: 'this_month', top_stores: 'this_month', biggest: 'this_month', tax: 'this_month' };
 
@@ -186,6 +191,11 @@ const CATEGORY_IDS = {
 
 /** The answer, from the saved trips. */
 export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): ShoppingAnswer {
+  // "Beets and limes": each, one after the other (2026-12-10, when only the beets were answered).
+  if (ask.items && ask.items.length > 1) {
+    const each = ask.items.slice(0, MOST_ITEMS).map((item) => runPurchaseAsk({ ...ask, item, items: undefined }, today).response);
+    return answer(each, ask.lang);
+  }
   productCache.clear();
   const { lang } = ask;
   const p = ask.period ?? period(DEFAULT_PERIOD[ask.q] ?? (ask.q === 'spent' && !ask.item && !ask.store && !ask.category ? 'this_month' : 'ever'), today);
@@ -472,7 +482,13 @@ function withItem(q: PurchaseQ, lang: Lang, said: string, p: Period | null, extr
   // "eggs at Costco": the shop, when it's one they go to.
   const at = /^(.+?)\s+(?:at|from)\s+(.+)$/i.exec(item);
   if (at && knownStore(at[2])) { item = at[1].trim(); store = at[2].trim(); }
-  if (!item || item.length > 50) return null;
+  if (!item || item.length > 80) return null;
+  // "beets and limes", 蒜頭同青檸: several things, unless it's one thing's name ("mac and cheese", 和牛).
+  const parts = findProduct(item) ? [item] : splitItems(item);
+  if (parts.length > 1 && parts.length <= MOST_ITEMS) {
+    return { ask: { q, lang, item: parts[0], items: parts, period: p, ...extra, ...(store ? { store } : {}) }, known: parts.some((x) => !!findProduct(x)) };
+  }
+  if (item.length > 50) return null;
   return { ask: { q, lang, item, period: p, ...extra, ...(store ? { store } : {}) }, known: !!findProduct(item) };
 }
 
@@ -759,7 +775,8 @@ export function periodFromDays(from: unknown, to: unknown, today: string): Perio
 export function runPurchaseTool(args: Record<string, unknown>, lang: Lang, today = dayKey(new Date())): ShoppingAnswer | { error: string } {
   const q = args['question'];
   if (!PURCHASE_QS.includes(q as PurchaseQ)) return { error: `question must be one of ${PURCHASE_QS.join(', ')}` };
-  const item = Array.isArray(args['items']) && typeof args['items'][0] === 'string' ? cleanItem(args['items'][0]) : '';
+  const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string').map(cleanItem).filter(Boolean) : [];
+  const item = items[0] ?? '';
   const store = typeof args['store'] === 'string' && args['store'].trim() ? args['store'].trim().slice(0, 60) : undefined;
   const category = CATEGORIES.includes(args['category'] as Category) ? (args['category'] as Category) : undefined;
   const needsItem: PurchaseQ[] = ['bought', 'last', 'often', 'amount', 'cost', 'where', 'trend', 'good_price'];
@@ -770,6 +787,6 @@ export function runPurchaseTool(args: Record<string, unknown>, lang: Lang, today
   productCache.clear();
   return runPurchaseAsk({
     q: q as PurchaseQ, lang, period: periodFromDays(args['from'], args['to'], today),
-    ...(item ? { item } : {}), ...(store ? { store } : {}), ...(category ? { category } : {}), ...(priceCents ? { priceCents } : {}),
+    ...(item ? { item } : {}), ...(items.length > 1 ? { items } : {}), ...(store ? { store } : {}), ...(category ? { category } : {}), ...(priceCents ? { priceCents } : {}),
   }, today);
 }

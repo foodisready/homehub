@@ -115,6 +115,17 @@ describe('what was bought', () => {
     assert.equal(ask('tháng này tiêu bao nhiêu'), 'Tháng này đi chợ hết 23.98 đô, một lần.');
   });
 
+  it('several things in one question, each answered (beets and limes, 2026-12-10)', () => {
+    assert.equal(ask('Did we buy milk and garlic last month?'),
+      'Yes, you bought milk on November 29 at Kroger ($3.59). No, garlic isn’t on the one shopping trip saved last month.');
+    assert.equal(ask('when did we last buy beef, garlic and tofu'),
+      'You last bought beef on November 29 at Kroger ($12.99). That’s 11 days ago. You last bought garlic today at H Mart ($3.98). I don’t see tofu on any shopping trip saved yet. One more had only a total, so I can’t tell for it.');
+    assert.equal(ask('上個月有冇買牛奶同蒜頭'), '有，11月29號喺Kroger（3.59蚊）買過牛奶。冇，上個月淨係記低咗一次買嘢，冇蒜頭。');
+    assert.equal(ask('did we buy tofu and limes last month', true), null, 'none bought before: Claude reads it');
+    assert.equal((pu.runPurchaseTool({ question: 'bought', items: ['beef', 'garlic'], from: '2026-11-01', to: '2026-11-30' }, 'en', TODAY) as { response: string }).response,
+      'Yes, you bought beef on November 29 at Kroger ($12.99). No, garlic isn’t on the one shopping trip saved in November.');
+  });
+
   it('Claude’s tool: any wording, the same answers', () => {
     const tool = (args: Record<string, unknown>, lang: 'en' | 'yue' = 'en') => {
       const r = s.runShoppingTool({ action: 'history', ...args }, 'user:1', lang);

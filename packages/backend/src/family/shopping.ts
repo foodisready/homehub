@@ -585,7 +585,7 @@ export const SHOPPING_TOOL = {
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['add', 'remove', 'read', 'price', 'usual', 'use_soon', 'dinner', 'history'] },
-        items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items. For price and history: the one thing.' },
+        items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items. For price: the one thing. For history: each thing asked about, all in one call ("beets and limes": both).' },
         mode: { type: 'string', enum: ['last', 'usual', 'cheapest'], description: 'For price.' },
         question: { type: 'string', enum: [...PURCHASE_QS], description: 'For history.' },
         store: { type: 'string', description: 'For history: a shop, as said.' },

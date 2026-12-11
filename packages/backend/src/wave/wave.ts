@@ -7,6 +7,8 @@ import { runScheduledScene } from '../nlp/commands';
 import { serverRole } from '../system/role';
 import { emitWave } from '../socket';
 import { GESTURES, SseReader, gestureOf, type Gesture } from './sse';
+import { findHardware, macAt } from '../cameras/picture-status';
+import { hostAndPort } from '../devices/follow-move';
 
 /**
  * Wave sensors: a small gesture sensor (an APDS-9960 on an ESP32, running ESPHome; the firmware is
@@ -27,6 +29,8 @@ export interface WaveSensorRow {
   password:        string | null;
   last_gesture:    string | null;
   last_gesture_at: string | null;
+  /** Its hardware address, noted as it connects. */
+  net_mac?:        string | null;
 }
 
 export type GestureAction =
@@ -134,6 +138,63 @@ export function linkStatus(sensorId: number): LinkStatus {
 }
 
 
+// ── A new address from the router ───────────────────────────────
+
+/** Where to look and how to ask, given apart in tests. */
+export interface WaveReach {
+  macAt: (ip: string) => string | null;
+  addressOf: (mac: string) => Promise<string | null>;
+  answers: (host: string) => Promise<boolean>;
+}
+const WAVE_REAL: WaveReach = {
+  macAt: (ip) => { try { return macAt(ip); } catch { return null; } },
+  addressOf: async (mac) => { try { return await findHardware(mac); } catch { return null; } },
+  // Its web server answers (a password page counts): it's there.
+  answers: async (host) => {
+    try { const r = await fetch(`http://${host}/`, { signal: AbortSignal.timeout(3000) }); await r.body?.cancel().catch(() => {}); return true; } catch { return false; }
+  },
+};
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+export const WAVE_LOOK_EVERY_MS = 10 * 60_000;
+const waveLookedAt = new Map<number, number>();
+
+/** Notes the hardware answering at the sensor's address, as it connects. */
+export function noteWaveMac(sensorId: number, reach: WaveReach = WAVE_REAL): void {
+  const s = waveSensor(sensorId);
+  if (!s) return;
+  const { host } = hostAndPort(s.host);
+  if (!IPV4.test(host)) return;
+  const mac = reach.macAt(host);
+  if (mac) getDb().prepare('UPDATE wave_sensors SET net_mac = ? WHERE id = ? AND net_mac IS NOT ?').run(mac, sensorId, mac);
+}
+
+/**
+ * A sensor not answering at its address is looked for where its hardware answers now, as devices are
+ * (devices/follow-move.ts), and its address updated when its web server answers there. The Kitchen island
+ * sensor went quiet on 2026-12-10, and a sensor given a new address would otherwise never be heard again.
+ * Returns the new address, or null.
+ */
+export async function followWaveSensor(sensorId: number, reach: WaveReach = WAVE_REAL, now = Date.now()): Promise<string | null> {
+  const s = waveSensor(sensorId);
+  if (!s?.net_mac) return null;
+  const { host, port } = hostAndPort(s.host);
+  if (!IPV4.test(host)) return null;
+  if (now - (waveLookedAt.get(sensorId) ?? -Infinity) < WAVE_LOOK_EVERY_MS) return null;
+  waveLookedAt.set(sensorId, now);
+  const found = await reach.addressOf(s.net_mac);
+  if (!found || found === host) return null;
+  const at = port ? `${found}:${port}` : found;
+  const db = getDb();
+  if (db.prepare('SELECT 1 FROM wave_sensors WHERE (host = ? OR host = ?) AND id != ?').get(at, found, sensorId)) return null;
+  if (!(await reach.answers(at))) return null;
+  if (!db.prepare('UPDATE wave_sensors SET host = ? WHERE id = ? AND host = ?').run(at, sensorId, s.host).changes) return null;
+  logger.info({ sensor: s.name, from: s.host, to: at }, `${s.name} got a new address from the router; HomeHub follows it there`);
+  return at;
+}
+
+/** For tests. */
+export function forgetWaveLooks(): void { waveLookedAt.clear(); }
+
 async function listen(link: Link): Promise<void> {
   let wait = FIRST_RETRY_MS;
   while (!link.stopped) {
@@ -157,6 +218,7 @@ async function listen(link: Link): Promise<void> {
         link.status = 'connected';
         wait = FIRST_RETRY_MS;
         logger.info({ sensor: sensor.name }, 'Listening to wave sensor');
+        noteWaveMac(link.id);
         const reader = new SseReader();
         const text = new TextDecoder();
         for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
@@ -172,6 +234,11 @@ async function listen(link: Link): Promise<void> {
       if (link.stopped) return;
       if (link.status === 'connected') logger.warn({ err, sensor: sensor.name }, 'Lost the wave sensor; trying again');
       link.status = 'unreachable';
+      // Perhaps a new address from the router: look where its hardware answers now (the active HomeHub only).
+      if (serverRole() === 'active') {
+        const at = await followWaveSensor(link.id).catch(() => null);
+        if (at) wait = FIRST_RETRY_MS;
+      }
     } finally {
       clearTimeout(idle);
       // Closes the connection, whatever ended it (an event over the size limit, say).

@@ -1,5 +1,5 @@
 import { macAt } from '../cameras/picture-status';
-import { followMove } from '../devices/follow-move';
+import { followMove, hostAndPort } from '../devices/follow-move';
 import { getDb } from '../db';
 import { getDriver } from '../drivers/registry';
 import { emitDeviceState, emitDeviceOnline, emitDeviceEnergy, emitDeviceNoPower } from '../socket';
@@ -265,7 +265,9 @@ async function readDevice(
  * Notes the hardware address answering at the device's address, once it's answering (at start, and
  * after it was offline): so if it stops answering there, Health can say where it is now (health.ts).
  */
-function noteNetMac(id: number, ip: string): void {
+function noteNetMac(id: number, saved: string): void {
+  // "192.168.86.201:80": the address, without its port.
+  const { host: ip } = hostAndPort(saved);
   if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return;
   try {
     const mac = macAt(ip);

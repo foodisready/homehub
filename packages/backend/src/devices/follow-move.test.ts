@@ -85,6 +85,27 @@ describe('followMove', () => {
     assert.deepEqual(cam.asked, []);
   });
 
+  it('finds a Tuya plug by the id it announces, when its hardware address was never noted', async () => {
+    const id = Number(db.prepare("INSERT INTO devices (alias, ip, driver_type) VALUES ('Main Valve', '192.168.86.168', 'tuya')").run().lastInsertRowid);
+    const valve = { id, alias: 'Main Valve', ip: '192.168.86.168', driverType: 'tuya', config: { deviceId: 'bf123' } };
+    const heard: string[] = [];
+    const r = { ...reach({}, ['192.168.86.170']), tuyaAt: async (dev: string) => { heard.push(dev); return dev === 'bf123' ? '192.168.86.170' : null; } };
+    assert.equal(await mod.followMove(valve, r, NOW), '192.168.86.170');
+    assert.equal(ipOf(id), '192.168.86.170');
+    assert.deepEqual(heard, ['bf123']);
+    mod.forgetLooks();
+    assert.equal(await mod.followMove({ ...valve, ip: '192.168.86.170' }, { ...reach({}, []), tuyaAt: async () => null }, NOW), null, 'not heard: stays');
+  });
+
+  it('keeps the port of an address saved with one', async () => {
+    const id = Number(db.prepare("INSERT INTO devices (alias, ip, mac, driver_type) VALUES ('Kitchen counter lights', '192.168.86.201:80', 'AABBCCDDEEFF', 'shelly')").run().lastInsertRowid);
+    const r = reach({ AABBCCDDEEFF: '192.168.86.209' }, ['192.168.86.209:80']);
+    assert.equal(await mod.followMove({ id, alias: 'Kitchen counter lights', ip: '192.168.86.201:80', driverType: 'shelly' }, r, NOW), '192.168.86.209:80');
+    assert.deepEqual(r.asked, ['192.168.86.209:80']);
+    assert.deepEqual(mod.hostAndPort('192.168.86.201:80'), { host: '192.168.86.201', port: '80' });
+    assert.deepEqual(mod.hostAndPort('matter:5:1'), { host: 'matter:5:1', port: null });
+  });
+
   it('a device with no hardware address noted is left to Discover', async () => {
     db.prepare('UPDATE devices SET mac = NULL, net_mac = NULL WHERE id = ?').run(lamp.id);
     assert.equal(await mod.followMove(lamp, reach({ [MAC]: '192.168.86.34' }, ['192.168.86.34']), NOW), null);

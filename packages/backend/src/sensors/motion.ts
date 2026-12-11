@@ -8,6 +8,7 @@ import { withActivity } from '../activity/activity';
 import { emitMotion } from '../socket';
 import { automationsPaused } from '../automation/pause';
 import { decideTurnOn, type WhenRule } from './motion-when';
+import { inNetworks, localNetworks, type LocalNetwork } from '../cameras/picture-status';
 
 const SWEEP_INTERVAL_MS = 15_000;
 // A lost "clear" event must not keep a room occupied forever.
@@ -130,6 +131,22 @@ function noteMotionSeen(ruleId: number, now: Date): void {
 }
 
 /** Records a sensor event and, if the rule asks for it, turns its lights on. */
+/**
+ * The sensor calls HomeHub itself (its action URL, with the rule's token): when it calls from a new address on
+ * HomeHub's own network, the router gave it one, and its light reading and its on/off are asked there from now
+ * on. Only a call straight from the home network counts, not one through the app's web server or from away.
+ * Returns the new address, or null.
+ */
+export function followMotionSensor(token: string, from: string | undefined, nets: LocalNetwork[] = localNetworks()): string | null {
+  const ip = (from ?? '').replace(/^::ffff:/, '');
+  if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip) || inNetworks(ip, nets) !== true) return null;
+  const rule = getDb().prepare('SELECT id, name, sensor_ip FROM motion_rules WHERE token = ?').get(token) as { id: number; name: string; sensor_ip: string | null } | undefined;
+  if (!rule?.sensor_ip || rule.sensor_ip === ip) return null;
+  if (!getDb().prepare('UPDATE motion_rules SET sensor_ip = ? WHERE id = ? AND sensor_ip = ?').run(ip, rule.id, rule.sensor_ip).changes) return null;
+  logger.info({ rule: rule.id, from: rule.sensor_ip, to: ip }, `${rule.name}'s motion sensor got a new address from the router; HomeHub follows it there`);
+  return ip;
+}
+
 export async function handleMotion(token: string, occupied: boolean, now = new Date()): Promise<boolean> {
   if (!recordMotion(token, occupied, now)) return false;
   if (!occupied) return true;
