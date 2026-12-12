@@ -25,19 +25,24 @@ export function defaultMicLang(): MicLang {
 export const canSpeak = (): boolean => typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined';
 
 /**
- * Whether this device can read `text` in its language. True while the browser hasn't listed its voices
- * yet (some list them only after a moment), so a tap still tries.
+ * Whether this device can read `text` in its language: `lang`, the language HomeHub answered in, when it's
+ * known; else guessed from the words. True while the browser hasn't listed its voices yet (some list them only
+ * after a moment), so a tap still tries.
  */
-export function hasVoiceFor(text: string): boolean {
+export function hasVoiceFor(text: string, lang?: ReplyLang): boolean {
   if (!canSpeak()) return false;
   const voices = speechSynthesis.getVoices();
-  return !voices.length || !!voiceFor(voices, replyLang(text));
+  return !voices.length || !!voiceFor(voices, lang ?? replyLang(text));
 }
 
-/** Reads a reply aloud in its own language, stopping one still being read. `done` when it ends or is stopped. */
-export function sayAloud(text: string, done?: () => void): void {
+/**
+ * Reads a reply aloud in its own language, stopping one still being read. `done` when it ends or is stopped.
+ * `lang`: the language HomeHub answered in. Guessed from the words, a Cantonese answer naming several English
+ * speakers ("通知緊廚房、Brenden's Speaker、Office Display…") was read as English (2026-12-12).
+ */
+export function sayAloud(text: string, done?: () => void, known?: ReplyLang): void {
   if (!canSpeak() || !text.trim()) { done?.(); return; }
-  const lang = replyLang(text);
+  const lang = known ?? replyLang(text);
   const u = new SpeechSynthesisUtterance(text);
   u.lang = SPEECH_LANG[lang];
   const voice = voiceFor(speechSynthesis.getVoices(), lang);

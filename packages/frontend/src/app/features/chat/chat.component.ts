@@ -596,10 +596,12 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   private readAloud(at: number, text: string, tapped: boolean): void {
     this.noVoiceAt.set(null);
     // No voice for its language: a tap says so; reading on its own would read it in the wrong language.
-    if (!hasVoiceFor(text)) { if (tapped) this.noVoiceAt.set(at); return; }
+    // In the language HomeHub answered in, when the answer says.
+    const lang = this.entries()[at]?.lang;
+    if (!hasVoiceFor(text, lang)) { if (tapped) this.noVoiceAt.set(at); return; }
     const mine = ++this.reading;
     this.speakingAt.set(at);
-    sayAloud(text, () => { if (this.reading === mine) this.speakingAt.set(null); });
+    sayAloud(text, () => { if (this.reading === mine) this.speakingAt.set(null); }, lang);
   }
 
   /** Stop reading aloud. */
