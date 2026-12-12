@@ -8,7 +8,7 @@ import { ChatHistory, type ActionTaken, type ChatEntry, type ChatOffer, type Doo
 
 import { suggest, type ChatNames, type Chip } from './chat-suggest';
 import { actionLabel, replyLang } from './action-label';
-import { MIC_LABEL, MIC_ORDER, canListen, canSpeak, defaultMicLang, hasVoiceFor, listenOnce, primeSpeech, sayAloud, stopSpeaking, type MicLang } from './speech';
+import { MIC_ORDER, canListen, canSpeak, defaultMicLang, hasVoiceFor, listenOnce, primeSpeech, sayAloud, stopSpeaking, type MicLang } from './speech';
 
 /** "Don't show again" on the Claude hint: this browser only. */
 const HINT_OFF_KEY = 'homehub.chat.claudeHint';
@@ -48,7 +48,8 @@ const PANEL_IDLE_MS = 2 * 60_000;
     .mic { width: 3.3rem; min-height: 3.3rem; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 0; display: grid; place-items: center; flex: none; }
     .mic.on { background: var(--red); border-color: var(--red); color: #fff; animation: pulse 1.2s infinite; }
     .mic svg { width: 1.35rem; height: 1.35rem; }
-    .mic-lang { min-height: 3.3rem; min-width: 3.1rem; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-weight: 600; padding: 0 0.6rem; flex: none; }
+    .mic-lang { flex: none; display: flex; }
+    .mic-lang select { min-height: 3.3rem; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-weight: 600; font-size: 1rem; padding: 0 0.5rem; }
     @keyframes pulse { 50% { opacity: 0.7; } }
     .speak-tip { font-size: 0.85rem; color: var(--text-muted); margin: 0.45rem 0 0; }
 
@@ -411,7 +412,11 @@ const PANEL_IDLE_MS = 2 * 60_000;
             (keydown.enter)="send()"
             [disabled]="loading()" />
           @if (panel() && micOk) {
-            <button type="button" class="mic-lang" (pointerdown)="keepTyping($event)" (mousedown)="keepTyping($event)" (click)="nextMicLang()" [attr.aria-label]="'Listening language: ' + micLabel[micLang()] + '. Tap to change.'">{{ micLabel[micLang()] }}</button>
+            <label class="mic-lang">
+              <select [ngModel]="micLang()" (ngModelChange)="setMicLang($event)" aria-label="Listening language">
+                @for (l of micOrder; track l) { <option [value]="l">{{ micName[l] }}</option> }
+              </select>
+            </label>
             <button type="button" class="mic" [class.on]="listening()" (click)="toggleMic()" [disabled]="loading()" [attr.aria-label]="listening() ? 'Stop listening' : 'Speak'">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
             </button>
@@ -542,11 +547,15 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
 
   /** The wall's own 🎤: only on a secure address with speech recognition. */
   readonly micOk = canListen();
-  readonly micLabel = MIC_LABEL;
-  readonly micLang = signal<MicLang>(((): MicLang => {
-    try { const v = localStorage.getItem(MIC_KEY) as MicLang | null; if (v && MIC_ORDER.includes(v)) return v; } catch { /* the default */ }
-    return defaultMicLang();
-  })());
+  readonly micOrder = MIC_ORDER;
+  /** Each language in its own words, as everywhere in HomeHub. The 粵 / 普 button was too small to read on a tablet (2026-12-12). */
+  readonly micName: Record<MicLang, string> = { en: 'English', yue: '粵語', zh: '普通话', vi: 'Tiếng Việt' };
+  /** Chosen on this device; until then, the language of this person's latest command, else the browser's. */
+  private micChosen = ((): MicLang | null => {
+    try { const v = localStorage.getItem(MIC_KEY) as MicLang | null; if (v && MIC_ORDER.includes(v)) return v; } catch { /* none */ }
+    return null;
+  })();
+  readonly micLang = signal<MicLang>(this.micChosen ?? defaultMicLang());
   readonly listening = signal(false);
   readonly micNote = signal('');
   private stopMic: (() => void) | null = null;
@@ -620,23 +629,13 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     stopSpeaking();
   }
 
-  /** Whether the box had the cursor when the language button was pressed: the keyboard stays up. */
-  private wasTyping = false;
-
-  /** Pressing the language button leaves the cursor in the box, so the on-screen keyboard doesn't close. */
-  keepTyping(e: Event): void {
-    this.wasTyping = !!this.chatInput && document.activeElement === this.chatInput.nativeElement;
-    if (this.wasTyping) e.preventDefault();
-  }
-
-  nextMicLang(): void {
-    const next = MIC_ORDER[(MIC_ORDER.indexOf(this.micLang()) + 1) % MIC_ORDER.length];
+  setMicLang(next: MicLang): void {
+    if (!MIC_ORDER.includes(next)) return;
     this.micLang.set(next);
+    this.micChosen = next;
     try { localStorage.setItem(MIC_KEY, next); } catch { /* this visit */ }
-    // A browser that moved the cursor anyway gets it back, inside the tap, so the keyboard stays.
-    if (this.wasTyping && document.activeElement !== this.chatInput?.nativeElement) this.chatInput?.nativeElement.focus({ preventScroll: true });
-    this.wasTyping = false;
   }
+
 
   /** One tap: listen, show the words as they come, and send them when the speaker stops. */
   toggleMic(): void {
@@ -725,6 +724,9 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     try {
       const saved = JSON.parse(localStorage.getItem(this.recentKey()) ?? '[]');
       if (Array.isArray(saved)) this.recent.set(saved.filter((x) => typeof x === 'string' && !ANSWER.test(x.trim())).slice(0, MAX_RECENT));
+      // Not chosen on this device yet: listen in the language last spoken or typed here (a 粵語 household's wall starts on 粵語).
+      const latest = this.recent()[0];
+      if (!this.micChosen && latest) this.micLang.set(replyLang(latest));
     } catch { /* none */ }
   }
 
