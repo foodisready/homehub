@@ -848,7 +848,7 @@ Page a room, a family member or everyone, from Chat, Siri or a voice speaker, in
 - **Everyone:** "announce we leave in 5 minutes", "broadcast dinner time", "tell everyone dinner is ready", 廣播五分鐘後出發, 同大家講食飯喇, 叫大家落嚟食飯, 广播吃饭了, 跟大家说吃饭了, "thông báo ăn cơm", "phát loa ăn cơm".
 - **Calling everyone to eat**, said on its own, is a page to everyone with those words: "dinner time", "dinner's ready", "it's lunch time", 食飯喇, 開飯啦, 大家落嚟食飯喇, 吃饭了, "ăn cơm thôi", "cả nhà xuống ăn cơm nào", "cơm chín rồi". Asking isn't: "what's for dinner?" gets dinner ideas, and 食飯未, 吃饭了吗 or "ăn cơm chưa" aren't pages.
 
-"Broadcast" works however it's said: "broadcast that we leave in 5 minutes", "send a broadcast: dinner is ready", "make an announcement…", and "Hey Google, broadcast…" said out of habit to a HomeHub speaker ("Hey Jarvis, broadcast dinner time"). "Broadcast to the kitchen…", 廣播去廚房…, 喺廚房廣播… or 廣播俾Ethan… is that room or person only. In Vietnamese, "thông báo", "phát thanh" and "phát loa" all work.
+"Broadcast" works however it's said: "broadcast that we leave in 5 minutes", "send a broadcast: dinner is ready", "make an announcement…", and "hey Google, broadcast…" typed in Chat out of habit. On a voice speaker, use its own wake word: "Hey Jarvis, broadcast dinner time". Said out loud, "Hey Google" wakes the Google speakers instead, and Google broadcasts on its own speakers only, without HomeHub. "Broadcast to the kitchen…", 廣播去廚房…, 喺廚房廣播… or 廣播俾Ethan… is that room or person only. In Vietnamese, "thông báo", "phát thanh" and "phát loa" all work.
 
 In Cantonese, 廣播 isn't needed: 同…講, 叫…, 通知… and 話俾…知 work for a room, a person or everyone.
 

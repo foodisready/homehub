@@ -216,7 +216,8 @@ export function readPage(text: string): PageAsk | null {
     const s = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?(?:please\s+|can you\s+|could you\s+)?/i, '')
       // "Tell Google to page Brenden…", "ask Alexa to tell…": said out of habit; HomeHub does the paging (2026-12-03).
       .replace(/^(?:tell|ask)\s+(?:google|alexa|siri|homehub|hey google)\s+to\s+(?=(?:page|tell|ask|call|announce|broadcast|let)\s)/i, '')
-      // "Hey Google, broadcast…": Google's own way of saying it, said to a HomeHub speaker out of habit (2026-12-12).
+      // "Hey Google, broadcast…": Google's own way of saying it, typed in Chat out of habit (2026-12-12). Said out loud it
+      // wakes the Google speakers, not HomeHub's, which wake on their own words ("Hey Jarvis, broadcast…").
       .replace(/^(?:google|alexa|siri)[,\s]+(?=(?:page|tell|ask|announce|broadcast|let|send|make)\s)/i, '')
       // "Send a broadcast that…", "make an announcement:": the same as "broadcast…".
       .replace(/^(?:send|make|do)\s+(?:a|an)\s+(?:broadcast|announcement)\b[:,]?\s*/i, 'broadcast ');
