@@ -12,4 +12,17 @@ export const family = {
   },
   'weather.other_day': { en: 'I only have the forecast for today and tomorrow.', yue: '我只有今日同聽日嘅天氣預報。', zh: '我只有今天和明天的天气预报。', vi: 'Tôi chỉ có dự báo thời tiết hôm nay và ngày mai.' },
   'weather.no_place': { en: 'I couldn\'t find a place called {place}.', yue: '搵唔到「{place}」呢個地方。', zh: '找不到“{place}”这个地方。', vi: 'Không tìm thấy nơi nào tên {place}.', params: ['place'] },
+  'movement.move': { en: 'Move {n}: {name}. ', yue: '第{n}式：{name}。', zh: '第{n}式：{name}。', vi: 'Thức {n}: {name}. ', params: ['n', 'name'], note: 'Said before each tai chi move, then what to do' },
+  'movement.started': {
+    en: 'Starting {name}, about {minutes} minutes. Say "stop tai chi" to stop.', yue: '開始{name}，大約{minutes}分鐘。想停就講「停太極」。',
+    zh: '开始{name}，大约{minutes}分钟。想停就说“停止太极”。', vi: 'Bắt đầu {name}, khoảng {minutes} phút. Nói "dừng tập" để dừng.', params: ['name', 'minutes'],
+  },
+  'movement.stopped': { en: 'Stopped. Well done.', yue: '停咗喇，做得好。', zh: '停了，做得好。', vi: 'Đã dừng. Làm tốt lắm.' },
+  'movement.none': { en: "There's no tai chi going.", yue: '而家冇做緊太極。', zh: '现在没有在做太极。', vi: 'Hiện không có bài tập nào.' },
+  'movement.on_screen': {
+    en: 'To follow {name} on this screen, open Family → Tai chi. To have it said, ask a voice speaker: "start tai chi".',
+    yue: '想喺呢個畫面跟住做{name}，打開「家庭」→「太極」。想有聲帶住做，同語音喇叭講「開始打太極」。',
+    zh: '想在这个画面跟着做{name}，打开“家庭”→“太极”。想有语音带着做，对语音音箱说“开始打太极”。',
+    vi: 'Để tập {name} trên màn hình này, mở Gia đình → Thái cực. Để có giọng hướng dẫn, nói với loa: "tập thái cực".', params: ['name'],
+  },
 } as const satisfies Record<string, Entry>;

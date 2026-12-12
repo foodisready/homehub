@@ -16,6 +16,9 @@ import {
   announce, announcementStatus, answerAsk, deleteReminder, getReminder, listReminders, ReminderError, saveReminder, voiceFor, type ReminderLanguage,
 } from '../family/reminders';
 
+import { ROUTINES, routineById, routineSeconds } from '../family/movement/routines';
+import { sessionNow, startSession, stopSession } from '../family/movement/session';
+
 /** Daily check-ins and spoken reminders, mounted at /api/family. Check-ins are an admin's to set. */
 export const familyRouter = Router();
 
@@ -187,4 +190,31 @@ familyRouter.get('/reminders/say/:id', (req: Request, res: Response) => {
   const r = announcementStatus(String(req.params['id']));
   if (!r) return res.status(404).json({ error: 'Not known, or too long ago', code: 'NOT_FOUND' });
   res.json(r);
+});
+
+// ── Tai chi and seated stretches (family/movement) ──
+
+// GET /api/family/movement — the routines, in every language, the speakers that can lead one, and the one going
+familyRouter.get('/movement', (_req: Request, res: Response) => {
+  res.json({
+    routines: ROUTINES.map((r) => ({ ...r, minutes: Math.round(routineSeconds(r) / 60) })),
+    speakers: speakers().filter((s) => s.connected && s.announce !== false).map((s) => s.name),
+    now: sessionNow(),
+  });
+});
+
+// POST /api/family/movement/start { routine, lang, speaker } — a voice speaker says it step by step
+familyRouter.post('/movement/start', (req: Request, res: Response) => {
+  const { routine, lang, speaker } = (req.body ?? {}) as { routine?: unknown; lang?: unknown; speaker?: unknown };
+  const named = speakers().find((s) => s.name === speaker);
+  if (typeof routine !== 'string' || !routineById(routine)) return res.status(400).json({ error: 'Which routine?', code: 'VALIDATION_ERROR' });
+  if (!named || !named.connected) return res.status(400).json({ error: 'That speaker isn’t connected.', code: 'VALIDATION_ERROR' });
+  const l = (['en', 'yue', 'zh', 'vi'] as const).find((x) => x === lang) ?? 'en';
+  startSession(routine, l, [named.name]);
+  res.json({ now: sessionNow() });
+});
+
+// POST /api/family/movement/stop — stops the one going
+familyRouter.post('/movement/stop', (_req: Request, res: Response) => {
+  res.json({ stopped: stopSession() });
 });

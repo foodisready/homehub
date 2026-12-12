@@ -1,0 +1,99 @@
+/**
+ * Tai chi and seated stretches: the routines are complete in every language, starting and stopping is understood
+ * in each, and a session says each step on the speaker it was asked on, in order, waiting while each is done.
+ * Temp DB; the voice bridge is played by the test, taking each announcement as said.
+ */
+import { describe, it, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
+
+const TMP_DB = path.join(os.tmpdir(), `homehub-movement-test-${process.pid}-${Date.now()}.sqlite`);
+process.env.DB_PATH = TMP_DB;
+
+import { getDb } from '../../db';
+import { announcementDone, clearQueueForTests, pendingAnnouncements } from '../reminders';
+import { ROUTINES, routineSeconds } from './routines';
+import { readMovementCommand, runMovementCommand, sessionNow, setSessionTimingForTests, stepsOf, stopSessionForTests } from './session';
+
+after(() => {
+  stopSessionForTests();
+  try { getDb().close(); } catch { /* closed */ }
+  for (const f of [TMP_DB, `${TMP_DB}-wal`, `${TMP_DB}-shm`]) fs.rmSync(f, { force: true });
+});
+beforeEach(() => { stopSessionForTests(); clearQueueForTests(); setSessionTimingForTests(5, 1); });
+
+const sleep = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+
+describe('Tai chi and stretches', () => {
+  it('every routine is written in every language, with moves the app can draw', () => {
+    const langs = ['en', 'yue', 'zh', 'vi'] as const;
+    for (const r of ROUTINES) {
+      for (const l of langs) {
+        assert.ok(r.name[l] && r.about[l] && r.start[l] && r.end[l], `${r.id} ${l}`);
+        for (const m of r.moves) assert.ok(m.name[l].trim() && m.cue[l].trim().length > 20, `${r.id} ${m.id} ${l}`);
+      }
+      assert.equal(new Set(r.moves.map((m) => m.id)).size, r.moves.length, 'move ids are unique');
+      for (const m of r.moves) assert.ok(m.seconds >= 30 && m.seconds <= 120 && /^[a-z-]+$/.test(m.pose), m.id);
+    }
+    const taiChi = ROUTINES.find((r) => r.id === 'tai-chi-8')!;
+    assert.deepEqual(taiChi.moves.map((m) => m.name.yue), ['起勢', '卷肱勢', '摟膝拗步', '野馬分鬃', '雲手', '金雞獨立', '蹬腳', '攬雀尾', '十字手', '收勢']);
+    assert.ok(taiChi.moves.filter((m) => m.balance).every((m) => /chair/.test(m.cue.en) && /櫈/.test(m.cue.yue)), 'balance moves say to hold a chair');
+    assert.equal(Math.round(routineSeconds(taiChi) / 60), 11);
+  });
+
+  it('starting and stopping is understood in each language, and nothing else is', () => {
+    const cases: [string, unknown][] = [
+      ['start tai chi', { op: 'start', routine: 'tai-chi-8' }], ["let's do tai chi", { op: 'start', routine: 'tai-chi-8' }],
+      ['start seated stretches', { op: 'start', routine: 'seated-stretch' }], ['do some stretching', { op: 'start', routine: 'seated-stretch' }],
+      ['stop tai chi', { op: 'stop' }],
+      ['開始打太極', { op: 'start', routine: 'tai-chi-8', lang: 'yue' }], ['一齊打太極拳啦', { op: 'start', routine: 'tai-chi-8' }],
+      ['打太極', { op: 'start', routine: 'tai-chi-8' }], ['做伸展', { op: 'start', routine: 'seated-stretch' }],
+      ['开始打太极', { op: 'start', routine: 'tai-chi-8', lang: 'zh' }], ['停太極', { op: 'stop' }], ['停止太极', { op: 'stop' }],
+      ['tập thái cực quyền', { op: 'start', routine: 'tai-chi-8', lang: 'vi' }], ['tập giãn cơ', { op: 'start', routine: 'seated-stretch' }],
+      ['dừng tập', { op: 'stop' }],
+      ['太極', null], ['what is tai chi', null], ['stop', null], ['停', null], ['start the music', null], ['開始', null],
+      ['turn on the kitchen lights', null], ['tai chi is good for you', null],
+    ];
+    for (const [text, want] of cases) {
+      const got = readMovementCommand(text) as Record<string, unknown> | null;
+      if (!want) { assert.equal(got, null, text); continue; }
+      for (const [k, v] of Object.entries(want as object)) assert.equal(got?.[k], v, `${text}: ${k}`);
+    }
+  });
+
+  it('a session says each step in order on the speaker it was asked on, then ends', async () => {
+    const r = runMovementCommand('開始打太極', 'Kitchen speaker', 'yue')!;
+    assert.match(r.response, /^開始八式太極拳，大約11分鐘/);
+    const steps = stepsOf(ROUTINES[0], 'yue');
+    assert.equal(steps[1].text.slice(0, 9), '第1式：起勢。左腳');
+    const heard: string[] = [];
+    for (let i = 0; i < 400 && heard.length < steps.length; i++) {
+      for (const a of pendingAnnouncements()) {
+        assert.deepEqual(a.speakers, ['Kitchen speaker']);
+        assert.equal(a.lang, 'yue');
+        heard.push(a.text);
+        announcementDone(a.id, { said: ['Kitchen speaker'] });
+      }
+      await sleep(10);
+    }
+    assert.deepEqual(heard, steps.map((s) => s.text));
+    await sleep(30);
+    assert.equal(sessionNow(), null, 'over');
+  });
+
+  it('"stop tai chi" stops it; in Chat it says where to follow it, and says nothing on the speakers', async () => {
+    setSessionTimingForTests(5, 50);
+    runMovementCommand('start tai chi', 'Den speaker');
+    await sleep(20);
+    assert.ok(sessionNow());
+    assert.equal(runMovementCommand('stop tai chi', 'Den speaker')!.response, 'Stopped. Well done.');
+    assert.equal(sessionNow(), null);
+    assert.equal(runMovementCommand('stop tai chi')!.response, "There's no tai chi going.");
+    clearQueueForTests();
+    assert.match(runMovementCommand('開始打太極')!.response, /打開「家庭」→「太極」/);
+    assert.equal(sessionNow(), null);
+    assert.deepEqual(pendingAnnouncements(), []);
+  });
+});

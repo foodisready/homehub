@@ -451,6 +451,15 @@ Daily check-ins. `GET /api/family` lists them as `checkins`; `POST /api/family/c
 - Read only: `lastDay`, `lastResult`, `lastSignAt`, `lastSign`, `alertedAt`, `lastAsk`, and for the quiet spell `quietState` (`asking`, `alerted` or `null`), `quietSpell` (when it began) and `quietAlertedAt`.
 - A wave at a wave sensor (Activity source `wave`), or a scene one started, counts as a sign, like a wall switch.
 
+### `/api/family/movement` — tai chi and seated stretches
+
+Everyone signed in. The routines are built in (`family/movement/routines.ts`), in all four languages.
+
+- `GET /api/family/movement` → `{ routines: [{ id, name, about, seated, start, end, minutes, moves: [{ id, name, cue, seconds, pose, balance? }] }], speakers: [names], now }`. `name`, `about`, `cue`, `start`, `end`: `{ en, yue, zh, vi }`. `pose`: the app's drawing of the move. `speakers`: the voice speakers connected that can say announcements. `now`: the routine being led, `{ routine, step, startedAt, speaker }`, or `null`.
+- `POST /api/family/movement/start` `{ routine, lang, speaker }` → `{ now }`: that voice speaker says it step by step (`family/movement/session.ts`), stopping one already going. 400 for an unknown routine or a speaker that isn't connected.
+- `POST /api/family/movement/stop` → `{ stopped }`.
+- By voice: "start tai chi", 開始打太極, "tập thái cực quyền", "start seated stretches", "stop tai chi" (`readMovementCommand`), on the speaker heard; in Chat, where to follow it on the screen (`movement.on_screen`).
+
 ### `/api/floors` — the dashboard's map
 
 Everyone signed in reads; admins change. See docs/FLOOR_MAP.md.

@@ -48,6 +48,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Make the alert hard to miss](#make-the-alert-hard-to-miss)
 - [Intercom](#intercom)
 - [Call for help (SOS)](#call-for-help-sos)
+- [Tai chi and stretches](#tai-chi-and-stretches)
 - [Shopping list](#shopping-list)
   - [Done shopping](#done-shopping)
   - [Spending](#spending)
@@ -875,6 +876,19 @@ Someone at home can call the family for help three ways:
 It goes out at once, with no "are you sure?". Everyone with HomeHub notifications on gets an urgent alert, and the email addresses for alerts get an email. With Twilio set up in **Settings → Integrations**, every number also gets a text, and with phone calls turned on, one number is called each round, in turn. The alert is sent again every 5 minutes, up to 6 times, until someone taps **I'm on it**. The others are then told who is helping, and the speaker at home says who's coming. Calling again within an hour is the same call for help.
 
 An administrator sets it up under **Call for help → Settings**: the name the alerts use ("Mum asked for help"), texts and calls, and the buttons. **Test it** there sends a test alert the same ways, labelled as a test. To make the alert ring through Do Not Disturb, see [Make the alert hard to miss](#make-the-alert-hard-to-miss). HomeHub doesn't call 911 and isn't a monitored service.
+
+## Tai chi and stretches
+
+Gentle movement to follow at home, on the **Family** page under **Tai chi and stretches**, in English, Cantonese, Mandarin or Vietnamese (choose at the top; the recipes use the same choice):
+
+- **Eight-Form Tai Chi (八式太極拳)**, standing, about 11 minutes: 起勢, then 卷肱勢, 摟膝拗步, 野馬分鬃, 雲手, 金雞獨立, 蹬腳, 攬雀尾, 十字手, and 收勢. The two balance moves, 金雞獨立 and 蹬腳, are done holding a chair, with the foot lifted only a little.
+- **Seated Tai Chi and Stretches (坐式太極伸展)**, on a firm chair, about 7 minutes: deep breathing, neck turns, shoulder rolls, seated cloud hands, opening the chest, a seated twist, wrist and ankle circles, and knee lifts.
+
+**Follow along** opens a full screen with a figure doing each move, slowly and over and over, what to do, and a timer; it goes on to the next move by itself. **‹** and **›** go back and on, and tapping the timer pauses. On the kitchen tablet the screen stays awake while it's going. Phones and tablets set to reduce motion show each pose held, one after another, instead.
+
+**Have a speaker lead it:** choose a voice speaker and tap **🔊 Start**, or say to it "start tai chi", 開始打太極, 开始打太极 or "tập thái cực quyền" (for the seated set: "start seated stretches", 做伸展, "tập giãn cơ"). It says each move's name and what to do, at an announcement's pace, waits while you do it, then the next, to the end. "Stop tai chi", 停太極, 停止太极 or "dừng tập" stops it. Asked in Chat, it isn't said anywhere: Chat says where to follow it on the screen.
+
+Move slowly, and only as far as is comfortable; stop if anything hurts or you feel dizzy.
 
 ## Shopping list
 

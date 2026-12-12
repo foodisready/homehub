@@ -1,0 +1,278 @@
+/**
+ * The figure that does each tai chi move and stretch, slowly, in the app (movement.component.ts). Drawn here, not a
+ * video: it works without the internet, in every home, and it's ours to ship.
+ *
+ * Each move is a few key poses: where the hands and feet are, how far the waist turns, how low the body sinks. Elbows
+ * and knees are worked out from those (two-bone reach), so the limbs keep their length whatever the pose, and the
+ * figure eases from pose to pose. It's seen from a three-quarter view, so moves forward and to the side both read.
+ *
+ * Space: metres; x to the figure's left (the viewer's right as it faces us), y up, z towards the viewer. Hands are
+ * placed from the pelvis, in the body's own frame (they turn with the waist); feet on the floor, in the room's.
+ */
+export type V3 = [number, number, number];
+
+export interface Pose {
+  /** The waist's turn, in degrees: positive turns the chest to the figure's left. */
+  waist?: number;
+  /** How far the pelvis drops into the knees (standing). */
+  sink?: number;
+  /** Weight shifted: the pelvis moved this far along x, and z. */
+  shiftX?: number;
+  shiftZ?: number;
+  /** The head's turn, in degrees (neck turns). */
+  look?: number;
+  /** Shoulders lifted (shoulder rolls). */
+  shrug?: number;
+  /** Hands, from the pelvis, in the body's frame: left, right. */
+  lh: V3;
+  rh: V3;
+  /** Feet, in the room: left, right. Feet together when left out. */
+  lf?: V3;
+  rf?: V3;
+}
+
+export interface Move {
+  /** Key poses, evenly in time, looping back to the first. */
+  keys: Pose[];
+  /** Seconds for one loop. */
+  loop: number;
+  seated?: boolean;
+  /** A chair at the side to hold (balance moves). */
+  chair?: boolean;
+}
+
+// ── Body sizes ──
+const PELVIS_STANDING = 0.95;
+const PELVIS_SEATED = 0.5;
+const SHOULDER: V3 = [0.17, 0.5, 0];
+const HIP: V3 = [0.09, 0, 0];
+const UPPER_ARM = 0.3;
+const FOREARM = 0.29;
+const THIGH = 0.45;
+const SHIN = 0.46;
+const HEAD = 0.11;
+const NECK = 0.62;
+
+const FEET_TOGETHER: [V3, V3] = [[0.1, 0, 0], [-0.1, 0, 0]];
+const FEET_WIDE: [V3, V3] = [[0.22, 0, 0], [-0.22, 0, 0]];
+const FEET_SEATED: [V3, V3] = [[0.14, 0, 0.42], [-0.14, 0, 0.42]];
+const HANDS_DOWN: [V3, V3] = [[0.22, -0.1, 0.03], [-0.22, -0.1, 0.03]];
+const HANDS_ON_THIGHS: [V3, V3] = [[0.14, 0.02, 0.3], [-0.14, 0.02, 0.3]];
+
+/** The same pose on the other side: left and right swapped, as in a mirror. */
+export function mirror(p: Pose): Pose {
+  const m = (v: V3): V3 => [-v[0], v[1], v[2]];
+  return {
+    ...p, waist: p.waist !== undefined ? -p.waist : undefined, shiftX: p.shiftX !== undefined ? -p.shiftX : undefined,
+    look: p.look !== undefined ? -p.look : undefined,
+    lh: m(p.rh), rh: m(p.lh), lf: p.rf ? m(p.rf) : undefined, rf: p.lf ? m(p.lf) : undefined,
+  };
+}
+
+/** A move done on one side, then the other. */
+const bothSides = (keys: Pose[]): Pose[] => [...keys, ...keys.map(mirror)];
+
+const standing = (p: Partial<Pose>): Pose => ({ lh: HANDS_DOWN[0], rh: HANDS_DOWN[1], lf: FEET_WIDE[0], rf: FEET_WIDE[1], ...p });
+const seated = (p: Partial<Pose>): Pose => ({ lh: HANDS_ON_THIGHS[0], rh: HANDS_ON_THIGHS[1], lf: FEET_SEATED[0], rf: FEET_SEATED[1], ...p });
+
+export const MOVES: Record<string, Move> = {
+  // 起勢: step out, float the arms up, press down as the knees bend.
+  commencing: { loop: 10, keys: [
+    standing({ lf: FEET_TOGETHER[0], rf: FEET_TOGETHER[1] }),
+    standing({}),
+    standing({ lh: [0.2, 0.47, 0.42], rh: [-0.2, 0.47, 0.42] }),
+    standing({ sink: 0.08, lh: [0.2, 0.08, 0.32], rh: [-0.2, 0.08, 0.32] }),
+  ] },
+  // 卷肱勢: one hand circles back past the ear and pushes forward as the other draws back to the hip.
+  'repulse-monkey': { loop: 14, keys: bothSides([
+    standing({ sink: 0.05, waist: 30, lf: [0.12, 0, 0.12], rf: [-0.12, 0, -0.18], lh: [0.3, 0.05, -0.22], rh: [-0.05, 0.35, 0.42] }),
+    standing({ sink: 0.05, waist: 20, lf: [0.12, 0, 0.12], rf: [-0.12, 0, -0.18], lh: [0.2, 0.55, -0.05], rh: [-0.08, 0.3, 0.38] }),
+    standing({ sink: 0.05, waist: 0, shiftZ: -0.05, lf: [0.12, 0, 0.12], rf: [-0.12, 0, -0.18], lh: [0.05, 0.38, 0.45], rh: [-0.22, 0.0, 0.05] }),
+  ]) },
+  // 摟膝拗步: step forward; one hand brushes past the knee as the other pushes forward from the ear.
+  'brush-knee': { loop: 14, keys: bothSides([
+    standing({ lf: [0.1, 0, 0], rf: [-0.12, 0, -0.05], lh: [0.12, 0.2, 0.2], rh: [-0.18, 0.55, 0.05], waist: -15 }),
+    standing({ sink: 0.06, lf: [0.14, 0.02, 0.38], rf: [-0.12, 0, -0.05], lh: [0.05, 0.05, 0.3], rh: [-0.15, 0.5, 0.15], waist: -5 }),
+    standing({ sink: 0.08, shiftZ: 0.14, lf: [0.14, 0, 0.38], rf: [-0.12, 0, -0.05], lh: [0.3, -0.05, 0.15], rh: [-0.02, 0.38, 0.52] }),
+  ]) },
+  // 野馬分鬃: hold a ball, step out to the side, part the hands: one up to eye level, one down by the hip.
+  'wild-horse': { loop: 14, keys: bothSides([
+    standing({ lf: FEET_TOGETHER[0], rf: FEET_TOGETHER[1], lh: [0.0, 0.18, 0.3], rh: [0.02, 0.45, 0.28], waist: -20 }),
+    standing({ sink: 0.06, lf: [0.32, 0.02, 0.2], rf: [-0.1, 0, 0], lh: [0.05, 0.2, 0.32], rh: [0.02, 0.42, 0.3], waist: 0 }),
+    standing({ sink: 0.08, shiftX: 0.1, lf: [0.32, 0, 0.2], rf: [-0.1, 0, 0], lh: [0.38, 0.6, 0.42], rh: [-0.26, 0.0, 0.05], waist: 25 }),
+  ]) },
+  // 雲手: hands in slow circles, one high and one low, the waist turning side to side.
+  'cloud-hands': { loop: 12, keys: [
+    standing({ sink: 0.06, waist: -30, rh: [-0.05, 0.55, 0.35], lh: [0.05, 0.05, 0.3] }),
+    standing({ sink: 0.06, waist: 0, rh: [-0.1, 0.3, 0.35], lh: [0.1, 0.3, 0.35] }),
+    standing({ sink: 0.06, waist: 30, lh: [0.05, 0.55, 0.35], rh: [-0.05, 0.05, 0.3] }),
+    standing({ sink: 0.06, waist: 0, lh: [0.1, 0.3, 0.35], rh: [-0.1, 0.3, 0.35] }),
+  ] },
+  // 金雞獨立: lift one knee a little, the same hand rising; holding a chair.
+  'golden-rooster': { loop: 12, chair: true, keys: bothSides([
+    standing({ lf: FEET_TOGETHER[0], rf: FEET_TOGETHER[1] }),
+    standing({ shiftX: -0.06, lf: [0.1, 0.28, 0.2], rf: FEET_TOGETHER[1], lh: [0.15, 0.55, 0.3], rh: [-0.22, -0.08, 0.05] }),
+    standing({ shiftX: -0.06, lf: [0.1, 0.28, 0.2], rf: FEET_TOGETHER[1], lh: [0.15, 0.55, 0.3], rh: [-0.22, -0.08, 0.05] }),
+  ]) },
+  // 蹬腳: cross the wrists, open the arms wide as one heel pushes forward, low; holding a chair.
+  'heel-kick': { loop: 12, chair: true, keys: bothSides([
+    standing({ lf: FEET_TOGETHER[0], rf: FEET_TOGETHER[1], lh: [-0.04, 0.35, 0.3], rh: [0.04, 0.37, 0.3] }),
+    standing({ shiftX: -0.05, lf: [0.12, 0.22, 0.42], rf: FEET_TOGETHER[1], lh: [0.6, 0.45, 0.1], rh: [-0.6, 0.45, 0.1] }),
+    standing({ lf: FEET_TOGETHER[0], rf: FEET_TOGETHER[1], lh: [0.3, 0.2, 0.2], rh: [-0.3, 0.2, 0.2] }),
+  ]) },
+  // 攬雀尾: ward off, roll back, press, push.
+  'grasp-sparrow': { loop: 16, keys: bothSides([
+    standing({ sink: 0.06, lf: [0.14, 0, 0.36], rf: [-0.12, 0, -0.05], lh: [0.0, 0.32, 0.42], rh: [-0.15, 0.08, 0.28], shiftZ: 0.1 }),
+    standing({ sink: 0.08, lf: [0.14, 0, 0.36], rf: [-0.12, 0, -0.05], lh: [-0.18, 0.25, 0.2], rh: [-0.28, 0.12, 0.05], waist: -25, shiftZ: -0.06 }),
+    standing({ sink: 0.06, lf: [0.14, 0, 0.36], rf: [-0.12, 0, -0.05], lh: [0.02, 0.32, 0.48], rh: [-0.02, 0.3, 0.45], shiftZ: 0.1 }),
+    standing({ sink: 0.06, lf: [0.14, 0, 0.36], rf: [-0.12, 0, -0.05], lh: [0.17, 0.35, 0.52], rh: [-0.17, 0.35, 0.52], shiftZ: 0.14 }),
+  ]) },
+  // 十字手: arms open in a big circle, down, and up to cross at the chest.
+  'cross-hands': { loop: 10, keys: [
+    standing({ lh: [0.6, 0.65, 0.1], rh: [-0.6, 0.65, 0.1] }),
+    standing({ sink: 0.08, lh: [0.38, -0.05, 0.18], rh: [-0.38, -0.05, 0.18] }),
+    standing({ lh: [-0.04, 0.35, 0.32], rh: [0.04, 0.37, 0.32] }),
+  ] },
+  // 收勢: palms down, arms float down, feet together.
+  closing: { loop: 10, keys: [
+    standing({ lh: [-0.04, 0.35, 0.32], rh: [0.04, 0.37, 0.32] }),
+    standing({ lh: [0.2, 0.38, 0.35], rh: [-0.2, 0.38, 0.35] }),
+    standing({ sink: 0.04, lh: HANDS_DOWN[0], rh: HANDS_DOWN[1] }),
+    standing({ lf: FEET_TOGETHER[0], rf: FEET_TOGETHER[1] }),
+  ] },
+
+  // ── Seated ──
+  'seated-breathing': { loop: 8, seated: true, keys: [
+    seated({ lh: [0.07, 0.14, 0.15], rh: [-0.07, 0.14, 0.15] }),
+    seated({ shrug: 0.02, lh: [0.09, 0.17, 0.19], rh: [-0.09, 0.17, 0.19] }),
+  ] },
+  'seated-neck': { loop: 10, seated: true, keys: [seated({ look: 0 }), seated({ look: 55 }), seated({ look: 0 }), seated({ look: -55 })] },
+  'seated-shoulders': { loop: 6, seated: true, keys: [seated({}), seated({ shrug: 0.07 }), seated({ shrug: 0.04 }), seated({ shrug: -0.01 })] },
+  'seated-cloud-hands': { loop: 12, seated: true, keys: [
+    seated({ waist: -25, rh: [-0.05, 0.55, 0.32], lh: [0.05, 0.12, 0.28] }),
+    seated({ waist: 0, rh: [-0.1, 0.32, 0.32], lh: [0.1, 0.32, 0.32] }),
+    seated({ waist: 25, lh: [0.05, 0.55, 0.32], rh: [-0.05, 0.12, 0.28] }),
+    seated({ waist: 0, lh: [0.1, 0.32, 0.32], rh: [-0.1, 0.32, 0.32] }),
+  ] },
+  'seated-open-chest': { loop: 8, seated: true, keys: [
+    seated({ lh: [0.02, 0.4, 0.33], rh: [-0.02, 0.4, 0.33] }),
+    seated({ lh: [0.6, 0.45, 0.02], rh: [-0.6, 0.45, 0.02] }),
+  ] },
+  'seated-twist': { loop: 12, seated: true, keys: bothSides([
+    seated({}),
+    seated({ waist: 40, look: 20, rh: [0.12, 0.05, 0.32], lh: [0.3, 0.1, -0.15] }),
+  ]) },
+  'seated-circles': { loop: 6, seated: true, keys: [
+    seated({ lh: [0.22, 0.38, 0.47], rh: [-0.22, 0.38, 0.47], lf: [0.14, 0.06, 0.45] }),
+    seated({ lh: [0.25, 0.35, 0.47], rh: [-0.19, 0.35, 0.47], lf: [0.17, 0.04, 0.45] }),
+    seated({ lh: [0.22, 0.32, 0.47], rh: [-0.22, 0.32, 0.47], lf: [0.14, 0.02, 0.45] }),
+    seated({ lh: [0.19, 0.35, 0.47], rh: [-0.25, 0.35, 0.47], lf: [0.11, 0.04, 0.45] }),
+  ] },
+  'seated-knees': { loop: 8, seated: true, keys: bothSides([
+    seated({}),
+    seated({ lf: [0.14, 0.16, 0.36] }),
+  ]) },
+};
+
+// ── Where everything is, at a moment ──
+
+export interface Joints {
+  head: V3; neck: V3; pelvis: V3;
+  lShoulder: V3; lElbow: V3; lHand: V3; rShoulder: V3; rElbow: V3; rHand: V3;
+  lHip: V3; lKnee: V3; lFoot: V3; rHip: V3; rKnee: V3; rFoot: V3;
+  /** The head's turn, for where the face looks. */
+  look: number;
+}
+
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a: V3) => Math.sqrt(dot(a, a));
+const norm = (a: V3): V3 => { const l = len(a) || 1; return scale(a, 1 / l); };
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const lerp3 = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const yaw = (v: V3, deg: number): V3 => {
+  const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c];
+};
+
+/**
+ * The middle joint of a two-bone limb from `root` to `end` (shoulder to hand, hip to foot), bending towards `pole`.
+ * An end out of reach is brought in, so the limb straightens rather than stretches.
+ */
+export function reach(root: V3, end: V3, a: number, b: number, pole: V3): { mid: V3; end: V3 } {
+  let d = sub(end, root);
+  let dist = len(d);
+  const most = (a + b) * 0.999;
+  if (dist > most) { d = scale(norm(d), most); dist = most; end = add(root, d); }
+  if (dist < Math.abs(a - b) + 1e-3) { dist = Math.abs(a - b) + 1e-3; d = scale(norm(d), dist); end = add(root, d); }
+  const dir = norm(d);
+  // Along the root-to-end line, then out towards the pole.
+  const along = (a * a - b * b + dist * dist) / (2 * dist);
+  const out = Math.sqrt(Math.max(0, a * a - along * along));
+  const side = norm(sub(pole, scale(dir, dot(pole, dir))));
+  return { mid: add(add(root, scale(dir, along)), scale(side, out)), end };
+}
+
+/** One pose's joints. */
+export function joints(p: Pose, seatedMove = false): Joints {
+  const height = seatedMove ? PELVIS_SEATED : PELVIS_STANDING - (p.sink ?? 0);
+  const pelvis: V3 = [p.shiftX ?? 0, height, p.shiftZ ?? 0];
+  const w = p.waist ?? 0;
+  const body = (v: V3): V3 => add(pelvis, yaw(v, w));
+  const shrug = p.shrug ?? 0;
+  const lShoulder = body([SHOULDER[0], SHOULDER[1] + shrug, 0]);
+  const rShoulder = body([-SHOULDER[0], SHOULDER[1] + shrug, 0]);
+  const neck = body([0, SHOULDER[1] + 0.06 + shrug * 0.4, 0]);
+  const head = body([0, NECK + HEAD * 0.7, 0.01]);
+  const lHandAt = body(p.lh), rHandAt = body(p.rh);
+  // Elbows bend down and out.
+  const lArm = reach(lShoulder, lHandAt, UPPER_ARM, FOREARM, yaw([0.6, -1, -0.2], w));
+  const rArm = reach(rShoulder, rHandAt, UPPER_ARM, FOREARM, yaw([-0.6, -1, -0.2], w));
+  const lHip = add(pelvis, yaw(HIP, w * 0.4)), rHip = add(pelvis, yaw(scale(HIP, -1), w * 0.4));
+  const [lfDefault, rfDefault] = seatedMove ? FEET_SEATED : FEET_TOGETHER;
+  // Knees bend forward.
+  const lLeg = reach(lHip, p.lf ?? lfDefault, THIGH, SHIN, [0.15, 0, 1]);
+  const rLeg = reach(rHip, p.rf ?? rfDefault, THIGH, SHIN, [-0.15, 0, 1]);
+  return {
+    head, neck, pelvis, lShoulder, lElbow: lArm.mid, lHand: lArm.end, rShoulder, rElbow: rArm.mid, rHand: rArm.end,
+    lHip, lKnee: lLeg.mid, lFoot: lLeg.end, rHip, rKnee: rLeg.mid, rFoot: rLeg.end, look: w + (p.look ?? 0),
+  };
+}
+
+const ease = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+
+function between(a: Pose, b: Pose, t: number): Pose {
+  const n = (x?: number, y?: number) => lerp(x ?? 0, y ?? 0, t);
+  return {
+    waist: n(a.waist, b.waist), sink: n(a.sink, b.sink), shiftX: n(a.shiftX, b.shiftX), shiftZ: n(a.shiftZ, b.shiftZ),
+    look: n(a.look, b.look), shrug: n(a.shrug, b.shrug),
+    lh: lerp3(a.lh, b.lh, t), rh: lerp3(a.rh, b.rh, t),
+    lf: lerp3(a.lf ?? FEET_TOGETHER[0], b.lf ?? FEET_TOGETHER[0], t), rf: lerp3(a.rf ?? FEET_TOGETHER[1], b.rf ?? FEET_TOGETHER[1], t),
+  };
+}
+
+/** The pose `seconds` into a move, easing from key to key and looping. */
+export function poseAt(move: Move, seconds: number): Pose {
+  const n = move.keys.length;
+  if (n === 1) return move.keys[0];
+  const each = move.loop / n;
+  const at = ((seconds % move.loop) + move.loop) % move.loop;
+  const i = Math.floor(at / each);
+  return between(move.keys[i], move.keys[(i + 1) % n], ease((at - i * each) / each));
+}
+
+// ── Seen from the front and a little to the side ──
+
+const VIEW_YAW = 28;
+export interface Point { x: number; y: number; depth: number }
+
+export function seen(v: V3): Point {
+  const r = yaw(v, -VIEW_YAW);
+  return { x: r[0], y: -r[1], depth: r[2] };
+}
+
+export const FIGURE_PARTS = {
+  upperArm: UPPER_ARM, forearm: FOREARM, thigh: THIGH, shin: SHIN, head: HEAD,
+};

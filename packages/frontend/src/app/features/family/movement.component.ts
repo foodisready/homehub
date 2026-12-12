@@ -1,0 +1,164 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
+import { holdAwake } from '../../core/awake';
+import { ToBodyDirective } from '../../shared/to-body.directive';
+import { RECIPE_LANG_KEY, RECIPE_LANGS, storedRecipeLang } from '../shopping/recipe-logic';
+import { MovementFigureComponent } from './movement-figure.component';
+import { clock, poseOf, stepsOf, ui, type Lang, type MovementData, type Routine, type UiWord } from './movement-logic';
+
+/**
+ * Tai chi and seated stretches, on the Family page: each routine with a figure doing its moves, to follow on this
+ * screen (a full-screen player that goes from move to move by itself, and keeps the screen awake), or to have a voice
+ * speaker lead it out loud (POST /api/family/movement/start). In English, Cantonese, Mandarin or Vietnamese.
+ */
+@Component({
+  selector: 'app-movement',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, MovementFigureComponent, ToBodyDirective],
+  template: `
+    <div class="mv-langs" role="group" aria-label="Language">
+      @for (l of langs; track l.id) {
+        <button type="button" [class.on]="lang() === l.id" [attr.aria-pressed]="lang() === l.id" (click)="setLang(l.id)">{{ l.name }}</button>
+      }
+    </div>
+    @if (data(); as d) {
+      @if (d.now; as now) {
+        <div class="mv-now" role="status">
+          <span>{{ t('saying', { speaker: now.speaker ?? '' }) }} · {{ routineName(now.routine) }}</span>
+          <button type="button" class="btn-secondary" (click)="stopSpeaker()">{{ t('stop') }}</button>
+        </div>
+      }
+      <div class="mv-cards">
+        @for (r of d.routines; track r.id) {
+          <article class="mv-card" [attr.lang]="tag()">
+            <app-movement-figure [pose]="r.moves[1]?.pose ?? r.moves[0].pose" [label]="r.name[lang()]" />
+            <div class="mv-body">
+              <h3>{{ r.name[lang()] }}</h3>
+              <p class="mv-meta">{{ r.seated ? t('seated') : t('standing') }} · {{ t('minutes', { n: r.minutes }) }} · {{ t('moves', { n: r.moves.length }) }}</p>
+              <p class="mv-about">{{ r.about[lang()] }}</p>
+              <div class="mv-actions">
+                <button type="button" class="btn-primary" (click)="open(r)">▶ {{ t('follow') }}</button>
+                @if (d.speakers.length) {
+                  <span class="mv-speak">
+                    <select [(ngModel)]="speaker" [attr.aria-label]="t('sayOn')">
+                      @for (s of d.speakers; track s) { <option [value]="s">{{ s }}</option> }
+                    </select>
+                    <button type="button" class="btn-secondary" (click)="startSpeaker(r)" [title]="t('sayOn')">🔊 {{ t('start') }}</button>
+                  </span>
+                }
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+      @if (!d.speakers.length) { <p class="mv-note">{{ t('noSpeaker') }}</p> }
+      <p class="mv-note">{{ t('safety') }}</p>
+    }
+
+    @if (playing(); as r) {
+      @let s = steps()[step()];
+      <section class="mv-player" hhToBody [attr.lang]="tag()" aria-live="polite">
+        <div class="mv-top">
+          <button type="button" class="mv-round" (click)="close()" [attr.aria-label]="t('close')"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <div class="mv-dots" aria-hidden="true">@for (x of steps(); track $index) { <span [class.on]="$index <= step()"></span> }</div>
+          <span class="mv-title">{{ r.name[lang()] }}</span>
+        </div>
+        <div class="mv-stage">
+          <app-movement-figure [pose]="pose()" [playing]="!paused()" [label]="s.move ? s.move.name[lang()] : r.name[lang()]" />
+          @if (s.move?.balance) { <span class="mv-chair">🪑 {{ t('chair') }}</span> }
+        </div>
+        <div class="mv-words">
+          <p class="mv-label">
+            @if (s.kind === 'move') { {{ t('moveOf', { n: s.n!, of: r.moves.length }) }} } @else if (s.kind === 'start') { {{ t('getReady') }} } @else { {{ t('done') }} }
+          </p>
+          @if (s.move) { <h2 class="mv-name">{{ s.move.name[lang()] }}</h2> }
+          <p class="mv-cue">{{ s.text[lang()] }}</p>
+          @if (steps()[step() + 1]?.move; as nx) { <p class="mv-next"><b>{{ t('upNext') }}:</b> {{ nx.name[lang()] }}</p> }
+        </div>
+        <div class="mv-controls">
+          <button type="button" class="mv-round" (click)="go(-1)" [disabled]="step() === 0" [attr.aria-label]="t('back')">‹</button>
+          @if (s.kind === 'end') {
+            <button type="button" class="btn-primary mv-main" (click)="restart()">↻ {{ t('again') }}</button>
+          } @else {
+            <button type="button" class="mv-time" (click)="paused.set(!paused())" [attr.aria-label]="paused() ? t('play') : t('pause')">
+              <svg viewBox="0 0 44 44" aria-hidden="true"><circle class="track" cx="22" cy="22" r="19" /><circle class="left" cx="22" cy="22" r="19" [attr.stroke-dasharray]="119.4" [attr.stroke-dashoffset]="119.4 * (1 - left() / s.seconds)" /></svg>
+              <span>{{ paused() ? '▶' : clockText() }}</span>
+            </button>
+          }
+          <button type="button" class="mv-round" (click)="go(1)" [disabled]="step() >= steps().length - 1" [attr.aria-label]="t('next')">›</button>
+        </div>
+      </section>
+    }
+  `,
+})
+export class MovementComponent implements OnInit {
+  private readonly http = inject(HttpClient);
+  readonly langs = RECIPE_LANGS;
+  readonly lang = signal<Lang>(storedRecipeLang());
+  readonly tag = computed(() => RECIPE_LANGS.find((l) => l.id === this.lang())?.tag ?? 'en');
+  readonly data = signal<MovementData | null>(null);
+  speaker = '';
+
+  readonly playing = signal<Routine | null>(null);
+  readonly steps = computed(() => { const r = this.playing(); return r ? stepsOf(r) : []; });
+  readonly step = signal(0);
+  readonly left = signal(0);
+  readonly paused = signal(false);
+  readonly pose = computed(() => { const r = this.playing(); return r ? poseOf(r, this.steps()[this.step()]) : 'commencing'; });
+  readonly clockText = computed(() => clock(this.left()));
+
+  constructor() {
+    const timer = setInterval(() => this.tick(), 250);
+    inject(DestroyRef).onDestroy(() => { clearInterval(timer); holdAwake('movement', false); });
+    // Kept awake on a wall tablet while it's open and going.
+    effect(() => holdAwake('movement', !!this.playing() && !this.paused()));
+  }
+
+  ngOnInit(): void { this.load(); }
+
+  load(): void {
+    this.http.get<MovementData>('/api/family/movement').subscribe({
+      next: (d) => { this.data.set(d); if (!this.speaker || !d.speakers.includes(this.speaker)) this.speaker = d.speakers[0] ?? ''; },
+      error: () => this.data.set(null),
+    });
+  }
+
+  t(word: UiWord, values: Record<string, string | number> = {}): string { return ui(word, this.lang(), values); }
+  routineName(id: string): string { return this.data()?.routines.find((r) => r.id === id)?.name[this.lang()] ?? ''; }
+
+  setLang(l: Lang): void {
+    this.lang.set(l);
+    try { localStorage.setItem(RECIPE_LANG_KEY, l); } catch { /* private browsing */ }
+  }
+
+  open(r: Routine): void { this.playing.set(r); this.goTo(0); this.paused.set(false); }
+  close(): void { this.playing.set(null); }
+  restart(): void { this.goTo(0); this.paused.set(false); }
+  go(d: number): void { this.goTo(Math.min(this.steps().length - 1, Math.max(0, this.step() + d))); }
+
+  private goTo(i: number): void {
+    this.step.set(i);
+    this.left.set(this.steps()[i]?.seconds ?? 0);
+  }
+
+  private tick(): void {
+    if (!this.playing() || this.paused()) return;
+    const s = this.steps()[this.step()];
+    if (!s || !s.seconds) return;
+    const left = this.left() - 0.25;
+    if (left > 0) { this.left.set(left); return; }
+    this.go(1);
+  }
+
+  startSpeaker(r: Routine): void {
+    if (!this.speaker) return;
+    this.http.post('/api/family/movement/start', { routine: r.id, lang: this.lang(), speaker: this.speaker }).subscribe({
+      next: () => this.load(),
+    });
+  }
+
+  stopSpeaker(): void {
+    this.http.post('/api/family/movement/stop', {}).subscribe({ next: () => this.load() });
+  }
+}

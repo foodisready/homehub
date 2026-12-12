@@ -464,3 +464,66 @@ app-recipe-sheet .orig pre { white-space: pre-wrap; font: inherit; background: v
 app-recipe-sheet .editbtn { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.5rem 0.9rem; border-radius: 999px; border: 1px solid color-mix(in srgb, #db2777 60%, var(--border)); background: transparent; color: var(--text); font-size: 0.88rem; min-height: 38px; cursor: pointer; }
 app-recipe-sheet .timer-pill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(5.4rem + env(safe-area-inset-bottom)); z-index: 1150; border: none; border-radius: 999px; padding: 0.7rem 1.2rem; min-height: 48px; max-width: calc(100vw - 2rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; background: #f59e0b; color: #1c1003; box-shadow: 0 8px 24px rgba(0,0,0,0.4); cursor: pointer; }
 app-recipe-sheet .timer-pill.rang { background: #22c55e; color: #052e16; animation: rs-ring 0.9s ease-in-out infinite; }
+
+/* ── Tai chi and stretches (features/family/movement*.ts) ── */
+.mv-figure { display: block; }
+.mv-figure svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mv-figure line { stroke: var(--accent); stroke-linecap: round; }
+.mv-figure line.far { stroke: color-mix(in srgb, var(--accent) 45%, var(--bg)); }
+.mv-figure .head, .mv-figure .hand { fill: var(--accent); }
+.mv-figure .hand.far { fill: color-mix(in srgb, var(--accent) 45%, var(--bg)); }
+.mv-figure .body { fill: color-mix(in srgb, var(--accent) 72%, var(--bg)); stroke: color-mix(in srgb, var(--accent) 72%, var(--bg)); stroke-width: 0.06; stroke-linejoin: round; }
+.mv-figure line.halo { stroke: var(--bg); }
+app-movement .mv-card .mv-figure line.halo { stroke: var(--surface); }
+.mv-figure .face { fill: var(--bg); opacity: 0.85; }
+.mv-figure .floor { fill: color-mix(in srgb, var(--text-muted) 16%, transparent); }
+.mv-figure line.chair { stroke: color-mix(in srgb, var(--text-muted) 55%, transparent); stroke-width: 0.03; }
+app-movement .mv-langs { display: inline-flex; gap: 0.25rem; margin-bottom: 0.8rem; flex-wrap: wrap; }
+app-movement .mv-langs button { border: 1px solid var(--border); background: transparent; color: var(--text-muted); border-radius: 999px; padding: 0.3rem 0.8rem; font-size: 0.86rem; cursor: pointer; }
+app-movement .mv-langs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+app-movement .mv-now { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; padding: 0.6rem 0.9rem; margin-bottom: 0.8rem; border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+app-movement .mv-cards { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); }
+app-movement .mv-card { display: flex; gap: 0.9rem; padding: 0.9rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); align-items: center; }
+app-movement .mv-card .mv-figure { flex: none; width: 6.5rem; height: 7.6rem; }
+app-movement .mv-body { flex: 1; min-width: 0; }
+app-movement .mv-body h3 { margin: 0 0 0.2rem; font-size: 1.08rem; }
+app-movement .mv-meta { margin: 0 0 0.35rem; font-size: 0.82rem; color: var(--text-muted); }
+app-movement .mv-about { margin: 0 0 0.7rem; font-size: 0.9rem; line-height: 1.45; }
+app-movement .mv-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+app-movement .mv-speak { display: flex; gap: 0.35rem; align-items: center; width: 100%; }
+app-movement .mv-speak select { flex: 1; min-width: 0; min-height: 38px; }
+app-movement .mv-speak button { flex: none; white-space: nowrap; }
+app-movement .mv-note { font-size: 0.85rem; color: var(--text-muted); margin: 0.7rem 0 0; }
+.mv-player { position: fixed; inset: 0; z-index: 1300; display: flex; flex-direction: column; background: var(--bg); color: var(--text); padding: max(0.8rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); animation: rc-rise 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.mv-player .mv-top { display: flex; align-items: center; gap: 0.7rem; }
+.mv-player .mv-title { font-size: 0.9rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
+.mv-player .mv-round { flex: none; width: 2.8rem; height: 2.8rem; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 1.5rem; line-height: 1; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.mv-player .mv-round:disabled { opacity: 0.35; cursor: default; }
+.mv-player .mv-dots { flex: 1; display: flex; gap: 4px; }
+.mv-player .mv-dots span { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text-muted) 25%, transparent); }
+.mv-player .mv-dots span.on { background: var(--accent); }
+.mv-player .mv-stage { position: relative; flex: 1 1 auto; min-height: 9rem; display: grid; place-items: center; }
+.mv-player .mv-stage .mv-figure { height: 100%; max-height: 52vh; aspect-ratio: 0.85; }
+.mv-player .mv-chair { position: absolute; top: 0.4rem; right: 0; padding: 0.3rem 0.7rem; border-radius: 999px; background: color-mix(in srgb, #f59e0b 20%, var(--surface)); font-size: 0.88rem; }
+.mv-player .mv-words { max-width: 40rem; width: 100%; margin: 0 auto; text-align: center; }
+.mv-player .mv-label { margin: 0.2rem 0 0; font-size: 0.82rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.mv-player .mv-name { margin: 0.15rem 0 0.4rem; font-size: clamp(1.5rem, 5vw, 2.2rem); }
+.mv-player .mv-cue { margin: 0 0 0.5rem; font-size: clamp(1.05rem, 3.2vw, 1.3rem); line-height: 1.55; }
+.mv-player [lang|="zh"] .mv-cue, .mv-player[lang|="zh"] .mv-cue { line-height: 1.7; }
+.mv-player .mv-next { margin: 0; font-size: 0.88rem; color: var(--text-muted); }
+.mv-player .mv-controls { display: flex; align-items: center; justify-content: center; gap: 1.4rem; margin-top: 0.8rem; }
+.mv-player .mv-time { position: relative; width: 4.6rem; height: 4.6rem; border: none; background: none; color: var(--text); cursor: pointer; padding: 0; }
+.mv-player .mv-time svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.mv-player .mv-time circle { fill: none; stroke-width: 3.2; }
+.mv-player .mv-time .track { stroke: color-mix(in srgb, var(--text-muted) 22%, transparent); }
+.mv-player .mv-time .left { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 0.25s linear; }
+.mv-player .mv-time span { position: relative; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.mv-player .mv-main { min-height: 3rem; padding: 0 1.2rem; }
+@media (min-width: 900px) and (min-aspect-ratio: 4/3) {
+  .mv-player { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; column-gap: 2rem; }
+  .mv-player .mv-top { grid-column: 1 / -1; }
+  .mv-player .mv-stage { grid-row: 2 / 4; }
+  .mv-player .mv-stage .mv-figure { max-height: 78vh; }
+  .mv-player .mv-words { align-self: center; text-align: left; }
+  .mv-player .mv-controls { justify-content: flex-start; }
+}

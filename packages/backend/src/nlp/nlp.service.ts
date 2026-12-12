@@ -29,6 +29,7 @@ import { runVacuumQuestion } from './vacuum-question';
 import { runThermostatCommand, setThermostatByTool, thermostatToolQuestion } from './thermostat-command';
 import { writtenDegrees } from './spoken';
 import { langOf, runPageCommand, runPageTool } from '../family/page';
+import { runMovementCommand } from '../family/movement/session';
 import { itemsNotSaid, runShoppingCommand, shoppingToolStep, SHOPPING_TOOL, SHOPPING_WORDS, type ShoppingToolTurn } from '../family/shopping';
 import SunCalc from 'suncalc';
 import { solarLocation } from '../home/home-settings';
@@ -808,6 +809,9 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // "Tell the kitchen dinner is ready", 叫Ethan落嚟食飯, "reply I'm coming": the intercom.
   const paged = await runPageCommand(text, who);
   if (paged) return { response: paged.response, actions: paged.actions, lang: paged.lang };
+  // "Start tai chi", 開始打太極: in Chat, where to follow it on the screen (a speaker says it step by step).
+  const moved = runMovementCommand(text);
+  if (moved) return { response: moved.response, actions: [], lang: moved.lang };
   // "Add milk and eggs to the shopping list", 加牛奶落購物清單, "what's on the shopping list?": the household's list.
   // With Claude, what the rules aren't sure of goes to it: a price question about a thing they can't name.
   const shopping = runShoppingCommand(text, who, undefined, !!claudeInUse());

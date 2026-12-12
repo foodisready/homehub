@@ -10,6 +10,7 @@ import { RemindersComponent } from './reminders.component';
 import { HelpButtonComponent } from './help-button.component';
 import { SosAlertComponent } from './sos-alert.component';
 import { SosSettingsComponent } from './sos-settings.component';
+import { MovementComponent } from './movement.component';
 import { clockText, daysText, errorText, howText, timeIn, todayIn, type Checkin, type Family, type SosAlert } from './family.types';
 
 /** "A", "A and B", "A, B and C". */
@@ -26,7 +27,7 @@ type Tone = 'good' | 'bad' | 'warn' | 'plain';
 @Component({
   selector: 'app-family',
   standalone: true,
-  imports: [FormsModule, RouterLink, CheckinEditorComponent, RemindersComponent, HelpButtonComponent, SosAlertComponent, SosSettingsComponent],
+  imports: [FormsModule, RouterLink, CheckinEditorComponent, RemindersComponent, HelpButtonComponent, SosAlertComponent, SosSettingsComponent, MovementComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     h1 { font-size: 1.4rem; font-weight: 700; margin: 0 0 0.3rem; }
@@ -69,7 +70,7 @@ type Tone = 'good' | 'bad' | 'warn' | 'plain';
   template: `
     <div class="page">
       <h1 class="hh-sticky">Family</h1>
-      <p class="lead">For looking after someone at home: a daily check-in, reminders the speakers say in their language, and a card of voice commands for the fridge.</p>
+      <p class="lead">For looking after someone at home: a daily check-in, reminders the speakers say in their language, gentle tai chi to follow along, and a card of voice commands for the fridge.</p>
 
       @if (data(); as d) {
         @if (d.sos.open; as open) {
@@ -178,6 +179,9 @@ type Tone = 'good' | 'bad' | 'warn' | 'plain';
 
         <h2>Spoken reminders</h2>
         <div class="card"><app-reminders [data]="d" (changed)="load()" /></div>
+
+        <h2 id="tai-chi">Tai chi and stretches</h2>
+        <div class="card"><app-movement /></div>
 
         <h2>Voice command card</h2>
         <div class="card print">

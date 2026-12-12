@@ -53,6 +53,7 @@ import { configWithPlay, playChoiceOf } from '../drivers/SonosDriver';
 import { sendPushToUsers } from '../push/push.service';
 import { inRoom, speakerRoom } from '../nlp/speaker-room';
 import { inLanguage } from '../nlp/native-commands';
+import { runMovementCommand } from '../family/movement/session';
 
 export const internalRouter = Router();
 
@@ -248,6 +249,14 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     recordVoiceCommand(said ?? text.trim(), true, woken);
     if (canSay || paged.lang === 'en') return res.json(sayIt(paged, paged.lang as VoiceLanguage));
     return res.json({ handled: true, response: paged.response, actions: paged.actions });
+  }
+  // "Start tai chi", 開始打太極, "tập thái cực": the routine, said step by step on this speaker; "stop tai chi" stops it.
+  const moved = runMovementCommand(said ?? spoken, typeof speakerName === 'string' ? speakerName.slice(0, 80) : null, language);
+  if (moved) {
+    recordVoiceCommand(said ?? text.trim(), true, woken);
+    const answer = { response: moved.response, actions: [] };
+    if (canSay || moved.lang === 'en') return res.json(sayIt(answer, moved.lang));
+    return res.json({ handled: true, ...answer });
   }
   // "Add milk to the shopping list", 加牛奶落購物清單, "đọc danh sách mua sắm": the household's list.
   const shopping = runShoppingCommand(said ?? spoken, 'voice', language);
