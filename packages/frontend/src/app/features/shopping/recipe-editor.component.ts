@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { shrink, type Photo } from './photo';
+import { ToBodyDirective } from '../../shared/to-body.directive';
 import { RECIPE_LANGS, RECIPE_LANG_KEY, storedRecipeLang, ui, type Cuisine, type RecipeLang, type UiWord } from './recipe-logic';
 
 /** A family recipe in one language, as the backend's family/recipes/own.ts checks it. */
@@ -30,6 +31,7 @@ const blank = (lang: RecipeLang): Draft => ({
 @Component({
   selector: 'app-recipe-editor',
   standalone: true,
+  hostDirectives: [ToBodyDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="re-root" (keydown.escape)="cancel()">

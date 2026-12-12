@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { SocketService } from '../../core/socket/socket.service';
 import { RecipeSheetComponent } from './recipe-sheet.component';
 import { RecipeBookComponent } from './recipe-book.component';
+import { ToBodyDirective } from '../../shared/to-body.directive';
 
 /** A dish that uses what's in the kitchen (the backend's family/dinner.ts). */
 interface Idea {
@@ -26,7 +27,7 @@ interface Idea {
 @Component({
   selector: 'app-dinner-ideas',
   standalone: true,
-  imports: [RecipeSheetComponent, RecipeBookComponent],
+  imports: [RecipeSheetComponent, RecipeBookComponent, ToBodyDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.embedded]': 'embedded()' },
   styles: [`
@@ -109,7 +110,7 @@ interface Idea {
     }
     <app-recipe-sheet [recipeId]="openRecipe()" [favourite]="openFavourite()" (closed)="openRecipe.set(null)" (madeChange)="madeFromRecipe($event)" (reopen)="openRecipe.set($event)" />
     @if (bookOpen()) {
-      <div class="book" role="dialog" aria-modal="true" aria-label="Recipes">
+      <div class="book" hhToBody role="dialog" aria-modal="true" aria-label="Recipes">
         <div class="book-head"><h2>📖 Recipes</h2><button type="button" class="book-x" (click)="bookOpen.set(false)" aria-label="Close">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <div class="book-body"><app-recipe-book [canAdd]="false" /></div>

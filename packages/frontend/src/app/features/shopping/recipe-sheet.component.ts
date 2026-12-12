@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, comp
 import { HttpClient } from '@angular/common/http';
 import { speakOnPhone } from '../../shared/sonos/lyrics-speak';
 import { holdAwake } from '../../core/awake';
+import { ToBodyDirective } from '../../shared/to-body.directive';
 import {
   RECIPE_LANGS, clock, dishLook, duration, haveCount, startLang, ui, watchUrl,
   type Cuisine, type HaveState, type RecipeLang, type UiWord, type Words,
@@ -44,6 +45,8 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
 @Component({
   selector: 'app-recipe-sheet',
   standalone: true,
+  // Covering the screen wherever it's opened from, even inside the wall display's enlarged rooms.
+  hostDirectives: [ToBodyDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
 
   template: `
