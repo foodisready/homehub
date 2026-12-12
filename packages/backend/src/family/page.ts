@@ -10,6 +10,8 @@
  * speakers, which then go back to what they were playing (sonos/clip.ts). A page to a family member also
  * goes to their phone, since HomeHub doesn't know which room they're in, and is said everywhere.
  */
+import { castForPage, type CastSpeaker } from '../cast/speakers';
+import { castBusy, sayOnCast } from '../cast/castv2';
 import { say } from '../messages/say';
 import { chineseLang } from '../language/lang';
 import { getDb } from '../db';
@@ -58,7 +60,7 @@ export function spokenName(name: string): string {
 function people(): { id: number; name: string; calls: string[]; nicknames: string[] }[] {
   const rows = getDb().prepare('SELECT id, name, nicknames FROM users').all() as { id: number; name: string; nicknames: string | null }[];
   return rows
-    .filter((r) => !(speakerForRoom(r.name, undefined, true) || voiceSpeakersIn(r.name).length))
+    .filter((r) => !(speakerForRoom(r.name, undefined, true) || voiceSpeakersIn(r.name).length || castForPage(r.name).length))
     .map((r) => {
       const local = r.name.includes('@') ? r.name.split('@')[0] : r.name;
       // What the family calls them too (Settings → Household members): 卓羲, Grandma.
@@ -113,7 +115,8 @@ function roomAtStart(raw: string): { said: string; after: string } | null {
     : Array.from({ length: Math.min(6, raw.length) }, (_, i) => raw.slice(0, Math.min(6, raw.length) - i)).filter((s) => s.length >= 2);
   for (const t of tries) {
     const said = t.replace(/[:：,，、]+$/, '').replace(/(?:度|嗰度|那里|那裡)$/, '');
-    if (speakerForRoom(said, undefined, true) || voiceSpeakersIn(said).length) return { said, after: raw.slice(t.length) };
+    // A Google speaker named for a room counts too: "tell Ethan's room…", "tell the office…" (cast/speakers.ts).
+    if (speakerForRoom(said, undefined, true) || voiceSpeakersIn(said).length || castForPage(said).length) return { said, after: raw.slice(t.length) };
   }
   return null;
 }
@@ -314,7 +317,23 @@ export function voiceIn(lang: Lang, name: string): string {
   return /\s[0-9a-f]{6}$/i.test(name) ? say('page.voice_speaker', lang, { name }) : name;
 }
 
-function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | null): string[] {
+/** Says the words on these Google speakers, each then back to idle (cast/castv2.ts). In the background. */
+function sayOnGoogle(speakers: CastSpeaker[], text: string, lang: Lang): void {
+  for (const s of speakers) {
+    speechFor(text, lang, s.host)
+      .then(({ url, seconds }) => sayOnCast(s.host, s.port, url, seconds, 'HomeHub'))
+      .then((r) => logger.info({ speaker: s.name, result: r }, r === 'said' ? 'Page said on a Google speaker' : 'Page not said on a Google speaker playing something'))
+      .catch((err) => logger.warn({ speaker: s.name, reason: (err as Error).message }, 'Page not said on a Google speaker'));
+  }
+}
+
+/** The Google speakers to page, and those playing something, left alone (Cast can't put their music back). */
+async function googleFor(list: CastSpeaker[]): Promise<{ say: CastSpeaker[]; busy: CastSpeaker[] }> {
+  const busy = await Promise.all(list.map((s) => castBusy(s.host, s.port)));
+  return { say: list.filter((_, i) => busy[i] === false), busy: list.filter((_, i) => busy[i] === true) };
+}
+
+function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | null, google: CastSpeaker[] = []): string[] {
   const where: string[] = [];
   const voiceNames = voice ?? connectedVoiceSpeakers();
   if (voiceNames.length && getVoiceSettings().enabled) {
@@ -323,6 +342,7 @@ function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | n
   }
   // Each named as the message's language calls it: its room (廚房, 主人房), else a nickname in it (nlp/music.ts).
   if (sonos.length) { sayOnSonos(sonos, text, lang); where.push(...sonos.map((s) => speakerIn(lang, s))); }
+  if (google.length) { sayOnGoogle(google, text, lang); where.push(...google.map((s) => s.name)); }
   return [...new Set(where)];
 }
 
@@ -374,6 +394,7 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
 
   let sonos: Speaker[] = [];
   let voice: string[] | null = null;
+  let cast: CastSpeaker[] = [];
   let label: string;
   let spoken: string;
   const push: number[] = [];
@@ -381,12 +402,14 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
     const s = speakerForRoom(ask.to.said, undefined, true);
     sonos = s ? [s] : [];
     voice = voiceSpeakersIn(ask.to.said);
-    if (!sonos.length && !voice.length) return { response: SAY.noRoom(lang, ask.to.said), actions: [], lang };
-    label = s?.alias ?? voice[0];
+    cast = castForPage(ask.to.said);
+    if (!sonos.length && !voice.length && !cast.length) return { response: SAY.noRoom(lang, ask.to.said), actions: [], lang };
+    label = s?.alias ?? voice[0] ?? cast[0].name;
     spoken = SAYS[lang](me.name, ask.message);
   } else {
-    // Everyone, or a person: where they are isn't known, so every speaker says it.
+    // Everyone, or a person: where they are isn't known, so every speaker says it, Google ones too.
     sonos = speakerRows();
+    cast = castForPage();
     if (ask.to.kind === 'person') {
       label = ask.to.name;
       spoken = SAYS[lang](me.name, ask.message, ask.to.name);
@@ -399,7 +422,8 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
       spoken = SAYS[lang](me.name, ask.message);
     }
   }
-  const where = deliver(spoken, lang, sonos, voice);
+  const google = cast.length ? await googleFor(cast) : { say: [], busy: [] };
+  const where = deliver(spoken, lang, sonos, voice, google.say);
   // Their phone only when it can be told: one with HomeHub notifications on.
   let note = '';
   if (push.length && ask.to.kind === 'person') {
@@ -408,7 +432,9 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
       where.push(SAY.phone(lang, ask.to.name));
     } else note = SAY.noPhone(lang, ask.to.name);
   }
-  if (!where.length) return { response: SAY.nowhere(lang), actions: [action({ to: label }, { error: 'nowhere to say it' })], lang };
+  // A Google speaker playing music is left alone, and said so: 「Brenden's Speaker」 is playing something.
+  if (google.busy.length) note += say('page.google_busy', lang, { names: google.busy.map((g) => g.name).join(lang === 'en' ? ', ' : '、') });
+  if (!where.length) return { response: SAY.nowhere(lang) + note, actions: [action({ to: label }, { error: 'nowhere to say it' })], lang };
   lastPage = { fromUserId: me.id, fromVoice: who === 'voice', fromName: me.name, to: label, lang, at: Date.now() };
   logger.info({ to: label, where, by: who }, 'Page');
   return { response: SAY.paging(lang, where, ask.message) + note, actions: [action({ to: label }, { success: true, alias: label })], lang };

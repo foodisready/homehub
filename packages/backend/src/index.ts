@@ -58,6 +58,7 @@ import { notificationHistoryRouter } from './routes/notification-history';
 import { systemRouter } from './routes/system';
 import { backupSyncPublicRouter, backupsRouter } from './routes/backups';
 import { startLocalName } from './discovery/local-name';
+import { startCastDiscovery } from './cast/speakers';
 import { camerasRouter } from './routes/cameras';
 import { startCameraWatch } from './cameras/watch';
 import { startSnapshotPruning } from './cameras/snapshots';
@@ -233,6 +234,7 @@ httpServer.listen(PORT, async () => {
   startActivityPruning();    // delete activity older than the keep setting
   applyRole();               // a backup or dev server holds the voice and camera bridges back
   startLocalName();          // answer for homehub.local (or <name>-backup.local) on the home network
+  startCastDiscovery();     // find the home's Google speakers, for pages (cast/speakers.ts)
   noteRunningVersion();   // remember the version before this one, to go back to
   startMatter().catch(() => undefined);   // connect to Matter devices, if there are any
   // Share devices with Apple Home, Google Home and Alexa, if turned on. matter.js loads only then.

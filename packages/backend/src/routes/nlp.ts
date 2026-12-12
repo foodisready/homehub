@@ -13,6 +13,7 @@ import { logger } from '../logger';
 import { activityMiddleware } from '../activity/activity';
 import { CHIMES, FALSE_WAKE_DAYS, SpeakerChoiceError, VOICE_LANGUAGES, getFalseWakeDays, setFalseWakeDays, WAKE_WORD_LIMITS, bridgeForSettings, chooseForSpeaker, getChime, getVoiceSettings, setChime, setVoiceSettings, setWakeWordLimit, wakeWordLimit } from '../system/voice-bridge';
 import { BRIDGE_LATE_MS } from '../system/health';
+import { castSpeakers, setCastSkipped } from '../cast/speakers';
 
 export const nlpRouter = Router();
 
@@ -52,6 +53,22 @@ nlpRouter.put('/voice', requireAdmin, (req: Request, res: Response) => {
   } catch (err) {
     res.status(400).json({ error: (err as Error).message, code: 'VALIDATION_ERROR' });
   }
+});
+
+// GET /api/nlp/voice/google-speakers: the Google speakers found on the network (cast/speakers.ts), and whether
+// pages are said on each. → { speakers: [{ id, name, model, usedForPages }] }
+nlpRouter.get('/voice/google-speakers', requireAdmin, (_req: Request, res: Response) => {
+  res.json({ speakers: castSpeakers().map(({ id, name, model, usedForPages }) => ({ id, name, model, usedForPages })) });
+});
+
+// PUT /api/nlp/voice/google-speakers/:id { use } — whether pages and announcements are said on this Google speaker.
+nlpRouter.put('/voice/google-speakers/:id', requireAdmin, (req: Request, res: Response) => {
+  const id = String(req.params['id']);
+  const use = (req.body ?? {}).use;
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(id) || typeof use !== 'boolean') { res.status(400).json({ error: 'Send { use: true | false }', code: 'VALIDATION_ERROR' }); return; }
+  setCastSkipped(id, !use);
+  logger.info({ id, use, by: req.user?.name }, 'Google speaker for pages changed');
+  res.json({ id, usedForPages: use });
 });
 
 // PUT /api/nlp/voice/chime { chime } — the sound before announcements; the next one has it. No restart.

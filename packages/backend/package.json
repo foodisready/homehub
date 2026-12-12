@@ -28,6 +28,7 @@
     "jsonwebtoken": "^9.0.2",
     "mqtt": "5.15.2",
     "multer": "^2.1.1",
+    "multicast-dns": "7.2.5",
     "nodemailer": "~10.3.1",
     "onvif": "0.8.3",
     "pino": "^9.7.0",

@@ -34,6 +34,13 @@ export const intercom = {
   'page.replied': { en: 'Sent your reply to {to}.', yue: '已經覆咗{to}。', zh: '已回复{to}。', vi: 'Đã gửi trả lời cho {to}.', params: ['to'] },
   'page.reply_from': { en: 'Reply from {from}', yue: '{from}嘅回覆', zh: '{from}的回复', vi: 'Trả lời từ {from}', params: ['from'], note: 'A phone notification\'s title' },
   'page.message_from': { en: 'Message from {from}', yue: '{from}嘅訊息', zh: '{from}的消息', vi: 'Tin nhắn từ {from}', params: ['from'], note: 'A phone notification\'s title' },
+  'page.google_busy': {
+    en: ' Left out, as it’s playing something: {names}.',
+    yue: ' {names}播緊嘢，所以冇講。',
+    zh: ' {names}正在播放，所以没有播。',
+    vi: ' {names} đang phát nội dung khác nên không nói.',
+    params: ['names'], note: 'Added after the answer, so it starts with a space; a Google speaker isn’t interrupted',
+  },
   'page.no_phone': {
     en: ' {name} hasn’t turned on HomeHub notifications, so nothing went to their phone: they can in Settings → Notifications on it.',
     yue: ' {name}未開 HomeHub 通知，所以冇傳去佢部手機：喺佢手機嘅「設定 → 通知」開。',

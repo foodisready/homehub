@@ -163,7 +163,7 @@ const POLL_MS = 5_000;
       @if (chime(); as current) {
         <section class="chime" aria-labelledby="chime-title">
           <h3 id="chime-title">Chime before announcements</h3>
-          <p class="hint">Played before a page, a spoken reminder or a daily check-in, on the voice speakers and the Sonos speakers.
+          <p class="hint">Played before a page, a spoken reminder or a daily check-in, on the voice speakers and the Sonos speakers (and before a page on Google speakers).
             Not before answers to commands. ▶ plays it here, on this {{ deviceWord }}, not on the speakers.</p>
           <div role="radiogroup" aria-labelledby="chime-title">
             @for (c of chimes; track c.id) {
@@ -179,6 +179,20 @@ const POLL_MS = 5_000;
             }
           </div>
           @if (chimeMessage()) { <p class="msg" [class.ok]="!chimeFailed()" [class.err]="chimeFailed()" role="status">{{ chimeMessage() }}</p> }
+        </section>
+      }
+
+      @if (google().length) {
+        <section class="chime" aria-labelledby="google-title">
+          <h3 id="google-title">Google speakers for pages</h3>
+          <p class="hint">Pages and announcements are said on these too, with the chime, as on the Sonos speakers. One that's playing
+            music is left out rather than stopped, and Chat says so. Found on your network by HomeHub; TVs and speaker groups aren't used.</p>
+          @for (g of google(); track g.id) {
+            <label class="check">
+              <input type="checkbox" [checked]="g.usedForPages" (change)="useGoogle(g, $any($event.target).checked)" />
+              <span>{{ g.name }} <small>{{ g.model }}</small></span>
+            </label>
+          }
         </section>
       }
 
@@ -381,7 +395,21 @@ export class VoiceControlComponent implements OnInit, OnDestroy {
     return { text: `Running${b.version ? ` (${b.version})` : ''}.`, tone: 'ok' };
   });
 
+  /** Google speakers found on the network, for pages (backend cast/speakers.ts). */
+  readonly google = signal<{ id: string; name: string; model: string; usedForPages: boolean }[]>([]);
+
+  useGoogle(g: { id: string; usedForPages: boolean }, use: boolean): void {
+    this.google.update((all) => all.map((x) => (x.id === g.id ? { ...x, usedForPages: use } : x)));
+    this.http.put(`/api/nlp/voice/google-speakers/${encodeURIComponent(g.id)}`, { use }).subscribe({ error: () => this.loadGoogle() });
+  }
+
+  private loadGoogle(): void {
+    this.http.get<{ speakers: { id: string; name: string; model: string; usedForPages: boolean }[] }>('/api/nlp/voice/google-speakers')
+      .subscribe({ next: (r) => this.google.set(r.speakers), error: () => undefined });
+  }
+
   ngOnInit(): void {
+    this.loadGoogle();
     this.load(true);
     this.timer = setInterval(() => this.load(false), POLL_MS);
   }
