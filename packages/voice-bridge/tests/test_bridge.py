@@ -2080,3 +2080,15 @@ class CantoneseWordsTest(unittest.TestCase):
         self.assertEqual(fix('话你知'), '话你知', 'only before a colon or comma')
         self.assertEqual([p for p in CLAUSE.findall('卓羲，爸爸話：落嚟食飯喇，今晚有魚。') if p.strip()],
                          ['卓羲，', '爸爸話：', '落嚟食飯喇，', '今晚有魚。'])
+
+    def test_the_dictionary_is_corrected_in_a_copy(self):
+        from homehub_voice.speech import corrected_lexicon
+        folder = Path(tempfile.mkdtemp())
+        original = folder / 'lexicon.txt'
+        original.write_text('落 l a ː i ˨\n食 i ː ˨\n飯 f a ː n ˨\n', encoding='utf-8')
+        made = corrected_lexicon(original, {'落': 'l ɔ ː k ̚ ˨', '食': 's ɪ k ̚ ˨', '爸爸': 'p a ː ˨ ˩ p a ː ˥'})
+        self.assertNotEqual(made, original)
+        lines = made.read_text(encoding='utf-8').splitlines()
+        self.assertEqual(sorted(lines), sorted(['飯 f a ː n ˨', '落 l ɔ ː k ̚ ˨', '食 s ɪ k ̚ ˨', '爸爸 p a ː ˨ ˩ p a ː ˥']))
+        self.assertEqual(original.read_text(encoding='utf-8'), '落 l a ː i ˨\n食 i ː ˨\n飯 f a ː n ˨\n', 'left as it was')
+        self.assertEqual(corrected_lexicon(folder / 'missing.txt'), folder / 'missing.txt')

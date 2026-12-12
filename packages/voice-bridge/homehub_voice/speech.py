@@ -146,7 +146,7 @@ class CantoneseVoice:
         if not model.exists():
             raise FileNotFoundError(f'Cantonese voice not found in {folder}: run install.sh with LANGUAGES=en yue')
         v = sherpa_onnx.OfflineTtsVitsModelConfig(
-            model=str(model), lexicon=str(folder / 'lexicon.txt'), tokens=str(folder / 'tokens.txt'))
+            model=str(model), lexicon=str(corrected_lexicon(folder / 'lexicon.txt')), tokens=str(folder / 'tokens.txt'))
         self.tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(
             model=sherpa_onnx.OfflineTtsModelConfig(vits=v, num_threads=threads),
             rule_fsts=str(folder / 'rule.fst')))
@@ -154,8 +154,8 @@ class CantoneseVoice:
         self.model_file = model
         self.lock = threading.Lock()
 
-    # Kept replies made before 話 was said right aren't played again (replies.ReplyCache.voice_id).
-    version = 'says-waa6'
+    # Kept replies made before 話, 落, 食, 喇 and 爸爸 were said right aren't played again (replies.ReplyCache.voice_id).
+    version = 'lexicon-2'
     # Announcements (pages, reminders, check-ins) can be said at a person's pace: see say().
     can_pace = True
 
@@ -185,6 +185,32 @@ class CantoneseVoice:
             w.setsampwidth(2)
             w.setframerate(rate or 16000)
             w.writeframes(pcm.tobytes())
+
+
+# The voice's dictionary, corrected where it has a reading nobody says (2026-12-12: "落嚟食飯喇" came out as
+# "laai lei ji faan"). Each in the dictionary's own sounds, which its tokens.txt already has.
+LEXICON_FIXES = {
+    '落': 'l ɔ ː k ̚ ˨',            # lok6, as in 落嚟, 落雨; it had laai6
+    '食': 's ɪ k ̚ ˨',              # sik6, as in 食飯; it had ji6, a literary reading
+    '喇': 'l a ː ˧',                # laa3, ending a sentence (食飯喇); it had laa1
+    '爸爸': 'p a ː ˨ ˩ p a ː ˥',    # baa4 baa1, as it's said; it had paa1 paa1
+}
+
+
+def corrected_lexicon(original: Path, fixes: dict[str, str] | None = None) -> Path:
+    """A copy of the dictionary with LEXICON_FIXES in place of those entries (words not in it added), written
+    where the bridge can write; the downloaded one is left as it is. The original if it can't be written."""
+    import tempfile
+
+    fixes = LEXICON_FIXES if fixes is None else fixes
+    try:
+        lines = [l for l in original.read_text(encoding='utf-8').splitlines() if l.split(' ', 1)[0] not in fixes]
+        lines += [f'{w} {p}' for w, p in fixes.items()]
+        out = Path(tempfile.mkdtemp(prefix='cantonese-lexicon-')) / 'lexicon.txt'
+        out.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        return out
+    except OSError:
+        return original
 
 
 # 话 as "says": before a colon or comma, not in a word where it's a noun (電話, 說話, 廣東話, 笑話…).
