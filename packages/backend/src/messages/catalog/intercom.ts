@@ -34,6 +34,13 @@ export const intercom = {
   'page.replied': { en: 'Sent your reply to {to}.', yue: '已經覆咗{to}。', zh: '已回复{to}。', vi: 'Đã gửi trả lời cho {to}.', params: ['to'] },
   'page.reply_from': { en: 'Reply from {from}', yue: '{from}嘅回覆', zh: '{from}的回复', vi: 'Trả lời từ {from}', params: ['from'], note: 'A phone notification\'s title' },
   'page.message_from': { en: 'Message from {from}', yue: '{from}嘅訊息', zh: '{from}的消息', vi: 'Tin nhắn từ {from}', params: ['from'], note: 'A phone notification\'s title' },
+  'page.quiet': {
+    en: ' Not said on {names}: its quiet hours.',
+    yue: ' {names}而家係安靜時間，冇講。',
+    zh: ' {names}现在是安静时段，没有播。',
+    vi: ' Không nói trên {names}: đang trong giờ yên tĩnh.',
+    params: ['names'], note: 'Added after the answer, so it starts with a space; quiet hours are set per speaker in Settings',
+  },
   'page.google_busy': {
     en: ' Left out, as it’s playing something: {names}.',
     yue: ' {names}播緊嘢，所以冇講。',

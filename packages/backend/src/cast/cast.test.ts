@@ -131,10 +131,6 @@ describe('Google speakers for pages', () => {
     assert.deepEqual(spk.castForPage('the office').map((s) => s.name), ['Office Display']);
     assert.deepEqual(spk.castForPage('Ethan').map((s) => s.name), [], 'a person, not his room');
     assert.deepEqual(spk.castForPage('kitchen'), []);
-    spk.setCastSkipped('bbb', true);
-    assert.deepEqual(spk.castForPage().map((s) => s.name), ['Ethan’s Room speaker'], 'left out in Settings');
-    assert.equal(spk.castSpeakers().find((s) => s.id === 'bbb')?.usedForPages, false);
-    spk.setCastSkipped('bbb', false);
   });
 
   it('knows the speakers found before straight after a restart', () => {

@@ -855,9 +855,11 @@ It starts with the chime chosen in **Settings → Voice control** (see [Voice co
 
 To answer, say or type "reply I'm coming", 覆佢話就嚟, 回复马上来 or "trả lời con xuống ngay" within 15 minutes. The reply goes to the phone of whoever paged from Chat or Siri, or is said on the voice speakers if the page came from one.
 
-**Google speakers** (Google Home, Nest Mini, Nest Audio, Nest Hub) say pages too, found on your network by HomeHub with nothing to set up, at volume 30 or more and then back as they were. A speaker HomeHub has found is remembered, so it's used straight after a restart. One that's playing music is left out rather than stopped, since its music couldn't be put back, and Chat says so: "Left out, as it's playing something: Brenden's Speaker". TVs, Chromecasts and speaker groups aren't used. Untick one in **Settings → Voice control → Google speakers for pages** to leave it out. Amazon Echo (Alexa) speakers can't be used: Amazon doesn't let a home system make them speak.
+**Google speakers** (Google Home, Nest Mini, Nest Audio, Nest Hub) say pages too, found on your network by HomeHub with nothing to set up, at volume 30 or more and then back as they were. A speaker HomeHub has found is remembered, so it's used straight after a restart. One that's playing music is left out rather than stopped, since its music couldn't be put back, and Chat says so: "Left out, as it's playing something: Brenden's Speaker". TVs, Chromecasts and speaker groups aren't used. Amazon Echo (Alexa) speakers can't be used: Amazon doesn't let a home system make them speak.
 
-The intercom is one way, a message at a time: you can't hold a conversation through it, or listen in to a room. Protected speakers aren't used.
+**Choosing the speakers:** **Settings → Voice control → Speakers for pages** lists every speaker pages can be said on: the Sonos speakers, the HomeHub voice speakers and the Google speakers. Untick one to leave it out of pages, or tick **Quiet hours** and set them, such as 22:00 to 07:00 in a bedroom. In its quiet hours a speaker doesn't say pages, and Chat's answer says so ("Not said on Ethan's Room speaker: its quiet hours"); a page to a person still goes to their phone. It's only pages and announcements: music, scenes and voice commands on that speaker work as before.
+
+The intercom is one way, a message at a time: you can't hold a conversation through it, or listen in to a room. Protected speakers aren't used either.
 
 ## Call for help (SOS)
 

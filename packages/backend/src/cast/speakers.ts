@@ -1,8 +1,8 @@
 /**
  * The home's Google speakers (Google Home, Nest Mini, Nest Audio, Nest Hub), found on the home network as
  * Google Cast devices, for pages and announcements (family/page.ts). TVs, Chromecasts and speaker groups are
- * left out: a TV may be being watched, and a group would say it twice. Each can be left out of pages too, in
- * Settings → Voice control (`cast_page_skip`).
+ * left out: a TV may be being watched, and a group would say it twice. Each can be left out of pages, or given
+ * quiet hours, in Settings → Voice control (family/page-speakers.ts).
  *
  * Found by asking the network (multicast DNS, `_googlecast._tcp`) every few minutes on the active HomeHub;
  * nothing to set up, and nothing leaves the home.
@@ -19,7 +19,6 @@ const ASK_EVERY_MS = 60_000;
 const KNOWN_KEY = 'cast_known';
 /** Not heard from in this long: switched off or gone. */
 const GONE_AFTER_MS = 30 * 60_000;
-const SKIP_KEY = 'cast_page_skip';
 
 const found = new Map<string, CastSpeaker & { seen: number }>();
 let started = false;
@@ -110,29 +109,16 @@ export function startCastDiscovery(): void {
   setInterval(ask, ASK_EVERY_MS).unref?.();
 }
 
-/** Ids of Google speakers left out of pages. */
-export function skippedCast(): Set<string> {
-  const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(SKIP_KEY) as { value: string } | undefined;
-  try { const v = row ? JSON.parse(row.value) : []; return new Set(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []); } catch { return new Set(); }
-}
-
-export function setCastSkipped(id: string, skip: boolean): void {
-  const s = skippedCast();
-  if (skip) s.add(id); else s.delete(id);
-  getDb().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(SKIP_KEY, JSON.stringify([...s]));
-}
-
-/** Every Google speaker heard lately, by name, with whether pages use it. */
-export function castSpeakers(now = Date.now()): (CastSpeaker & { usedForPages: boolean })[] {
-  const skip = skippedCast();
+/** Every Google speaker heard lately, by name. Which ones pages use is family/page-speakers.ts's. */
+export function castSpeakers(now = Date.now()): CastSpeaker[] {
   return [...found.values()].filter((s) => now - s.seen < GONE_AFTER_MS && isSpeaker(s.model))
-    .map(({ seen: _seen, ...s }) => ({ ...s, usedForPages: !skip.has(s.id) }))
+    .map(({ seen: _seen, ...s }) => s)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The Google speakers pages go to: all of them, or those whose name has the room in it ("Office Display"). */
+/** The Google speakers a page could go to: all of them, or those whose name has the room in it ("Office Display"). */
 export function castForPage(room?: string): CastSpeaker[] {
-  const all = castSpeakers().filter((s) => s.usedForPages);
+  const all = castSpeakers();
   if (room === undefined) return all;
   const words = (t: string) => t.toLowerCase().replace(/[’']/g, "'").replace(/\b(?:the|room|speaker|display|mini|google|nest|home)\b/g, ' ').replace(/[^\p{L}\p{N}' ]/gu, ' ').split(/\s+/).filter(Boolean);
   const want = words(room);

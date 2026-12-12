@@ -11,6 +11,7 @@
  * goes to their phone, since HomeHub doesn't know which room they're in, and is said everywhere.
  */
 import { castForPage, type CastSpeaker } from '../cast/speakers';
+import { pageSpeakerPrefs, pageVerdict } from './page-speakers';
 import { castBusy, sayOnCast } from '../cast/castv2';
 import { say } from '../messages/say';
 import { chineseLang } from '../language/lang';
@@ -349,6 +350,30 @@ async function googleFor(list: CastSpeaker[]): Promise<{ say: CastSpeaker[]; bus
   return { say: list.filter((_, i) => busy[i] !== true), busy: list.filter((_, i) => busy[i] === true) };
 }
 
+/**
+ * The speakers a page is said on, as chosen in Settings → Voice control → Speakers for pages (page-speakers.ts):
+ * those turned off left out, and those in their quiet hours too, named so the answer can say so.
+ */
+function chosen(sonos: Speaker[], voice: string[] | null, cast: CastSpeaker[], now = new Date()):
+  { sonos: Speaker[]; voice: string[] | null; cast: CastSpeaker[]; quiet: string[] } {
+  const prefs = pageSpeakerPrefs();
+  const quiet: string[] = [];
+  const keep = <T>(list: T[], key: (x: T) => string, name: (x: T) => string): T[] => list.filter((x) => {
+    const v = pageVerdict(key(x), now, prefs);
+    if (v === 'quiet') quiet.push(name(x));
+    return v === 'yes';
+  });
+  const allVoice = voice ?? connectedVoiceSpeakers();
+  const keptVoice = keep(allVoice, (n) => `voice:${n}`, (n) => n);
+  return {
+    sonos: keep(sonos, (s) => `sonos:${s.id}`, (s) => s.alias),
+    // Every voice speaker, none left out: null, so one that connects while it waits says it too.
+    voice: voice === null && keptVoice.length === allVoice.length ? null : keptVoice,
+    cast: keep(cast, (c) => `cast:${c.id}`, (c) => c.name),
+    quiet,
+  };
+}
+
 function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | null, google: CastSpeaker[] = []): string[] {
   const where: string[] = [];
   const voiceNames = voice ?? connectedVoiceSpeakers();
@@ -402,7 +427,7 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
       sendPushToUsers([lastPage.fromUserId], SAY.replyFrom(lang, from), ask.message, { url: '/chat' });
     }
     // Paged from a voice speaker: the answer is said back on the speakers.
-    if (lastPage.fromVoice) deliver(spoken, lang, [], null);
+    if (lastPage.fromVoice) { const c = chosen([], null, []); deliver(spoken, lang, [], c.voice); }
     const to = lastPage.fromName ?? SAY.someone(lang);
     logger.info({ from, to, by: who }, 'Page reply');
     return { response: SAY.replied(lang, to), actions: [action({ reply: ask.message }, { success: true, to })], lang };
@@ -438,8 +463,10 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
       spoken = SAYS[lang](me.name, ask.message);
     }
   }
-  const google = cast.length ? await googleFor(cast) : { say: [], busy: [] };
-  const where = deliver(spoken, lang, sonos, voice, google.say);
+  // Only the speakers chosen for pages, and not those in their quiet hours (Settings → Voice control).
+  const pick = chosen(sonos, voice, cast);
+  const google = pick.cast.length ? await googleFor(pick.cast) : { say: [], busy: [] };
+  const where = deliver(spoken, lang, pick.sonos, pick.voice, google.say);
   // Their phone only when it can be told: one with HomeHub notifications on.
   let note = '';
   if (push.length && ask.to.kind === 'person') {
@@ -448,6 +475,7 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
       where.push(SAY.phone(lang, ask.to.name));
     } else note = SAY.noPhone(lang, ask.to.name);
   }
+  if (pick.quiet.length) note += say('page.quiet', lang, { names: pick.quiet.join(lang === 'en' ? ', ' : '、') });
   // A Google speaker playing music is left alone, and said so: 「Brenden's Speaker」 is playing something.
   if (google.busy.length) note += say('page.google_busy', lang, { names: google.busy.map((g) => g.name).join(lang === 'en' ? ', ' : '、') });
   if (!where.length) return { response: SAY.nowhere(lang) + note, actions: [action({ to: label }, { error: 'nowhere to say it' })], lang };

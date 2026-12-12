@@ -13,7 +13,10 @@ import { logger } from '../logger';
 import { activityMiddleware } from '../activity/activity';
 import { CHIMES, FALSE_WAKE_DAYS, SpeakerChoiceError, VOICE_LANGUAGES, getFalseWakeDays, setFalseWakeDays, WAKE_WORD_LIMITS, bridgeForSettings, chooseForSpeaker, getChime, getVoiceSettings, setChime, setVoiceSettings, setWakeWordLimit, wakeWordLimit } from '../system/voice-bridge';
 import { BRIDGE_LATE_MS } from '../system/health';
-import { castSpeakers, setCastSkipped } from '../cast/speakers';
+import { castSpeakers } from '../cast/speakers';
+import { PageSpeakerError, pageSpeakerPrefs, setPageSpeakerPref } from '../family/page-speakers';
+import { speakerRows } from '../nlp/music';
+import { connectedVoiceSpeakers } from '../system/voice-bridge';
 
 export const nlpRouter = Router();
 
@@ -55,20 +58,30 @@ nlpRouter.put('/voice', requireAdmin, (req: Request, res: Response) => {
   }
 });
 
-// GET /api/nlp/voice/google-speakers: the Google speakers found on the network (cast/speakers.ts), and whether
-// pages are said on each. → { speakers: [{ id, name, model, usedForPages }] }
-nlpRouter.get('/voice/google-speakers', requireAdmin, (_req: Request, res: Response) => {
-  res.json({ speakers: castSpeakers().map(({ id, name, model, usedForPages }) => ({ id, name, model, usedForPages })) });
+// GET /api/nlp/voice/page-speakers: every speaker pages can be said on (Sonos, voice speakers, Google speakers found on
+// the network), each with whether pages use it and its quiet hours (family/page-speakers.ts).
+nlpRouter.get('/voice/page-speakers', requireAdmin, (_req: Request, res: Response) => {
+  const prefs = pageSpeakerPrefs();
+  const row = (key: string, kind: string, name: string, model: string | null) => ({ key, kind, name, model, use: prefs[key]?.use !== false, quietFrom: prefs[key]?.quietFrom ?? null, quietTo: prefs[key]?.quietTo ?? null });
+  res.json({ speakers: [
+    ...speakerRows().map((s) => row(`sonos:${s.id}`, 'sonos', s.alias, null)),
+    ...connectedVoiceSpeakers().map((n) => row(`voice:${n}`, 'voice', n, null)),
+    ...castSpeakers().map((c) => row(`cast:${c.id}`, 'google', c.name, c.model)),
+  ] });
 });
 
-// PUT /api/nlp/voice/google-speakers/:id { use } — whether pages and announcements are said on this Google speaker.
-nlpRouter.put('/voice/google-speakers/:id', requireAdmin, (req: Request, res: Response) => {
-  const id = String(req.params['id']);
-  const use = (req.body ?? {}).use;
-  if (!/^[A-Za-z0-9-]{1,64}$/.test(id) || typeof use !== 'boolean') { res.status(400).json({ error: 'Send { use: true | false }', code: 'VALIDATION_ERROR' }); return; }
-  setCastSkipped(id, !use);
-  logger.info({ id, use, by: req.user?.name }, 'Google speaker for pages changed');
-  res.json({ id, usedForPages: use });
+// PUT /api/nlp/voice/page-speakers { key, use, quietFrom?, quietTo? } — whether pages are said on one speaker, and
+// its quiet hours ("22:00" to "07:00", or null for none).
+nlpRouter.put('/voice/page-speakers', requireAdmin, (req: Request, res: Response) => {
+  const b = (req.body ?? {}) as { key?: unknown; use?: unknown; quietFrom?: unknown; quietTo?: unknown };
+  try {
+    const pref = setPageSpeakerPref(String(b.key ?? ''), b.use, b.quietFrom, b.quietTo);
+    logger.info({ key: String(b.key).replace(/^voice:.*/, 'voice'), ...pref, by: req.user?.name }, 'Speaker for pages changed');
+    res.json({ key: b.key, ...pref });
+  } catch (err) {
+    if (!(err instanceof PageSpeakerError)) throw err;
+    res.status(400).json({ error: err.message, code: 'VALIDATION_ERROR' });
+  }
 });
 
 // PUT /api/nlp/voice/chime { chime } — the sound before announcements; the next one has it. No restart.

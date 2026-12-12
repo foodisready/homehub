@@ -18,6 +18,7 @@ import { setUserNicknames } from '../auth/auth.service';
 import { forgetPagesForTests, nicknameProblem, readPage, runPageCommand, runPageTool, voiceIn } from './page';
 import { clearQueueForTests, pendingAnnouncements } from './reminders';
 import { forgetCastForTests, noteCast } from '../cast/speakers';
+import { inQuietHours, pageSpeakerPrefs, pageVerdict, setPageSpeakerPref } from './page-speakers';
 import { recordBridgeReport, setVoiceSettings } from '../system/voice-bridge';
 import { processMessage } from '../nlp/nlp.service';
 
@@ -143,6 +144,51 @@ describe('The intercom', () => {
     } finally { getDb().prepare('UPDATE users SET nicknames = NULL WHERE id = ?').run(ethan); }
     // Through the route's check: refused, nothing saved.
     assert.throws(() => setUserNicknames(ethan, ['卓羲', 'kitchen'], (n) => nicknameProblem(n, ethan)), /room or speaker/);
+  });
+
+  it('pages only the speakers chosen, and not one in its quiet hours, saying so', async () => {
+    const db = getDb();
+    try {
+      setPageSpeakerPref('voice:Den speaker', false, null, null);
+      let r = (await runPageCommand('announce dinner is ready', `user:${jeff}`))!;
+      assert.equal(r.response, 'Paging Kitchen speaker: “dinner is ready”', 'the Den speaker is turned off for pages');
+      assert.deepEqual(pendingAnnouncements()[0].speakers, ['Kitchen speaker']);
+      clearQueueForTests();
+      // Quiet all day, so it's quiet now: left out, and said.
+      setPageSpeakerPref('voice:Den speaker', true, '00:00', '23:59');
+      r = (await runPageCommand('announce dinner is ready', `user:${jeff}`))!;
+      assert.equal(r.response, 'Paging Kitchen speaker: “dinner is ready” Not said on Den speaker: its quiet hours.');
+      clearQueueForTests();
+      // A room page respects it too: the kitchen's only speaker turned off, nowhere to say it.
+      setPageSpeakerPref('voice:Kitchen speaker', false, null, null);
+      r = (await runPageCommand('tell the kitchen dinner is ready', `user:${jeff}`))!;
+      assert.match(r.response, /nowhere to say it/);
+    } finally { db.prepare("DELETE FROM settings WHERE key IN ('page_speakers', 'cast_page_skip')").run(); }
+  });
+
+  it('keeps each speaker’s choice, quiet hours past midnight, and the Google speakers turned off before', () => {
+    const db = getDb();
+    try {
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('cast_page_skip', ?)").run(JSON.stringify(['abc']));
+      assert.deepEqual(pageSpeakerPrefs()['cast:abc'], { use: false }, 'turned off before the list: still off');
+      setPageSpeakerPref('sonos:12', true, '22:00', '07:00');
+      const p = pageSpeakerPrefs();
+      assert.deepEqual(p['sonos:12'], { use: true, quietFrom: '22:00', quietTo: '07:00' });
+      assert.deepEqual(p['cast:abc'], { use: false }, 'carried into the new list');
+      const at = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 12, h, m));
+      assert.equal(inQuietHours(p['sonos:12'], at(23), 'UTC'), true);
+      assert.equal(inQuietHours(p['sonos:12'], at(6, 59), 'UTC'), true);
+      assert.equal(inQuietHours(p['sonos:12'], at(7), 'UTC'), false);
+      assert.equal(inQuietHours(p['sonos:12'], at(12), 'UTC'), false);
+      assert.equal(pageVerdict('sonos:12', at(23), p, 'UTC'), 'quiet');
+      assert.equal(pageVerdict('cast:abc', at(12), p, 'UTC'), 'off');
+      assert.equal(pageVerdict('sonos:99', at(23), p, 'UTC'), 'yes', 'not listed: used');
+      assert.throws(() => setPageSpeakerPref('sonos:12', true, '22:00', null), /start and an end/);
+      assert.throws(() => setPageSpeakerPref('sonos:12', true, '25:00', '07:00'), /start and an end/);
+      assert.throws(() => setPageSpeakerPref('fridge', true, null, null), /isn’t a speaker/);
+      setPageSpeakerPref('sonos:12', true, null, null);
+      assert.equal(pageSpeakerPrefs()['sonos:12'], undefined, 'back to the default: not kept');
+    } finally { db.prepare("DELETE FROM settings WHERE key IN ('page_speakers', 'cast_page_skip')").run(); }
   });
 
   it('a Google speaker named for a room is the room, but never a household member', () => {

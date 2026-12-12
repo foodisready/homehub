@@ -39,6 +39,9 @@ interface VoiceSettings {
 interface FalseWakeClip { file: string; at: number; wake: string; why: string; heard: string; seconds: number }
 interface FalseWakeSummary { days: number; count: number; wakeWords: Record<string, number>; oldest: number | null; newest: number | null; recent?: FalseWakeClip[] }
 
+/** A speaker pages can be said on (GET /api/nlp/voice/page-speakers). */
+interface PageSpeaker { key: string; kind: 'sonos' | 'voice' | 'google'; name: string; model: string | null; use: boolean; quietFrom: string | null; quietTo: string | null }
+
 /** The chimes the voice bridge makes (homehub_voice/chimes.py), as offered here. */
 const CHIMES: { id: string; label: string; note: string }[] = [
   { id: 'dingdong', label: 'Ding-dong', note: 'Two soft notes going down, like a doorbell.' },
@@ -102,6 +105,12 @@ const POLL_MS = 5_000;
     .chime .row { display:flex; align-items:center; gap:0.5rem; margin:0 0 0.35rem; }
     .chime .row .check { flex:1; margin:0; }
     .chime .play { flex:none; min-width:2.4rem; }
+    .pg-group { font-size:0.75rem; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin:0.7rem 0 0.2rem; }
+    .pg-row { display:flex; flex-wrap:wrap; align-items:center; gap:0.3rem 0.9rem; padding:0.25rem 0; }
+    .pg-row > .check:first-child { flex:1 1 12rem; margin:0; }
+    .pg-quiet { margin:0; font-size:0.85rem; }
+    .pg-times { display:inline-flex; align-items:center; gap:0.35rem; font-size:0.85rem; color:var(--text-muted); }
+    .pg-times input { padding:0.25rem 0.4rem; }
     .clips { list-style:none; margin:0.2rem 0 0.5rem; padding:0; }
     .clips li { display:flex; align-items:flex-start; gap:0.5rem; padding:0.35rem 0; border-top:1px solid var(--border); font-size:0.8rem; }
     .clips .clip { flex:1; display:flex; flex-direction:column; gap:0.1rem; min-width:0; }
@@ -182,17 +191,37 @@ const POLL_MS = 5_000;
         </section>
       }
 
-      @if (google().length) {
-        <section class="chime" aria-labelledby="google-title">
-          <h3 id="google-title">Google speakers for pages</h3>
-          <p class="hint">Pages and announcements are said on these too, with the chime, as on the Sonos speakers. One that's playing
-            music is left out rather than stopped, and Chat says so. Found on your network by HomeHub; TVs and speaker groups aren't used.</p>
-          @for (g of google(); track g.id) {
-            <label class="check">
-              <input type="checkbox" [checked]="g.usedForPages" (change)="useGoogle(g, $any($event.target).checked)" />
-              <span>{{ g.name }} <small>{{ g.model }}</small></span>
-            </label>
+      @if (pageSpeakers().length) {
+        <section class="chime" aria-labelledby="pages-title">
+          <h3 id="pages-title">Speakers for pages</h3>
+          <p class="hint">Which speakers say pages and announcements ("announce…", "tell Ethan…"). Untick one to leave it out, or give it quiet
+            hours, such as no pages in a bedroom at night: a page to a person still reaches their phone, and Chat says which were quiet.
+            Music, scenes and voice commands aren't affected. A Google speaker playing music is left out rather than stopped.</p>
+          @for (group of pageGroups(); track group.kind) {
+            <div class="pg-group">{{ group.label }}</div>
+            @for (sp of group.items; track sp.key) {
+              <div class="pg-row">
+                <label class="check">
+                  <input type="checkbox" [checked]="sp.use" (change)="setPage(sp, { use: $any($event.target).checked })" />
+                  <span>{{ sp.name }}@if (sp.model) { <small> {{ sp.model }}</small> }</span>
+                </label>
+                @if (sp.use) {
+                  <label class="check pg-quiet">
+                    <input type="checkbox" [checked]="!!sp.quietFrom" (change)="setPage(sp, $any($event.target).checked ? { quietFrom: '22:00', quietTo: '07:00' } : { quietFrom: null, quietTo: null })" />
+                    <span>Quiet hours</span>
+                  </label>
+                  @if (sp.quietFrom) {
+                    <span class="pg-times">
+                      <input type="time" [value]="sp.quietFrom" (change)="setPage(sp, { quietFrom: $any($event.target).value })" [attr.aria-label]="'Quiet from, ' + sp.name" />
+                      to
+                      <input type="time" [value]="sp.quietTo" (change)="setPage(sp, { quietTo: $any($event.target).value })" [attr.aria-label]="'Quiet until, ' + sp.name" />
+                    </span>
+                  }
+                }
+              </div>
+            }
           }
+          @if (pageMessage()) { <p class="msg err" role="alert">{{ pageMessage() }}</p> }
         </section>
       }
 
@@ -395,21 +424,28 @@ export class VoiceControlComponent implements OnInit, OnDestroy {
     return { text: `Running${b.version ? ` (${b.version})` : ''}.`, tone: 'ok' };
   });
 
-  /** Google speakers found on the network, for pages (backend cast/speakers.ts). */
-  readonly google = signal<{ id: string; name: string; model: string; usedForPages: boolean }[]>([]);
+  /** Every speaker pages can be said on, with whether they are and its quiet hours (backend family/page-speakers.ts). */
+  readonly pageSpeakers = signal<PageSpeaker[]>([]);
+  readonly pageMessage = signal('');
+  readonly pageGroups = computed(() => (['sonos', 'voice', 'google'] as const)
+    .map((kind) => ({ kind, label: { sonos: 'Sonos', voice: 'HomeHub voice speakers', google: 'Google speakers' }[kind], items: this.pageSpeakers().filter((s) => s.kind === kind) }))
+    .filter((g) => g.items.length));
 
-  useGoogle(g: { id: string; usedForPages: boolean }, use: boolean): void {
-    this.google.update((all) => all.map((x) => (x.id === g.id ? { ...x, usedForPages: use } : x)));
-    this.http.put(`/api/nlp/voice/google-speakers/${encodeURIComponent(g.id)}`, { use }).subscribe({ error: () => this.loadGoogle() });
+  setPage(sp: PageSpeaker, change: Partial<Pick<PageSpeaker, 'use' | 'quietFrom' | 'quietTo'>>): void {
+    const next = { ...sp, ...change };
+    this.pageMessage.set('');
+    this.pageSpeakers.update((all) => all.map((x) => (x.key === sp.key ? next : x)));
+    this.http.put('/api/nlp/voice/page-speakers', { key: next.key, use: next.use, quietFrom: next.quietFrom, quietTo: next.quietTo }).subscribe({
+      error: (e) => { this.pageMessage.set(e?.error?.error ?? 'That couldn’t be saved.'); this.loadPageSpeakers(); },
+    });
   }
 
-  private loadGoogle(): void {
-    this.http.get<{ speakers: { id: string; name: string; model: string; usedForPages: boolean }[] }>('/api/nlp/voice/google-speakers')
-      .subscribe({ next: (r) => this.google.set(r.speakers), error: () => undefined });
+  private loadPageSpeakers(): void {
+    this.http.get<{ speakers: PageSpeaker[] }>('/api/nlp/voice/page-speakers').subscribe({ next: (r) => this.pageSpeakers.set(r.speakers), error: () => undefined });
   }
 
   ngOnInit(): void {
-    this.loadGoogle();
+    this.loadPageSpeakers();
     this.load(true);
     this.timer = setInterval(() => this.load(false), POLL_MS);
   }
