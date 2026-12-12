@@ -4,8 +4,8 @@ import { runFollowUp } from './undo';
 import { runLyricsQuestion } from './lyrics-question';
 import { say } from '../messages/say';
 import { detectLang } from '../language/lang';
-import { endsWithOffer, offerAnswer, offerToOpen } from './offers';
-import { runMusicCommand, runMusicRoomAnswer, runMusicTool } from './music';
+import { asksWhichSpeaker, endsWithOffer, offerAnswer, offerChoices, offerToOpen } from './offers';
+import { runMusicCommand, runMusicRoomAnswer, runMusicTool, speakerIn, speakerRows } from './music';
 import { doubtfulWeather } from './doubt';
 import { fromWhatWasSaid } from './grounded';
 
@@ -1198,7 +1198,11 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
       ? honestReply(r.response, r.actions)
       : r.actions.some((a) => a.tool === 'set_power_state') ? didntSwitch(r.actions) : notUnderstood();
     // "I can check the receipts again if you'd like.": Yes and No buttons, as for HomeHub's own questions.
-    if (endsWithOffer(response)) offerAnswer(lang ?? langOf(text));
+    // "Tell me which room": a button for each speaker, named as the answer's language names it.
+    if (asksWhichSpeaker(response)) {
+      const said = langOf(response);
+      offerChoices(speakerRows().map((r) => speakerIn(said, r)));
+    } else if (endsWithOffer(response)) offerAnswer(lang ?? langOf(text));
     return { response, actions: r.actions };
   } catch (err) {
     const e = err as ClaudeChatError;

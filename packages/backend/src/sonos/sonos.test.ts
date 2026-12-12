@@ -935,6 +935,13 @@ describe('Sonos speakers', () => {
       sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
       assert.equal((await nlp.runMusicCommand('播陳奕迅嘅歌', who))!.response, '邊個喇叭？講埋房間，例如「喺廚房播」：廚房、客廳。');
       await nlp.runMusicRoomAnswer('廚房', who);
+      // In the app's Chat, a button for each room to tap, which answers it (offers.ts); a voice speaker gets none.
+      const { collectingOffers } = await import('../nlp/offers');
+      sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
+      const offered: unknown[] = [];
+      await collectingOffers(offered as never, () => nlp.runMusicCommand('播陳奕迅嘅歌', who));
+      assert.deepEqual(offered, [{ kind: 'choices', choices: ['廚房', '客廳'] }]);
+      assert.equal((await nlp.runMusicRoomAnswer('廚房', who))!.response, '喺廚房播緊歌單「陳奕迅 精選」。', 'the tapped room answers it');
       // A speaker asked for that isn't one: said so, not taken as part of the song (唱總有你鼓勵李克勤喺文房喇叭, 2026-12-05).
       sonos.state['127.0.0.1'] = 'STOPPED'; sonos.state.localhost = 'STOPPED';
       assert.equal((await nlp.runMusicCommand('唱總有你鼓勵李克勤喺地庫喇叭', who))!.response, '「地庫喇叭」冇 Sonos 喇叭。');

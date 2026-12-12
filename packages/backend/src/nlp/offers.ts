@@ -20,13 +20,35 @@ export type ChatOffer =
     status?: { opening: string; open: string; notOpen: string; unknown: string; unreached: string };
   }
   /** Chat asked "Should I…?": buttons that send the yes or the no, in the question's language. */
-  | { kind: 'answer'; yes: string; no: string };
+  | { kind: 'answer'; yes: string; no: string }
+  /** Chat asked which one ("Which speaker?"): a button for each, which sends its name as the answer. */
+  | { kind: 'choices'; choices: string[] };
 
 /** Offers Yes and No buttons for the question just asked (confirm.ts setPending), in its language. */
 export function offerAnswer(lang: Lang): void {
   const list = store.getStore();
   if (!list || list.some((o) => o.kind === 'answer')) return;
   list.push({ kind: 'answer', yes: say('answer.yes', lang), no: say('answer.no', lang) });
+}
+
+/** Offers a button for each answer to the question just asked, such as each speaker's room for "Which speaker?". */
+export function offerChoices(choices: string[]): void {
+  const list = store.getStore();
+  const names = [...new Set(choices.map((c) => c.trim()).filter(Boolean))].slice(0, 8);
+  if (!list || !names.length || list.some((o) => o.kind === 'choices')) return;
+  list.push({ kind: 'choices', choices: names });
+}
+
+/**
+ * Whether Claude's answer asks which room or speaker ("tell me which room", 邊間房嘅喇叭？, 哪个音箱？, "phòng nào?"):
+ * then Chat shows a button for each speaker.
+ */
+export function asksWhichSpeaker(reply: string): boolean {
+  // About music, not "which room's lights?".
+  if (!/\b(?:music|songs?|play(?:ing)?|speakers?|playlist|album)\b|音樂|音乐|歌|播|喇叭|音箱|\b(?:nhạc|bài hát|phát|loa)\b/iu.test(reply)) return false;
+  return /\bwhich (?:room|speaker)s?\b/i.test(reply)
+    || /(?:邊間房|邊個房|邊個喇叭|邊部喇叭|边间房|哪个房间|哪個房間|哪间|哪个音箱|哪個音箱|哪个喇叭)/u.test(reply)
+    || /\b(?:phòng nào|loa nào)\b/iu.test(reply);
 }
 
 /**

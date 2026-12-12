@@ -299,6 +299,9 @@ const PANEL_IDLE_MS = 2 * 60_000;
                     }
                     <!-- Yes and No to "Should I…?": only under the latest answer, while it can still be answered. -->
                     @if ($last && !loading()) {
+                      @for (c of choiceOffers(entry); track c) {
+                        <button type="button" class="help-link" (click)="useSuggestion(c)">{{ c }}</button>
+                      }
                       @for (a of answerOffers(entry); track $index) {
                         <button type="button" class="help-link" (click)="useSuggestion(a.yes)">{{ a.yes }}</button>
                         <button type="button" class="help-link secondary" (click)="useSuggestion(a.no)">{{ a.no }}</button>
@@ -446,6 +449,11 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
 
   doorOffers(entry: ChatEntry): DoorOffer[] {
     return (entry.offers ?? []).filter((o): o is DoorOffer => o.kind === 'open-garage');
+  }
+
+  /** "Which speaker?": each room's button (nlp/offers.ts offerChoices). */
+  choiceOffers(entry: ChatEntry): string[] {
+    return (entry.offers ?? []).flatMap((o) => (o.kind === 'choices' ? o.choices : []));
   }
 
   answerOffers(entry: ChatEntry): Extract<ChatOffer, { kind: 'answer' }>[] {
@@ -900,7 +908,8 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
                 actions.push(event.action);
               } else if (event.type === 'offers') {
                 offers = Array.isArray(event.offers) ? event.offers.filter((o: ChatOffer) =>
-                  (o?.kind === 'open-garage' && Number.isInteger(o.deviceId)) || (o?.kind === 'answer' && typeof o.yes === 'string' && typeof o.no === 'string')) : [];
+                  (o?.kind === 'open-garage' && Number.isInteger(o.deviceId)) || (o?.kind === 'answer' && typeof o.yes === 'string' && typeof o.no === 'string')
+                  || (o?.kind === 'choices' && Array.isArray(o.choices) && o.choices.every((c) => typeof c === 'string'))) : [];
               } else if (event.type === 'tags') {
                 tags = { lang: ['en', 'yue', 'zh', 'vi'].includes(event.lang) ? event.lang : undefined, names: event.names && typeof event.names === 'object' ? event.names : {} };
               } else if (event.type === 'help') {

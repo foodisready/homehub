@@ -35,7 +35,9 @@ export type ChatOffer =
     status?: { opening: string; open: string; notOpen: string; unknown: string; unreached: string };
   }
   /** Chat asked "Should I…?": buttons that send the yes or the no, in the question's language. */
-  | { kind: 'answer'; yes: string; no: string };
+  | { kind: 'answer'; yes: string; no: string }
+  /** Chat asked which one ("Which speaker?"): a button for each, which sends its name. */
+  | { kind: 'choices'; choices: string[] };
 export type DoorOffer = Extract<ChatOffer, { kind: 'open-garage' }>;
 
 export interface HelpLink { label: string; path: string; query?: Record<string, string> }

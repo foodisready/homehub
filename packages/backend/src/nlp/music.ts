@@ -32,6 +32,7 @@ import { connectControl, connectDevices, connectNowPlaying, connectPlay, type Co
 import { noteState } from '../kasa/device.cache';
 import { emitDeviceState } from '../socket';
 import { isProtectedDevice } from '../devices/power';
+import { offerChoices } from './offers';
 
 export type MusicKind = 'track' | 'album' | 'playlist' | 'artist';
 type Control = 'resume' | 'pause' | 'next' | 'previous' | 'louder' | 'quieter' | 'restart';
@@ -776,7 +777,10 @@ async function runMusicAsk(ask: MusicAsk, who: string, text: string): Promise<Mu
   if (!speaker) {
     awaitingRoom.set(who, { text, at: Date.now() });
     // Said aloud, the speakers' English names can't be in a Cantonese, Mandarin or Vietnamese voice.
-    const say = who === 'voice' && lang !== 'en' ? SAY.whichAloud(lang) : SAY.which(lang, [...new Set(rows.map((r) => speakerIn(lang, r)))]);
+    const names = [...new Set(rows.map((r) => speakerIn(lang, r)))];
+    const say = who === 'voice' && lang !== 'en' ? SAY.whichAloud(lang) : SAY.which(lang, names);
+    // In the app's Chat, a button for each to tap (offers.ts); the voice speakers and Siri get none.
+    offerChoices(names);
     return { response: say, actions: [], lang, listen: true };
   }
   const config = configOf(speaker);

@@ -14,7 +14,7 @@ process.env.OLLAMA_URL = 'http://127.0.0.1:1';
 
 import { getDb } from '../db';
 import { getDriver } from '../drivers/registry';
-import { collectingOffers, type ChatOffer } from './offers';
+import { asksWhichSpeaker, collectingOffers, offerChoices, type ChatOffer } from './offers';
 import { processMessage, processMessageStream } from './nlp.service';
 import { DOOR_OPEN_REFUSED, DOOR_OPEN_TAP } from './commands';
 
@@ -153,5 +153,25 @@ describe('The button\'s words, in the message\'s language', () => {
       '豆腐上次1.99蚊。要唔要我加落購物清單？', '要不要我加到购物清单？', 'Bạn có muốn thêm vào danh sách không?']) assert.ok(endsWithOffer(t), t);
     for (const t of ['Tofu was $1.99 at Buford Highway Farmers Market.', 'Would you like to know more? It was fine. Done.', '搞掂，廚房晚上好。', 'Turned on the porch light.'])
       assert.equal(endsWithOffer(t), false, t);
+  });
+});
+
+describe('Chat\'s buttons for "which one?"', () => {
+  it('a button for each, once, at most eight, only while Chat is answering', async () => {
+    offerChoices(['Kitchen']);
+    const offers: ChatOffer[] = [];
+    await collectingOffers(offers, async () => { offerChoices(['Kitchen', ' Kitchen', 'Den', '']); offerChoices(['Office']); });
+    assert.deepEqual(offers, [{ kind: 'choices', choices: ['Kitchen', 'Den'] }]);
+  });
+
+  it('knows when Claude asks which room or speaker for music, in each language', () => {
+    for (const reply of [
+      'Do you want me to play some chill music? If so, tell me which room, or I can use the main speakers.',
+      '想聽咩歌？邊間房嘅喇叭？',
+      '要播放音乐吗？哪个房间？',
+      'Bạn muốn phát nhạc ở phòng nào?',
+    ]) assert.ok(asksWhichSpeaker(reply), reply);
+    assert.equal(asksWhichSpeaker('Which room\'s lights should I turn on?'), false, 'not music');
+    assert.equal(asksWhichSpeaker('Playing jazz on the Kitchen speaker.'), false, 'not asking');
   });
 });
