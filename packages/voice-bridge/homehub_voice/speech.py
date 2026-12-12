@@ -134,35 +134,54 @@ class VietnameseEars:
 
 
 class CantoneseVoice:
-    """Spoken Cantonese replies (sherpa-onnx VITS). Its dictionary knows simplified characters best.
+    """Spoken Cantonese replies (sherpa-onnx VITS).
     Slower than real time on a Pi 4 even on all four cores (a weather answer: 21 s on two, 11 s on four),
-    and a reply is made after the words are recognised, so it takes them all."""
+    and a reply is made after the words are recognised, so it takes them all.
+
+    Its own dictionary has one reading per character, often a rare one (可 hak1, 會 kui2, 同 dung6), and it reads
+    one character at a time. So each sentence is read with the rime-cantonese dictionary first (jyutping.py: 可以
+    ho2 ji5, 房間 fong4 gaan1, 電話 din6 waa2 but 爸爸話 waa6), and the voice is given each syllable as a stand-in
+    character of its own: one for each syllable, added to a copy of its dictionary with that syllable's sounds."""
 
     def __init__(self, folder: Path, threads: int = 4) -> None:
         import opencc
         import sherpa_onnx
 
+        from .jyutping import Readings, ipa
+
         model = folder / 'vits-cantonese-hf-xiaomaiiwn.onnx'
         if not model.exists():
             raise FileNotFoundError(f'Cantonese voice not found in {folder}: run install.sh with LANGUAGES=en yue')
+        self.readings = Readings()
+        self.stand_in = stand_ins(self.readings, ipa)
         v = sherpa_onnx.OfflineTtsVitsModelConfig(
-            model=str(model), lexicon=str(corrected_lexicon(folder / 'lexicon.txt')), tokens=str(folder / 'tokens.txt'))
+            model=str(model), tokens=str(folder / 'tokens.txt'),
+            lexicon=str(corrected_lexicon(folder / 'lexicon.txt', {c: ipa(syl) for syl, c in self.stand_in.items()})))
         self.tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(
             model=sherpa_onnx.OfflineTtsModelConfig(vits=v, num_threads=threads),
             rule_fsts=str(folder / 'rule.fst')))
+        # The readings are in traditional characters; the voice's own dictionary, for any it doesn't have, simplified.
+        self.traditional = opencc.OpenCC('s2t').convert
         self.simplify = opencc.OpenCC('t2s').convert
         self.model_file = model
         self.lock = threading.Lock()
 
-    # Kept replies made before 話, 落, 食, 喇 and 爸爸 were said right aren't played again (replies.ReplyCache.voice_id).
-    version = 'lexicon-2'
+    # Kept replies made before the readings came from rime-cantonese aren't played again (replies.ReplyCache.voice_id).
+    version = 'rime-1'
     # Announcements (pages, reminders, check-ins) can be said at a person's pace: see say().
     can_pace = True
 
     def words(self, text: str) -> str:
-        """The text as the voice's dictionary says it best: simplified, except 話 for "says" ("爸爸話：", "佢話，"),
-        which simplified becomes 话, read waa2 as in 電話 (the dictionary's 話 is waa6). 2026-12-12: "爸爸話" unclear."""
-        return SAYS.sub('話', self.simplify(text))
+        """The text as the voice is given it: each Chinese character as its syllable's stand-in, read in its word;
+        punctuation, digits and letters as they are; a character with no reading, as the voice's own dictionary
+        reads it."""
+        out = []
+        for ch, reading in self.readings.read(self.traditional(text)):
+            if reading and reading in self.stand_in:
+                out.append(self.stand_in[reading])
+            else:
+                out.append(self.simplify(ch))
+        return ''.join(out)
 
     def say(self, text: str, path: Path, paced: bool = False) -> None:
         """paced: an announcement, said slower (0.8) with a breath after each comma and a longer one after a colon or
@@ -187,25 +206,31 @@ class CantoneseVoice:
             w.writeframes(pcm.tobytes())
 
 
-# The voice's dictionary, corrected where it has a reading nobody says (2026-12-12: "落嚟食飯喇" came out as
-# "laai lei ji faan"). Each in the dictionary's own sounds, which its tokens.txt already has.
-LEXICON_FIXES = {
-    '落': 'l ɔ ː k ̚ ˨',            # lok6, as in 落嚟, 落雨; it had laai6
-    '食': 's ɪ k ̚ ˨',              # sik6, as in 食飯; it had ji6, a literary reading
-    '喇': 'l a ː ˧',                # laa3, ending a sentence (食飯喇); it had laa1
-    '爸爸': 'p a ː ˨ ˩ p a ː ˥',    # baa4 baa1, as it's said; it had paa1 paa1
-}
+# Stand-ins for the syllables: characters from Unicode's private area, which no text HomeHub says contains.
+STAND_IN_FROM = 0xE000
+STAND_IN_TO = 0xF8FF
 
 
-def corrected_lexicon(original: Path, fixes: dict[str, str] | None = None) -> Path:
-    """A copy of the dictionary with LEXICON_FIXES in place of those entries (words not in it added), written
-    where the bridge can write; the downloaded one is left as it is. The original if it can't be written."""
+def stand_ins(readings, ipa) -> dict[str, str]:
+    """A stand-in character for every syllable the readings use that the voice can say."""
+    syllables = set(readings.chars.values())
+    for r, _n in readings.words.values():
+        if r:
+            syllables.update(r.split())
+    usable = sorted(s for s in syllables if ipa(s))
+    if len(usable) > STAND_IN_TO - STAND_IN_FROM + 1:
+        raise ValueError(f'{len(usable)} syllables: too many for the stand-ins')
+    return {s: chr(STAND_IN_FROM + i) for i, s in enumerate(usable)}
+
+
+def corrected_lexicon(original: Path, extra: dict[str, str]) -> Path:
+    """A copy of the voice's dictionary with these entries added (or in place of the same ones), written where the
+    bridge can write; the downloaded one is left as it is. The original if it can't be written."""
     import tempfile
 
-    fixes = LEXICON_FIXES if fixes is None else fixes
     try:
-        lines = [l for l in original.read_text(encoding='utf-8').splitlines() if l.split(' ', 1)[0] not in fixes]
-        lines += [f'{w} {p}' for w, p in fixes.items()]
+        lines = [l for l in original.read_text(encoding='utf-8').splitlines() if l.split(' ', 1)[0] not in extra]
+        lines += [f'{w} {p}' for w, p in extra.items()]
         out = Path(tempfile.mkdtemp(prefix='cantonese-lexicon-')) / 'lexicon.txt'
         out.write_text('\n'.join(lines) + '\n', encoding='utf-8')
         return out
@@ -213,8 +238,6 @@ def corrected_lexicon(original: Path, fixes: dict[str, str] | None = None) -> Pa
         return original
 
 
-# 话 as "says": before a colon or comma, not in a word where it's a noun (電話, 說話, 廣東話, 笑話…).
-SAYS = re.compile(r'(?<![电說说讲講对對笑废廢通东東白会會俗神情童佳])话(?=\s*[：:，,])')
 # A clause and the punctuation ending it, for an announcement said at a person's pace.
 CLAUSE = re.compile(r'[^，,、：:；;。！!？?]+[，,、：:；;。！!？?]*')
 PACED_SPEED = 0.8

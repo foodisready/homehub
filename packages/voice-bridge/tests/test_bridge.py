@@ -2085,27 +2085,61 @@ class RestOfReplyTest(unittest.TestCase):
         self.assertLess(asyncio.run(go()), 0.5)
 
 
-class CantoneseWordsTest(unittest.TestCase):
-    """What the Cantonese voice is given: 話 kept for "says" (waa6), not simplified to 话 (waa2, as in 電話)."""
-    def test_says_is_waa6_but_the_noun_isnt_touched(self):
-        from homehub_voice.speech import SAYS, CLAUSE
-        fix = lambda t: SAYS.sub('話', t)
-        self.assertEqual(fix('卓羲，爸爸话：落来食饭啦'), '卓羲，爸爸話：落来食饭啦')
-        self.assertEqual(fix('佢话，好啦'), '佢話，好啦')
-        self.assertEqual(fix('冇人听电话，'), '冇人听电话，', '電話 is a phone')
-        self.assertEqual(fix('讲广东话：'), '讲广东话：')
-        self.assertEqual(fix('话你知'), '话你知', 'only before a colon or comma')
+class CantoneseReadingsTest(unittest.TestCase):
+    """How a Cantonese sentence is read (jyutping.py, from rime-cantonese): each character in its word, which the
+    voice's own dictionary couldn't do (可 hak1, 會 kui2, 同 dung6, one character at a time)."""
+    @classmethod
+    def setUpClass(cls):
+        from homehub_voice.jyutping import Readings
+        cls.r = Readings()
+
+    def said(self, text):
+        return ' '.join(r if r else ch for ch, r in self.r.read(text))
+
+    def test_each_character_in_its_word(self):
+        self.assertEqual(self.said('可以幫你打開廚房燈。'), 'ho2 ji5 bong1 nei5 daa2 hoi1 cyu4 fong2 dang1 。')
+        self.assertEqual(self.said('我唔會喺度開關佢'), 'ngo5 m4 wui5 hai2 dou6 hoi1 gwaan1 keoi5')
+        self.assertEqual(self.said('星期日嘅時間表'), 'sing1 kei4 jat6 ge3 si4 gaan3 biu2')
+        self.assertEqual(self.said('冇人聽電話'), 'mou5 jan4 teng1 din6 waa2', '電話 is waa2')
+        self.assertEqual(self.said('卓羲，爸爸話：落嚟食飯喇'), 'coek3 hei1 ， baa4 baa1 waa6 ： lok6 lei4 sik6 faan6 laa3', 'says is waa6')
+        self.assertEqual(self.said('銀行同埋行街'), 'ngan4 hong4 tung4 maai4 haang4 gaai1')
+        self.assertEqual(self.said('重要嘅重量'), 'zung6 jiu3 ge3 cung5 loeng6')
+
+    def test_simplified_and_other_text(self):
+        self.assertEqual(self.said('Ethan，10分鐘'), 'E t h a n ， 1 0 fan1 zung1', 'letters and digits are left for the voice')
+
+    def test_readings_as_the_voices_sounds(self):
+        from homehub_voice.jyutping import ipa
+        self.assertEqual(ipa('ho2'), 'h ɔ ː ˧ ˥')
+        self.assertEqual(ipa('ji5'), 'i ː ˩ ˧', 'ji as the voice writes it')
+        self.assertEqual(ipa('jing4'), 'j ɪ ŋ ˨ ˩')
+        self.assertEqual(ipa('zyu6'), 'ʦ y ː ˨')
+        self.assertEqual(ipa('kwai1'), 'k ʷ ʰ ɐ i ˥')
+        self.assertEqual(ipa('m4'), 'm ̩ ˨ ˩')
+        self.assertIsNone(ipa('xyz9'))
+        # Every syllable in the table is one the voice can say, in sounds it has.
+        from homehub_voice.speech import stand_ins
+        tokens = {'p', 'ʰ', 'm', 'f', 't', 'n', 'l', 'k', 'ʷ', 'ŋ', 'h', 'w', 'ʦ', 's', 'j', 'a', 'ː', 'i', 'u', 'ɐ', 'ɛ',
+                  'e', 'ɪ', 'ɔ', 'o', 'ʊ', 'œ', 'ɵ', 'y', '̚', '̩', '˥', '˧', '˨', '˩'}
+        made = stand_ins(self.r, ipa)
+        self.assertGreater(len(made), 1500)
+        for syl in made:
+            self.assertTrue(set(ipa(syl).split()) <= tokens, syl)
+        self.assertTrue(all(0xE000 <= ord(c) <= 0xF8FF for c in made.values()))
+
+    def test_clauses(self):
+        from homehub_voice.speech import CLAUSE
         self.assertEqual([p for p in CLAUSE.findall('卓羲，爸爸話：落嚟食飯喇，今晚有魚。') if p.strip()],
                          ['卓羲，', '爸爸話：', '落嚟食飯喇，', '今晚有魚。'])
 
-    def test_the_dictionary_is_corrected_in_a_copy(self):
+    def test_the_dictionary_is_added_to_in_a_copy(self):
         from homehub_voice.speech import corrected_lexicon
         folder = Path(tempfile.mkdtemp())
         original = folder / 'lexicon.txt'
-        original.write_text('落 l a ː i ˨\n食 i ː ˨\n飯 f a ː n ˨\n', encoding='utf-8')
-        made = corrected_lexicon(original, {'落': 'l ɔ ː k ̚ ˨', '食': 's ɪ k ̚ ˨', '爸爸': 'p a ː ˨ ˩ p a ː ˥'})
+        original.write_text('落 l a ː i ˨\n飯 f a ː n ˨\n', encoding='utf-8')
+        made = corrected_lexicon(original, {'\ue000': 'h ɔ ː ˧ ˥', '落': 'l ɔ ː k ̚ ˨'})
         self.assertNotEqual(made, original)
-        lines = made.read_text(encoding='utf-8').splitlines()
-        self.assertEqual(sorted(lines), sorted(['飯 f a ː n ˨', '落 l ɔ ː k ̚ ˨', '食 s ɪ k ̚ ˨', '爸爸 p a ː ˨ ˩ p a ː ˥']))
-        self.assertEqual(original.read_text(encoding='utf-8'), '落 l a ː i ˨\n食 i ː ˨\n飯 f a ː n ˨\n', 'left as it was')
-        self.assertEqual(corrected_lexicon(folder / 'missing.txt'), folder / 'missing.txt')
+        self.assertEqual(sorted(made.read_text(encoding='utf-8').splitlines()),
+                         sorted(['飯 f a ː n ˨', '落 l ɔ ː k ̚ ˨', '\ue000 h ɔ ː ˧ ˥']))
+        self.assertEqual(original.read_text(encoding='utf-8'), '落 l a ː i ˨\n飯 f a ː n ˨\n', 'left as it was')
+        self.assertEqual(corrected_lexicon(folder / 'missing.txt', {}), folder / 'missing.txt')
