@@ -140,6 +140,27 @@ describe('The intercom', () => {
     } finally { setUserNicknames(ethan, []); }
   });
 
+  it('a page in Cantonese or Mandarin names people by their Chinese nicknames, which the voice can say', async () => {
+    setUserNicknames(ethan, ['Little E', '卓羲']);
+    setUserNicknames(jeff, ['爸爸']);
+    try {
+      await runPageCommand('叫Ethan落嚟食飯', `user:${jeff}`);
+      assert.equal(pendingAnnouncements()[0].text, '卓羲，爸爸話：落嚟食飯', 'both, though Ethan was called by his English name');
+      clearQueueForTests();
+      await runPageCommand('廣播食飯喇', `user:${jeff}`);
+      assert.equal(pendingAnnouncements()[0].text, '爸爸話：食飯喇');
+      clearQueueForTests();
+      await runPageCommand('跟Ethan说下来吃饭', `user:${jeff}`);
+      assert.match(pendingAnnouncements()[0].text, /^卓羲.*爸爸/, 'Mandarin too');
+      clearQueueForTests();
+      await runPageCommand('tell Ethan to come down', `user:${jeff}`);
+      assert.match(pendingAnnouncements()[0].text, /^Ethan, Jeff says/, 'English stays English');
+      clearQueueForTests();
+      const r = (await runPageCommand('叫Ethan落嚟食飯', `user:${jeff}`))!;
+      assert.match(r.response, /Ethan部手機/, 'Chat still names the account');
+    } finally { setUserNicknames(ethan, []); setUserNicknames(jeff, []); }
+  });
+
   it('a nickname is one person’s, at most 30 characters, 10 of them', () => {
     assert.deepEqual(setUserNicknames(ethan, [' 卓羲 ', '卓羲', 'E']), ['卓羲', 'E'], 'trimmed, once each');
     assert.throws(() => setUserNicknames(jeff, ['卓羲']), /already Ethan’s/);

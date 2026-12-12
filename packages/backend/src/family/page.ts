@@ -335,6 +335,17 @@ function nameOf(who: string): { id: number | null; name: string | null } {
   return { id, name: row ? spokenName(row.name) : null };
 }
 
+/**
+ * How a person is named in a page said in Cantonese or Mandarin: their Chinese nickname (Settings → People), the
+ * first one, when the name is in English letters. The Cantonese voice can't say English names and leaves them out
+ * (2026-12-12: "Ethan，Jeff話：…" came out as "，話：…"). A name already in Chinese, or no Chinese nickname, stays.
+ */
+function nameIn(lang: Lang, id: number | null, name: string | null): string | null {
+  if (!name || id === null || (lang !== 'yue' && lang !== 'zh') || hasChinese(name)) return name;
+  const row = getDb().prepare('SELECT nicknames FROM users WHERE id = ?').get(id) as { nicknames: string | null } | undefined;
+  return nicknamesOf(row?.nicknames).map((n) => n.trim()).find((n) => hasChinese(n) && n.length <= 12) ?? name;
+}
+
 const hasPhone = (userId: number): boolean => !!getDb().prepare('SELECT 1 FROM push_subscriptions WHERE user_id = ? LIMIT 1').get(userId);
 
 const configOf = (s: Speaker): Record<string, unknown> | undefined => { try { return s.driver_config ? JSON.parse(s.driver_config) : undefined; } catch { return undefined; } };
@@ -451,7 +462,7 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
     // Only a signed-in replier is named: from a voice speaker, whoever answered isn't known, so it isn't
     // put in the paged person's mouth.
     const from = me.name ?? SAY.someone(lang);
-    const spoken = SAYS[lang](from, ask.message);
+    const spoken = SAYS[lang](nameIn(lang, me.id, me.name) ?? SAY.someone(lang), ask.message);
     if (lastPage.fromUserId !== null && lastPage.fromUserId !== me.id) {
       sendPushToUsers([lastPage.fromUserId], SAY.replyFrom(lang, from), ask.message, { url: '/chat' });
     }
@@ -468,6 +479,8 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
   let label: string;
   let spoken: string;
   const push: number[] = [];
+  // Who it's from, as the speakers say it: in Chinese when the page is (nameIn).
+  const fromSaid = nameIn(lang, me.id, me.name);
   if (ask.to.kind === 'room') {
     const s = speakerForRoom(ask.to.said, undefined, true);
     sonos = s ? [s] : [];
@@ -475,21 +488,21 @@ async function runPageAsk(ask: PageAsk, who: string): Promise<PageAnswer> {
     cast = castForPage(ask.to.said);
     if (!sonos.length && !voice.length && !cast.length) return { response: SAY.noRoom(lang, ask.to.said), actions: [], lang };
     label = s?.alias ?? voice[0] ?? cast[0].name;
-    spoken = SAYS[lang](me.name, ask.message);
+    spoken = SAYS[lang](fromSaid, ask.message);
   } else {
     // Everyone, or a person: where they are isn't known, so every speaker says it, Google ones too.
     sonos = speakerRows();
     cast = castForPage();
     if (ask.to.kind === 'person') {
       label = ask.to.name;
-      spoken = SAYS[lang](me.name, ask.message, ask.to.name);
+      spoken = SAYS[lang](fromSaid, ask.message, nameIn(lang, ask.to.id, ask.to.name) ?? ask.to.name);
       if (ask.to.id !== me.id) push.push(ask.to.id);
     } else if (ask.to.name) {
       label = ask.to.name;
-      spoken = SAYS[lang](me.name, ask.message, ask.to.name);
+      spoken = SAYS[lang](fromSaid, ask.message, ask.to.name);
     } else {
       label = say('page.everyone', lang);
-      spoken = SAYS[lang](me.name, ask.message);
+      spoken = SAYS[lang](fromSaid, ask.message);
     }
   }
   // Only the speakers chosen for pages, and not those in their quiet hours (Settings → Voice control).
