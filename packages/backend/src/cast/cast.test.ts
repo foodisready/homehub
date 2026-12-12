@@ -95,6 +95,14 @@ describe('Google speakers for pages', () => {
     assert.equal(await cast.castBusy('127.0.0.1', 1, { connect: plain, ms: 300 }), null, 'not answering');
   });
 
+  it('a speaker sending a message too big to be Cast is cut off', async () => {
+    const big = net.createServer((sock) => { const len = Buffer.alloc(4); len.writeUInt32BE(10_000_000); sock.write(len); });
+    await new Promise<void>((ok) => big.listen(0, '127.0.0.1', () => ok()));
+    const port = (big.address() as AddressInfo).port;
+    assert.equal(await cast.castBusy('127.0.0.1', port, { connect: plain, ms: 2000 }), null);
+    big.close();
+  });
+
   it('a clip the speaker can’t play is a failure, and it’s still stopped', async () => {
     fake.failLoad = true;
     await assert.rejects(cast.sayOnCast('127.0.0.1', fake.port, 'http://hub/x.wav', 2, 'HomeHub', { connect: plain, stepMs: 1000 }), /couldn’t play/);
@@ -107,12 +115,16 @@ describe('Google speakers for pages', () => {
       { name: `${id}._googlecast._tcp.local`, type: 'SRV', data: { port: 8009, target: `${id}.local` } },
       { name: `${id}.local`, type: 'A', data: ip },
     ];
+    const home = [{ address: '192.168.86.10', netmask: '255.255.255.0' }] as never;
     spk.noteCast(spk.castFrom([
+      ...rec('x', 'Ethan', 'Google Home Mini', '10.9.9.9', 'xxx'),
       ...rec('a', 'Ethan’s Room speaker', 'Google Home Mini', '192.168.86.51', 'aaa'),
       ...rec('b', 'Office Display', 'Google Nest Hub', '192.168.86.27', 'bbb'),
       ...rec('c', 'Living Room TV', 'Chromecast', '192.168.86.70', 'ccc'),
       ...rec('d', 'Downstairs', 'Google Cast Group', '192.168.86.51', 'ddd'),
-    ]));
+    ]), home);
+    // Not on the home network, or not on Cast's port: not taken, whatever it calls itself.
+    spk.noteCast([{ id: 'yyy', name: 'Kitchen', model: 'Google Home Mini', host: '192.168.86.99', port: 80, seen: Date.now() }], home);
     assert.deepEqual(spk.castSpeakers().map((s) => s.name), ['Ethan’s Room speaker', 'Office Display']);
     assert.deepEqual(spk.castForPage().map((s) => s.host), ['192.168.86.51', '192.168.86.27']);
     assert.deepEqual(spk.castForPage("Ethan's room").map((s) => s.name), ['Ethan’s Room speaker']);

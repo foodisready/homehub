@@ -17,6 +17,7 @@ import { getDb } from '../db';
 import { setUserNicknames } from '../auth/auth.service';
 import { forgetPagesForTests, nicknameProblem, readPage, runPageCommand, runPageTool, voiceIn } from './page';
 import { clearQueueForTests, pendingAnnouncements } from './reminders';
+import { forgetCastForTests, noteCast } from '../cast/speakers';
 import { recordBridgeReport, setVoiceSettings } from '../system/voice-bridge';
 import { processMessage } from '../nlp/nlp.service';
 
@@ -142,6 +143,18 @@ describe('The intercom', () => {
     } finally { getDb().prepare('UPDATE users SET nicknames = NULL WHERE id = ?').run(ethan); }
     // Through the route's check: refused, nothing saved.
     assert.throws(() => setUserNicknames(ethan, ['卓羲', 'kitchen'], (n) => nicknameProblem(n, ethan)), /room or speaker/);
+  });
+
+  it('a Google speaker named for a room is the room, but never a household member', () => {
+    const home = [{ address: '127.0.0.1', netmask: '255.0.0.0' }] as never;
+    noteCast([
+      { id: 'g1', name: 'Ethan’s Room speaker', model: 'Google Home Mini', host: '127.0.0.2', port: 8009, seen: Date.now() },
+      { id: 'g2', name: 'Ethan', model: 'Google Home Mini', host: '127.0.0.3', port: 8009, seen: Date.now() },
+    ], home);
+    try {
+      assert.equal((readPage("tell Ethan's room dinner is ready") as { to: { kind: string } }).to.kind, 'room');
+      assert.deepEqual((readPage('tell Ethan to come down') as { to: unknown }).to, { kind: 'person', id: ethan, name: 'Ethan' }, 'Ethan, not a device calling itself Ethan');
+    } finally { forgetCastForTests(); }
   });
 
   it('a reply goes back to whoever paged; with nothing paged lately, says so', async () => {

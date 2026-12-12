@@ -18,6 +18,8 @@ const NS = {
 /** Google's Default Media Receiver: plays a URL. */
 const MEDIA_APP = 'CC1AD845';
 const SENDER = 'sender-homehub';
+/** The largest Cast message taken. */
+const MAX_FRAME = 64 * 1024;
 
 // ── CastMessage, as protobuf: protocol_version 1, source_id 2, destination_id 3, namespace 4, payload_type 5, payload_utf8 6 ──
 
@@ -86,6 +88,8 @@ class Conn {
     this.buf = Buffer.concat([this.buf, d]);
     while (this.buf.length >= 4) {
       const n = this.buf.readUInt32BE(0);
+      // A Cast message is a few hundred bytes: one claiming more isn't a speaker talking (security review, 2026-12-12).
+      if (n > MAX_FRAME || this.buf.length > MAX_FRAME + 4) { this.close(); return; }
       if (this.buf.length < 4 + n) break;
       const m = decodeMessage(this.buf.subarray(4, 4 + n));
       this.buf = this.buf.subarray(4 + n);

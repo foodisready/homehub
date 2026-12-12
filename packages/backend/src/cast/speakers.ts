@@ -9,6 +9,7 @@
  */
 import { getDb } from '../db';
 import { logger } from '../logger';
+import { inNetworks, localNetworks, type LocalNetwork } from '../cameras/picture-status';
 
 export interface CastSpeaker { id: string; name: string; model: string; host: string; port: number }
 
@@ -43,9 +44,19 @@ export function castFrom(records: Record[], now = Date.now()): (CastSpeaker & { 
   return out;
 }
 
-/** Remembers what was heard (for tests, too). */
-export function noteCast(list: (CastSpeaker & { seen: number })[]): void {
-  for (const s of list) found.set(s.id, s);
+/** Most Google speakers remembered: a device answering for hundreds isn't a home's speakers. */
+const MOST = 40;
+
+/**
+ * Remembers what was heard (for tests, too): only a speaker on the home network itself, on Cast's port, as any
+ * device on the network can answer a multicast question (the security review of 2026-12-12).
+ */
+export function noteCast(list: (CastSpeaker & { seen: number })[], nets: LocalNetwork[] = localNetworks()): void {
+  for (const s of list) {
+    if (s.port !== 8009 || !/^\d{1,3}(\.\d{1,3}){3}$/.test(s.host) || inNetworks(s.host, nets) !== true) continue;
+    if (!found.has(s.id) && found.size >= MOST) continue;
+    found.set(s.id, s);
+  }
 }
 
 export function forgetCastForTests(): void { found.clear(); }

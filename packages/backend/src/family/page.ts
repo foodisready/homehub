@@ -60,7 +60,7 @@ export function spokenName(name: string): string {
 function people(): { id: number; name: string; calls: string[]; nicknames: string[] }[] {
   const rows = getDb().prepare('SELECT id, name, nicknames FROM users').all() as { id: number; name: string; nicknames: string | null }[];
   return rows
-    .filter((r) => !(speakerForRoom(r.name, undefined, true) || voiceSpeakersIn(r.name).length || castForPage(r.name).length))
+    .filter((r) => !(speakerForRoom(r.name, undefined, true) || voiceSpeakersIn(r.name).length))
     .map((r) => {
       const local = r.name.includes('@') ? r.name.split('@')[0] : r.name;
       // What the family calls them too (Settings → Household members): 卓羲, Grandma.
@@ -87,9 +87,11 @@ export function targetAtStart(rest: string): { to: PageTarget; after: string } |
   let best: { id: number; name: string; n: string } | null = null;
   for (const p of ps) for (const n of p.calls) if (ends(n) && (!best || n.length > best.n.length)) best = { id: p.id, name: p.name, n };
   const nick = best ? !!ps.find((p) => p.id === best!.id)?.nicknames.includes(best.n) : false;
-  // An account's own name wins over a room, as before; a nickname never does (a room's page stays the room's).
-  if (best && !nick) return { to: { kind: 'person', id: best.id, name: best.name }, after: cut(best.n.length) };
   const room = roomAtStart(raw);
+  // An account's own name wins over a room, as before; a nickname never does (a room's page stays the room's). A
+  // longer room that starts with the name is the room: "Ethan's room" (a speaker's name), not Ethan.
+  const longerRoom = !!room && best !== null && clean(room.said).length > best.n.length;
+  if (best && !nick && !longerRoom) return { to: { kind: 'person', id: best.id, name: best.name }, after: cut(best.n.length) };
   if (room) return { to: { kind: 'room', said: room.said }, after: room.after };
   // Called by a nickname (卓羲): said back that way, not by the account's name.
   if (best) return { to: { kind: 'person', id: best.id, name: raw.slice(0, best.n.length) }, after: cut(best.n.length) };
@@ -106,6 +108,13 @@ export function targetAtStart(rest: string): { to: PageTarget; after: string } |
   return null;
 }
 
+/** Whether a household member is called this: their name, the start of an email one, or a nickname. */
+function personNamed(said: string): boolean {
+  const c = clean(said);
+  const rows = getDb().prepare('SELECT name, nicknames FROM users').all() as { name: string; nicknames: string | null }[];
+  return rows.some((r) => [r.name, r.name.includes('@') ? r.name.split('@')[0] : r.name, ...nicknamesOf(r.nicknames)].some((n) => clean(n) === c));
+}
+
 /** A room at the start: the longest start that names a Sonos speaker or a voice speaker ("kitchen", 廚房, "phòng khách"). */
 function roomAtStart(raw: string): { said: string; after: string } | null {
   const words = raw.split(/\s+/);
@@ -115,8 +124,10 @@ function roomAtStart(raw: string): { said: string; after: string } | null {
     : Array.from({ length: Math.min(6, raw.length) }, (_, i) => raw.slice(0, Math.min(6, raw.length) - i)).filter((s) => s.length >= 2);
   for (const t of tries) {
     const said = t.replace(/[:：,，、]+$/, '').replace(/(?:度|嗰度|那里|那裡)$/, '');
-    // A Google speaker named for a room counts too: "tell Ethan's room…", "tell the office…" (cast/speakers.ts).
-    if (speakerForRoom(said, undefined, true) || voiceSpeakersIn(said).length || castForPage(said).length) return { said, after: raw.slice(t.length) };
+    if (speakerForRoom(said, undefined, true) || voiceSpeakersIn(said).length) return { said, after: raw.slice(t.length) };
+    // A Google speaker named for a room counts too ("tell Ethan's room…", "tell the office…", cast/speakers.ts), but
+    // never over a household member: a device named "Ethan" doesn't take Ethan's pages (security review, 2026-12-12).
+    if (castForPage(said).length && !personNamed(said)) return { said, after: raw.slice(t.length) };
   }
   return null;
 }
