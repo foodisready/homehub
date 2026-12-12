@@ -18,6 +18,7 @@ HomeHub is a free smart home hub that runs on your own hardware, such as a Raspb
 - Keeps a shared shopping list, reads receipts, remembers prices, notices what's running low and suggests dinner
 - Shows where everything is on a floor map, and can redraw a sketch as a clean plan
 - Watches over someone living alone with a daily check-in
+- Leads tai chi and seated stretches, with a 3D figure to follow on screen or a voice speaker calling out each move, in English, Cantonese, Mandarin and Vietnamese
 - Lets your lights and plugs show up in Alexa, Google Home and Apple Home
 - Tracks energy use on supported devices
 - Connects to AI assistants through MCP
