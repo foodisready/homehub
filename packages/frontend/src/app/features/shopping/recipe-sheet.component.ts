@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { speakOnPhone } from '../../shared/sonos/lyrics-speak';
+import { holdAwake } from '../../core/awake';
 import {
   RECIPE_LANGS, clock, dishLook, duration, haveCount, startLang, ui, watchUrl,
   type Cuisine, type HaveState, type RecipeLang, type UiWord, type Words,
@@ -20,7 +21,8 @@ interface RecipeView {
   madeToday: number | null;
 }
 
-interface Timer { end: number; total: number; rang: boolean }
+/** A step's timer, kept by its recipe and step ("steamed-fish:2"), so another recipe opened doesn't show it. */
+interface Timer { end: number; total: number; rang: boolean; recipe: string; step: number; name: Words }
 
 const LANG_KEY = 'hh.recipe.lang';
 const CLOSE_MS = 380;
@@ -43,6 +45,9 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
   changeDetection: ChangeDetectionStrategy.OnPush,
 
   template: `
+    @if (pill(); as p) {
+      <button type="button" class="timer-pill" [class.rang]="p.rang" (click)="pillTap(p)" [attr.lang]="tag()" aria-live="polite">⏱ {{ pillText(p) }}</button>
+    }
     <div class="root" [class.shown]="shown()" [class.open]="open()" (keydown.escape)="cooking() ? cooking.set(false) : close()">
       <div class="scrim" (click)="close()"></div>
       <article #sheet class="sheet" role="dialog" aria-modal="true" tabindex="-1" [class.dragging]="dragY() > 0" [style.transform]="dragY() > 0 ? 'translateY(' + dragY() + 'px)' : null"
@@ -105,7 +110,7 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
                     <div>
                       <p>{{ s[lang()] }}</p>
                       @if (s.min) {
-                        <button type="button" class="timer" [class.running]="running(i)" [class.rang]="timers()[i]?.rang"
+                        <button type="button" class="timer" [class.running]="running(i)" [class.rang]="timerOf(i)?.rang"
                                 (click)="$event.stopPropagation(); timerTap(i, s.min)">⏱ {{ timerText(i, s.min) }}</button>
                       }
                     </div>
@@ -159,7 +164,7 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
                   <p class="rc-label">{{ t('stepOf', { n: step() + 1, of: v.card.steps.length }) }}</p>
                   @for (k of [step()]; track k) { <p class="rc-text">{{ s[lang()] }}</p> }
                   @if (s.min) {
-                    <button type="button" class="timer rc-timer" [class.running]="running(step())" [class.rang]="timers()[step()]?.rang"
+                    <button type="button" class="timer rc-timer" [class.running]="running(step())" [class.rang]="timerOf(step())?.rang"
                             (click)="timerTap(step(), s.min)">⏱ {{ timerText(step(), s.min) }}</button>
                   }
                   @if (v.card.steps[step() + 1]; as nx) { <p class="rc-upnext"><b>{{ t('next') }}:</b> {{ nx[lang()] }}</p> }
@@ -201,6 +206,8 @@ export class RecipeSheetComponent implements OnDestroy {
   readonly canEdit = input(false);
   readonly edit = output<string>();
   readonly closed = output<void>();
+  /** The timer pill tapped with the card closed: open this recipe again. */
+  readonly reopen = output<string>();
   /** "We made it" (or undone) from the card: the id of today's, or null. */
   readonly madeChange = output<{ id: string; madeToday: number | null }>();
 
@@ -213,7 +220,7 @@ export class RecipeSheetComponent implements OnDestroy {
   readonly busy = signal(false);
   readonly added = signal(false);
   readonly doneSteps = signal<Set<number>>(new Set());
-  readonly timers = signal<Record<number, Timer>>({});
+  readonly timers = signal<Record<string, Timer>>({});
   readonly now = signal(Date.now());
   readonly cooking = signal(false);
   readonly step = signal(0);
@@ -236,10 +243,21 @@ export class RecipeSheetComponent implements OnDestroy {
   readonly have = computed(() => haveCount(this.view()?.ingredients ?? []));
   readonly toBuy = computed(() => this.bought().filter((i) => i.have === 'need' && !i.optional));
   /** Timers going on other steps than the one shown while cooking: the fish still steaming while the sauce is mixed. */
-  readonly otherTimers = computed(() => Object.entries(this.timers()).map(([k, t]) => ({ i: +k, rang: t.rang })).filter((o) => o.i !== this.step()));
+  readonly otherTimers = computed(() => Object.values(this.timers()).filter((t) => t.recipe === this.view()?.id && t.step !== this.step()).map((t) => ({ i: t.step, rang: t.rang })));
+  /** The timer to show when the card is closed: the one going soonest, or one that's rung. */
+  readonly pill = computed(() => {
+    if (this.shown()) return null;
+    const all = Object.values(this.timers());
+    return all.find((t) => t.rang) ?? all.sort((a, b) => a.end - b.end)[0] ?? null;
+  });
   readonly watch = computed(() => { const v = this.view(); return v ? watchUrl(v.names, this.lang()) : ''; });
 
+  private static made = 0;
+  private readonly holdKey = `recipe-sheet-${++RecipeSheetComponent.made}`;
+
   constructor() {
+    // A recipe open, or a timer going: a wall tablet stays awake and unlocked (core/awake.ts).
+    effect(() => holdAwake(this.holdKey, this.shown() || Object.keys(this.timers()).length > 0));
     // A dish asked for: loaded, then slid up. Closed: slid down, then hidden.
     effect(() => {
       const id = this.recipeId();
@@ -249,6 +267,7 @@ export class RecipeSheetComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.stopTick();
+    holdAwake(this.holdKey, false);
     this.releaseWake();
     document.body.style.removeProperty('overflow');
     if (this.closing) clearTimeout(this.closing);
@@ -348,10 +367,12 @@ export class RecipeSheetComponent implements OnDestroy {
     this.doneSteps.update((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; });
   }
 
-  running(i: number): boolean { const t = this.timers()[i]; return !!t && !t.rang; }
+  private key(i: number): string { return `${this.view()?.id ?? ''}:${i}`; }
+  timerOf(i: number): Timer | undefined { return this.timers()[this.key(i)]; }
+  running(i: number): boolean { const t = this.timerOf(i); return !!t && !t.rang; }
 
   timerText(i: number, min: number): string {
-    const t = this.timers()[i];
+    const t = this.timerOf(i);
     if (!t) return this.t('timer', { t: this.dur(min) });
     if (t.rang) return this.t('timeUp');
     return clock(t.end - this.now());
@@ -360,14 +381,28 @@ export class RecipeSheetComponent implements OnDestroy {
   /** Tapped: started; tapped while running or rung: stopped. */
   timerTap(i: number, min: number): void {
     this.unlockSound();
-    const cur = this.timers()[i];
-    if (cur) {
-      this.timers.update((all) => { const n = { ...all }; delete n[i]; return n; });
-      if (!Object.keys(this.timers()).length) this.stopTick();
-      return;
-    }
-    this.timers.update((all) => ({ ...all, [i]: { end: Date.now() + min * 60_000, total: min, rang: false } }));
+    const v = this.view();
+    if (!v) return;
+    const k = this.key(i);
+    if (this.timers()[k]) { this.stopTimer(k); return; }
+    this.timers.update((all) => ({ ...all, [k]: { end: Date.now() + min * 60_000, total: min, rang: false, recipe: v.id, step: i, name: v.names } }));
     this.startTick();
+  }
+
+  stopTimer(k: string): void {
+    this.timers.update((all) => { const n = { ...all }; delete n[k]; return n; });
+    if (!Object.keys(this.timers()).length) this.stopTick();
+  }
+
+  /** The closed card's timer pill: tapped, its recipe opens again (or, rung, it's done with). */
+  pillTap(t: Timer): void {
+    if (t.rang) { this.stopTimer(`${t.recipe}:${t.step}`); return; }
+    this.reopen.emit(t.recipe);
+  }
+
+  /** Words for the pill: the step, and the dish in the language chosen. */
+  pillText(t: Timer): string {
+    return `${t.name[this.lang()]} · ${this.t('stepN', { n: t.step + 1 })} · ${t.rang ? this.t('timeUp') : clock(t.end - this.now())}`;
   }
 
   private startTick(): void {
@@ -384,7 +419,7 @@ export class RecipeSheetComponent implements OnDestroy {
     this.now.set(now);
     const due = Object.entries(this.timers()).filter(([, t]) => !t.rang && t.end <= now);
     if (due.length) {
-      this.timers.update((all) => { const n = { ...all }; for (const [k] of due) n[+k] = { ...n[+k], rang: true }; return n; });
+      this.timers.update((all) => { const n = { ...all }; for (const [k] of due) n[k] = { ...n[k], rang: true }; return n; });
       this.ring();
     }
     if (!Object.values(this.timers()).some((t) => !t.rang)) this.stopTick();

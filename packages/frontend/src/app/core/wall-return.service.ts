@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { AppUpdateService } from './services/app-update.service';
 import { LockService } from './lock/lock.service';
 import { isWallHome, wallGoHome } from './wall-home';
+import { awakeHeld } from './awake';
 
 /** Left this long without a touch, a wall display goes back to its top. */
 export const RETURN_AFTER_MS = 2 * 60 * 1000;
@@ -49,7 +50,8 @@ export class WallReturnService {
 
   check(now = Date.now()): void {
     if (this.home || !isWallHome() || document.visibilityState !== 'visible') return;
-    if (now - this.lastTouch < RETURN_AFTER_MS || AppUpdateService.watching()) return;
+    // Not while someone's cooking from a recipe or a timer is going (core/awake.ts).
+    if (now - this.lastTouch < RETURN_AFTER_MS || AppUpdateService.watching() || awakeHeld()) return;
     this.goHome();
   }
 

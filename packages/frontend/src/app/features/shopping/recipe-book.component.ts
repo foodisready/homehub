@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { SocketService } from '../../core/socket/socket.service';
 import { RecipeSheetComponent } from './recipe-sheet.component';
@@ -58,7 +58,7 @@ const KINDS: Kind[] = ['all', 'family', 'chinese', 'vietnamese', 'american'];
         <p class="none">{{ t('noMatch') }}</p>
       } @else {
         <ul class="grid">
-          @if (!typed().trim() && (kind() === 'all' || kind() === 'family')) {
+          @if (canAdd() && !typed().trim() && (kind() === 'all' || kind() === 'family')) {
             <li><button type="button" class="add-tile" (click)="editing.set({ id: null })"><span aria-hidden="true">👵🏻</span><b>{{ t('addRecipe') }}</b></button></li>
           }
           @for (r of shown(); track r.id) {
@@ -83,7 +83,7 @@ const KINDS: Kind[] = ['all', 'family', 'chinese', 'vietnamese', 'american'];
         </ul>
       }
     </div>
-    <app-recipe-sheet [recipeId]="open()" [canEdit]="canEdit(open())" (closed)="closed()" (edit)="editing.set({ id: $event })" />
+    <app-recipe-sheet [recipeId]="open()" [canEdit]="canAdd() && canEdit(open())" (closed)="closed()" (edit)="editing.set({ id: $event })" (reopen)="open.set($event)" />
     @if (editing(); as e) {
       <app-recipe-editor [recipeId]="e.id" [canRead]="canRead()" (closed)="editing.set(null)" (saved)="saved($event)" />
     }
@@ -98,6 +98,8 @@ export class RecipeBookComponent implements OnInit, OnDestroy {
   readonly typed = signal('');
   readonly kind = signal<Kind>('all');
   readonly open = signal<string | null>(null);
+  /** Adding and changing family recipes: on phones, not on the shared wall display. */
+  readonly canAdd = input(true);
   /** The family recipe being added (id null) or changed. */
   readonly editing = signal<{ id: string | null } | null>(null);
   readonly canRead = signal(false);

@@ -12,6 +12,7 @@ import { HomeSetupNoticeComponent } from './home-setup-notice.component';
 import { CamerasCardComponent } from './cameras-card.component';
 import { MusicCardComponent } from './music-card.component';
 import { KitchenCardComponent } from '../shopping/kitchen-card.component';
+import { DinnerIdeasComponent } from '../shopping/dinner-ideas.component';
 import { AlarmCardComponent } from './alarm-card.component';
 import { OpeningsComponent } from './openings.component';
 import { AwayComponent } from './away.component';
@@ -67,7 +68,7 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [DeviceRowComponent, RoomsViewComponent, FloorMapComponent, DeviceFilterComponent, SystemStatusComponent, HomeSetupNoticeComponent, CamerasCardComponent, MusicCardComponent, AlarmCardComponent, OpeningsComponent, AwayComponent, DecimalPipe, NgTemplateOutlet, WallFrameComponent, RouterLink, KitchenCardComponent],
+  imports: [DeviceRowComponent, RoomsViewComponent, FloorMapComponent, DeviceFilterComponent, SystemStatusComponent, HomeSetupNoticeComponent, CamerasCardComponent, MusicCardComponent, AlarmCardComponent, OpeningsComponent, AwayComponent, DecimalPipe, NgTemplateOutlet, WallFrameComponent, RouterLink, KitchenCardComponent, DinnerIdeasComponent],
   styles: [`
     .back-to-wall { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin: 0 0 0.75rem; border-radius: 14px;
       background: var(--accent); color: #fff; font-weight: 650; text-decoration: none; }
@@ -133,6 +134,8 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
       <!-- The wall display (/wall): the rooms, with a clock, weather, Coming up and scenes above. -->
       <app-wall-frame>
         <app-openings />
+        <!-- The tablet is in the kitchen: tonight's dinner and the recipe book, cooked from a step away. -->
+        <app-dinner-ideas [wall]="true" />
         <app-alarm-card />
         <app-cameras-card />
         <app-music-card [devices]="devices()" />

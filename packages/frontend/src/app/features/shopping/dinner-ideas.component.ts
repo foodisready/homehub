@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject
 import { HttpClient } from '@angular/common/http';
 import { SocketService } from '../../core/socket/socket.service';
 import { RecipeSheetComponent } from './recipe-sheet.component';
+import { RecipeBookComponent } from './recipe-book.component';
 
 /** A dish that uses what's in the kitchen (the backend's family/dinner.ts). */
 interface Idea {
@@ -25,7 +26,7 @@ interface Idea {
 @Component({
   selector: 'app-dinner-ideas',
   standalone: true,
-  imports: [RecipeSheetComponent],
+  imports: [RecipeSheetComponent, RecipeBookComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class.embedded]': 'embedded()' },
   styles: [`
@@ -50,11 +51,29 @@ interface Idea {
     .made button { min-height: 32px; padding: 0.2rem 0.6rem; border-radius: 6px; border: 1px solid var(--border); background: none; color: var(--text); font-size: 0.8rem; }
     .made .done { color: var(--green); }
     .made .undo { border: none; color: var(--accent); padding: 0.2rem 0.3rem; }
+    .head { display: flex; align-items: center; gap: 0.6rem; }
+    .head h2 { flex: 1; }
+    .all { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 999px; padding: 0.35rem 0.85rem; font-size: 0.85rem; min-height: 36px; cursor: pointer; white-space: nowrap; }
+    .none { margin: 0.3rem 0 0.4rem; color: var(--text-muted); font-size: 0.9rem; }
+    /* On the kitchen's wall display: read from a step away. */
+    .on-wall .dish { font-size: 1.12rem; }
+    .on-wall .uses, .on-wall .needs, .on-wall .made { font-size: 0.92rem; }
+    .on-wall li { padding: 0.65rem 0; }
+    .book { position: fixed; inset: 0; z-index: 1100; display: flex; flex-direction: column; background: var(--bg); animation: up 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    @keyframes up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .book-head { display: flex; align-items: center; gap: 0.6rem; padding: 1rem 1.1rem 0.4rem; }
+    .book-head h2 { flex: 1; margin: 0; font-size: 1.35rem; text-transform: none; letter-spacing: 0; color: var(--text); }
+    .book-x { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: var(--text); display: grid; place-items: center; padding: 0; cursor: pointer; }
+    .book-body { flex: 1; overflow-y: auto; padding: 0.3rem 1.1rem 1.5rem; overscroll-behavior: contain; }
   `],
   template: `
-    @if (ideas().length) {
-      <section class="dinner" [attr.aria-labelledby]="embedded() ? null : 'dinner-title'">
-        @if (!embedded()) { <h2 id="dinner-title">Tonight’s dinner?</h2> }
+    @if (ideas().length || wall()) {
+      <section class="dinner" [class.on-wall]="wall()" [attr.aria-labelledby]="embedded() ? null : 'dinner-title'">
+        @if (!embedded()) {
+          <div class="head"><h2 id="dinner-title">Tonight’s dinner?</h2>
+            @if (wall()) { <button type="button" class="all" (click)="bookOpen.set(true)">📖 All recipes ›</button> }</div>
+        }
+        @if (!ideas().length) { <p class="none">Nothing in the kitchen to suggest from tonight. Browse all the recipes instead.</p> }
         <ul>
           @for (d of ideas(); track d.id) {
             <li>
@@ -88,7 +107,14 @@ interface Idea {
         </ul>
       </section>
     }
-    <app-recipe-sheet [recipeId]="openRecipe()" [favourite]="openFavourite()" (closed)="openRecipe.set(null)" (madeChange)="madeFromRecipe($event)" />
+    <app-recipe-sheet [recipeId]="openRecipe()" [favourite]="openFavourite()" (closed)="openRecipe.set(null)" (madeChange)="madeFromRecipe($event)" (reopen)="openRecipe.set($event)" />
+    @if (bookOpen()) {
+      <div class="book" role="dialog" aria-modal="true" aria-label="Recipes">
+        <div class="book-head"><h2>📖 Recipes</h2><button type="button" class="book-x" (click)="bookOpen.set(false)" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="book-body"><app-recipe-book [canAdd]="false" /></div>
+      </div>
+    }
   `,
 })
 export class DinnerIdeasComponent implements OnInit, OnDestroy {
@@ -96,6 +122,9 @@ export class DinnerIdeasComponent implements OnInit, OnDestroy {
   private socket = inject(SocketService);
   /** Inside the Dashboard's Kitchen card: no frame or heading of its own. */
   readonly embedded = input(false);
+  /** On the wall display: always shown, with All recipes to browse the book (no adding: that's for phones). */
+  readonly wall = input(false);
+  readonly bookOpen = signal(false);
   readonly ideas = signal<Idea[]>([]);
   readonly added = signal<Set<string>>(new Set());
   readonly busy = signal(false);
