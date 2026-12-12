@@ -64,4 +64,39 @@ describe('the tai chi figure', () => {
     assert.deepEqual(headingAt(m, m.loop / 2 + 0.1), { key: 3, loop: 0 });
     assert.deepEqual(headingAt(m, m.loop + 0.1), { key: 1, loop: 1 });
   });
+
+  it('moves like a person: hands and palms, feet turned out, the eyes on the leading hand, steps that lift', () => {
+    for (const [id, move] of Object.entries(MOVES)) {
+      for (let t = 0; t < move.loop; t += 0.53) {
+        const j = joints(poseAt(move, t), move.seated);
+        for (const [hand, tips, palm] of [[j.lHand, j.lFingers, j.lPalm], [j.rHand, j.rFingers, j.rPalm]] as const) {
+          assert.ok(Math.abs(dist(hand, tips) - 0.17) < 1e-6, `${id} hand length`);
+          assert.ok(Math.abs(Math.hypot(...palm) - 1) < 1e-6, `${id} palm is a direction`);
+          const f = [tips[0] - hand[0], tips[1] - hand[1], tips[2] - hand[2]].map((x) => x / 0.17);
+          assert.ok(Math.abs(f[0] * palm[0] + f[1] * palm[1] + f[2] * palm[2]) < 1e-6, `${id} palm square to the fingers`);
+        }
+        // Toes point forward-ish, never back, and a foot on the floor lies flat.
+        assert.ok(j.lToe[2] > j.lFoot[2] && j.rToe[2] > j.rFoot[2], `${id} toes forward at ${t}`);
+        if (j.lFoot[1] < 1e-6) assert.equal(j.lToe[1], 0, `${id} left foot flat`);
+        assert.ok(Math.abs(j.look) < 120, `${id} head turns as a neck can`);
+      }
+    }
+    // The back foot of a step turns out more than the front one.
+    const step = joints(MOVES['brush-knee'].keys[2]);
+    // The right foot is behind: it turns out (to its right, -x) further than the front left foot turns out (+x).
+    assert.ok(step.rFoot[0] - step.rToe[0] > step.lToe[0] - step.lFoot[0] + 0.03, 'back foot turned out more');
+    // Stepping out in 起勢, the moving foot leaves the floor halfway and the weight is on the other leg.
+    const m = MOVES['commencing'], each = m.loop / m.keys.length;
+    const half = poseAt(m, each * 0.5);
+    assert.ok((half.lf?.[1] ?? 0) > 0.01, 'the foot lifts as it steps');
+    assert.ok((half.shiftX ?? 0) < -0.02, 'the weight goes onto the right leg');
+    // Flowing on through a pose: still moving at a key the hand passes through, never beyond the poses' reach.
+    const c = MOVES['cloud-hands'];
+    for (let t = 0; t < c.loop; t += 0.1) {
+      const p = poseAt(c, t);
+      assert.ok(p.lh[1] <= 0.55 + 1e-9 && p.lh[1] >= 0.05 - 1e-9, `no overshoot at ${t}`);
+    }
+    // The eyes follow the raised hand in 雲手.
+    assert.ok(joints(c.keys[2]).look > 30, 'looks towards the high left hand');
+  });
 });

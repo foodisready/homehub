@@ -1,0 +1,310 @@
+import {
+  AmbientLight, BoxGeometry, CircleGeometry, DirectionalLight, Group, HemisphereLight, LatheGeometry, Matrix4, Mesh,
+  MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, Quaternion, Scene, ShadowMaterial, SphereGeometry, Vector2,
+  Vector3, WebGLRenderer, type BufferGeometry, type Material, type Object3D,
+} from 'three';
+import { FIGURE_PARTS, type Joints, type V3 } from './movement-figure';
+
+/**
+ * The tai chi figure in 3D (movement-figure.component.ts), lit and shaded with a shadow on the floor, so the body's
+ * shape and which way each part faces read at a glance. A person in a light tai chi top and darker trousers: chest,
+ * waist and hips shaped and turning separately, arms and legs tapered, hands with the palm facing as the move asks,
+ * shoes pointing where the feet do, and a head with hair, nose and ears showing where it looks.
+ *
+ * It only draws: where every joint is comes from movement-figure.ts (`joints`), the same as the flat drawing used when
+ * a device has no 3D. Built from simple shapes here, so it's ours to ship and needs nothing downloaded.
+ */
+
+const COLORS = {
+  skin: 0xd9a47c,
+  top: 0xe4e9f0,
+  trousers: 0x4c6290,
+  shoes: 0x2e3440,
+  hair: 0x2a2421,
+  chair: 0x9a7b5a,
+};
+
+/** From the front and a little to the figure's left, as the flat drawing (movement-figure.ts `seen`). */
+export const VIEW_YAW = 28;
+const LOOK_AT = new Vector3(0, 0.9, 0);
+const DISTANCE = 5.2;
+
+/** A rounded, tapering shape along +y from 0 to `length`: radii at points along it, with round ends. */
+function limb(length: number, radii: [number, number][], segments = 18): BufferGeometry {
+  const pts: Vector2[] = [];
+  const r0 = radii[0][1], r1 = radii[radii.length - 1][1];
+  // The near end, a half-sphere.
+  for (let i = 0; i <= 6; i++) { const a = (-Math.PI / 2) + (i / 6) * (Math.PI / 2); pts.push(new Vector2(Math.cos(a) * r0, Math.sin(a) * r0)); }
+  for (const [t, r] of radii.slice(1, -1)) pts.push(new Vector2(r, t * length));
+  for (let i = 0; i <= 6; i++) { const a = (i / 6) * (Math.PI / 2); pts.push(new Vector2(Math.cos(a) * r1, length + Math.sin(a) * r1)); }
+  return new LatheGeometry(pts, segments);
+}
+
+/** A body shape around +y: half-widths along its height, rounded at the top; `depth` squashes it front to back. */
+function trunk(profile: [number, number][], segments = 28): BufferGeometry {
+  const g = new LatheGeometry(profile.map(([y, r]) => new Vector2(r, y)), segments);
+  return g;
+}
+
+const UP = new Vector3(0, 1, 0);
+const v3 = (v: V3) => new Vector3(v[0], v[1], v[2]);
+
+export class Figure3D {
+  private readonly renderer: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly camera = new PerspectiveCamera(24, 1, 0.1, 30);
+  private readonly mats: Record<keyof typeof COLORS, MeshStandardMaterial>;
+  private readonly owned: (BufferGeometry | Material)[] = [];
+  private viewYaw = VIEW_YAW;
+
+  private readonly upperArm: [Mesh, Mesh];
+  private readonly forearm: [Mesh, Mesh];
+  private readonly thigh: [Mesh, Mesh];
+  private readonly shin: [Mesh, Mesh];
+  private readonly shoulder: [Mesh, Mesh];
+  private readonly hand: [Group, Group];
+  private readonly shoe: [Mesh, Mesh];
+  private readonly chest = new Group();
+  private readonly hips = new Group();
+  private readonly neck: Mesh;
+  private readonly head = new Group();
+  private readonly seat = new Group();
+  private readonly rail = new Group();
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.setClearColor(0x000000, 0);
+
+    const mat = (color: number, roughness = 0.75) => this.own(new MeshStandardMaterial({ color, roughness, metalness: 0 }));
+    this.mats = {
+      skin: mat(COLORS.skin, 0.6), top: mat(COLORS.top, 0.7), trousers: mat(COLORS.trousers, 0.9),
+      shoes: mat(COLORS.shoes, 0.55), hair: mat(COLORS.hair, 0.9), chair: mat(COLORS.chair, 0.7),
+    };
+
+    // Light: soft all round, a key light from above front-left that casts the shadow, and a light from behind that
+    // outlines the figure against a dark page.
+    this.scene.add(new HemisphereLight(0xf4f7ff, 0x30343e, 1.15));
+    this.scene.add(new AmbientLight(0xffffff, 0.25));
+    const key = new DirectionalLight(0xfff8f0, 2.6);
+    key.position.set(1.6, 3.4, 2.6);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    Object.assign(key.shadow.camera, { left: -1.2, right: 1.2, top: 2.2, bottom: -0.4, near: 0.5, far: 8 });
+    key.shadow.bias = -0.0005;
+    key.shadow.normalBias = 0.02;
+    key.shadow.radius = 4;
+    this.scene.add(key);
+    const rim = new DirectionalLight(0xbfd4ff, 1.4);
+    rim.position.set(-2, 2.5, -3);
+    this.scene.add(rim);
+
+    const floor = new Mesh(this.own(new CircleGeometry(0.75, 48)), this.own(new ShadowMaterial({ opacity: 0.32 })));
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    this.scene.add(floor);
+    const spot = new Mesh(this.own(new CircleGeometry(0.62, 48)), this.own(new MeshStandardMaterial({ color: 0x8090a8, transparent: true, opacity: 0.14, roughness: 1 })));
+    spot.rotation.x = -Math.PI / 2;
+    spot.position.y = -0.002;
+    this.scene.add(spot);
+
+    const { upperArm: UA, forearm: FA, thigh: TH, shin: SH } = FIGURE_PARTS;
+    const both = <T>(make: () => T): [T, T] => [make(), make()];
+    // Long sleeves and loose trousers, as a tai chi suit.
+    const gUpper = this.own(limb(UA, [[0, 0.054], [0.3, 0.05], [0.75, 0.044], [1, 0.042]]));
+    const gFore = this.own(limb(FA, [[0, 0.042], [0.3, 0.043], [0.8, 0.036], [1, 0.034]]));
+    const gThigh = this.own(limb(TH, [[0, 0.068], [0.25, 0.072], [0.7, 0.06], [1, 0.052]]));
+    const gShin = this.own(limb(SH, [[0, 0.052], [0.3, 0.054], [0.8, 0.05], [1, 0.048]]));
+    this.upperArm = both(() => this.part(gUpper, this.mats.top));
+    this.forearm = both(() => this.part(gFore, this.mats.top));
+    this.thigh = both(() => this.part(gThigh, this.mats.trousers));
+    this.shin = both(() => this.part(gShin, this.mats.trousers));
+    const gShoulder = this.own(new SphereGeometry(0.054, 20, 14));
+    this.shoulder = both(() => this.part(gShoulder, this.mats.top));
+
+    // Hands: a palm with the fingers together, and a thumb; built along +y (fingers), palm facing +z.
+    const gPalm = this.own(new SphereGeometry(1, 18, 12));
+    const gThumb = this.own(limb(0.05, [[0, 0.014], [1, 0.011]], 10));
+    this.hand = both(() => {
+      const g = new Group();
+      const palm = this.part(gPalm, this.mats.skin, g);
+      palm.scale.set(0.043, 0.088, 0.02);
+      palm.position.y = 0.08;
+      const thumb = this.part(gThumb, this.mats.skin, g);
+      thumb.position.set(0.034, 0.035, 0.01);
+      thumb.rotation.z = -0.7;
+      this.scene.add(g);
+      return g;
+    });
+    // Shoes: along +z from the ankle, flat on the floor.
+    const gShoe = this.own(new SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.62));
+    this.shoe = both(() => { const m = this.part(gShoe, this.mats.shoes); m.scale.set(0.052, 0.075, 0.125); return m; });
+
+    // Chest and shoulders, from the waist up; turns with the waist. Half-widths, squashed front to back.
+    const chest = this.part(this.own(trunk([[0, 0], [0, 0.128], [0.06, 0.142], [0.14, 0.15], [0.24, 0.16], [0.33, 0.165], [0.4, 0.155], [0.45, 0.13], [0.49, 0.09], [0.51, 0.055], [0.52, 0]])), this.mats.top, this.chest);
+    chest.scale.z = 0.68;
+    this.scene.add(this.chest);
+    // Belly and hips under the hem of the top, then the trousers; turn less than the chest.
+    const belly = this.part(this.own(trunk([[0, 0], [0, 0.19], [0.06, 0.185], [0.14, 0.168], [0.2, 0.145], [0.28, 0.125], [0.34, 0.118], [0.34, 0]])), this.mats.top, this.hips);
+    belly.scale.z = 0.7;
+    belly.position.y = -0.1;
+    const seatOf = this.part(this.own(new SphereGeometry(1, 24, 14)), this.mats.trousers, this.hips);
+    seatOf.scale.set(0.15, 0.11, 0.1);
+    seatOf.position.y = -0.06;
+    this.scene.add(this.hips);
+
+    this.neck = this.part(this.own(limb(0.1, [[0, 0.045], [1, 0.042]], 14)), this.mats.skin);
+
+    // The head, a little taller than wide; hair over the top and back; nose and ears to show where it looks.
+    const skull = this.part(this.own(new SphereGeometry(0.1, 28, 20)), this.mats.skin, this.head);
+    skull.scale.set(0.86, 1.04, 0.95);
+    const hair = this.part(this.own(new SphereGeometry(0.104, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.6)), this.mats.hair, this.head);
+    hair.scale.set(0.88, 1.04, 0.97);
+    hair.rotation.x = -0.55;
+    hair.position.set(0, 0.008, -0.004);
+    const nose = this.part(this.own(new SphereGeometry(0.018, 12, 8)), this.mats.skin, this.head);
+    nose.scale.set(0.8, 1, 1.2);
+    nose.position.set(0, -0.012, 0.094);
+    const gEar = this.own(new SphereGeometry(0.022, 10, 8));
+    for (const s of [1, -1]) { const ear = this.part(gEar, this.mats.skin, this.head); ear.scale.set(0.5, 1, 0.8); ear.position.set(s * 0.085, -0.005, 0); }
+    this.scene.add(this.head);
+
+    this.buildChairs();
+  }
+
+  /** Where every joint is, now. `chair`: a chair to sit on, or to hold at the side (x), or none. */
+  draw(j: Joints, chair: { seated: boolean; holdX: number | null }): void {
+    const L = 0, R = 1;
+    this.bone(this.upperArm[L], j.lShoulder, j.lElbow);
+    this.bone(this.forearm[L], j.lElbow, j.lHand);
+    this.bone(this.upperArm[R], j.rShoulder, j.rElbow);
+    this.bone(this.forearm[R], j.rElbow, j.rHand);
+    this.bone(this.thigh[L], j.lHip, j.lKnee);
+    this.bone(this.shin[L], j.lKnee, j.lFoot);
+    this.bone(this.thigh[R], j.rHip, j.rKnee);
+    this.bone(this.shin[R], j.rKnee, j.rFoot);
+    this.shoulder[L].position.copy(v3(j.lShoulder));
+    this.shoulder[R].position.copy(v3(j.rShoulder));
+    this.place(this.hand[L], j.lHand, j.lFingers, j.lPalm, 1);
+    this.place(this.hand[R], j.rHand, j.rFingers, j.rPalm, -1);
+    this.foot(this.shoe[L], j.lFoot, j.lToe);
+    this.foot(this.shoe[R], j.rFoot, j.rToe);
+
+    // The chest faces square to the line between the shoulders; the hips to the line between the hips.
+    const chestYaw = Math.atan2(-(j.lShoulder[2] - j.rShoulder[2]), j.lShoulder[0] - j.rShoulder[0]);
+    const hipYaw = Math.atan2(-(j.lHip[2] - j.rHip[2]), j.lHip[0] - j.rHip[0]);
+    const waist = v3(j.pelvis).add(new Vector3(0, 0.06, 0));
+    this.chest.position.set(waist.x, (j.lShoulder[1] + j.rShoulder[1]) / 2 - 0.42, waist.z);
+    this.chest.rotation.y = chestYaw;
+    this.hips.position.copy(v3(j.pelvis));
+    this.hips.rotation.y = hipYaw;
+
+    this.bone(this.neck, j.neck, [j.neck[0], j.neck[1] + 0.06, j.neck[2]]);
+    this.head.position.set(j.head[0], j.head[1], j.head[2]);
+    this.head.rotation.y = (j.look * Math.PI) / 180;
+
+    this.seat.visible = chair.seated;
+    this.rail.visible = chair.holdX !== null;
+    if (chair.holdX !== null) { this.rail.position.x = chair.holdX; this.rail.rotation.y = chair.holdX > 0 ? 0 : Math.PI; }
+    this.render();
+  }
+
+  /** Turn the view around the figure (degrees from the front, positive towards its left). */
+  setViewYaw(deg: number): void { this.viewYaw = deg; this.aim(); }
+
+  resize(): void {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    // The figure fits, arms out wide or standing tall.
+    const tall = Math.max(2.1, 1.75 / this.camera.aspect);
+    this.camera.fov = 2 * Math.atan(tall / 2 / DISTANCE) * (180 / Math.PI);
+    this.camera.updateProjectionMatrix();
+    this.aim();
+  }
+
+  dispose(): void {
+    for (const o of this.owned) o.dispose();
+    this.renderer.dispose();
+    // Phones allow only a few 3D canvases at once: give this one back now, not whenever the page lets it go.
+    this.renderer.forceContextLoss();
+  }
+
+  private aim(): void {
+    const r = (this.viewYaw * Math.PI) / 180;
+    this.camera.position.set(Math.sin(r) * DISTANCE, 1.45, Math.cos(r) * DISTANCE);
+    this.camera.lookAt(LOOK_AT);
+    this.render();
+  }
+
+  private render(): void { this.renderer.render(this.scene, this.camera); }
+
+  private own<T extends BufferGeometry | Material>(x: T): T { this.owned.push(x); return x; }
+
+  private part(g: BufferGeometry, m: Material, parent: Object3D = this.scene): Mesh {
+    const mesh = new Mesh(g, m);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  /** A limb part from one joint to the next. */
+  private bone(m: Mesh, a: V3, b: V3): void {
+    const from = v3(a), dir = v3(b).sub(from).normalize();
+    m.position.copy(from);
+    m.quaternion.setFromUnitVectors(UP, dir);
+  }
+
+  /** A hand at the wrist: fingers towards `tips`, palm facing `palm`; the thumb on the inside. */
+  private place(g: Group, wrist: V3, tips: V3, palm: V3, side: number): void {
+    const y = v3(tips).sub(v3(wrist)).normalize(), z = v3(palm).normalize();
+    const x = new Vector3().crossVectors(y, z).normalize();
+    // The model is a right hand, thumb on +x; the left hand is its mirror image.
+    g.scale.set(-side, 1, 1);
+    g.position.copy(v3(wrist));
+    g.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, y, z));
+  }
+
+  private foot(m: Mesh, ankle: V3, toe: V3): void {
+    const d = v3(toe).sub(v3(ankle));
+    const flat = new Vector3(d.x, 0, d.z).normalize();
+    m.position.set(ankle[0] + flat.x * 0.045, ankle[1] + 0.022, ankle[2] + flat.z * 0.045);
+    const q = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), d.clone().normalize());
+    m.quaternion.copy(q);
+  }
+
+  /** A chair to sit on (behind), and one beside to hold for the balance moves, its back towards the figure. */
+  private buildChairs(): void {
+    const gLeg = this.own(new BoxGeometry(0.035, 1, 0.035));
+    const gSeat = this.own(new BoxGeometry(0.46, 0.04, 0.42));
+    const gBack = this.own(new BoxGeometry(0.46, 0.22, 0.03));
+    const leg = (parent: Group, x: number, z: number, h: number) => { const m = this.part(gLeg, this.mats.chair, parent); m.scale.y = h; m.position.set(x, h / 2, z); };
+    // Seated: its seat under the figure, its back behind.
+    const s = this.seat;
+    const top = this.part(gSeat, this.mats.chair, s); top.position.set(0, 0.46, -0.04);
+    for (const [x, z] of [[-0.21, 0.15], [0.21, 0.15], [-0.21, -0.23], [0.21, -0.23]]) leg(s, x, z, 0.46);
+    leg(s, -0.21, -0.23, 0.95); leg(s, 0.21, -0.23, 0.95);
+    const back = this.part(gBack, this.mats.chair, s); back.position.set(0, 0.82, -0.23);
+    this.scene.add(s);
+    // To hold: beside the figure, its back the rail to rest a hand on.
+    const r = this.rail;
+    const seat2 = this.part(gSeat, this.mats.chair, r); seat2.rotation.y = Math.PI / 2; seat2.position.set(0.21, 0.46, 0);
+    for (const [x, z] of [[0, -0.21], [0, 0.21], [0.42, -0.21], [0.42, 0.21]]) leg(r, x, z, 0.46);
+    leg(r, 0, -0.21, 0.9); leg(r, 0, 0.21, 0.9);
+    const back2 = this.part(gBack, this.mats.chair, r); back2.rotation.y = Math.PI / 2; back2.position.set(0, 0.8, 0);
+    this.scene.add(r);
+  }
+}
+
+/** Whether this device can draw in 3D. */
+export function canDraw3D(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch { return false; }
+}
+

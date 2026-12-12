@@ -34,7 +34,7 @@ import { clock, poseOf, stepsOf, ui, type Lang, type MovementData, type Routine,
       <div class="mv-cards">
         @for (r of d.routines; track r.id) {
           <article class="mv-card" [attr.lang]="tag()">
-            <app-movement-figure [pose]="r.moves[1]?.pose ?? r.moves[0].pose" [label]="r.name[lang()]" />
+            <app-movement-figure [pose]="r.moves[1]?.pose ?? r.moves[0].pose" [label]="r.name[lang()]" [playing]="!playing()" />
             <div class="mv-body">
               <h3>{{ r.name[lang()] }}</h3>
               <p class="mv-meta">{{ r.seated ? t('seated') : t('standing') }} · {{ t('minutes', { n: r.minutes }) }} · {{ t('moves', { n: r.moves.length }) }}</p>
@@ -70,7 +70,7 @@ import { clock, poseOf, stepsOf, ui, type Lang, type MovementData, type Routine,
           }
         </div>
         <div class="mv-stage">
-          <app-movement-figure [pose]="pose()" [playing]="!paused()" [label]="s.move ? s.move.name[lang()] : r.name[lang()]" (heading)="breathe($event)" />
+          <app-movement-figure [pose]="pose()" [playing]="!paused()" [turnable]="true" [label]="s.move ? s.move.name[lang()] : r.name[lang()]" (heading)="breathe($event)" />
           @if (s.move?.balance) { <span class="mv-chair">🪑 {{ t('chair') }}</span> }
         </div>
         <div class="mv-words">

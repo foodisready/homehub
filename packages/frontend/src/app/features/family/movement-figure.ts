@@ -180,7 +180,11 @@ export interface Joints {
   head: V3; neck: V3; pelvis: V3;
   lShoulder: V3; lElbow: V3; lHand: V3; rShoulder: V3; rElbow: V3; rHand: V3;
   lHip: V3; lKnee: V3; lFoot: V3; rHip: V3; rKnee: V3; rFoot: V3;
-  /** The head's turn, for where the face looks. */
+  /** Fingertips, and the way each palm faces (a unit vector): wrists settle and palms push as in a class. */
+  lFingers: V3; rFingers: V3; lPalm: V3; rPalm: V3;
+  /** Where each foot points: its toe. */
+  lToe: V3; rToe: V3;
+  /** The head's turn, for where the face looks: the waist's, the move's own, and following the leading hand. */
   look: number;
 }
 
@@ -190,12 +194,15 @@ const scale = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a: V3) => Math.sqrt(dot(a, a));
 const norm = (a: V3): V3 => { const l = len(a) || 1; return scale(a, 1 / l); };
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const lerp3 = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const yaw = (v: V3, deg: number): V3 => {
   const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
   return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c];
 };
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const DEG = 180 / Math.PI;
+const HAND = 0.17;
+const FOOT = 0.15;
 
 /**
  * The middle joint of a two-bone limb from `root` to `end` (shoulder to hand, hip to foot), bending towards `pole`.
@@ -227,40 +234,119 @@ export function joints(p: Pose, seatedMove = false): Joints {
   const neck = body([0, SHOULDER[1] + 0.06 + shrug * 0.4, 0]);
   const head = body([0, NECK + HEAD * 0.7, 0.01]);
   const lHandAt = body(p.lh), rHandAt = body(p.rh);
-  // Elbows bend down and out.
-  const lArm = reach(lShoulder, lHandAt, UPPER_ARM, FOREARM, yaw([0.6, -1, -0.2], w));
-  const rArm = reach(rShoulder, rHandAt, UPPER_ARM, FOREARM, yaw([-0.6, -1, -0.2], w));
+  // Elbows sink: they bend down and a little out, as tai chi asks.
+  const lArm = reach(lShoulder, lHandAt, UPPER_ARM, FOREARM, yaw([0.45, -1, -0.15], w));
+  const rArm = reach(rShoulder, rHandAt, UPPER_ARM, FOREARM, yaw([-0.45, -1, -0.15], w));
   const lHip = add(pelvis, yaw(HIP, w * 0.4)), rHip = add(pelvis, yaw(scale(HIP, -1), w * 0.4));
   const [lfDefault, rfDefault] = seatedMove ? FEET_SEATED : FEET_TOGETHER;
-  // Knees bend forward.
-  const lLeg = reach(lHip, p.lf ?? lfDefault, THIGH, SHIN, [0.15, 0, 1]);
-  const rLeg = reach(rHip, p.rf ?? rfDefault, THIGH, SHIN, [-0.15, 0, 1]);
+  const lf = p.lf ?? lfDefault, rf = p.rf ?? rfDefault;
+  // Feet turn out a little; the back foot of a step turns out more, as people stand.
+  const back = 0.15;
+  const lOut = seatedMove ? 6 : lf[2] < rf[2] - back ? 40 : 12;
+  const rOut = seatedMove ? 6 : rf[2] < lf[2] - back ? 40 : 12;
+  const lDir = yaw([0, 0, 1], lOut), rDir = yaw([0, 0, 1], -rOut);
+  // Knees bend the way the toes point.
+  const lLeg = reach(lHip, lf, THIGH, SHIN, add(lDir, [0.1, 0, 0]));
+  const rLeg = reach(rHip, rf, THIGH, SHIN, add(rDir, [-0.1, 0, 0]));
+  const toe = (f: V3, d: V3): V3 => {
+    // On the floor the foot lies flat; lifted, the toes come up a little (a heel leads a kick).
+    const up = f[1] > 0.03 ? 0.04 : 0;
+    return [f[0] + d[0] * FOOT, f[1] > 0.03 ? f[1] + up : 0, f[2] + d[2] * FOOT];
+  };
+  const lHand = hand(lArm.mid, lArm.end, pelvis, w, 1), rHand = hand(rArm.mid, rArm.end, pelvis, w, -1);
   return {
     head, neck, pelvis, lShoulder, lElbow: lArm.mid, lHand: lArm.end, rShoulder, rElbow: rArm.mid, rHand: rArm.end,
-    lHip, lKnee: lLeg.mid, lFoot: lLeg.end, rHip, rKnee: rLeg.mid, rFoot: rLeg.end, look: w + (p.look ?? 0),
+    lHip, lKnee: lLeg.mid, lFoot: lLeg.end, rHip, rKnee: rLeg.mid, rFoot: rLeg.end,
+    lFingers: lHand.fingers, rFingers: rHand.fingers, lPalm: lHand.palm, rPalm: rHand.palm,
+    lToe: toe(lLeg.end, lDir), rToe: toe(rLeg.end, rDir),
+    look: w + (p.look ?? 0) + gaze(p, pelvis[1]),
   };
 }
 
-const ease = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t);
-
-function between(a: Pose, b: Pose, t: number): Pose {
-  const n = (x?: number, y?: number) => lerp(x ?? 0, y ?? 0, t);
-  return {
-    waist: n(a.waist, b.waist), sink: n(a.sink, b.sink), shiftX: n(a.shiftX, b.shiftX), shiftZ: n(a.shiftZ, b.shiftZ),
-    look: n(a.look, b.look), shrug: n(a.shrug, b.shrug),
-    lh: lerp3(a.lh, b.lh, t), rh: lerp3(a.rh, b.rh, t),
-    lf: lerp3(a.lf ?? FEET_TOGETHER[0], b.lf ?? FEET_TOGETHER[0], t), rf: lerp3(a.rf ?? FEET_TOGETHER[1], b.rf ?? FEET_TOGETHER[1], t),
-  };
+/**
+ * The eyes follow the leading hand, as tai chi is taught: the head turns part of the way towards the higher hand when
+ * it's raised in front and clearly higher than the other. Degrees, in the body's frame.
+ */
+function gaze(p: Pose, pelvisY: number): number {
+  const [hi, lo] = p.lh[1] >= p.rh[1] ? [p.lh, p.rh] : [p.rh, p.lh];
+  const lead = clamp01((hi[1] - lo[1]) / 0.25) * clamp01((hi[1] - 0.2) / 0.2) * clamp01((hi[2] - 0.1) / 0.15);
+  if (lead === 0 || pelvisY <= 0) return 0;
+  const toward = Math.max(-40, Math.min(40, Math.atan2(hi[0], Math.max(0.05, hi[2])) * DEG));
+  return toward * 0.55 * lead;
 }
 
-/** The pose `seconds` into a move, easing from key to key and looping. */
+/**
+ * A hand from the elbow and wrist: its fingertips and the way the palm faces. Pushing forward at chest height the
+ * wrist settles, fingers up and palm out; low in front the palm faces down (pressing); otherwise the palm faces in,
+ * fingers carrying on from the forearm; floating up to the shoulders in front, palm down. `side`: 1 for the left hand, -1 for the right.
+ */
+function hand(elbow: V3, wrist: V3, pelvis: V3, w: number, side: number): { fingers: V3; palm: V3 } {
+  const fore = norm(sub(wrist, elbow));
+  // The hand's place in the body's own frame.
+  const rel = yaw(sub(wrist, pelvis), -w);
+  // A push is at chest height; arms floating up to the shoulders in front (起勢) have the palms down, as when pressing.
+  const push = clamp01((rel[2] - 0.3) / 0.15) * clamp01((rel[1] - 0.2) / 0.12) * clamp01((0.48 - rel[1]) / 0.08);
+  const float = clamp01((rel[1] - 0.42) / 0.06) * clamp01((rel[2] - 0.2) / 0.1) * clamp01((0.26 - Math.abs(rel[0])) / 0.04);
+  const press = (1 - push) * Math.max(float, clamp01((rel[2] - 0.15) / 0.1) * clamp01((0.28 - rel[1]) / 0.12));
+  const forward = yaw([0, 0, 1], w), inward = yaw([-side, 0, 0], w);
+  const level = norm([fore[0], 0, fore[2]]);
+  const fingers = norm(add(add(scale(fore, Math.max(0.05, 1 - 0.7 * push - float)), scale([0, 1, 0], 1.1 * push)), scale(level, float)));
+  let palm = norm(add(add(scale(forward, push), scale([0, -1, 0], press)), scale(inward, Math.max(0.05, 1 - push - press))));
+  // Square to the fingers.
+  palm = sub(palm, scale(fingers, dot(palm, fingers)));
+  if (len(palm) < 1e-4) palm = norm(cross(fingers, [0, 1, 0]));
+  return { fingers: add(wrist, scale(fingers, HAND)), palm: norm(palm) };
+}
+
+/**
+ * One value between key b and key c (a before, d after), flowing on through a key rather than stopping at each:
+ * a cubic through the keys whose speed at a key carries on from one side to the other. At a turn (the value goes
+ * back the way it came) or a hold it slows to a stop there, so nothing overshoots: hands and feet go no further
+ * than the poses take them.
+ */
+function flow(a: number, b: number, c: number, d: number, t: number): number {
+  const slope = (prev: number, at: number, next: number) => ((at - prev) * (next - at) <= 0 ? 0 : (next - prev) / 2);
+  let m1 = slope(a, b, c), m2 = slope(b, c, d);
+  // Kept gentle enough not to bulge past the next key.
+  const step = c - b;
+  if (step !== 0) { m1 = Math.max(Math.min(m1 / step, 3), 0) * step; m2 = Math.max(Math.min(m2 / step, 3), 0) * step; }
+  const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * b + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * c + (t3 - t2) * m2;
+}
+
+const feetOf = (p: Pose): [V3, V3] => [p.lf ?? FEET_TOGETHER[0], p.rf ?? FEET_TOGETHER[1]];
+
+function between(a: Pose, b: Pose, c: Pose, d: Pose, t: number): Pose {
+  const n = (k: 'waist' | 'sink' | 'shiftX' | 'shiftZ' | 'look' | 'shrug') => flow(a[k] ?? 0, b[k] ?? 0, c[k] ?? 0, d[k] ?? 0, t);
+  const v = (f: (p: Pose) => V3): V3 => [0, 1, 2].map((i) => flow(f(a)[i], f(b)[i], f(c)[i], f(d)[i], t)) as V3;
+  const pose: Pose = {
+    waist: n('waist'), sink: n('sink'), shiftX: n('shiftX'), shiftZ: n('shiftZ'), look: n('look'), shrug: n('shrug'),
+    lh: v((p) => p.lh), rh: v((p) => p.rh), lf: v((p) => feetOf(p)[0]), rf: v((p) => feetOf(p)[1]),
+  };
+  // A step: the foot lifts as it moves over the floor, and the weight goes onto the other leg first.
+  const [bl, br] = feetOf(b), [cl, cr] = feetOf(c);
+  const moved = (x: V3, y: V3) => (x[1] < 0.03 && y[1] < 0.03 ? Math.hypot(x[0] - y[0], x[2] - y[2]) : 0);
+  const dl = moved(bl, cl), dr = moved(br, cr);
+  const arc = Math.sin(Math.PI * t);
+  if (dl > 0.04 && dl >= dr) {
+    pose.lf = [pose.lf![0], Math.max(pose.lf![1], Math.min(0.07, dl * 0.3) * arc), pose.lf![2]];
+    pose.shiftX = (pose.shiftX ?? 0) - 0.05 * arc;
+  } else if (dr > 0.04) {
+    pose.rf = [pose.rf![0], Math.max(pose.rf![1], Math.min(0.07, dr * 0.3) * arc), pose.rf![2]];
+    pose.shiftX = (pose.shiftX ?? 0) + 0.05 * arc;
+  }
+  return pose;
+}
+
+/** The pose `seconds` into a move, flowing from key to key and looping. */
 export function poseAt(move: Move, seconds: number): Pose {
   const n = move.keys.length;
   if (n === 1) return move.keys[0];
   const each = move.loop / n;
   const at = ((seconds % move.loop) + move.loop) % move.loop;
   const i = Math.floor(at / each);
-  return between(move.keys[i], move.keys[(i + 1) % n], ease((at - i * each) / each));
+  const k = (j: number) => move.keys[(j + n) % n];
+  return between(k(i - 1), k(i), k(i + 1), k(i + 2), (at - i * each) / each);
 }
 
 // ── Seen from the front and a little to the side ──

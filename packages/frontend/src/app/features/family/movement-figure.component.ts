@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { MOVES, headingAt, joints, poseAt, seen, type Joints, type V3 } from './movement-figure';
 
 type Part =
@@ -10,12 +10,19 @@ type Part =
 /**
  * A figure doing one tai chi move or stretch, slowly and over and over (movement-figure.ts). Paused, it holds still.
  * People who ask for less motion (the system setting) see it hold each key pose for a few seconds instead.
+ *
+ * Drawn in 3D (movement-figure-3d.ts, loaded only when a figure is shown), or flat with lines where a device can't
+ * draw 3D. `turnable`: drag to turn it around, such as to follow it from behind as in a class; a double tap turns it
+ * back. It only draws while it's on the screen.
  */
 @Component({
   selector: 'app-movement-figure',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'mv-figure' },
+  host: { class: 'mv-figure', '[class.turnable]': 'turnable() && mode() === "3d"' },
   template: `
+    <canvas #canvas [hidden]="mode() !== '3d'" role="img" [attr.aria-label]="label()"
+      (pointerdown)="grab($event)" (pointermove)="drag($event)" (pointerup)="release($event)" (pointercancel)="release($event)" (dblclick)="faceFront()"></canvas>
+    @if (mode() === '2d') {
     <svg viewBox="-0.85 -1.92 1.7 2.02" role="img" [attr.aria-label]="label()">
       <ellipse class="floor" cx="0" cy="0.02" rx="0.55" ry="0.07" />
       @for (l of chair(); track $index) { <line class="chair" [attr.x1]="l.x1" [attr.y1]="l.y1" [attr.x2]="l.x2" [attr.y2]="l.y2" /> }
@@ -31,12 +38,23 @@ type Part =
         }
       }
     </svg>
+    }
   `,
 })
 export class MovementFigureComponent {
   readonly pose = input.required<string>();
   readonly playing = input(true);
   readonly label = input('');
+  readonly turnable = input(false);
+  /** '3d' once it can be drawn so (and while it's loading), '2d' where it can't. */
+  readonly mode = signal<'3d' | '2d'>('3d');
+  private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
+  private fig: import('./movement-figure-3d').Figure3D | null = null;
+  private onScreen = signal(true);
+  private viewYaw = 0;
+  private dragFrom: { x: number; yaw: number; id: number } | null = null;
+  /** The side the chair to hold is on, kept while both feet are down. */
+  private holdSide = -1;
   /** Each time the figure starts towards a key pose: which one, and how many loops it has done (for the breaths). */
   readonly heading = output<{ key: number; loop: number }>();
   private lastHeading = '';
@@ -106,10 +124,61 @@ export class MovementFigureComponent {
     effect(() => {
       cancelAnimationFrame(this.frame);
       this.last = 0;
-      if (this.playing() && typeof requestAnimationFrame === 'function') this.frame = requestAnimationFrame(tick);
+      if (this.playing() && this.onScreen() && typeof requestAnimationFrame === 'function') this.frame = requestAnimationFrame(tick);
     });
     // A new move starts from its first pose.
     effect(() => { this.pose(); this.t.set(0); this.lastHeading = ''; });
-    inject(DestroyRef).onDestroy(() => cancelAnimationFrame(this.frame));
+    // Drawn in 3D each time the pose changes.
+    effect(() => {
+      const j = this.j(), m = this.move();
+      if (this.mode() !== '3d') return;
+      this.draw3d(j, m);
+    });
+
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    let resize: ResizeObserver | null = null, visible: IntersectionObserver | null = null;
+    afterNextRender(() => {
+      if (typeof IntersectionObserver === 'function') {
+        visible = new IntersectionObserver((e) => this.onScreen.set(e.some((x) => x.isIntersecting)));
+        visible.observe(host);
+      }
+      void import('./movement-figure-3d').then(({ Figure3D, VIEW_YAW, canDraw3D }) => {
+        const c = this.canvas()?.nativeElement;
+        if (!c || !canDraw3D()) { this.mode.set('2d'); return; }
+        this.fig = new Figure3D(c);
+        this.viewYaw = VIEW_YAW;
+        this.fig.resize();
+        if (typeof ResizeObserver === 'function') { resize = new ResizeObserver(() => { this.fig?.resize(); this.draw3d(untracked(this.j), untracked(this.move)); }); resize.observe(c); }
+        this.draw3d(untracked(this.j), untracked(this.move));
+      }).catch(() => this.mode.set('2d'));
+    });
+    inject(DestroyRef).onDestroy(() => { cancelAnimationFrame(this.frame); resize?.disconnect(); visible?.disconnect(); this.fig?.dispose(); this.fig = null; });
+  }
+
+  private draw3d(j: Joints, m: (typeof MOVES)[string]): void {
+    if (!this.fig) return;
+    // The chair to hold is beside the standing leg.
+    if (m.chair) { if (j.lFoot[1] > j.rFoot[1] + 0.03) this.holdSide = -1; else if (j.rFoot[1] > j.lFoot[1] + 0.03) this.holdSide = 1; }
+    try { this.fig.draw(j, { seated: !!m.seated, holdX: m.chair ? this.holdSide * 0.3 : null }); } catch { this.mode.set('2d'); }
+  }
+
+  grab(e: PointerEvent): void {
+    if (!this.turnable() || !this.fig) return;
+    this.dragFrom = { x: e.clientX, yaw: this.viewYaw, id: e.pointerId };
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+  }
+
+  drag(e: PointerEvent): void {
+    if (!this.dragFrom || e.pointerId !== this.dragFrom.id || !this.fig) return;
+    const w = (e.target as Element).clientWidth || 300;
+    this.viewYaw = this.dragFrom.yaw - ((e.clientX - this.dragFrom.x) / w) * 200;
+    this.fig.setViewYaw(this.viewYaw);
+  }
+
+  release(e: PointerEvent): void { if (this.dragFrom?.id === e.pointerId) this.dragFrom = null; }
+
+  faceFront(): void {
+    if (!this.turnable() || !this.fig) return;
+    void import('./movement-figure-3d').then(({ VIEW_YAW }) => { this.viewYaw = VIEW_YAW; this.fig?.setViewYaw(VIEW_YAW); });
   }
 }
