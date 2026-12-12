@@ -164,7 +164,7 @@ function messageOf(after: string, ask = false): string {
     .replace(/^(?:講|讲|說|说|話|话|聽|听)(?:俾佢知|給他聽|给他听|佢知)?[:：,，]?\s*/, '')
     // 話俾大家知食飯喇, 话给Ethan知道: the 知 (道) of "let … know".
     .replace(/^(?:知道|知)[:：,，]?\s*/, '')
-    .replace(/^(?:that|là|rằng)\s+/i, '').trim();
+    .replace(/^(?:that|saying|là|rằng)\s+/i, '').trim();
   if (/^to\s+/i.test(m)) m = `${ask ? 'please ' : ''}${m.replace(/^to\s+/i, '')}`;
   return m.replace(/[\s。.!！]+$/, '').trim();
 }
@@ -198,6 +198,13 @@ function nameBefore(rest: string, next: RegExp): { name: string; after: string }
   return null;
 }
 
+/** Calling everyone to eat, said on its own: a page to everyone with those words. */
+const MEAL_CALL = {
+  en: /^(?:(?:it'?s|it’s|it\s+is)\s+)?(?:dinner|lunch|breakfast|supper)(?:\s*time|\s+is\s+ready|['’]s\s+ready|\s+ready)(?:[,\s]+(?:everyone|everybody|guys|all|y'?all))?$/i,
+  zh: /^(?:大家|全家|各位)?(?:落嚟|落来|下嚟|下来|出嚟|出来|過嚟|过来|快啲|快点|快點)?(?:食飯|食饭|開飯|开饭|吃饭|吃飯)(?:喇|啦|了|囉|咯|嘞|呀|啊|喔)+$/,
+  vi: /^(?:(?:cả\s+nhà|mọi\s+người)\s+)?(?:(?:xuống|ra|vào|đi|về)\s+)?ăn\s+cơm(?:\s+(?:thôi|nào|đi|nha|nhé|ạ))+$|^(?:cơm|bữa\s+tối|bữa\s+trưa)\s+(?:chín|xong|sẵn\s+sàng)\s+rồi$/iu,
+};
+
 /** A page or a reply, if that's what this is. */
 export function readPage(text: string): PageAsk | null {
   const t = text.trim();
@@ -208,10 +215,16 @@ export function readPage(text: string): PageAsk | null {
   if (lang === 'en') {
     const s = t.replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?(?:please\s+|can you\s+|could you\s+)?/i, '')
       // "Tell Google to page Brenden…", "ask Alexa to tell…": said out of habit; HomeHub does the paging (2026-12-03).
-      .replace(/^(?:tell|ask)\s+(?:google|alexa|siri|homehub|hey google)\s+to\s+(?=(?:page|tell|ask|call|announce|broadcast|let)\s)/i, '');
+      .replace(/^(?:tell|ask)\s+(?:google|alexa|siri|homehub|hey google)\s+to\s+(?=(?:page|tell|ask|call|announce|broadcast|let)\s)/i, '')
+      // "Hey Google, broadcast…": Google's own way of saying it, said to a HomeHub speaker out of habit (2026-12-12).
+      .replace(/^(?:google|alexa|siri)[,\s]+(?=(?:page|tell|ask|announce|broadcast|let|send|make)\s)/i, '')
+      // "Send a broadcast that…", "make an announcement:": the same as "broadcast…".
+      .replace(/^(?:send|make|do)\s+(?:a|an)\s+(?:broadcast|announcement)\b[:,]?\s*/i, 'broadcast ');
+    // "Dinner time", "dinner's ready", "it's lunch time": everyone called, as "broadcast dinner time" (2026-12-12).
+    if (MEAL_CALL.en.test(s.replace(/[\s.!]+$/, ''))) return page({ kind: 'everyone' }, messageOf(s));
     let m = /^(?:reply|answer|respond)(?:\s+to\s+(?:them|him|her))?\s*[:,]?\s+(?:with\s+|that\s+)?(.+)$/i.exec(s);
     if (m) return { op: 'reply', message: messageOf(m[1]), lang };
-    m = /^(?:announce|broadcast)\s*[:,]?\s+(.+)$/i.exec(s);
+    m = /^(?:announce|broadcast)(?:\s+(?:a\s+|the\s+)?(?:message|announcement))?\s*[:,]?\s+(.+)$/i.exec(s);
     if (m) {
       const to = /^(?:to|in|on)\s+/i.test(m[1]) ? targetAtStart(m[1].replace(/^(?:to|in|on)\s+/i, '')) : null;
       return to ? page(to.to, messageOf(to.after)) : page({ kind: 'everyone' }, messageOf(m[1]));
@@ -239,8 +252,21 @@ export function readPage(text: string): PageAsk | null {
     const s = t.replace(/^(?:唔該|唔该|請|请|幫我|帮我|麻煩你?|麻烦你?)/, '').replace(/[。！!]+$/, '');
     let m = /^(?:覆|回覆|回复|答|回)(?:返|佢|他|她|吓|一下)?(?:話|话|说|說)?[:：，,\s]*(.+)$/.exec(s);
     if (m && m[1].length >= 2) return { op: 'reply', message: messageOf(m[1]), lang };
+    // 食飯喇, 開飯啦, 大家落嚟食飯喇, 吃饭了: everyone called (2026-12-12). Not 食飯未 or 吃饭了吗: those are asking.
+    if (MEAL_CALL.zh.test(s)) return page({ kind: 'everyone' }, messageOf(s));
     m = /^(?:廣播|广播)[:：，,\s]*(.+)$/.exec(s);
-    if (m) return page({ kind: 'everyone' }, messageOf(m[1]));
+    if (m) {
+      // 廣播去廚房食飯喇, 广播给Ethan…: one room or one person; otherwise everyone hears all of it.
+      const one = /^(?:去|到|俾|畀|給|给|向)(.+)$/.exec(m[1]);
+      const to = one ? targetAtStart(one[1]) : null;
+      return to && to.after.trim() ? page(to.to, messageOf(to.after)) : page({ kind: 'everyone' }, messageOf(m[1]));
+    }
+    // 喺廚房廣播食飯喇, 在客厅广播…: broadcast in one room.
+    m = /^(?:喺|在)(.+?)(?:廣播|广播)[:：，,\s]*(.+)$/.exec(s);
+    if (m) {
+      const to = targetAtStart(m[1]);
+      if (to && to.to.kind === 'room' && !to.after.trim()) return page(to.to, messageOf(m[2]));
+    }
     m = /^(?:同|跟|對|对|和|話俾|话给|告訴|告诉|通知)(.+)$/.exec(s);
     if (m) {
       const to = targetAtStart(m[1]);
@@ -266,7 +292,9 @@ export function readPage(text: string): PageAsk | null {
   const s = t.replace(/^(?:làm ơn|hãy)\s+/i, '').replace(/[.!]+$/, '');
   let m = /^(?:trả lời|nhắn lại)\s*[:,]?\s+(?:là\s+)?(.+)$/i.exec(s);
   if (m) return { op: 'reply', message: messageOf(m[1]), lang };
-  m = /^(?:thông báo|báo)\s+(?:cho\s+)?(.+)$/i.exec(s);
+  // "Ăn cơm thôi", "cả nhà xuống ăn cơm nào", "cơm chín rồi": everyone called (2026-12-12). Not "ăn cơm chưa": asking.
+  if (MEAL_CALL.vi.test(s)) return page({ kind: 'everyone' }, messageOf(s));
+  m = /^(?:thông báo|báo|phát thanh|phát loa|loan báo)\s+(?:cho\s+)?(.+)$/i.exec(s);
   if (m) { const to = targetAtStart(m[1]); return to ? page(to.to, messageOf(to.after)) : page({ kind: 'everyone' }, messageOf(m[1])); }
   m = /^(?:nói với|nhắn|gọi)\s+(.+)$/i.exec(s);
   if (m) { const to = targetAtStart(m[1]); return to ? page(to.to, messageOf(to.after)) : null; }
