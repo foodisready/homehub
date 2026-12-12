@@ -209,6 +209,11 @@ class Speech:
     def __init__(self, server: ReplyServer, cache: ReplyCache, voices: dict) -> None:
         self.server, self.cache, self.voices = server, cache, voices
         self.lengths: dict[str, float] = {}   # served URL -> seconds it plays, the last few
+        # The same words asked for by several speakers at once (a page to everyone): made once, by the first; the
+        # others wait for it and play the kept copy. 2026-12-12: a Cantonese page was made 6 times over, one after
+        # another, and the last speakers' requests ran out of time.
+        self._making: dict[tuple[str, str], threading.Lock] = {}
+        self._making_lock = threading.Lock()
 
     def voice(self, lang: str):
         return self.voices.get(lang, self.voices['en'])
@@ -258,16 +263,24 @@ class Speech:
         voice = self.voice(lang)
         paced = paced and getattr(voice, 'can_pace', False)
         key = f'{text}\n[paced]' if paced else text
-        kept = self.cache.find(key, lang, voice)
-        copied = self.server.copy_in(kept) if kept else None
-        if copied:
-            return self._served(*copied, host, flac, chime)
-        path, name = self.server.new_file()
-        if paced:
-            voice.say(text, path, paced=True)
-        else:
-            voice.say(text, path)
-        self.cache.keep_copy(path, key, lang, voice)
+        with self._making_lock:
+            making = self._making.setdefault((lang, key), threading.Lock())
+        try:
+            with making:
+                kept = self.cache.find(key, lang, voice)
+                copied = self.server.copy_in(kept) if kept else None
+                if copied:
+                    return self._served(*copied, host, flac, chime)
+                path, name = self.server.new_file()
+                if paced:
+                    voice.say(text, path, paced=True)
+                else:
+                    voice.say(text, path)
+                self.cache.keep_copy(path, key, lang, voice)
+        finally:
+            with self._making_lock:
+                if not making.locked():
+                    self._making.pop((lang, key), None)
         return self._served(path, name, host, flac, chime)
 
 

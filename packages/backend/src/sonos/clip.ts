@@ -24,6 +24,9 @@ const bridgeUrl = () => (process.env.VOICE_RECORDING_URL ?? 'http://127.0.0.1:39
 
 export class SpeechError extends Error {}
 
+/** How long the voice bridge is given to make the words into speech. */
+const SPEECH_WAIT_MS = 60_000;
+
 /** The words as speech the speaker at `host` can play: its URL and length. */
 export async function speechFor(text: string, lang: string, host: string, chime = announcementChime()): Promise<{ url: string; seconds: number }> {
   let r: Response;
@@ -33,9 +36,12 @@ export async function speechFor(text: string, lang: string, host: string, chime 
       headers: { 'X-Internal-Key': process.env.INTERNAL_API_KEY ?? '', 'Content-Type': 'application/json' },
       // The chime chosen in Settings, before the words, as on the voice speakers.
       body: JSON.stringify({ text, lang, host, ...(chime ? { chime } : {}) }),
-      signal: AbortSignal.timeout(30_000),
+      // A Cantonese page, said at a person's pace, takes the bridge 15 s or more to make on a Pi; 30 s wasn't
+      // always enough when several speakers asked at once (2026-12-12).
+      signal: AbortSignal.timeout(SPEECH_WAIT_MS),
     });
-  } catch {
+  } catch (err) {
+    if ((err as Error)?.name === 'TimeoutError') throw new SpeechError('making the words into speech took too long');
     throw new SpeechError('voice control isn’t running, so HomeHub can’t speak on the Sonos speakers');
   }
   const body = await r.json().catch(() => ({})) as { url?: unknown; seconds?: unknown };

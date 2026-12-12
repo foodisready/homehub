@@ -1700,6 +1700,23 @@ class ReplyCacheTest(unittest.TestCase):
         speak('Dinner is ready.', '127.0.0.1', paced=True)
         self.assertEqual(en.said, ['Dinner is ready.'], 'a voice that can’t pace says it as usual')
 
+    def test_the_same_words_asked_for_at_once_are_made_once(self):
+        class SlowVoice(CountingVoice):
+            def say(self, text, path):
+                time.sleep(0.2)
+                super().say(text, path)
+        yue = SlowVoice()
+        speak = self.speak_fn({'en': CountingVoice(), 'yue': yue})
+        urls: list[str] = []
+        threads = [threading.Thread(target=lambda: urls.append(speak('食飯喇。', '127.0.0.1', 'yue'))) for _ in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(yue.said, ['食飯喇。'], 'made once for six speakers')
+        self.assertEqual(len(set(urls)), 6, 'each speaker gets its own file')
+        self.assertEqual(speak._making, {}, 'nothing left waiting')
+
     def test_a_reply_said_before_is_reused(self):
         en, yue = CountingVoice(), CountingVoice()
         speak = self.speak_fn({'en': en, 'yue': yue})
