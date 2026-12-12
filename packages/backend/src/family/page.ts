@@ -90,7 +90,9 @@ export function targetAtStart(rest: string): { to: PageTarget; after: string } |
   const room = roomAtStart(raw);
   // An account's own name wins over a room, as before; a nickname never does (a room's page stays the room's). A
   // longer room that starts with the name is the room: "Ethan's room" (a speaker's name), not Ethan.
-  const longerRoom = !!room && best !== null && clean(room.said).length > best.n.length;
+  // Only when what follows the name is a room word: a speaker calling itself "Ethan to come down" isn't a room.
+  const longerRoom = !!room && best !== null && clean(room.said).startsWith(best.n)
+    && /^(?:'?s\s*)?(?:room|bedroom|bed room|office|study|bathroom|nursery)$/.test(clean(room.said).slice(best.n.length).trim());
   if (best && !nick && !longerRoom) return { to: { kind: 'person', id: best.id, name: best.name }, after: cut(best.n.length) };
   if (room) return { to: { kind: 'room', said: room.said }, after: room.after };
   // Called by a nickname (卓羲): said back that way, not by the account's name.

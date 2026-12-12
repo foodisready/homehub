@@ -46,15 +46,20 @@ export function castFrom(records: Record[], now = Date.now()): (CastSpeaker & { 
 
 /** Most Google speakers remembered: a device answering for hundreds isn't a home's speakers. */
 const MOST = 40;
+const NEW_PER_ANSWER = 10;
 
 /**
  * Remembers what was heard (for tests, too): only a speaker on the home network itself, on Cast's port, as any
  * device on the network can answer a multicast question (the security review of 2026-12-12).
  */
-export function noteCast(list: (CastSpeaker & { seen: number })[], nets: LocalNetwork[] = localNetworks()): void {
+export function noteCast(list: (CastSpeaker & { seen: number })[], nets: LocalNetwork[] = localNetworks(), now = Date.now()): void {
+  // Speakers gone a while don't hold places; one answer adds at most a few new ones.
+  for (const [id, s] of found) if (now - s.seen >= GONE_AFTER_MS) found.delete(id);
+  let added = 0;
   for (const s of list) {
     if (s.port !== 8009 || !/^\d{1,3}(\.\d{1,3}){3}$/.test(s.host) || inNetworks(s.host, nets) !== true) continue;
-    if (!found.has(s.id) && found.size >= MOST) continue;
+    if (!found.has(s.id) && (found.size >= MOST || added >= NEW_PER_ANSWER)) continue;
+    if (!found.has(s.id)) added++;
     found.set(s.id, s);
   }
 }

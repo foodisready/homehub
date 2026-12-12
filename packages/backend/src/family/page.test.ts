@@ -150,6 +150,7 @@ describe('The intercom', () => {
     noteCast([
       { id: 'g1', name: 'Ethan’s Room speaker', model: 'Google Home Mini', host: '127.0.0.2', port: 8009, seen: Date.now() },
       { id: 'g2', name: 'Ethan', model: 'Google Home Mini', host: '127.0.0.3', port: 8009, seen: Date.now() },
+      { id: 'g3', name: 'Ethan to come down', model: 'Google Home Mini', host: '127.0.0.4', port: 8009, seen: Date.now() },
     ], home);
     try {
       assert.equal((readPage("tell Ethan's room dinner is ready") as { to: { kind: string } }).to.kind, 'room');
