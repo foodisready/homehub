@@ -340,10 +340,13 @@ function sayOnGoogle(speakers: CastSpeaker[], text: string, lang: Lang): void {
   }
 }
 
-/** The Google speakers to page, and those playing something, left alone (Cast can't put their music back). */
+/**
+ * The Google speakers to page, and those playing something, left alone (Cast can't put their music back). One
+ * that didn't answer the quick check is still tried: it checks again before it speaks.
+ */
 async function googleFor(list: CastSpeaker[]): Promise<{ say: CastSpeaker[]; busy: CastSpeaker[] }> {
   const busy = await Promise.all(list.map((s) => castBusy(s.host, s.port)));
-  return { say: list.filter((_, i) => busy[i] === false), busy: list.filter((_, i) => busy[i] === true) };
+  return { say: list.filter((_, i) => busy[i] !== true), busy: list.filter((_, i) => busy[i] === true) };
 }
 
 function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | null, google: CastSpeaker[] = []): string[] {

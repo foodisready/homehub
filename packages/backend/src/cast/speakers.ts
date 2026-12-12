@@ -13,7 +13,10 @@ import { inNetworks, localNetworks, type LocalNetwork } from '../cameras/picture
 
 export interface CastSpeaker { id: string; name: string; model: string; host: string; port: number }
 
-const ASK_EVERY_MS = 5 * 60_000;
+/** Asked this often: an older Google Home can miss a question (2026-12-12, Master Bedroom missed two after a restart). */
+const ASK_EVERY_MS = 60_000;
+/** The speakers found, kept so they're known straight after a restart, before they've answered again. */
+const KNOWN_KEY = 'cast_known';
 /** Not heard from in this long: switched off or gone. */
 const GONE_AFTER_MS = 30 * 60_000;
 const SKIP_KEY = 'cast_page_skip';
@@ -60,8 +63,32 @@ export function noteCast(list: (CastSpeaker & { seen: number })[], nets: LocalNe
     if (s.port !== 8009 || !/^\d{1,3}(\.\d{1,3}){3}$/.test(s.host) || inNetworks(s.host, nets) !== true) continue;
     if (!found.has(s.id) && (found.size >= MOST || added >= NEW_PER_ANSWER)) continue;
     if (!found.has(s.id)) added++;
+    const was = found.get(s.id);
     found.set(s.id, s);
+    if (!was || was.host !== s.host || was.name !== s.name) changed = true;
   }
+  if (changed) saveKnown();
+}
+
+let changed = false;
+
+/** Keeps the speakers found (not when they were seen), to know them after a restart. */
+function saveKnown(): void {
+  changed = false;
+  try {
+    const list = [...found.values()].map(({ id, name, model, host, port }) => ({ id, name, model, host, port }));
+    getDb().prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(KNOWN_KEY, JSON.stringify(list));
+  } catch { /* next time */ }
+}
+
+/** The speakers kept from before, as if just heard, checked again as anything heard is. */
+export function loadKnown(nets: LocalNetwork[] = localNetworks(), now = Date.now()): void {
+  const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(KNOWN_KEY) as { value: string } | undefined;
+  let list: unknown = [];
+  try { list = row ? JSON.parse(row.value) : []; } catch { return; }
+  if (!Array.isArray(list)) return;
+  noteCast(list.filter((s): s is CastSpeaker => !!s && typeof s.id === 'string' && typeof s.name === 'string' && typeof s.host === 'string')
+    .map((s) => ({ id: s.id, name: s.name, model: String(s.model ?? ''), host: s.host, port: Number(s.port) || 8009, seen: now })), nets, now);
 }
 
 export function forgetCastForTests(): void { found.clear(); }
@@ -70,6 +97,7 @@ export function forgetCastForTests(): void { found.clear(); }
 export function startCastDiscovery(): void {
   if (started) return;
   started = true;
+  try { loadKnown(); } catch { /* none kept */ }
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const mdns = require('multicast-dns')();
   mdns.on('response', (res: { answers: Record[]; additionals: Record[] }) => {

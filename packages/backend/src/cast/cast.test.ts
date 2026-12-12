@@ -136,4 +136,14 @@ describe('Google speakers for pages', () => {
     assert.equal(spk.castSpeakers().find((s) => s.id === 'bbb')?.usedForPages, false);
     spk.setCastSkipped('bbb', false);
   });
+
+  it('knows the speakers found before straight after a restart', () => {
+    const home = [{ address: '192.168.86.10', netmask: '255.255.255.0' }] as never;
+    spk.noteCast([{ id: 'mmm', name: 'Master Bedroom', model: 'Google Home', host: '192.168.86.35', port: 8009, seen: Date.now() }], home);
+    spk.forgetCastForTests();
+    assert.deepEqual(spk.castSpeakers(), []);
+    spk.loadKnown(home);
+    assert.deepEqual(spk.castSpeakers().map((s) => s.name), ['Master Bedroom']);
+    spk.loadKnown([{ address: '10.0.0.1', netmask: '255.255.255.0' }] as never);
+  });
 });
