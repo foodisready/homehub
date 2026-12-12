@@ -93,8 +93,8 @@ export class LockService {
       // In use: keep "last seen" fresh, so an app closed without notice is timed from about now.
       if (document.visibilityState === 'visible' && !this._locked()) this.seen();
       if (!s.auto || s.away || !this.pinSet() || this._locked() || !this.auth.isLoggedIn()) return;
-      // Cooking from a recipe, or a timer going (core/awake.ts): not locked by itself, hands busy.
-      if (awakeHeld()) { this.lastTouch = Date.now(); return; }
+      // A wall tablet cooked from (core/awake.ts): not locked by itself while hands are busy, up to an hour untouched.
+      if (awakeHeld()) return;
       if (Date.now() - this.lastTouch >= s.idleMinutes * 60_000) this.lockNow();
     }, 10_000);
   }

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { awakeHeld } from '../../core/awake';
+import { awakeHeld, awakeHolders } from '../../core/awake';
 import { FormsModule } from '@angular/forms';
 import { LockService } from '../../core/lock/lock.service';
 import { AppUpdateService } from '../../core/services/app-update.service';
@@ -427,7 +427,7 @@ export class WallFrameComponent implements OnInit, OnDestroy {
     const n = this.night();
     // Not while someone's asking HomeHub something: the panel closes itself after 2 minutes alone.
     // Nor while someone's cooking from a recipe or a timer is going (core/awake.ts).
-    if (!n.on || this.now() < this.awakeUntil() || this.menu() || this.chatOpen() || awakeHeld()) return false;
+    if (!n.on || this.now() < this.awakeUntil() || this.menu() || this.chatOpen() || (awakeHolders() && awakeHeld(this.now()))) return false;
     const m = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
     const [from, to, at] = [m(n.from), m(n.to), this.minuteOfDay()];
     return from <= to ? at >= from && at < to : at >= from || at < to;

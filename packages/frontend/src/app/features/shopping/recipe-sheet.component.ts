@@ -28,6 +28,8 @@ const LANG_KEY = 'hh.recipe.lang';
 const CLOSE_MS = 380;
 const DRAG_CLOSE_PX = 90;
 const SWIPE_PX = 60;
+/** A timer that's rung stays on screen this long, then goes. */
+const RUNG_KEPT_MS = 5 * 60_000;
 
 const stored = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
 const store = (k: string, v: string): void => { try { localStorage.setItem(k, v); } catch { /* this visit only */ } };
@@ -417,12 +419,15 @@ export class RecipeSheetComponent implements OnDestroy {
   private onTick(): void {
     const now = Date.now();
     this.now.set(now);
+    // Rung and left: cleared after a few minutes, so it doesn't keep a wall tablet awake (core/awake.ts).
+    const stale = Object.entries(this.timers()).filter(([, t]) => t.rang && now - t.end > RUNG_KEPT_MS);
+    if (stale.length) this.timers.update((all) => { const n = { ...all }; for (const [k] of stale) delete n[k]; return n; });
     const due = Object.entries(this.timers()).filter(([, t]) => !t.rang && t.end <= now);
     if (due.length) {
       this.timers.update((all) => { const n = { ...all }; for (const [k] of due) n[k] = { ...n[k], rang: true }; return n; });
       this.ring();
     }
-    if (!Object.values(this.timers()).some((t) => !t.rang)) this.stopTick();
+    if (!Object.keys(this.timers()).length) this.stopTick();
   }
 
   /** On this phone only: a buzz and three short beeps. */
