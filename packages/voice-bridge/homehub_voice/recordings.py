@@ -276,7 +276,8 @@ class RecordingServer:
                     return self._send(400, {'error': f'chime: one of {", ".join(CHIMES)}', 'code': 'VALIDATION_ERROR'})
                 t0 = time.monotonic()
                 try:
-                    made = speak(text.strip(), target, lang, **({'chime': chime} if chime else {}))
+                    # Always an announcement (a page or reminder on a Sonos or Google speaker): said at a person's pace.
+                    made = speak(text.strip(), target, lang, **({'chime': chime} if chime else {}), paced=True)
                 except Exception:
                     log.exception('speech for %s couldn\'t be made', target)
                     return self._send(500, {'error': 'The speech couldn\'t be made', 'code': 'FAILED'})

@@ -483,10 +483,10 @@ class SpeakerLink:
                 '%s #%d: %s finished late, with %r', self.who, n, what, f.exception()))
             raise Stuck(f'{what} took over {STUCK_S:.0f}s') from None
 
-    def _speak(self, text: str, lang: str, chime: str | None = None) -> Callable[[], str]:
-        """Makes the reply, in a format this speaker plays; an announcement's with its chime first."""
+    def _speak(self, text: str, lang: str, chime: str | None = None, paced: bool = False) -> Callable[[], str]:
+        """Makes the reply, in a format this speaker plays; an announcement's with its chime first, and paced."""
         return functools.partial(self.speak, text, self.speaker.host, lang, **({'flac': True} if self.flac else {}),
-                                 **({'chime': chime} if chime else {}))
+                                 **({'chime': chime} if chime else {}), **({'paced': True} if paced else {}))
 
     async def announce(self, text: str, lang: str, ask: int | None = None, chime: str | None = None) -> bool:
         """Says something nobody asked for, such as a reminder. A command being answered finishes first.
@@ -500,7 +500,7 @@ class SpeakerLink:
             await asyncio.sleep(0.5)
             waited += 0.5
         loop = asyncio.get_running_loop()
-        url = await loop.run_in_executor(None, self._speak(text, lang, chime))
+        url = await loop.run_in_executor(None, self._speak(text, lang, chime, paced=True))
         self.said = (text, time.monotonic())   # heard back, it isn't a command
         self.said_until = time.monotonic() + ANNOUNCE_TIMEOUT_S
         from .ask import PREFIX

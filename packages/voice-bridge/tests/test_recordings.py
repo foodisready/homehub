@@ -124,7 +124,7 @@ class ServerTest(unittest.TestCase):
         spoken: list[tuple[str, str, str]] = []
         cls.spoken = spoken
 
-        def speak(text: str, host: str, lang: str = 'en', chime: str | None = None) -> str:
+        def speak(text: str, host: str, lang: str = 'en', chime: str | None = None, paced: bool = False) -> str:
             spoken.append((text, host, lang) if chime is None else (text, host, lang, chime))
             return f'http://10.0.0.2:39500/{len(spoken)}.wav'
         speak.seconds = lambda url: 2.5   # type: ignore[attr-defined]

@@ -852,7 +852,7 @@ Page a room, a family member or everyone, from Chat, Siri or a voice speaker, in
 
 In Cantonese, 廣播 isn't needed: 同…講, 叫…, 通知… and 話俾…知 work for a room, a person or everyone.
 
-It's said in the language you used, starting with who sent it when HomeHub knows: "Jeff says: dinner is ready", "Ethan，Jeff話：落嚟食飯". Chat answers with where it went, such as **Paging Kitchen & Patio Sonos and HomeHub Voice**, and tags it **Paged: …**. In Cantonese, Mandarin or Vietnamese, the speakers are named by their rooms in that language (通知緊廚房、主人房…), else by a nickname in it; a voice speaker still called by its factory name is 語音喇叭.
+It's said in the language you used, starting with who sent it when HomeHub knows: "Jeff says: dinner is ready", "Ethan，Jeff話：落嚟食飯". Chat answers with where it went, such as **Paging Kitchen & Patio Sonos and HomeHub Voice**, and tags it **Paged: …**. In Cantonese, Mandarin or Vietnamese, the speakers are named by their rooms in that language (通知緊廚房、主人房…), else by a nickname in it; a voice speaker still called by its factory name is 語音喇叭. In Cantonese, a page is said a little slower, with a pause after each comma and colon, so it's easy to follow; answers to commands stay quick.
 
 It starts with the chime chosen in **Settings → Voice control** (see [Voice control](#voice-control)). A Sonos speaker that was playing pauses for the message, then carries on: the same song at the same place, or the same station, at the same volume. One that was quiet is turned up to 30 for the message, then put back. Speakers grouped together all say it. Saying it on a Sonos needs voice control on (**Settings → Voice control**), since the voice bridge makes the speech; a voice speaker needs it too.
 

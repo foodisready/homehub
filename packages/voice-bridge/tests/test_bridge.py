@@ -470,7 +470,7 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
     async def connected_link(self, answer_fn, speak=None):
         from homehub_voice import speakers
 
-        speak = speak or (lambda text, host, lang='en': f'http://me/{len(text)}.wav')
+        speak = speak or (lambda text, host, lang='en', **kw: f'http://me/{len(text)}.wav')
         link = speakers.SpeakerLink(cfg.Speaker('10.0.0.5'), answer_fn, speak, listed=True)
         with mock.patch.object(speakers.api, 'APIClient', FakeClient):
             link.start()
@@ -530,7 +530,8 @@ class SpeakerLinkTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.say(c, 1, 'Okay Nabu'))['VOICE_ASSISTANT_TTS_END'], {'url': 'http://me/reply.flac'})
         self.assertTrue(await link.announce('Time for your pills.', 'en'))
         self.assertEqual(c.events[-1][1]['url'], 'http://me/reply.flac')
-        self.assertEqual(asked, [{'flac': True}, {'flac': True}])
+        # The answer as it comes; the announcement at a person's pace (said so by a voice that can).
+        self.assertEqual(asked, [{'flac': True}, {'flac': True, 'paced': True}])
         link.task.cancel()
 
     async def test_a_speaker_that_doesnt_list_formats_gets_wav(self):
@@ -1685,6 +1686,20 @@ class ReplyCacheTest(unittest.TestCase):
         self.assertGreater(speak.seconds(chimed), speak.seconds(plain) + 0.5)
         self.assertGreater(len(self.served(chimed)), len(self.served(plain)))
 
+    def test_a_cantonese_announcement_is_paced_and_kept_apart_from_the_same_words_as_an_answer(self):
+        class PacingVoice(CountingVoice):
+            can_pace = True
+            def say(self, text, path, paced=False):
+                super().say(('paced:' if paced else '') + text, path)
+        yue, en = PacingVoice(), CountingVoice()
+        speak = self.speak_fn({'en': en, 'yue': yue})
+        speak('卓羲，爸爸話：落嚟食飯喇。', '127.0.0.1', 'yue', paced=True)
+        speak('卓羲，爸爸話：落嚟食飯喇。', '127.0.0.1', 'yue', paced=True)
+        speak('卓羲，爸爸話：落嚟食飯喇。', '127.0.0.1', 'yue')
+        self.assertEqual(yue.said, ['paced:卓羲，爸爸話：落嚟食飯喇。', '卓羲，爸爸話：落嚟食飯喇。'], 'each made once')
+        speak('Dinner is ready.', '127.0.0.1', paced=True)
+        self.assertEqual(en.said, ['Dinner is ready.'], 'a voice that can’t pace says it as usual')
+
     def test_a_reply_said_before_is_reused(self):
         en, yue = CountingVoice(), CountingVoice()
         speak = self.speak_fn({'en': en, 'yue': yue})
@@ -2051,3 +2066,17 @@ class RestOfReplyTest(unittest.TestCase):
             await link._until_quiet(time.monotonic() + 0.2, longest=5.0)
             return time.monotonic() - t
         self.assertLess(asyncio.run(go()), 0.5)
+
+
+class CantoneseWordsTest(unittest.TestCase):
+    """What the Cantonese voice is given: 話 kept for "says" (waa6), not simplified to 话 (waa2, as in 電話)."""
+    def test_says_is_waa6_but_the_noun_isnt_touched(self):
+        from homehub_voice.speech import SAYS, CLAUSE
+        fix = lambda t: SAYS.sub('話', t)
+        self.assertEqual(fix('卓羲，爸爸话：落来食饭啦'), '卓羲，爸爸話：落来食饭啦')
+        self.assertEqual(fix('佢话，好啦'), '佢話，好啦')
+        self.assertEqual(fix('冇人听电话，'), '冇人听电话，', '電話 is a phone')
+        self.assertEqual(fix('讲广东话：'), '讲广东话：')
+        self.assertEqual(fix('话你知'), '话你知', 'only before a colon or comma')
+        self.assertEqual([p for p in CLAUSE.findall('卓羲，爸爸話：落嚟食飯喇，今晚有魚。') if p.strip()],
+                         ['卓羲，', '爸爸話：', '落嚟食飯喇，', '今晚有魚。'])

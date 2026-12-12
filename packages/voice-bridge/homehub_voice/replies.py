@@ -101,7 +101,7 @@ class ReplyCache:
         f = getattr(voice, 'model_file', None)
         try:
             st = Path(f).stat()
-            return f'{Path(f).name}:{st.st_size}:{int(st.st_mtime)}'
+            return f'{Path(f).name}:{st.st_size}:{int(st.st_mtime)}' + (f':{v}' if (v := getattr(voice, 'version', '')) else '')
         except (TypeError, OSError):
             return type(voice).__name__
 
@@ -250,16 +250,24 @@ class Speech:
         self.lengths[url] = length
         return url
 
-    def __call__(self, text: str, host: str, lang: str = 'en', flac: bool = False, chime: str | None = None) -> str:
-        """chime: an announcement's (chimes.CHIMES), played before the words. Kept replies are the words alone."""
+    def __call__(self, text: str, host: str, lang: str = 'en', flac: bool = False, chime: str | None = None,
+                 paced: bool = False) -> str:
+        """chime: an announcement's (chimes.CHIMES), played before the words. Kept replies are the words alone.
+        paced: an announcement, said at a person's pace by a voice that can (the Cantonese one), kept apart from
+        the same words said as an answer."""
         voice = self.voice(lang)
-        kept = self.cache.find(text, lang, voice)
+        paced = paced and getattr(voice, 'can_pace', False)
+        key = f'{text}\n[paced]' if paced else text
+        kept = self.cache.find(key, lang, voice)
         copied = self.server.copy_in(kept) if kept else None
         if copied:
             return self._served(*copied, host, flac, chime)
         path, name = self.server.new_file()
-        voice.say(text, path)
-        self.cache.keep_copy(path, text, lang, voice)
+        if paced:
+            voice.say(text, path, paced=True)
+        else:
+            voice.say(text, path)
+        self.cache.keep_copy(path, key, lang, voice)
         return self._served(path, name, host, flac, chime)
 
 

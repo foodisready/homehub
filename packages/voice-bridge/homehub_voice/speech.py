@@ -2,6 +2,7 @@
 to speech (Piper, for English, Vietnamese and Mandarin; VITS for Cantonese)."""
 from __future__ import annotations
 
+import re
 import threading
 import wave
 from pathlib import Path
@@ -153,12 +154,43 @@ class CantoneseVoice:
         self.model_file = model
         self.lock = threading.Lock()
 
-    def say(self, text: str, path: Path) -> None:
+    # Kept replies made before 話 was said right aren't played again (replies.ReplyCache.voice_id).
+    version = 'says-waa6'
+    # Announcements (pages, reminders, check-ins) can be said at a person's pace: see say().
+    can_pace = True
+
+    def words(self, text: str) -> str:
+        """The text as the voice's dictionary says it best: simplified, except 話 for "says" ("爸爸話：", "佢話，"),
+        which simplified becomes 话, read waa2 as in 電話 (the dictionary's 話 is waa6). 2026-12-12: "爸爸話" unclear."""
+        return SAYS.sub('話', self.simplify(text))
+
+    def say(self, text: str, path: Path, paced: bool = False) -> None:
+        """paced: an announcement, said slower (0.8) with a breath after each comma and a longer one after a colon or
+        full stop, as a person would; all at once it came out rushed (2026-12-12, chosen over three others by ear).
+        Answers to commands aren't: they're short, and wanted quickly."""
+        parts = [p for p in CLAUSE.findall(text) if p.strip()] if paced else [text]
+        out: list[np.ndarray] = []
+        rate = 0
         with self.lock:
-            sound = self.tts.generate(self.simplify(text), sid=0, speed=1.0)
-        pcm = (louder(np.asarray(sound.samples, dtype=np.float32)) * 32767).astype(np.int16)
+            for part in parts:
+                sound = self.tts.generate(self.words(part.strip()), sid=0, speed=PACED_SPEED if paced else 1.0)
+                rate = sound.sample_rate
+                out.append(np.asarray(sound.samples, dtype=np.float32))
+                if paced and part is not parts[-1]:
+                    gap = SHORT_GAP_S if part.rstrip()[-1:] in '，,、' else LONG_GAP_S
+                    out.append(np.zeros(int(rate * gap), dtype=np.float32))
+        pcm = (louder(np.concatenate(out) if out else np.zeros(1, dtype=np.float32)) * 32767).astype(np.int16)
         with wave.open(str(path), 'wb') as w:
             w.setnchannels(1)
             w.setsampwidth(2)
-            w.setframerate(sound.sample_rate)
+            w.setframerate(rate or 16000)
             w.writeframes(pcm.tobytes())
+
+
+# 话 as "says": before a colon or comma, not in a word where it's a noun (電話, 說話, 廣東話, 笑話…).
+SAYS = re.compile(r'(?<![电說说讲講对對笑废廢通东東白会會俗神情童佳])话(?=\s*[：:，,])')
+# A clause and the punctuation ending it, for an announcement said at a person's pace.
+CLAUSE = re.compile(r'[^，,、：:；;。！!？?]+[，,、：:；;。！!？?]*')
+PACED_SPEED = 0.8
+SHORT_GAP_S = 0.22
+LONG_GAP_S = 0.4
