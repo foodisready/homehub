@@ -13,6 +13,7 @@ import { CamerasCardComponent } from './cameras-card.component';
 import { MusicCardComponent } from './music-card.component';
 import { KitchenCardComponent } from '../shopping/kitchen-card.component';
 import { DinnerIdeasComponent } from '../shopping/dinner-ideas.component';
+import { MovementComponent } from '../family/movement.component';
 import { AlarmCardComponent } from './alarm-card.component';
 import { OpeningsComponent } from './openings.component';
 import { AwayComponent } from './away.component';
@@ -68,7 +69,7 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [DeviceRowComponent, RoomsViewComponent, FloorMapComponent, DeviceFilterComponent, SystemStatusComponent, HomeSetupNoticeComponent, CamerasCardComponent, MusicCardComponent, AlarmCardComponent, OpeningsComponent, AwayComponent, DecimalPipe, NgTemplateOutlet, WallFrameComponent, RouterLink, KitchenCardComponent, DinnerIdeasComponent],
+  imports: [DeviceRowComponent, RoomsViewComponent, FloorMapComponent, DeviceFilterComponent, SystemStatusComponent, HomeSetupNoticeComponent, CamerasCardComponent, MusicCardComponent, AlarmCardComponent, OpeningsComponent, AwayComponent, DecimalPipe, NgTemplateOutlet, WallFrameComponent, RouterLink, KitchenCardComponent, DinnerIdeasComponent, MovementComponent],
   styles: [`
     .back-to-wall { display: flex; align-items: center; justify-content: center; min-height: 3rem; margin: 0 0 0.75rem; border-radius: 14px;
       background: var(--accent); color: #fff; font-weight: 650; text-decoration: none; }
@@ -136,6 +137,11 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
         <app-openings />
         <!-- The tablet is in the kitchen: tonight's dinner and the recipe book, cooked from a step away. -->
         <app-dinner-ideas [wall]="true" />
+        <!-- Tai chi and stretches: follow along on the tablet, have a speaker lead it, and today's tai chi time. -->
+        <section class="wall-taichi" aria-labelledby="wall-taichi-title">
+          <h2 id="wall-taichi-title">Tai chi and stretches</h2>
+          <app-movement [wall]="true" />
+        </section>
         <app-alarm-card />
         <app-cameras-card />
         <app-music-card [devices]="devices()" />

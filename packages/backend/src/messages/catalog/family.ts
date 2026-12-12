@@ -19,6 +19,11 @@ export const family = {
   },
   'movement.breathe_in': { en: 'Breathe in.', yue: '吸氣。', zh: '吸气。', vi: 'Hít vào.', note: 'Said softly in the app, in time with the tai chi figure' },
   'movement.breathe_out': { en: 'Breathe out.', yue: '呼氣。', zh: '呼气。', vi: 'Thở ra.', note: 'Said softly in the app, in time with the tai chi figure' },
+  'movement.invite': {
+    en: 'Tai chi time{name? for {name}}. Shall we start {routine}?', yue: '{name?{name}，}打太極時間喇。要唔要開始{routine}？',
+    zh: '{name?{name}，}打太极的时间到了。要不要开始{routine}？', vi: 'Đến giờ tập thái cực quyền rồi{name?, {name} ơi}. Mình bắt đầu {routine} nhé?',
+    params: ['name', 'routine'], note: 'A tai chi time: the speaker asks, and a yes starts the routine there. name: who it\'s for, or empty',
+  },
   'movement.stopped': { en: 'Stopped. Well done.', yue: '停咗喇，做得好。', zh: '停了，做得好。', vi: 'Đã dừng. Làm tốt lắm.' },
   'movement.none': { en: "There's no tai chi going.", yue: '而家冇做緊太極。', zh: '现在没有在做太极。', vi: 'Hiện không có bài tập nào.' },
   'movement.on_screen': {

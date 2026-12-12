@@ -19,13 +19,14 @@ import {
 import { ROUTINES, routineById, routineSeconds } from '../family/movement/routines';
 import { sessionNow, startSession, stopSession } from '../family/movement/session';
 import { MovementSpeechError, speechOf } from '../family/movement/speech';
+import { deleteMovementTime, listMovementTimes, MovementTimeError, saveMovementTime } from '../family/movement/times';
 
 /** Daily check-ins and spoken reminders, mounted at /api/family. Check-ins are an admin's to set. */
 export const familyRouter = Router();
 
 const id = (req: Request) => Number(req.params['id']);
 const bad = (res: Response, err: unknown) => {
-  if (err instanceof CheckinError || err instanceof ReminderError || err instanceof SosError) return res.status(400).json({ error: err.message, code: 'VALIDATION_ERROR' });
+  if (err instanceof CheckinError || err instanceof ReminderError || err instanceof SosError || err instanceof MovementTimeError) return res.status(400).json({ error: err.message, code: 'VALIDATION_ERROR' });
   throw err;
 };
 
@@ -195,13 +196,28 @@ familyRouter.get('/reminders/say/:id', (req: Request, res: Response) => {
 
 // ── Tai chi and seated stretches (family/movement) ──
 
-// GET /api/family/movement — the routines, in every language, the speakers that can lead one, and the one going
+// GET /api/family/movement — the routines, in every language, the speakers that can lead one, the one going, and the
+// tai chi times, with how today's went
 familyRouter.get('/movement', (_req: Request, res: Response) => {
   res.json({
     routines: ROUTINES.map((r) => ({ ...r, minutes: Math.round(routineSeconds(r) / 60) })),
     speakers: speakers().filter((s) => s.connected && s.announce !== false).map((s) => s.name),
     now: sessionNow(),
+    times: listMovementTimes(),
+    languages: getVoiceSettings().languages,
   });
+});
+
+// Tai chi times: anyone in the family can set them, as reminders.
+familyRouter.post('/movement/times', (req: Request, res: Response) => {
+  try { res.status(201).json(saveMovementTime(req.body)); } catch (err) { bad(res, err); }
+});
+familyRouter.put('/movement/times/:id', (req: Request, res: Response) => {
+  try { res.json(saveMovementTime(req.body, id(req))); } catch (err) { bad(res, err); }
+});
+familyRouter.delete('/movement/times/:id', (req: Request, res: Response) => {
+  if (!deleteMovementTime(id(req))) return res.status(404).json({ error: 'No such tai chi time', code: 'NOT_FOUND' });
+  res.status(204).end();
 });
 
 // POST /api/family/movement/start { routine, lang, speaker } — a voice speaker says it step by step

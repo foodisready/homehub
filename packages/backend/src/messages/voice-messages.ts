@@ -14,7 +14,7 @@ export const VOICE_IDS = [
   'voice.not_understood', 'voice.nothing_heard', 'voice.no_homehub', 'voice.ask_on_off', 'voice.which',
   'voice.short.on', 'voice.short.off', 'voice.short.scene', 'voice.question_gone',
   'sos.raised', 'sos.nobody', 'sos.already', 'sos.on_it', 'sos.cancelled', 'sos.no_homehub',
-  'reminder.answer.yes', 'reminder.answer.no', 'checkin.answer.yes', 'checkin.answer.no',
+  'reminder.answer.yes', 'reminder.answer.no', 'checkin.answer.yes', 'checkin.answer.no', 'movement.answer.yes', 'movement.answer.no',
   'power.on', 'power.off', 'power.timer', 'power.kept_off', 'power.protected', 'power.unreached',
   'power.which.aloud', 'scene.done', 'camera.pause.refused', 'confirm.ask.on', 'confirm.ask.off',
 ] as const satisfies readonly MessageId[];

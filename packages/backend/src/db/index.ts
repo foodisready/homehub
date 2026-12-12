@@ -943,4 +943,32 @@ function migrate(db: Database.Database): void {
       updated_at  TEXT    NOT NULL DEFAULT (datetime('now'))
     );
   `);
+  // Tai chi times (family/movement/times.ts): a speaker asks someone at a set time if they'd like to do a routine,
+  // and leads it on a yes. One invitation row a time a day: asks, the answer, whether it started, or why it wasn't asked.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS movement_times (
+      id        INTEGER PRIMARY KEY AUTOINCREMENT,
+      name      TEXT,
+      at_time   TEXT    NOT NULL,
+      days      TEXT    NOT NULL DEFAULT '0123456',
+      routine   TEXT    NOT NULL,
+      speaker   TEXT    NOT NULL,
+      lang      TEXT    NOT NULL,
+      enabled   INTEGER NOT NULL DEFAULT 1,
+      last_day  TEXT
+    );
+    CREATE TABLE IF NOT EXISTS movement_invites (
+      id           INTEGER PRIMARY KEY AUTOINCREMENT,
+      time_id      INTEGER NOT NULL REFERENCES movement_times(id) ON DELETE CASCADE,
+      day          TEXT    NOT NULL,
+      first_at     TEXT    NOT NULL,
+      last_at      TEXT    NOT NULL,
+      asks         INTEGER NOT NULL DEFAULT 0,
+      answer       TEXT,
+      answered_at  TEXT,
+      started      INTEGER NOT NULL DEFAULT 0,
+      note         TEXT,
+      UNIQUE(time_id, day)
+    );
+  `);
 }

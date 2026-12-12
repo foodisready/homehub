@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, effect, inject, input, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { holdAwake } from '../../core/awake';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { RECIPE_LANG_KEY, RECIPE_LANGS, storedRecipeLang } from '../shopping/recipe-logic';
 import { MovementFigureComponent } from './movement-figure.component';
+import { MovementTimesComponent } from './movement-times.component';
 import { BREATHS } from './movement-figure';
 import { MovementVoice } from './movement-voice';
 import { clock, poseOf, stepsOf, ui, type Lang, type MovementData, type Routine, type Step, type UiWord } from './movement-logic';
@@ -12,12 +13,15 @@ import { clock, poseOf, stepsOf, ui, type Lang, type MovementData, type Routine,
 /**
  * Tai chi and seated stretches, on the Family page: each routine with a figure doing its moves, to follow on this
  * screen (a full-screen player that goes from move to move by itself, and keeps the screen awake), or to have a voice
- * speaker lead it out loud (POST /api/family/movement/start). In English, Cantonese, Mandarin or Vietnamese.
+ * speaker lead it out loud (POST /api/family/movement/start). In English, Cantonese, Mandarin or Vietnamese. Below,
+ * the tai chi times (movement-times.component.ts), when a speaker asks if someone would like to start.
+ *
+ * On the wall display (`wall`), the same, with the times only listed (changed on the Family page), kept fresh.
  */
 @Component({
   selector: 'app-movement',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, MovementFigureComponent, ToBodyDirective],
+  imports: [FormsModule, MovementFigureComponent, MovementTimesComponent, ToBodyDirective],
   template: `
     <div class="mv-langs" role="group" aria-label="Language">
       @for (l of langs; track l.id) {
@@ -34,7 +38,7 @@ import { clock, poseOf, stepsOf, ui, type Lang, type MovementData, type Routine,
       <div class="mv-cards">
         @for (r of d.routines; track r.id) {
           <article class="mv-card" [attr.lang]="tag()">
-            <app-movement-figure [pose]="r.moves[1]?.pose ?? r.moves[0].pose" [label]="r.name[lang()]" [playing]="!playing()" />
+            <app-movement-figure [pose]="r.moves[1]?.pose ?? r.moves[0].pose" [label]="r.name[lang()]" [playing]="!playing() && !wall()" />
             <div class="mv-body">
               <h3>{{ r.name[lang()] }}</h3>
               <p class="mv-meta">{{ r.seated ? t('seated') : t('standing') }} · {{ t('minutes', { n: r.minutes }) }} · {{ t('moves', { n: r.moves.length }) }}</p>
@@ -55,6 +59,7 @@ import { clock, poseOf, stepsOf, ui, type Lang, type MovementData, type Routine,
         }
       </div>
       @if (!d.speakers.length) { <p class="mv-note">{{ t('noSpeaker') }}</p> }
+      <app-movement-times [data]="d" [lang]="lang()" [wall]="wall()" (changed)="load()" />
       <p class="mv-note">{{ t('safety') }}</p>
     }
 
@@ -103,6 +108,7 @@ export class MovementComponent implements OnInit {
   readonly lang = signal<Lang>(storedRecipeLang());
   readonly tag = computed(() => RECIPE_LANGS.find((l) => l.id === this.lang())?.tag ?? 'en');
   readonly data = signal<MovementData | null>(null);
+  readonly wall = input(false);
   speaker = '';
 
   readonly playing = signal<Routine | null>(null);
@@ -121,7 +127,9 @@ export class MovementComponent implements OnInit {
 
   constructor() {
     const timer = setInterval(() => this.tick(), 250);
-    inject(DestroyRef).onDestroy(() => { clearInterval(timer); holdAwake('movement', false); this.voice.dispose(); });
+    // On the wall all day: how today's tai chi time went, and a routine a speaker is leading, kept current.
+    const fresh = setInterval(() => { if (this.wall() && !this.playing()) this.load(); }, 60_000);
+    inject(DestroyRef).onDestroy(() => { clearInterval(timer); clearInterval(fresh); holdAwake('movement', false); this.voice.dispose(); });
     // Kept awake on a wall tablet while it's open and going.
     effect(() => holdAwake('movement', !!this.playing() && !this.paused()));
   }

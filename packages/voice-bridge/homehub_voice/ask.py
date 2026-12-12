@@ -1,5 +1,6 @@
-"""Answers to a reminder that asks back: "食藥喇。食咗藥未呀？" → 食咗 / 未, and to a daily
-check-in that asks at home before telling the family: "亞娘，你冇事吖嘛？" → 冇事 / 唔舒服.
+"""Answers to a reminder that asks back: "食藥喇。食咗藥未呀？" → 食咗 / 未, to a daily
+check-in that asks at home before telling the family: "亞娘，你冇事吖嘛？" → 冇事 / 唔舒服, and to a tai
+chi time's invitation: "要唔要開始八式太極拳？" → 好 / 唔要 (a yes starts the routine on that speaker).
 
 HomeHub lists the questions waiting for an answer (`asking` in its config, each with its `kind`).
 While one is, a short yes or no in any language answers it: straight after the question, on
@@ -36,7 +37,7 @@ EN_YES = re.compile(r"^(?:yes|yeah|yep|yup|sure|done|already|taken|i\s+have|i\s+
                     r"yes\s+i\s+(?:have|did))(?:\s+thanks?|\s+thank\s+you)?$")
 EN_NO = re.compile(r"^(?:no|nope|not\s+yet|no\s+not\s+yet|i\s+haven'?t|i\s+forgot|later|no\s+i\s+haven'?t)$")
 
-REMINDER, CHECKIN = 'reminder', 'checkin'
+REMINDER, CHECKIN, MOVEMENT = 'reminder', 'checkin', 'movement'
 
 # "Are you OK?" — "I'm fine" / "I'm not well". A call for help (救命, help) is the SOS's, heard first.
 CHECKIN_YUE_YES = {('mou', 'si'), ('ngo', 'mou', 'si'), ('mou', 'si', 'mou', 'si'), ('hou',), ('hou', 'hou'), ('ngo', 'hou', 'hou'),
@@ -58,12 +59,34 @@ CHECKIN_EN_NO = re.compile(r"^(?:no|i'?m\s+not\s+(?:ok|okay|fine|good|well|alrig
                            r"i\s+don'?t\s+feel\s+(?:well|good)|i\s+feel\s+(?:sick|bad|unwell)|i'?m\s+(?:sick|unwell|hurt))$")
 
 
+# "Shall we start tai chi?" — "OK, let's" / "not today". 先 and 吧 soften either: 遲啲先, 下次吧.
+MOVEMENT_YUE_YES = {('hou',), ('jiu',), ('hou', 'jiu'), ('hoi', 'ci'), ('daa',), ('daa', 'taai', 'gik'), ('hoi', 'ci', 'daa'), ('jat', 'cai'),
+                    ('jat', 'cai', 'daa'), ('hai',), ('dak',), ('hou', 'aa'), ('ou', 'kei'), ('hou', 'jiu', 'daa'), ('lai',), ('zou',)}
+MOVEMENT_YUE_NO = {('m', 'jiu'), ('m', 'daa'), ('m', 'sai'), ('m', 'hou'), ('ci', 'di'), ('ci', 'di', 'sin'), ('haa', 'ci'), ('haa', 'ci', 'sin'),
+                   ('m', 'dak', 'haan'), ('gam', 'jat', 'm', 'daa'), ('gam', 'jat', 'm', 'jiu'), ('m', 'soeng'), ('m', 'soeng', 'daa'), ('m', 'zou'),
+                   ('mei',), ('dang', 'jat', 'zan'), ('dang', 'jat', 'zan', 'sin'), ('mou', 'hing', 'ceoi')}
+MOVEMENT_ZH_YES = {('hao',), ('yao',), ('hao', 'de'), ('kai', 'shi'), ('xing',), ('ke', 'yi'), ('shi',), ('dui',), ('lai',), ('hao', 'a'),
+                   ('da',), ('lian',), ('yi', 'qi'), ('kai', 'shi', 'ba'), ('hao', 'kai', 'shi')}
+MOVEMENT_ZH_NO = {('bu', 'yao'), ('bu', 'le'), ('bu', 'liao'), ('bu', 'da'), ('deng', 'yi', 'xia'), ('xia', 'ci'), ('jin', 'tian', 'bu'),
+                  ('bu', 'xiang'), ('suan', 'le'), ('bu', 'yong'), ('bu', 'yao', 'le'), ('bu', 'yao', 'liao'), ('gai', 'tian'), ('wan', 'dian')}
+MOVEMENT_VI_YES = {'co', 'vang', 'da', 'duoc', 'bat dau', 'ok', 'u', 'tap', 'tap thoi', 'co tap', 'duoc thoi', 'bat dau thoi', 'oke',
+                   'bat dau di', 'tap di', 'vang a', 'da vang', 'duoc a', 'co chu'}
+MOVEMENT_VI_NO = {'khong', 'thoi', 'de sau', 'khong tap', 'hom nay khong', 'lan khac', 'de lan khac', 'chua', 'khong muon',
+                  'khong a', 'thoi khong', 'de mai', 'luc khac'}
+MOVEMENT_EN_YES = re.compile(r"^(?:yes|yeah|yep|yup|sure|ok|okay|alright|all\s+right|why\s+not|let'?s\s+(?:go|do\s+it|start|begin)|"
+                             r"start|go|go\s+ahead|yes\s+(?:please|let'?s)|sounds\s+good)(?:\s+please|\s+thanks?|\s+thank\s+you)?$")
+MOVEMENT_EN_NO = re.compile(r"^(?:no|nope|not\s+now|not\s+today|later|maybe\s+later|no\s+thanks?|no\s+thank\s+you|another\s+time|"
+                            r"skip|skip\s+it|skip\s+today|not\s+yet|not\s+right\s+now|i'?m\s+(?:busy|tired))$")
+
+
 def kind(text: str, lang: str, what: str = REMINDER) -> str | None:
     """YES, NO or None for an answer heard in `lang`, to a reminder's question or a check-in's."""
     if not text or not text.strip(' 。，.,!?！？'):
         return None
     if what == CHECKIN:
         return _checkin_kind(text, lang)
+    if what == MOVEMENT:
+        return _movement_kind(text, lang)
     if lang in ('yue', 'zh'):
         if not yue.has_chinese(text):
             return None
@@ -97,6 +120,52 @@ def _checkin_kind(text: str, lang: str) -> str | None:
         return YES if words in CHECKIN_VI_YES else NO if words in CHECKIN_VI_NO else None
     plain = re.sub(r'\s+', ' ', re.sub(r"[^a-z' ]+", ' ', text.lower().replace('’', "'"))).strip()
     return NO if CHECKIN_EN_NO.match(plain) else YES if CHECKIN_EN_YES.match(plain) else None
+
+
+def _movement_kind(text: str, lang: str) -> str | None:
+    if lang in ('yue', 'zh'):
+        if not yue.has_chinese(text):
+            return None
+        if lang == 'yue':
+            s = _bare(yue.syllables(text), YUE_PARTICLES | {'sin'})
+            return YES if s in MOVEMENT_YUE_YES else NO if s in MOVEMENT_YUE_NO else None
+        s = _bare(zh.syllables(text), ZH_PARTICLES - {'le'})
+        if s not in MOVEMENT_ZH_YES | MOVEMENT_ZH_NO:
+            s = _bare(zh.syllables(text), ZH_PARTICLES)
+        return YES if s in MOVEMENT_ZH_YES else NO if s in MOVEMENT_ZH_NO else None
+    if lang == 'vi':
+        words = vi.plain(' '.join(vi.words(text)))
+        for tail in (' nhe', ' nha', ' a', ' di'):
+            if words.endswith(tail) and words[:-len(tail)] in MOVEMENT_VI_YES | MOVEMENT_VI_NO:
+                words = words[:-len(tail)]
+        return YES if words in MOVEMENT_VI_YES else NO if words in MOVEMENT_VI_NO else None
+    plain = re.sub(r'\s+', ' ', re.sub(r"[^a-z' ]+", ' ', text.lower().replace('’', "'"))).strip()
+    return NO if MOVEMENT_EN_NO.match(plain) else YES if MOVEMENT_EN_YES.match(plain) else None
+
+
+def _movement_loose(text: str, lang: str) -> str | None:
+    """Straight after "shall we start tai chi?": the 唔 / 不 / không / "not" that says no, looked for first ("唔好"
+    has a 好 in it), or the 好 / 要 / 開始 / có / "OK" that says yes, in a short answer."""
+    if lang in ('yue', 'zh'):
+        t = text.strip(' 。，.,!?！？')
+        if not yue.has_chinese(t) or len(t) > 6:
+            return None
+        if any(w in t for w in ('唔', '不', '遲啲', '迟点', '下次', '等一下', '算了')):
+            return NO
+        return YES if any(w in t for w in ('好', '要', '開始', '开始', '得', '行', '一齊', '一起')) else None
+    if lang == 'vi':
+        ws = vi.plain(' '.join(vi.words(text)))
+        if len(ws.split()) > 5:
+            return None
+        if any(w in ws.split() for w in ('khong', 'thoi', 'chua')) or 'de sau' in ws or 'lan khac' in ws:
+            return NO
+        return YES if any(w in ws for w in ('co', 'duoc', 'bat dau', 'vang', 'ok')) else None
+    ws = re.sub(r"[^a-z' ]+", ' ', text.lower().replace('’', "'")).split()
+    if len(ws) > 5:
+        return None
+    if {'no', 'not', 'later', 'nope', 'skip', "don't"} & set(ws):
+        return NO
+    return YES if {'yes', 'yeah', 'ok', 'okay', 'sure', 'start', "let's", 'go'} & set(ws) else None
 
 
 def _checkin_loose(text: str, lang: str) -> str | None:
@@ -138,6 +207,8 @@ def loose_kind(text: str, lang: str, what: str = REMINDER) -> str | None:
         return exact
     if what == CHECKIN:
         return _checkin_loose(text, lang)
+    if what == MOVEMENT:
+        return _movement_loose(text, lang)
     if lang in ('yue', 'zh'):
         if not yue.has_chinese(text) or len(text.strip(' 。，.,!?！？')) > 6:
             return None
@@ -177,9 +248,10 @@ def waiting(homehub, asked: str | None, what: str = REMINDER) -> list[tuple[int,
 
 
 def kinds_waiting(homehub) -> list[str]:
-    """The kinds of question waiting, a check-in's first: "好" to both is the check-in's answer."""
+    """The kinds of question waiting, a check-in's first: "好" to both is the check-in's answer. A tai chi
+    invitation's next: its "好" is plainly to that, and a reminder's yes is "done it" (食咗), not 好."""
     have = {(a.get('kind') or REMINDER) for a in getattr(homehub, 'asking', None) or [] if isinstance(a, dict)}
-    return [w for w in (CHECKIN, REMINDER) if w in have]
+    return [w for w in (CHECKIN, MOVEMENT, REMINDER) if w in have]
 
 
 def any_kind(text: str, lang: str, homehub) -> str | None:
@@ -197,5 +269,5 @@ def run(k: str, lang: str, homehub, open_asks: list[tuple[int, str]], what: str 
             return None
     except HomeHubError:
         return None
-    # From HomeHub's message catalog (messages.py): reminder.answer.yes, checkin.answer.no…
-    return AskResult(msg.say(f"{'checkin' if what == CHECKIN else 'reminder'}.answer.{k}", lang), time.monotonic() - t)
+    # From HomeHub's message catalog (messages.py): reminder.answer.yes, checkin.answer.no, movement.answer.yes…
+    return AskResult(msg.say(f"{what if what in (CHECKIN, MOVEMENT) else 'reminder'}.answer.{k}", lang), time.monotonic() - t)

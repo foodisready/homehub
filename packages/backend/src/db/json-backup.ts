@@ -53,6 +53,8 @@ export const BACKUP_TABLES = [
   'dinner_made',
   // The household's own recipes (family/recipes/own.ts).
   'household_recipes',
+  // Tai chi times: who a speaker asks, when, and which routine (family/movement/times.ts).
+  'movement_times',
 ] as const;
 type TableName = typeof BACKUP_TABLES[number];
 

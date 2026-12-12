@@ -52,7 +52,7 @@ export interface AskDay { id: number; day: string; answer: 'yes' | 'no' | null; 
 interface Row { id: number; text: string; language: string; at_time: string; days: string; enabled: number; last_day: string | null; last_status: string | null; last_said_at: string | null; ask: number; on_day: string | null }
 
 /** ask: the reminder_asks row this one asks about, so the speaker listens for the answer. */
-export interface Announcement { id: string; text: string; lang: VoiceLanguage; reminderId: number | null; queuedAt: number; ask: number | null; askKind?: 'checkin';
+export interface Announcement { id: string; text: string; lang: VoiceLanguage; reminderId: number | null; queuedAt: number; ask: number | null; askKind?: 'checkin' | 'movement';
   /** Only these voice speakers, by name (a page to a room); every speaker when left out. */
   speakers?: string[] }
 
@@ -179,7 +179,7 @@ function setStatus(reminderId: number | null, status: string, said: boolean): vo
 
 /** Puts something in the queue for the speakers. Returns its id. */
 export function announce(text: string, lang: VoiceLanguage, reminderId: number | null = null, now = Date.now(), ask: number | null = null,
-  askKind?: 'checkin', speakers?: string[]): string {
+  askKind?: 'checkin' | 'movement', speakers?: string[]): string {
   const id = randomUUID();
   queue.set(id, { id, text, lang, reminderId, queuedAt: now, ask, ...(askKind ? { askKind } : {}), ...(speakers ? { speakers } : {}) });
   result(id, { state: 'waiting', said: [], error: null }, now);

@@ -307,3 +307,50 @@ class CheckinPipelineTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MovementKindTest(unittest.TestCase):
+    """A tai chi time's "要唔要開始八式太極拳？": a yes starts it, a no leaves it for today."""
+    M = ask.MOVEMENT
+
+    def test_yes(self):
+        for t, lang in [('好', 'yue'), ('好呀', 'yue'), ('要', 'yue'), ('開始', 'yue'), ('一齊打', 'yue'), ('好的', 'zh'), ('开始吧', 'zh'),
+                        ('要', 'zh'), ('Có', 'vi'), ('Bắt đầu', 'vi'), ('Tập thôi', 'vi'), ('Được nhé', 'vi'), ('Yes', 'en'), ("Let's go", 'en'),
+                        ('Sure thanks', 'en'), ('OK', 'en')]:
+            self.assertEqual(ask.kind(t, lang, self.M), ask.YES, t)
+
+    def test_no(self):
+        for t, lang in [('唔要', 'yue'), ('唔打喇', 'yue'), ('遲啲先', 'yue'), ('下次先', 'yue'), ('今日唔打', 'yue'), ('唔得閒', 'yue'),
+                        ('不要了', 'zh'), ('不了', 'zh'), ('等一下', 'zh'), ('下次吧', 'zh'), ('Không', 'vi'), ('Để sau nhé', 'vi'),
+                        ('Thôi', 'vi'), ('No', 'en'), ('Not today', 'en'), ('Maybe later', 'en'), ("I'm tired", 'en')]:
+            self.assertEqual(ask.kind(t, lang, self.M), ask.NO, t)
+
+    def test_a_reminders_answer_is_not_a_yes_to_tai_chi_and_a_command_is_not_an_answer(self):
+        self.assertIsNone(ask.kind('食咗藥', 'yue', self.M))
+        self.assertIsNone(ask.kind('開始打太極', 'yue', self.M), 'the command itself starts it, as always')
+        self.assertIsNone(ask.kind('開廚房燈', 'yue', self.M))
+
+    def test_loose_straight_after(self):
+        self.assertEqual(ask.loose_kind('好啦好啦', 'yue', self.M), ask.YES)
+        self.assertEqual(ask.loose_kind('唔好喇', 'yue', self.M), ask.NO, '唔好 has a 好 in it')
+        self.assertEqual(ask.loose_kind('no not now thanks', 'en', self.M), ask.NO)
+        self.assertEqual(ask.loose_kind('okay then', 'en', self.M), ask.YES)
+
+    def test_kinds_order(self):
+        hub = Hub(asking=[{'id': 1, 'lang': 'yue'}, {'id': 2, 'lang': 'yue', 'kind': 'movement'}, {'id': 3, 'lang': 'yue', 'kind': 'checkin'}])
+        self.assertEqual(ask.kinds_waiting(hub), [ask.CHECKIN, ask.MOVEMENT, ask.REMINDER])
+
+
+class MovementPipelineTest(unittest.TestCase):
+    def test_yes_straight_after_the_invitation(self):
+        hub = Hub(asking=[{'id': 12, 'lang': 'yue', 'kind': 'movement'}])
+        a = answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '好呀'), asked='ask:12', prefer='yue')
+        self.assertEqual(hub.answers, [(12, 'yes', 'movement')])
+        self.assertEqual((a.reply, a.handled), ('好，我哋開始。', True))
+        self.assertEqual(hub.sent, [])
+
+    def test_not_today_later_with_the_wake_word(self):
+        hub = Hub(asking=[{'id': 12, 'lang': 'en', 'kind': 'movement'}])
+        a = answer(AUDIO, True, NoWhisper(), hub, Ears('en', 'Not today'), prefer='en')
+        self.assertEqual(hub.answers, [(12, 'no', 'movement')])
+        self.assertEqual(a.reply, 'OK, another time.')

@@ -1,5 +1,5 @@
 {
-  "version": "635df7b53736",
+  "version": "3dd299174356",
   "messages": {
     "voice.not_understood": {
       "en": "Sorry, I didn't catch that.",
@@ -114,6 +114,18 @@
       "yue": "我而家通知屋企人。",
       "zh": "我现在通知家人。",
       "vi": "Tôi báo cho gia đình ngay bây giờ."
+    },
+    "movement.answer.yes": {
+      "en": "Great, let's begin.",
+      "yue": "好，我哋開始。",
+      "zh": "好，我们开始。",
+      "vi": "Hay quá, mình bắt đầu nhé."
+    },
+    "movement.answer.no": {
+      "en": "OK, another time.",
+      "yue": "好，下次先。",
+      "zh": "好的，下次吧。",
+      "vi": "Được rồi, để lần khác nhé."
     },
     "power.on": {
       "en": "Turned on {device}.",

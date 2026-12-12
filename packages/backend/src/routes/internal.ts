@@ -8,6 +8,7 @@ import { runHomeAgainCommand } from '../nlp/home-again';
 import { runPageCommand } from '../family/page';
 import { runShoppingCommand } from '../family/shopping';
 import { announcementDone, answerAsk, openAsks, pendingAnnouncements } from '../family/reminders';
+import { answerMovementInvite, openMovementAsks } from '../family/movement/times';
 import { runVacuumCommand } from '../nlp/vacuum-rooms';
 import { cancel as cancelSos, openAlert as openSos, raise as raiseSos, reach as sosReach } from '../family/sos';
 import { answerCheckinAsk, openCheckinAsks } from '../family/checkin';
@@ -103,7 +104,7 @@ internalRouter.get('/voice/device-names', (_req: Request, res: Response) => {
 // None is part of `version`, which the bridge restarts for.
 // messagesVersion: what the speakers say on their own (GET /voice/messages), fetched again when it changes.
 internalRouter.get('/voice/config', (_req: Request, res: Response) => {
-  res.json({ ...voiceConfig(), namesVersion: voiceNames().version, announcements: withChime(pendingAnnouncements()), asking: [...openCheckinAsks(), ...openAsks()],
+  res.json({ ...voiceConfig(), namesVersion: voiceNames().version, announcements: withChime(pendingAnnouncements()), asking: [...openCheckinAsks(), ...openAsks(), ...openMovementAsks()],
     speakers: speakerChoices(), falseWakeDays: getFalseWakeDays(), messagesVersion: voiceMessages().version });
 });
 
@@ -114,13 +115,14 @@ internalRouter.get('/voice/messages', (_req: Request, res: Response) => {
 });
 
 // POST /internal/voice/asks/:id  { answer: 'yes' | 'no', kind? }: the answer to a reminder's "done yet?",
-// or with kind 'checkin', to a check-in's "are you OK?". asking in /voice/config lists the open ones
-// with their kind, so a yes or no heard now answers them.
+// with kind 'checkin', to a check-in's "are you OK?", or with kind 'movement', to a tai chi time's "shall we?"
+// (a yes starts the routine on that speaker). asking in /voice/config lists the open ones with their kind, so a
+// yes or no heard now answers them.
 internalRouter.post('/voice/asks/:id', (req: Request, res: Response) => {
   const { answer, kind } = req.body ?? {};
   if (answer !== 'yes' && answer !== 'no') return res.status(400).json({ error: '`answer` must be yes or no', code: 'VALIDATION_ERROR' });
   const id = Number(req.params['id']);
-  const done = kind === 'checkin' ? answerCheckinAsk(id, answer) : answerAsk(id, answer, 'voice');
+  const done = kind === 'checkin' ? answerCheckinAsk(id, answer) : kind === 'movement' ? answerMovementInvite(id, answer) : answerAsk(id, answer, 'voice');
   if (!done) return res.status(404).json({ error: 'Not asking', code: 'NOT_FOUND' });
   res.json({ ok: true });
 });

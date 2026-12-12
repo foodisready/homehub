@@ -120,7 +120,8 @@ class HomeHub:
         self._call(f'/announcements/{urllib.parse.quote(announcement_id)}', {'said': said, **({'error': error} if error else {})})
 
     def answer_ask(self, ask_id: int, answer: str, kind: str = 'reminder') -> bool:
-        """The answer to a reminder's "done yet?", or a check-in's "are you OK?". False if HomeHub isn't asking it any more."""
+        """The answer to a reminder's "done yet?", a check-in's "are you OK?", or a tai chi time's "shall we?". False if
+        HomeHub isn't asking it any more."""
         try:
             self._call(f'/asks/{int(ask_id)}', {'answer': answer, **({'kind': kind} if kind != 'reminder' else {})})
             return True

@@ -54,4 +54,7 @@ export const voice = {
   'reminder.answer.no': { en: 'OK, I\'ll ask again in 10 minutes.', yue: '好，我十分鐘之後再問你。', zh: '好的，我十分钟后再问你。', vi: 'Được rồi, mười phút nữa tôi hỏi lại.' },
   'checkin.answer.yes': { en: 'Good, thank you.', yue: '好，多謝你。', zh: '好的，谢谢你。', vi: 'Được rồi, cảm ơn.' },
   'checkin.answer.no': { en: 'I\'m telling the family now.', yue: '我而家通知屋企人。', zh: '我现在通知家人。', vi: 'Tôi báo cho gia đình ngay bây giờ.' },
+  // A tai chi time's "shall we?": a yes, and the routine starts straight after.
+  'movement.answer.yes': { en: 'Great, let\'s begin.', yue: '好，我哋開始。', zh: '好，我们开始。', vi: 'Hay quá, mình bắt đầu nhé.' },
+  'movement.answer.no': { en: 'OK, another time.', yue: '好，下次先。', zh: '好的，下次吧。', vi: 'Được rồi, để lần khác nhé.' },
 } as const satisfies Record<string, Entry>;
