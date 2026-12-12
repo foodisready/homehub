@@ -16,6 +16,9 @@ import { getDb } from '../../db';
 import { announcementDone, clearQueueForTests, pendingAnnouncements } from '../reminders';
 import { ROUTINES, routineSeconds } from './routines';
 import { readMovementCommand, runMovementCommand, sessionNow, setSessionTimingForTests, stepsOf, stopSessionForTests } from './session';
+import { allSteps, MovementSpeechError, speechOf, wordsFor } from './speech';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 after(() => {
   stopSessionForTests();
@@ -95,5 +98,54 @@ describe('Tai chi and stretches', () => {
     assert.match(runMovementCommand('開始打太極')!.response, /打開「家庭」→「太極」/);
     assert.equal(sessionNow(), null);
     assert.deepEqual(pendingAnnouncements(), []);
+  });
+
+  it("the app's instructions are each step's own words, the same as the speakers say, and the breaths", () => {
+    assert.equal(wordsFor('tai-chi-8', 'commencing', 'yue'), stepsOf(ROUTINES[0], 'yue')[1].text);
+    assert.equal(wordsFor('tai-chi-8', 'start', 'en'), ROUTINES[0].start.en);
+    assert.equal(wordsFor('seated-stretch', 'end', 'vi'), ROUTINES[1].end.vi);
+    assert.equal(wordsFor('tai-chi-8', 'in', 'yue'), '吸氣。');
+    assert.equal(wordsFor('tai-chi-8', 'out', 'zh'), '呼气。');
+    assert.equal(wordsFor('tai-chi-8', 'say anything', 'en'), null, 'only a routine\'s own words');
+    assert.equal(wordsFor('nope', 'start', 'en'), null);
+    assert.equal(allSteps(['en', 'yue']).length, 2 * (2 + (ROUTINES[0].moves.length + 2) + (ROUTINES[1].moves.length + 2)));
+    assert.deepEqual(allSteps([]), []);
+  });
+
+  it("fetches a step's sound from the voice bridge, without the chime, and keeps it", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const bridge = http.createServer((req, res) => {
+      if (req.method === 'POST') {
+        let body = '';
+        req.on('data', (d) => { body += d; });
+        req.on('end', () => {
+          asked.push(JSON.parse(body));
+          const { port } = bridge.address() as AddressInfo;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ url: `http://127.0.0.1:${port}/clip.wav`, seconds: 2.5 }));
+        });
+        return;
+      }
+      res.setHeader('Content-Type', 'audio/wav');
+      res.end(Buffer.alloc(800, 1));
+    });
+    await new Promise<void>((ok) => bridge.listen(0, '127.0.0.1', () => ok()));
+    process.env.VOICE_RECORDING_URL = `http://127.0.0.1:${(bridge.address() as AddressInfo).port}`;
+    try {
+      const got = await speechOf('tai-chi-8', 'cloud-hands', 'yue');
+      assert.equal(got.type, 'audio/wav');
+      assert.equal(got.audio.length, 800);
+      assert.equal(got.seconds, 2.5);
+      assert.equal(asked.length, 1);
+      assert.equal(asked[0]['lang'], 'yue');
+      assert.equal(asked[0]['chime'], undefined, 'no chime before instructions');
+      assert.match(String(asked[0]['text']), /^第5式：雲手。/);
+      await speechOf('tai-chi-8', 'cloud-hands', 'yue');
+      assert.equal(asked.length, 1, 'kept: asked once');
+      await assert.rejects(speechOf('tai-chi-8', 'hello', 'en'), MovementSpeechError);
+    } finally {
+      delete process.env.VOICE_RECORDING_URL;
+      bridge.close();
+    }
   });
 });

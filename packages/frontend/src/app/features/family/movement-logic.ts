@@ -54,6 +54,11 @@ const UI = {
   close: { en: 'Close', yue: '關閉', zh: '关闭', vi: 'Đóng' },
   chair: { en: 'Hold a chair', yue: '扶住張櫈', zh: '扶着椅子', vi: 'Vịn ghế' },
   upNext: { en: 'Up next', yue: '下一式', zh: '下一式', vi: 'Tiếp theo' },
+  sound: { en: 'Read aloud', yue: '讀出嚟', zh: '朗读', vi: 'Đọc to' },
+  breaths: { en: 'Breathing cues', yue: '呼吸提示', zh: '呼吸提示', vi: 'Nhắc hít thở' },
+  breatheIn: { en: 'Breathe in.', yue: '吸氣。', zh: '吸气。', vi: 'Hít vào.' },
+  breatheOut: { en: 'Breathe out.', yue: '呼氣。', zh: '呼气。', vi: 'Thở ra.' },
+  listen: { en: 'Listen…', yue: '聽住…', zh: '听着…', vi: 'Nghe…' },
   safety: {
     en: 'Move slowly and only as far as is comfortable. Stop if anything hurts or you feel dizzy.',
     yue: '慢慢做，做到舒服就得。有咩痛或者頭暈就停。',

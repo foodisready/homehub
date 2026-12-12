@@ -499,6 +499,8 @@ app-movement .mv-note { font-size: 0.85rem; color: var(--text-muted); margin: 0.
 .mv-player .mv-title { font-size: 0.9rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
 .mv-player .mv-round { flex: none; width: 2.8rem; height: 2.8rem; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 1.5rem; line-height: 1; display: grid; place-items: center; padding: 0; cursor: pointer; }
 .mv-player .mv-round:disabled { opacity: 0.35; cursor: default; }
+.mv-player .mv-round.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.mv-player .mv-top .mv-round { font-size: 1.15rem; }
 .mv-player .mv-dots { flex: 1; display: flex; gap: 4px; }
 .mv-player .mv-dots span { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text-muted) 25%, transparent); }
 .mv-player .mv-dots span.on { background: var(--accent); }

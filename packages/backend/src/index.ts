@@ -100,6 +100,7 @@ import { shoppingRouter } from './routes/shopping';
 import { startSos } from './family/sos';
 import { startCheckins } from './family/checkin';
 import { startReminders } from './family/reminders';
+import { warmMovementSpeech } from './family/movement/speech';
 import { thermostatsRouter } from './routes/thermostats';
 import { awayRouter } from './routes/away';
 import { aiRouter } from './routes/ai';
@@ -264,6 +265,7 @@ httpServer.listen(PORT, async () => {
   startBackupEmails();       // weekly and after-update backup emails, when turned on
   startCheckins();           // tell the family when there's no sign of someone by their check time
   startReminders();          // spoken reminders, said by the voice bridge
+  warmMovementSpeech();      // tai chi's instructions in HomeHub's voice, made ahead for the app's player
   startSos();                // says a call for help again every few minutes until someone is on it
   // Trip items from before products, or from an older backup: matched to what they are, once.
   const linkProducts = () => void import('./family/products').then(({ linkOldItems }) => linkOldItems())

@@ -17,6 +17,8 @@ export const family = {
     en: 'Starting {name}, about {minutes} minutes. Say "stop tai chi" to stop.', yue: '開始{name}，大約{minutes}分鐘。想停就講「停太極」。',
     zh: '开始{name}，大约{minutes}分钟。想停就说“停止太极”。', vi: 'Bắt đầu {name}, khoảng {minutes} phút. Nói "dừng tập" để dừng.', params: ['name', 'minutes'],
   },
+  'movement.breathe_in': { en: 'Breathe in.', yue: '吸氣。', zh: '吸气。', vi: 'Hít vào.', note: 'Said softly in the app, in time with the tai chi figure' },
+  'movement.breathe_out': { en: 'Breathe out.', yue: '呼氣。', zh: '呼气。', vi: 'Thở ra.', note: 'Said softly in the app, in time with the tai chi figure' },
   'movement.stopped': { en: 'Stopped. Well done.', yue: '停咗喇，做得好。', zh: '停了，做得好。', vi: 'Đã dừng. Làm tốt lắm.' },
   'movement.none': { en: "There's no tai chi going.", yue: '而家冇做緊太極。', zh: '现在没有在做太极。', vi: 'Hiện không có bài tập nào.' },
   'movement.on_screen': {

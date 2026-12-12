@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
-import { MOVES, joints, poseAt, seen, type Joints, type V3 } from './movement-figure';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { MOVES, headingAt, joints, poseAt, seen, type Joints, type V3 } from './movement-figure';
 
 type Part =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; w: number; far: boolean; halo?: boolean }
@@ -37,6 +37,9 @@ export class MovementFigureComponent {
   readonly pose = input.required<string>();
   readonly playing = input(true);
   readonly label = input('');
+  /** Each time the figure starts towards a key pose: which one, and how many loops it has done (for the breaths). */
+  readonly heading = output<{ key: number; loop: number }>();
+  private lastHeading = '';
 
   private readonly t = signal(0);
   private readonly reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -95,6 +98,9 @@ export class MovementFigureComponent {
     const tick = (now: number) => {
       if (this.last) this.t.update((v) => v + Math.min(0.1, (now - this.last) / 1000));
       this.last = now;
+      const h = headingAt(untracked(this.move), untracked(this.t));
+      const key = `${h.key}/${h.loop}`;
+      if (key !== this.lastHeading) { this.lastHeading = key; this.heading.emit(h); }
       this.frame = requestAnimationFrame(tick);
     };
     effect(() => {
@@ -103,7 +109,7 @@ export class MovementFigureComponent {
       if (this.playing() && typeof requestAnimationFrame === 'function') this.frame = requestAnimationFrame(tick);
     });
     // A new move starts from its first pose.
-    effect(() => { this.pose(); this.t.set(0); });
+    effect(() => { this.pose(); this.t.set(0); this.lastHeading = ''; });
     inject(DestroyRef).onDestroy(() => cancelAnimationFrame(this.frame));
   }
 }

@@ -276,3 +276,42 @@ export function seen(v: V3): Point {
 export const FIGURE_PARTS = {
   upperArm: UPPER_ARM, forearm: FOREARM, thigh: THIGH, shin: SHIN, head: HEAD,
 };
+
+// ── Breathing, in time with the poses ──
+
+export type Breath = 'in' | 'out' | null;
+const twice = (b: Breath[]): Breath[] => [...b, ...b];
+
+/**
+ * For each move, the breath taken while heading into each of its key poses (same order as `keys`): in as the arms rise
+ * or open, out as they press down or close, as tai chi is led in a class. The player says it as the figure starts
+ * towards that pose (movement.component.ts), so the voice and the figure share one clock.
+ */
+export const BREATHS: Record<string, Breath[]> = {
+  commencing: [null, null, 'in', 'out'],
+  'repulse-monkey': twice([null, 'in', 'out']),
+  'brush-knee': twice([null, 'in', 'out']),
+  'wild-horse': twice([null, 'in', 'out']),
+  'cloud-hands': ['out', 'in', 'out', 'in'],
+  'golden-rooster': twice(['out', 'in', null]),
+  'heel-kick': twice(['in', 'out', null]),
+  'grasp-sparrow': twice([null, 'in', 'out', null]),
+  'cross-hands': ['in', 'out', 'in'],
+  closing: [null, 'in', 'out', null],
+  'seated-breathing': ['out', 'in'],
+  'seated-neck': [null, null, null, null],
+  'seated-shoulders': [null, 'in', null, 'out'],
+  'seated-cloud-hands': ['out', 'in', 'out', 'in'],
+  'seated-open-chest': ['out', 'in'],
+  'seated-twist': twice(['in', 'out']),
+  'seated-circles': [null, null, null, null],
+  'seated-knees': twice(['out', 'in']),
+};
+
+/** Which key pose the figure is heading into, `seconds` into a move, and how many loops it has done. */
+export function headingAt(move: Move, seconds: number): { key: number; loop: number } {
+  const n = move.keys.length;
+  const at = Math.max(0, seconds);
+  const i = Math.floor((at % move.loop) / (move.loop / n));
+  return { key: (i + 1) % n, loop: Math.floor(at / move.loop) };
+}

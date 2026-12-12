@@ -18,6 +18,7 @@ import {
 
 import { ROUTINES, routineById, routineSeconds } from '../family/movement/routines';
 import { sessionNow, startSession, stopSession } from '../family/movement/session';
+import { MovementSpeechError, speechOf } from '../family/movement/speech';
 
 /** Daily check-ins and spoken reminders, mounted at /api/family. Check-ins are an admin's to set. */
 export const familyRouter = Router();
@@ -217,4 +218,19 @@ familyRouter.post('/movement/start', (req: Request, res: Response) => {
 // POST /api/family/movement/stop — stops the one going
 familyRouter.post('/movement/stop', (_req: Request, res: Response) => {
   res.json({ stopped: stopSession() });
+});
+
+// GET /api/family/movement/speech/:routine/:step/:lang — a step's instructions as sound, in HomeHub's own voice, for
+// the app's player: 'start', 'end', a move's id, or a breath ('in', 'out'). Only a routine's own words.
+familyRouter.get('/movement/speech/:routine/:step/:lang', async (req: Request, res: Response) => {
+  const lang = (['en', 'yue', 'zh', 'vi'] as const).find((x) => x === req.params['lang']);
+  if (!lang) return res.status(400).json({ error: 'Which language?', code: 'VALIDATION_ERROR' });
+  try {
+    const s = await speechOf(String(req.params['routine']), String(req.params['step']), lang);
+    res.set({ 'Content-Type': s.type, 'Cache-Control': 'private, max-age=86400', 'X-Seconds': String(s.seconds) }).send(s.audio);
+  } catch (err) {
+    if (err instanceof MovementSpeechError && err.message === 'No such step') return res.status(404).json({ error: err.message, code: 'NOT_FOUND' });
+    // Voice off, or the bridge busy: the app reads it with the phone's own voice instead.
+    res.status(503).json({ error: 'HomeHub’s voice isn’t available right now', code: 'UNAVAILABLE' });
+  }
 });

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIGURE_PARTS, MOVES, joints, mirror, poseAt, reach, seen, type V3 } from './movement-figure.ts';
+import { BREATHS, FIGURE_PARTS, MOVES, headingAt, joints, mirror, poseAt, reach, seen, type V3 } from './movement-figure.ts';
 
 const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -50,5 +50,18 @@ describe('the tai chi figure', () => {
     const r = reach([0, 0, 0], [0, -2, 0], 0.3, 0.29, [0, 0, 1]);
     assert.ok(Math.abs(dist([0, 0, 0], r.end) - 0.59 * 0.999) < 1e-9);
     assert.ok(seen([1, 1, 0]).y < 0, 'up is up on the screen');
+  });
+
+  it('breathes in time with each move: a mark for every key pose, in and out taking turns', () => {
+    for (const [id, move] of Object.entries(MOVES)) {
+      const b = BREATHS[id];
+      assert.ok(b && b.length === move.keys.length, id);
+      const said = b.filter(Boolean);
+      for (let i = 1; i < said.length; i++) assert.notEqual(said[i], said[i - 1], `${id}: in and out take turns`);
+    }
+    const m = MOVES['commencing'];
+    assert.deepEqual(headingAt(m, 0), { key: 1, loop: 0 });
+    assert.deepEqual(headingAt(m, m.loop / 2 + 0.1), { key: 3, loop: 0 });
+    assert.deepEqual(headingAt(m, m.loop + 0.1), { key: 1, loop: 1 });
   });
 });

@@ -28,7 +28,8 @@ export class SpeechError extends Error {}
 const SPEECH_WAIT_MS = 60_000;
 
 /** The words as speech the speaker at `host` can play: its URL and length. */
-export async function speechFor(text: string, lang: string, host: string, chime = announcementChime()): Promise<{ url: string; seconds: number }> {
+/** `chime`: the one before the words, as chosen in Settings by default; null for none (tai chi's instructions in the app). */
+export async function speechFor(text: string, lang: string, host: string, chime: ReturnType<typeof announcementChime> | null = announcementChime()): Promise<{ url: string; seconds: number }> {
   let r: Response;
   try {
     r = await fetch(`${bridgeUrl()}/speech`, {
