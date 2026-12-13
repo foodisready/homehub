@@ -81,6 +81,15 @@ function recognizerClass(): (new () => Recognizer) | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+/**
+ * The language asked of the browser's recognizer. Cantonese is `yue-Hant-HK`, Google's name for it: with `zh-HK`
+ * (right for reading aloud), Chrome on an Android tablet heard Cantonese as Mandarin and wrote simplified
+ * gibberish (枪中药类股来雷哈看起风喇叭 for 總有你鼓勵李克勤廚房喇叭, 2026-12-12). A browser that doesn't know it
+ * is asked again with `zh-HK`.
+ */
+export const LISTEN_LANG: Record<MicLang, string> = { en: 'en-US', yue: 'yue-Hant-HK', zh: 'zh-CN', vi: 'vi-VN' };
+const LISTEN_FALLBACK: Partial<Record<MicLang, string>> = { yue: 'zh-HK' };
+
 /** Whether this page can use its own 🎤: a browser with speech recognition, on a secure address. */
 export const canListen = () => recognizerClass() !== null;
 
@@ -91,19 +100,30 @@ export const canListen = () => recognizerClass() !== null;
 export function listenOnce(lang: MicLang, heard: (text: string) => void, done: (text: string, error?: string) => void): () => void {
   const Rec = recognizerClass();
   if (!Rec) { done('', 'not-allowed'); return () => undefined; }
-  const rec = new Rec();
-  rec.lang = SPEECH_LANG[lang];
-  rec.interimResults = true;
-  rec.continuous = false;
-  rec.maxAlternatives = 1;
-  let text = '';
-  let error: string | undefined;
-  rec.onresult = (e) => {
-    text = Array.from(e.results).map((r) => r[0]?.transcript ?? '').join('');
-    heard(text);
+  let stopped = false;
+  let rec: Recognizer | null = null;
+  const run = (tag: string, retry: boolean) => {
+    const r = new Rec();
+    rec = r;
+    r.lang = tag;
+    r.interimResults = true;
+    r.continuous = false;
+    r.maxAlternatives = 1;
+    let text = '';
+    let error: string | undefined;
+    r.onresult = (e) => {
+      text = Array.from(e.results).map((x) => x[0]?.transcript ?? '').join('');
+      heard(text);
+    };
+    r.onerror = (e) => { error = e.error; };
+    r.onend = () => {
+      // This browser doesn't know Google's name for the language: the usual one.
+      const fallback = LISTEN_FALLBACK[lang];
+      if (retry && !stopped && !text && error === 'language-not-supported' && fallback) { run(fallback, false); return; }
+      done(text.trim(), error === 'no-speech' || error === 'aborted' ? undefined : error);
+    };
+    try { r.start(); } catch { done('', 'busy'); }
   };
-  rec.onerror = (e) => { error = e.error; };
-  rec.onend = () => done(text.trim(), error === 'no-speech' || error === 'aborted' ? undefined : error);
-  try { rec.start(); } catch { done('', 'busy'); }
-  return () => { try { rec.stop(); } catch { /* already stopped */ } };
+  run(LISTEN_LANG[lang], true);
+  return () => { stopped = true; try { rec?.stop(); } catch { /* already stopped */ } };
 }
