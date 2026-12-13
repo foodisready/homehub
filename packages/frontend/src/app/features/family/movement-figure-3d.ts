@@ -26,6 +26,8 @@ const TONES = { skin: 1, shorts: 0.66, chair: 0.8 };
 /** From the front and a little to the figure's left, as the flat drawing (movement-figure.ts `seen`). */
 export const VIEW_YAW = 28;
 const LOOK_AT = new Vector3(0, 0.86, 0);
+/** Sitting, the feet come forward and lower on the screen: look a little lower, so they aren't cut off. */
+const LOOK_AT_SEATED = 0.72;
 const DISTANCE = 5.2;
 
 /** A rounded, tapering shape along +y from 0 to `length`: radii at points along it, with round ends. */
@@ -64,6 +66,7 @@ export class Figure3D {
   private disposed = false;
   private readonly owned: (BufferGeometry | Material)[] = [];
   private viewYaw = VIEW_YAW;
+  private lookY = LOOK_AT.y;
 
   private readonly upperArm: [Mesh, Mesh];
   private readonly forearm: [Mesh, Mesh];
@@ -203,6 +206,8 @@ export class Figure3D {
   /** Where every joint is, now. `chair`: a chair to sit on, or to hold at the side (x), or none. */
   draw(j: Joints, chair: { seated: boolean; holdX: number | null }): void {
     this.last = { j, chair };
+    const lookY = chair.seated ? LOOK_AT_SEATED : LOOK_AT.y;
+    if (lookY !== this.lookY) { this.lookY = lookY; this.aim(); }
     this.seat.visible = chair.seated;
     this.rail.visible = chair.holdX !== null;
     if (chair.holdX !== null) { this.rail.position.x = chair.holdX; this.rail.rotation.y = chair.holdX > 0 ? 0 : Math.PI; }
@@ -290,7 +295,7 @@ export class Figure3D {
   private aim(): void {
     const r = (this.viewYaw * Math.PI) / 180;
     this.camera.position.set(Math.sin(r) * DISTANCE, 1.45, Math.cos(r) * DISTANCE);
-    this.camera.lookAt(LOOK_AT);
+    this.camera.lookAt(LOOK_AT.x, this.lookY, LOOK_AT.z);
     this.render();
   }
 
