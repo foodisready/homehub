@@ -45,6 +45,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 - [Daily check-in](#daily-check-in)
   - [Ask at home first](#ask-at-home-first)
   - [Quiet spells during the day](#quiet-spells-during-the-day)
+  - [This week](#this-week)
   - [Make the alert hard to miss](#make-the-alert-hard-to-miss)
 - [Intercom](#intercom)
 - [Call for help (SOS)](#call-for-help-sos)
@@ -830,6 +831,17 @@ The morning check only covers the morning. To watch the rest of the day too, edi
 - **With Ask at home first**, the speakers ask first, as in the morning. "I'm OK" with nothing else seen counts the next quiet spell from the answer.
 - **Once each quiet spell:** after the family is told, nothing more until the next sign of activity, which they're told about.
 - **Not in Away mode or on paused days**, and only hours HomeHub was running count: after it's been off, it waits until it has seen enough.
+
+### This week
+
+Under the check-ins, **This week** shows how the week went for each person, from what HomeHub already sees (nothing new is recorded):
+
+- **Each morning,** the time they were first seen up: a light switched, a voice command, water used or motion, as the check-in counts them. **No sign** means nothing by the check time; **HomeHub off** means it can't say.
+- **Their usual time,** from the three weeks before: "Up as usual: by about 7:10 AM". It shows once there are a few weeks to go on.
+- **Later than usual:** up an hour or more later than usual, or no sign by the check time, on 3 days or more, is called out in amber: "Up later than usual on 4 days (Tue, Wed, Thu, Fri). It may be nothing, but maybe give 嫲嫲 a call." A slow change like that is easy to miss day to day.
+- How "are you OK?" was answered when the check-in asked at home, the tai chi times and how many were done, the reminders that ask back ("食咗藥未呀？") and how often the answer was yes, and any calls for help.
+
+An admin can tick **Send this to the family each week** and choose the day and time (Sundays at 7 PM to start): it goes to the same phones and email as the check-in alerts, one line each, such as "嫲嫲 was usually up by 7:10 AM (seen 6 of 7 mornings)." **Send it now** sends it straight away.
 
 ### Make the alert hard to miss
 

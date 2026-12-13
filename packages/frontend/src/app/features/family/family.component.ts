@@ -11,6 +11,7 @@ import { HelpButtonComponent } from './help-button.component';
 import { SosAlertComponent } from './sos-alert.component';
 import { SosSettingsComponent } from './sos-settings.component';
 import { MovementComponent } from './movement.component';
+import { FamilyWeekComponent } from './week.component';
 import { clockText, daysText, errorText, howText, timeIn, todayIn, type Checkin, type Family, type SosAlert } from './family.types';
 
 /** "A", "A and B", "A, B and C". */
@@ -27,7 +28,7 @@ type Tone = 'good' | 'bad' | 'warn' | 'plain';
 @Component({
   selector: 'app-family',
   standalone: true,
-  imports: [FormsModule, RouterLink, CheckinEditorComponent, RemindersComponent, HelpButtonComponent, SosAlertComponent, SosSettingsComponent, MovementComponent],
+  imports: [FormsModule, RouterLink, CheckinEditorComponent, RemindersComponent, HelpButtonComponent, SosAlertComponent, SosSettingsComponent, MovementComponent, FamilyWeekComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     h1 { font-size: 1.4rem; font-weight: 700; margin: 0 0 0.3rem; }
@@ -134,6 +135,11 @@ type Tone = 'good' | 'bad' | 'warn' | 'plain';
             <div><button type="button" class="btn-ghost" (click)="editing.set('new')">+ Another check-in</button></div>
           }
         </div>
+
+        @if (d.checkins.length) {
+          <h2 id="week">This week</h2>
+          <div class="card"><app-family-week [admin]="admin()" /></div>
+        }
 
         <h2>Who’s told</h2>
         <div class="card">

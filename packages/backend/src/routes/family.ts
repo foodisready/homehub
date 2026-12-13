@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { requireAdmin } from '../middleware/auth';
+import { noteSettings, saveNoteSettings, sendNote, weekSummary, WeekNoteError } from '../family/week';
 import { getDb } from '../db';
 import { getHomeSettings } from '../home/home-settings';
 import { getVoiceSettings, lastBridgeReport } from '../system/voice-bridge';
@@ -51,6 +52,24 @@ familyRouter.get('/', (req: Request, res: Response) => {
     timezone: getHomeSettings().timezone,
     sos: sosView(req.user?.role === 'admin'),
   });
+});
+
+// GET /api/family/week — how the week went: each person's mornings, reminders answered, tai chi done (family/week.ts)
+familyRouter.get('/week', (_req: Request, res: Response) => {
+  res.json({ ...weekSummary(), note: noteSettings() });
+});
+
+// PUT /api/family/week/note — the weekly note: { enabled?, day? (0 = Sunday), at? "HH:MM" }
+familyRouter.put('/week/note', requireAdmin, (req: Request, res: Response) => {
+  try { res.json(saveNoteSettings(req.body)); } catch (err) {
+    if (err instanceof WeekNoteError) { res.status(400).json({ error: err.message }); return; }
+    throw err;
+  }
+});
+
+// POST /api/family/week/note/send — sends it now, to the phones and email the check-ins tell
+familyRouter.post('/week/note/send', requireAdmin, async (_req: Request, res: Response) => {
+  res.json({ sent: await sendNote() });
 });
 
 /** The SOS part of the Family page. Button addresses are only for admins: they work without a login. */
