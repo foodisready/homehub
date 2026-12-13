@@ -264,8 +264,10 @@ export class AppNavComponent {
   readonly visible = computed(() => this.auth.isLoggedIn() && !/^\/(login|welcome|join)/.test(this.url()));
 
   private readonly isAdmin = computed(() => this.auth.user()?.role === 'admin');
+  // On a wall display, Home already is the wall display: no second link to it under More.
   readonly moreItems = computed(() =>
-    MORE.filter((i) => (!i.adminOnly || this.isAdmin()) && (i.path !== '/cameras' || this.cams.visible())));
+    MORE.filter((i) => (!i.adminOnly || this.isAdmin()) && (i.path !== '/cameras' || this.cams.visible())
+      && !(i.path === '/wall' && this.main.some((m) => m.path === '/wall'))));
   readonly allItems = computed(() => [...this.main, ...this.moreItems()]);
   readonly roleLabel = computed(() => (this.isAdmin() ? ' · administrator' : ''));
 
