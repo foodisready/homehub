@@ -23,6 +23,16 @@ export interface Pose {
   look?: number;
   /** Shoulders lifted (shoulder rolls). */
   shrug?: number;
+  /** The body bent forward from the hips, in degrees: 90 is flat, as in a plank; more is head lower than hips. */
+  lean?: number;
+  /** The pelvis this high off the floor (floor moves), in place of standing less `sink`. */
+  hipY?: number;
+  /** Hands placed in the room (on the floor, by the feet), not from the pelvis in the body's frame. */
+  handsInRoom?: boolean;
+  /** The whole figure turned, in degrees, about the middle of the floor: side-on, a floor move reads. */
+  facing?: number;
+  /** Elbows out to the sides (hands behind the head), 0 to 1, rather than down as tai chi asks. */
+  elbowsOut?: number;
   /** Hands, from the pelvis, in the body's frame: left, right. */
   lh: V3;
   rh: V3;
@@ -59,7 +69,7 @@ const FEET_SEATED: [V3, V3] = [[0.14, 0, 0.42], [-0.14, 0, 0.42]];
 const HANDS_DOWN: [V3, V3] = [[0.22, -0.1, 0.03], [-0.22, -0.1, 0.03]];
 const HANDS_ON_THIGHS: [V3, V3] = [[0.14, 0.02, 0.3], [-0.14, 0.02, 0.3]];
 
-/** The same pose on the other side: left and right swapped, as in a mirror. */
+/** The same pose on the other side: left and right swapped, as in a mirror. Seen from the same side (`facing`). */
 export function mirror(p: Pose): Pose {
   const m = (v: V3): V3 => [-v[0], v[1], v[2]];
   return {
@@ -73,6 +83,15 @@ export function mirror(p: Pose): Pose {
 const bothSides = (keys: Pose[]): Pose[] => [...keys, ...keys.map(mirror)];
 
 const standing = (p: Partial<Pose>): Pose => ({ lh: HANDS_DOWN[0], rh: HANDS_DOWN[1], lf: FEET_WIDE[0], rf: FEET_WIDE[1], ...p });
+/** Hip-width feet, hands behind the head with the elbows out, hands on the hips: the workout's. */
+const WORK_FEET: Partial<Pose> = { lf: [0.12, 0, 0], rf: [-0.12, 0, 0] };
+const BEHIND_HEAD: Partial<Pose> = { lh: [0.12, 0.66, -0.08], rh: [-0.12, 0.66, -0.08], elbowsOut: 1 };
+const ON_HIPS: Partial<Pose> = { lh: [0.2, 0.06, 0.0], rh: [-0.2, 0.06, 0.0], elbowsOut: 0.7 };
+/** On the floor, side-on: hands placed in the room; feet back for a plank. */
+const floor = (p: Partial<Pose>, facing = 70): Pose =>
+  ({ lf: [0.1, 0, -0.75], rf: [-0.1, 0, -0.75], lh: HANDS_DOWN[0], rh: HANDS_DOWN[1], handsInRoom: true, facing, ...p });
+/** Straight from heels to head, on the hands under the shoulders. */
+const PLANK: Partial<Pose> = { hipY: 0.42, lean: 75, shiftZ: 0.05, lh: [0.2, 0.03, 0.55], rh: [-0.2, 0.03, 0.55] };
 const seated = (p: Partial<Pose>): Pose => ({ lh: HANDS_ON_THIGHS[0], rh: HANDS_ON_THIGHS[1], lf: FEET_SEATED[0], rf: FEET_SEATED[1], ...p });
 
 export const MOVES: Record<string, Move> = {
@@ -172,6 +191,56 @@ export const MOVES: Record<string, Move> = {
     seated({}),
     seated({ lf: [0.14, 0.16, 0.36] }),
   ]) },
+
+  // ── The workout, for younger family (floor moves turned side-on, so they read) ──
+  'workout-march': { loop: 4, keys: bothSides([
+    standing({ ...WORK_FEET, ...BEHIND_HEAD }),
+    standing({ ...WORK_FEET, ...BEHIND_HEAD, waist: 20, lean: 8, lf: [0.09, 0.42, 0.36] }),
+  ]) },
+  'workout-squat': { loop: 4, keys: [
+    standing({ lf: [0.2, 0, 0.02], rf: [-0.2, 0, 0.02], ...BEHIND_HEAD }),
+    standing({ lf: [0.2, 0, 0.02], rf: [-0.2, 0, 0.02], ...BEHIND_HEAD, sink: 0.42, lean: 30, shiftZ: -0.12 }),
+  ] },
+  'workout-lunge': { loop: 7, keys: bothSides([
+    standing({ ...ON_HIPS, lf: [0.1, 0, 0], rf: [-0.1, 0, 0], facing: 70 }),
+    standing({ ...ON_HIPS, lf: [0.1, 0, 0.08], rf: [-0.1, 0.04, -0.62], sink: 0.38, shiftZ: -0.18, facing: 70 }),
+  ]) },
+  'workout-inchworm': { loop: 12, keys: [
+    floor({ shiftZ: -0.75, lh: [0.2, 0.86, -0.72], rh: [-0.2, 0.86, -0.72] }),
+    floor({ shiftZ: -0.85, hipY: 0.8, lean: 120, lh: [0.15, 0.03, -0.42], rh: [-0.15, 0.03, -0.42] }),
+    floor({ shiftZ: -0.45, hipY: 0.62, lean: 100, lh: [0.15, 0.03, 0.12], rh: [-0.15, 0.03, 0.12] }),
+    floor({ ...PLANK }),
+    floor({ shiftZ: -0.45, hipY: 0.62, lean: 100, lh: [0.15, 0.03, 0.12], rh: [-0.15, 0.03, 0.12] }),
+    floor({ shiftZ: -0.85, hipY: 0.8, lean: 120, lh: [0.15, 0.03, -0.42], rh: [-0.15, 0.03, -0.42] }),
+  ] },
+  'workout-pushup': { loop: 3, keys: [
+    floor({ ...PLANK }),
+    floor({ ...PLANK, hipY: 0.3, lean: 82, shiftZ: 0.1 }),
+  ] },
+  'workout-down-dog': { loop: 6, keys: [
+    floor({ lf: [0.12, 0, -0.5], rf: [-0.12, 0, -0.5], hipY: 0.8, shiftZ: -0.05, lean: 143, lh: [0.2, 0.03, 0.7], rh: [-0.2, 0.03, 0.7] }),
+    floor({ lf: [0.12, 0, -0.5], rf: [-0.12, 0, -0.5], hipY: 0.84, shiftZ: -0.08, lean: 146, lh: [0.2, 0.03, 0.7], rh: [-0.2, 0.03, 0.7] }),
+  ] },
+  'workout-toe-reach': { loop: 8, keys: bothSides([
+    floor({ lf: [0.1, 0, 0], rf: [-0.1, 0, 0], lh: [0.22, 0.85, 0.03], rh: [-0.22, 0.85, 0.03] }, 35),
+    floor({ lf: [0.12, 0, 0.3], rf: [-0.1, 0, -0.05], sink: 0.15, shiftZ: -0.15, lean: 115, lh: [0.15, 0.12, 0.38], rh: [0.04, 0.12, 0.36] }, 35),
+  ]) },
+  'workout-knee-elbow': { loop: 2.4, keys: bothSides([
+    standing({ ...WORK_FEET, ...BEHIND_HEAD }),
+    standing({ ...WORK_FEET, ...BEHIND_HEAD, waist: 30, lean: 14, lf: [0.06, 0.48, 0.34] }),
+  ]) },
+  'workout-puppy': { loop: 8, keys: [
+    floor({ lf: [0.12, 0.04, -0.45], rf: [-0.12, 0.04, -0.45], hipY: 0.55, shiftZ: -0.02, lean: 115, lh: [0.15, 0.03, 0.95], rh: [-0.15, 0.03, 0.95] }),
+    floor({ lf: [0.12, 0.04, -0.45], rf: [-0.12, 0.04, -0.45], hipY: 0.58, shiftZ: -0.04, lean: 111, lh: [0.15, 0.03, 0.95], rh: [-0.15, 0.03, 0.95] }),
+  ] },
+  'workout-fold': { loop: 10, keys: [
+    floor({ ...WORK_FEET, lh: [0.16, 2.06, 0.1], rh: [-0.16, 2.06, 0.1] }, 35),
+    floor({ ...WORK_FEET, sink: 0.1, lean: 120, shiftZ: -0.12, lh: [0.12, 0.1, 0.2], rh: [-0.12, 0.1, 0.2] }, 35),
+  ] },
+  'workout-rest': { loop: 6, keys: [
+    standing({ ...ON_HIPS, ...WORK_FEET }),
+    standing({ ...ON_HIPS, ...WORK_FEET, shrug: 0.03 }),
+  ] },
 };
 
 // ── Where everything is, at a moment ──
@@ -194,6 +263,11 @@ const scale = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a: V3) => Math.sqrt(dot(a, a));
 const norm = (a: V3): V3 => { const l = len(a) || 1; return scale(a, 1 / l); };
+/** Bent forward by `deg`: up tips towards the front (+z). */
+const pitch = (v: V3, deg: number): V3 => {
+  const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  return [v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c];
+};
 const yaw = (v: V3, deg: number): V3 => {
   const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
   return [v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c];
@@ -224,19 +298,36 @@ export function reach(root: V3, end: V3, a: number, b: number, pole: V3): { mid:
 
 /** One pose's joints. */
 export function joints(p: Pose, seatedMove = false): Joints {
-  const height = seatedMove ? PELVIS_SEATED : PELVIS_STANDING - (p.sink ?? 0);
+  const j = upright(p, seatedMove);
+  const f = p.facing ?? 0;
+  if (!f) return j;
+  // Turned as a whole about the middle of the floor: points and the palms' facing alike.
+  const out = {} as Joints;
+  for (const [k, v] of Object.entries(j) as [keyof Joints, Joints[keyof Joints]][]) {
+    (out as unknown as Record<string, unknown>)[k] = typeof v === 'number' ? (k === 'look' ? v + f : v) : yaw(v as V3, f);
+  }
+  return out;
+}
+
+function upright(p: Pose, seatedMove: boolean): Joints {
+  const height = seatedMove ? PELVIS_SEATED : p.hipY ?? PELVIS_STANDING - (p.sink ?? 0);
   const pelvis: V3 = [p.shiftX ?? 0, height, p.shiftZ ?? 0];
   const w = p.waist ?? 0;
-  const body = (v: V3): V3 => add(pelvis, yaw(v, w));
+  const lean = p.lean ?? 0;
+  // The body's frame: bent forward from the hips, then turned at the waist.
+  const turn = (v: V3): V3 => yaw(pitch(v, lean), w);
+  const body = (v: V3): V3 => add(pelvis, turn(v));
   const shrug = p.shrug ?? 0;
   const lShoulder = body([SHOULDER[0], SHOULDER[1] + shrug, 0]);
   const rShoulder = body([-SHOULDER[0], SHOULDER[1] + shrug, 0]);
   const neck = body([0, SHOULDER[1] + 0.06 + shrug * 0.4, 0]);
   const head = body([0, NECK + HEAD * 0.7, 0.01]);
-  const lHandAt = body(p.lh), rHandAt = body(p.rh);
-  // Elbows sink: they bend down and a little out, as tai chi asks.
-  const lArm = reach(lShoulder, lHandAt, UPPER_ARM, FOREARM, yaw([0.45, -1, -0.15], w));
-  const rArm = reach(rShoulder, rHandAt, UPPER_ARM, FOREARM, yaw([-0.45, -1, -0.15], w));
+  const lHandAt = p.handsInRoom ? p.lh : body(p.lh), rHandAt = p.handsInRoom ? p.rh : body(p.rh);
+  // Elbows sink: they bend down and a little out, as tai chi asks; or out to the sides, hands behind the head.
+  const out = clamp01(p.elbowsOut ?? 0);
+  const elbow = (side: number): V3 => turn(add(scale([0.45 * side, -1, -0.15], 1 - out), scale([side, 0.15, -0.3], out)));
+  const lArm = reach(lShoulder, lHandAt, UPPER_ARM, FOREARM, elbow(1));
+  const rArm = reach(rShoulder, rHandAt, UPPER_ARM, FOREARM, elbow(-1));
   const lHip = add(pelvis, yaw(HIP, w * 0.4)), rHip = add(pelvis, yaw(scale(HIP, -1), w * 0.4));
   const [lfDefault, rfDefault] = seatedMove ? FEET_SEATED : FEET_TOGETHER;
   const lf = p.lf ?? lfDefault, rf = p.rf ?? rfDefault;
@@ -253,13 +344,13 @@ export function joints(p: Pose, seatedMove = false): Joints {
     const up = f[1] > 0.03 ? 0.04 : 0;
     return [f[0] + d[0] * FOOT, f[1] > 0.03 ? f[1] + up : 0, f[2] + d[2] * FOOT];
   };
-  const lHand = hand(lArm.mid, lArm.end, pelvis, w, 1), rHand = hand(rArm.mid, rArm.end, pelvis, w, -1);
+  const lHand = hand(lArm.mid, lArm.end, pelvis, w, 1, lean), rHand = hand(rArm.mid, rArm.end, pelvis, w, -1, lean);
   return {
     head, neck, pelvis, lShoulder, lElbow: lArm.mid, lHand: lArm.end, rShoulder, rElbow: rArm.mid, rHand: rArm.end,
     lHip, lKnee: lLeg.mid, lFoot: lLeg.end, rHip, rKnee: rLeg.mid, rFoot: rLeg.end,
     lFingers: lHand.fingers, rFingers: rHand.fingers, lPalm: lHand.palm, rPalm: rHand.palm,
     lToe: toe(lLeg.end, lDir), rToe: toe(rLeg.end, rDir),
-    look: w + (p.look ?? 0) + gaze(p, pelvis[1]),
+    look: w + (p.look ?? 0) + (p.handsInRoom || lean ? 0 : gaze(p, pelvis[1])),
   };
 }
 
@@ -280,8 +371,20 @@ function gaze(p: Pose, pelvisY: number): number {
  * wrist settles, fingers up and palm out; low in front the palm faces down (pressing); otherwise the palm faces in,
  * fingers carrying on from the forearm; floating up to the shoulders in front, palm down. `side`: 1 for the left hand, -1 for the right.
  */
-function hand(elbow: V3, wrist: V3, pelvis: V3, w: number, side: number): { fingers: V3; palm: V3 } {
+function hand(elbow: V3, wrist: V3, pelvis: V3, w: number, side: number, lean = 0): { fingers: V3; palm: V3 } {
   const fore = norm(sub(wrist, elbow));
+  // On the floor: flat, fingers forward.
+  if (wrist[1] < 0.1) {
+    const ahead = norm([Math.sin((w * Math.PI) / 180), 0, Math.cos((w * Math.PI) / 180)]);
+    return { fingers: add(wrist, scale(ahead, HAND)), palm: [0, -1, 0] };
+  }
+  // Bent forward, a hand hangs or reaches as the arm does, palm facing in.
+  if (lean > 30) {
+    const inward = yaw([-side, 0, 0], w);
+    let palm = sub(inward, scale(fore, dot(inward, fore)));
+    if (len(palm) < 1e-4) palm = norm(cross(fore, [0, 1, 0]));
+    return { fingers: add(wrist, scale(fore, HAND)), palm: norm(palm) };
+  }
   // The hand's place in the body's own frame.
   const rel = yaw(sub(wrist, pelvis), -w);
   // A push is at chest height; arms floating up to the shoulders in front (起勢) have the palms down, as when pressing.
@@ -317,12 +420,15 @@ function flow(a: number, b: number, c: number, d: number, t: number): number {
 const feetOf = (p: Pose): [V3, V3] => [p.lf ?? FEET_TOGETHER[0], p.rf ?? FEET_TOGETHER[1]];
 
 function between(a: Pose, b: Pose, c: Pose, d: Pose, t: number): Pose {
-  const n = (k: 'waist' | 'sink' | 'shiftX' | 'shiftZ' | 'look' | 'shrug') => flow(a[k] ?? 0, b[k] ?? 0, c[k] ?? 0, d[k] ?? 0, t);
+  const n = (k: 'waist' | 'sink' | 'shiftX' | 'shiftZ' | 'look' | 'shrug' | 'lean' | 'facing' | 'elbowsOut') => flow(a[k] ?? 0, b[k] ?? 0, c[k] ?? 0, d[k] ?? 0, t);
+  const hip = (p: Pose) => p.hipY ?? PELVIS_STANDING - (p.sink ?? 0);
   const v = (f: (p: Pose) => V3): V3 => [0, 1, 2].map((i) => flow(f(a)[i], f(b)[i], f(c)[i], f(d)[i], t)) as V3;
   const pose: Pose = {
     waist: n('waist'), sink: n('sink'), shiftX: n('shiftX'), shiftZ: n('shiftZ'), look: n('look'), shrug: n('shrug'),
+    lean: n('lean'), facing: n('facing'), elbowsOut: n('elbowsOut'), handsInRoom: b.handsInRoom,
     lh: v((p) => p.lh), rh: v((p) => p.rh), lf: v((p) => feetOf(p)[0]), rf: v((p) => feetOf(p)[1]),
   };
+  if ([a, b, c, d].some((p) => p.hipY !== undefined)) pose.hipY = flow(hip(a), hip(b), hip(c), hip(d), t);
   // A step: the foot lifts as it moves over the floor, and the weight goes onto the other leg first.
   const [bl, br] = feetOf(b), [cl, cr] = feetOf(c);
   const moved = (x: V3, y: V3) => (x[1] < 0.03 && y[1] < 0.03 ? Math.hypot(x[0] - y[0], x[2] - y[2]) : 0);
@@ -392,6 +498,18 @@ export const BREATHS: Record<string, Breath[]> = {
   'seated-twist': twice(['in', 'out']),
   'seated-circles': [null, null, null, null],
   'seated-knees': twice(['out', 'in']),
+  // The workout: out on the effort (standing up, pushing up), in on the way down; none for the quick or flowing ones.
+  'workout-march': [null, null, null, null],
+  'workout-squat': ['out', 'in'],
+  'workout-lunge': ['out', 'in', 'out', 'in'],
+  'workout-inchworm': [null, null, null, null, null, null],
+  'workout-pushup': ['out', 'in'],
+  'workout-down-dog': ['in', 'out'],
+  'workout-toe-reach': ['in', 'out', 'in', 'out'],
+  'workout-knee-elbow': [null, null, null, null],
+  'workout-puppy': ['out', 'in'],
+  'workout-fold': ['in', 'out'],
+  'workout-rest': ['in', 'out'],
 };
 
 /** Which key pose the figure is heading into, `seconds` into a move, and how many loops it has done. */

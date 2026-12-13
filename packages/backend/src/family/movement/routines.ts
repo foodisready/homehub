@@ -1,7 +1,8 @@
 /**
- * Gentle movement to follow at home: the standing Eight-Form Tai Chi (八式太極拳, the short form taught for health,
- * with its opening and closing), and a seated set for anyone less steady on their feet. Written once for HomeHub,
- * in English, Cantonese, Mandarin and Vietnamese, and built in: it works without the internet.
+ * Movement to follow at home: the standing Eight-Form Tai Chi (八式太極拳, the short form taught for health, with its
+ * opening and closing), a seated set for anyone less steady on their feet, and a bodyweight workout for younger family
+ * (40 seconds' work, 20 seconds' rest, on the floor too). Written once for HomeHub, in English, Cantonese, Mandarin and
+ * Vietnamese, and built in: it works without the internet.
  *
  * Each move is said on a speaker, step by step (family/movement/session.ts), and drawn in the app as a slow figure
  * (`pose`, the drawing the app shows). Slow, small and comfortable: nothing should hurt, and the balance moves are
@@ -20,6 +21,8 @@ export interface Move {
   pose: string;
   /** Done standing on one leg: holding a chair is said, and shown. */
   balance?: true;
+  /** A rest follows it (the routine's `rest`). */
+  rest?: true;
 }
 
 export interface Routine {
@@ -28,6 +31,10 @@ export interface Routine {
   about: Words;
   /** Standing or seated. */
   seated: boolean;
+  /** Gentle (anyone, slowly) or a workout (younger family: kept off the wall display). */
+  kind: 'gentle' | 'workout';
+  /** Between a workout's moves: how long, and what's said. */
+  rest?: { seconds: number; words: Words };
   moves: Move[];
   /** Said first and last. */
   start: Words;
@@ -45,6 +52,7 @@ export const ROUTINES: Routine[] = [
       '站着做的短套路，慢慢做，大约十分钟。金鸡独立和蹬脚可以扶着椅子。',
       'Bài đứng ngắn, chậm và nhẹ nhàng: khoảng 10 phút. Vịn ghế khi làm các động tác giữ thăng bằng.'),
     seated: false,
+    kind: 'gentle',
     start: W("Let's do Eight-Form Tai Chi together. Stand tall, feet together, shoulders relaxed. Breathe slowly.",
       '我哋一齊打八式太極拳。企直，雙腳併埋，膊頭放鬆，慢慢呼吸。',
       '我们一起打八式太极拳。站直，双脚并拢，肩膀放松，慢慢呼吸。',
@@ -124,6 +132,7 @@ export const ROUTINES: Routine[] = [
       '坐在结实的椅子上做，双脚平放在地上，大约七分钟。关节僵硬也适合做。',
       'Ngồi trên ghế chắc chắn, hai bàn chân đặt phẳng trên sàn: khoảng 7 phút. Tốt cho khớp bị cứng.'),
     seated: true,
+    kind: 'gentle',
     start: W("Let's stretch together. Sit near the front of a firm chair, back tall, feet flat on the floor. Breathe slowly.",
       '我哋一齊伸展吓。坐喺張實淨嘅櫈前面少少，背脊挺直，雙腳平放喺地下，慢慢呼吸。',
       '我们一起伸展一下。坐在结实的椅子前面一点，背挺直，双脚平放在地上，慢慢呼吸。',
@@ -183,13 +192,94 @@ export const ROUTINES: Routine[] = [
           'Vịn hai bên ghế. Từ từ nâng một đầu gối lên một chút, giữ một hơi thở, rồi hạ xuống. Rồi đổi bên.') },
     ],
   },
+  {
+    id: 'workout',
+    name: W('Bodyweight Workout', '徒手健身', '徒手健身', 'Bài tập không dụng cụ'),
+    about: W('For younger family: a full-body workout with no equipment, about 11 minutes. 40 seconds of work, 20 of rest. With a bad back, knees or heart, do the gentle routines instead.',
+      '畀後生啲嘅家人做：唔使器材嘅全身運動，大約十一分鐘。做四十秒，抖二十秒。腰、膝頭或者心臟有問題，請做溫和嘅套路。',
+      '给年轻一点的家人做：不用器材的全身运动，大约十一分钟。做四十秒，休息二十秒。腰、膝盖或心脏有问题的，请做温和的套路。',
+      'Dành cho người trẻ trong nhà: bài tập toàn thân không cần dụng cụ, khoảng 11 phút. Tập 40 giây, nghỉ 20 giây. Ai đau lưng, đau gối hoặc có bệnh tim thì hãy tập các bài nhẹ nhàng.'),
+    seated: false,
+    kind: 'workout',
+    rest: { seconds: 20, words: W('Rest. Shake out your arms and legs, and breathe.', '抖吓。郁吓手腳，深呼吸。', '休息一下。甩甩手脚，深呼吸。', 'Nghỉ. Thả lỏng tay chân và hít thở.') },
+    start: W("Let's work out. Clear some floor space and keep water nearby. We'll start with a warm-up.",
+      '我哋開始做運動。清出一啲地方，準備定水。先熱身。',
+      '我们开始运动。腾出一块地方，准备好水。先热身。',
+      'Bắt đầu tập nào. Dọn một khoảng sàn trống và để sẵn nước. Mình khởi động trước.'),
+    end: W('Great work. Walk around for a minute, drink some water, and let your breathing settle.',
+      '做得好好！行吓一分鐘，飲啲水，等呼吸慢慢回復。',
+      '做得很好！走动一分钟，喝点水，让呼吸慢慢平复。',
+      'Tốt lắm! Đi lại một phút, uống chút nước và để hơi thở ổn định lại.'),
+    moves: [
+      { id: 'march', pose: 'workout-march', seconds: 45,
+        name: W('Warm-up March', '熱身提膝', '热身提膝', 'Khởi động nâng gối'),
+        cue: W('Hands behind your head, elbows wide. March on the spot, lifting each knee towards hip height, turning a little to meet it with the opposite elbow.',
+          '雙手放喺頭後面，手踭打開。原地踏步，膝頭提高到腰咁高，身轉少少，用對面手踭去迎佢。',
+          '双手放在脑后，手肘打开。原地踏步，膝盖抬到腰的高度，身体稍微转，用对侧手肘去迎。',
+          'Hai tay đặt sau đầu, mở rộng khuỷu tay. Bước tại chỗ, nâng gối lên ngang hông, xoay người một chút để khuỷu tay bên kia đón gối.') },
+      { id: 'squats', pose: 'workout-squat', seconds: 40, rest: true,
+        name: W('Squats', '深蹲', '深蹲', 'Squat'),
+        cue: W('Feet a little wider than your hips, hands behind your head. Sit back and down as if onto a chair, chest up, knees over your toes, then stand up tall. A steady pace.',
+          '雙腳比腰闊少少，雙手放喺頭後面。好似坐櫈咁向後向下蹲，挺胸，膝頭對住腳趾，再企返直。保持節奏。',
+          '双脚比髋部稍宽，双手放在脑后。像坐椅子一样向后向下蹲，挺胸，膝盖对着脚尖，再站直。保持节奏。',
+          'Hai chân rộng hơn hông một chút, tay đặt sau đầu. Ngồi xuống và ra sau như ngồi ghế, ngực thẳng, gối hướng theo mũi chân, rồi đứng thẳng lên. Giữ nhịp đều.') },
+      { id: 'lunges', pose: 'workout-lunge', seconds: 40, rest: true,
+        name: W('Reverse Lunges', '後弓步', '后弓步', 'Chùng chân lùi'),
+        cue: W('Hands on your hips. Step one foot back and lower until both knees bend, the front knee over the ankle, then push back up. Change legs each time.',
+          '雙手叉腰。一隻腳向後踏，沉低身直到兩個膝頭都屈，前面膝頭喺腳腕上面，再撐返起身。每次換腳。',
+          '双手叉腰。一只脚向后迈，下沉到两个膝盖都弯曲，前膝在脚踝正上方，再撑起来。每次换腿。',
+          'Chống tay lên hông. Bước một chân ra sau và hạ người đến khi hai gối gập, gối trước ở trên cổ chân, rồi đẩy người lên. Đổi chân mỗi lần.') },
+      { id: 'inchworm', pose: 'workout-inchworm', seconds: 40, rest: true,
+        name: W('Inchworm Walk-outs', '尺蠖爬', '尺蠖爬', 'Sâu đo'),
+        cue: W('From standing, bend down and put your hands on the floor, bending your knees as much as you need. Walk your hands out to a plank, then walk them back and stand up.',
+          '由企直開始，彎腰雙手按地，膝頭需要嘅話可以屈。雙手向前爬到平板支撐，再爬返嚟企起身。',
+          '从站立开始，弯腰双手撑地，需要的话膝盖可以弯。双手向前爬到平板支撑，再爬回来站起身。',
+          'Từ tư thế đứng, cúi xuống đặt tay xuống sàn, gập gối nếu cần. Bò tay ra trước đến tư thế plank, rồi bò tay về và đứng lên.') },
+      { id: 'push-ups', pose: 'workout-pushup', seconds: 40, rest: true,
+        name: W('Push-ups', '掌上壓', '俯卧撑', 'Hít đất'),
+        cue: W('Hands under your shoulders, body straight from head to heels. Lower your chest towards the floor and push back up. Too hard? Put your knees down.',
+          '雙手喺膊頭下面，由頭到腳踭成條直線。胸口降近地下，再撐返上嚟。太辛苦就膝頭落地做。',
+          '双手在肩膀正下方，从头到脚跟保持一条直线。胸口下降接近地面，再撑起来。太难就膝盖着地做。',
+          'Hai tay đặt dưới vai, người thẳng từ đầu đến gót. Hạ ngực xuống gần sàn rồi đẩy lên. Khó quá thì chống gối xuống sàn.') },
+      { id: 'down-dog', pose: 'workout-down-dog', seconds: 40, rest: true,
+        name: W('Downward Dog', '下犬式', '下犬式', 'Chó úp mặt'),
+        cue: W('From your hands and knees, lift your hips up and back into an upside-down V. Press your heels towards the floor and breathe. Hold it, bending one knee then the other if your calves are tight.',
+          '由四點跪開始，提起屁股向上向後，成個倒轉嘅V字。腳踭向地下壓，呼吸。保持住，小腿緊就輪流屈吓膝頭。',
+          '从四点跪姿开始，把臀部向上向后抬，成一个倒V字。脚跟往地面压，呼吸。保持住，小腿紧的话就轮流弯一下膝盖。',
+          'Từ tư thế quỳ bốn điểm, nâng hông lên cao và ra sau thành hình chữ V ngược. Ấn gót chân về phía sàn và hít thở. Giữ tư thế, nếu bắp chân căng thì luân phiên gập gối.') },
+      { id: 'toe-reach', pose: 'workout-toe-reach', seconds: 40, rest: true,
+        name: W('Toe Reach', '伸手掂腳', '伸手摸脚', 'Với mũi chân'),
+        cue: W('Put one heel forward, toes up. Bend from your hips with a long back and reach towards that foot until you feel the back of the leg stretch. Stand up and change sides.',
+          '一隻腳踭向前放，腳趾向上。由髖部向前彎，背脊伸直，手伸向嗰隻腳，直到大髀後面有拉扯感。企返直再換邊。',
+          '一只脚跟向前放，脚尖朝上。从髋部向前屈，背部伸直，手伸向那只脚，直到大腿后侧有拉伸感。站直再换边。',
+          'Đặt một gót chân ra trước, mũi chân hướng lên. Gập người từ hông, lưng thẳng, với tay về phía bàn chân đó đến khi thấy căng sau đùi. Đứng thẳng và đổi bên.') },
+      { id: 'knee-elbow', pose: 'workout-knee-elbow', seconds: 40,
+        name: W('Knee to Elbow', '膝碰手踭', '膝碰肘', 'Gối chạm khuỷu'),
+        cue: W('Hands behind your head. Bring one knee up and twist to touch it with the opposite elbow, then the other side. Quicker this time, and keep breathing.',
+          '雙手放喺頭後面。提起一邊膝頭，轉身用對面手踭去掂，再換邊。今次快啲，記住呼吸。',
+          '双手放在脑后。抬起一侧膝盖，转身用对侧手肘去碰，再换边。这次快一点，记得呼吸。',
+          'Hai tay đặt sau đầu. Nâng một gối lên, xoay người chạm khuỷu tay bên kia, rồi đổi bên. Lần này nhanh hơn, nhớ hít thở.') },
+      { id: 'puppy', pose: 'workout-puppy', seconds: 45,
+        name: W('Puppy Stretch', '小狗伸展', '小狗伸展', 'Giãn cơ tư thế cún con'),
+        cue: W('Kneel on all fours, then walk your hands forward and let your chest sink towards the floor, hips over your knees. Breathe slowly into the stretch.',
+          '四點跪喺地下，雙手向前行，胸口慢慢沉向地下，屁股喺膝頭上面。慢慢呼吸，感受伸展。',
+          '四点跪在地上，双手向前走，胸口慢慢沉向地面，臀部在膝盖正上方。慢慢呼吸，感受伸展。',
+          'Quỳ bốn điểm, bò tay ra trước và để ngực chùng xuống về phía sàn, hông ở trên gối. Hít thở chậm vào tư thế giãn.') },
+      { id: 'reach-fold', pose: 'workout-fold', seconds: 45,
+        name: W('Reach and Fold', '伸展前彎', '伸展前屈', 'Vươn và gập người'),
+        cue: W('Stand up. Breathe in and reach both arms up high; breathe out and fold forward, knees soft, letting your head and arms hang. Slowly, three or four times.',
+          '企起身。吸氣，雙手向上伸高；呼氣，向前彎落，膝頭放鬆，個頭同雙手垂落嚟。慢慢做三四次。',
+          '站起来。吸气，双手向上伸高；呼气，向前屈，膝盖放松，让头和双手自然下垂。慢慢做三四次。',
+          'Đứng dậy. Hít vào, vươn hai tay lên cao; thở ra, gập người về trước, gối mềm, để đầu và tay buông thõng. Chậm rãi, ba bốn lần.') },
+    ],
+  },
 ];
 
 export function routineById(id: string): Routine | null {
   return ROUTINES.find((r) => r.id === id) ?? null;
 }
 
-/** How long a routine takes, in seconds: each move, and about 8 s for each cue to be said. */
+/** How long a routine takes, in seconds: each move and rest, and about 8 s for each cue to be said. */
 export function routineSeconds(r: Routine): number {
-  return r.moves.reduce((n, m) => n + m.seconds + 8, 16);
+  return r.moves.reduce((n, m) => n + m.seconds + 8 + (m.rest && r.rest ? r.rest.seconds + 3 : 0), 16);
 }

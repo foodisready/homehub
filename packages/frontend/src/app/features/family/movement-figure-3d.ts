@@ -231,13 +231,17 @@ export class Figure3D {
     this.foot(this.shoe[R], j.rFoot, j.rToe);
 
     // The chest faces square to the line between the shoulders; the hips to the line between the hips.
-    const chestYaw = Math.atan2(-(j.lShoulder[2] - j.rShoulder[2]), j.lShoulder[0] - j.rShoulder[0]);
-    const hipYaw = Math.atan2(-(j.lHip[2] - j.rHip[2]), j.lHip[0] - j.rHip[0]);
-    const waist = v3(j.pelvis).add(new Vector3(0, 0.06, 0));
-    this.chest.position.set(waist.x, (j.lShoulder[1] + j.rShoulder[1]) / 2 - 0.42, waist.z);
-    this.chest.rotation.y = chestYaw;
+    // Square to the shoulders and hips, leaning as the back does from the pelvis to the neck.
+    const up = v3(j.neck).sub(v3(j.pelvis)).normalize();
+    const facingOf = (l: V3, r: V3) => {
+      const x = v3(l).sub(v3(r)); x.addScaledVector(up, -x.dot(up)).normalize();
+      return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, up, new Vector3().crossVectors(x, up)));
+    };
+    const shoulders = v3(j.lShoulder).add(v3(j.rShoulder)).multiplyScalar(0.5);
+    this.chest.quaternion.copy(facingOf(j.lShoulder, j.rShoulder));
+    this.chest.position.copy(shoulders).addScaledVector(up, -0.42);
     this.hips.position.copy(v3(j.pelvis));
-    this.hips.rotation.y = hipYaw;
+    this.hips.quaternion.copy(facingOf(j.lHip, j.rHip));
 
     this.bone(this.neck, j.neck, [j.neck[0], j.neck[1] + 0.06, j.neck[2]]);
     this.head.position.set(j.head[0], j.head[1], j.head[2]);

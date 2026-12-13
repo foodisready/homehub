@@ -16,6 +16,8 @@ import { routineById, routineSeconds, ROUTINES, type Routine } from './routines'
 export type MovementAsk = { op: 'start'; routine: string; lang: VoiceLanguage } | { op: 'stop'; lang: VoiceLanguage };
 
 const TAI_CHI_EN = /(?:tai\s*chi|taichi|tai\s*ji)/;
+const WORKOUT_EN = /(?:bodyweight\s+)?work\s*out/;
+const WORKOUT_ZH = /(?:徒手)?健身/;
 const SEATED_EN = /(?:seated|chair|sitting)\s+(?:tai\s*chi|taichi|stretch(?:es|ing)?|exercises?)|stretch(?:es|ing)/;
 const TAI_CHI_ZH = /(?:太極|太极)(?:拳)?/;
 const SEATED_ZH = /(?:坐式|坐住|坐着|坐著)?(?:伸展|拉筋|太極伸展|太极伸展)|坐式(?:太極|太极)/;
@@ -27,27 +29,31 @@ export function readMovementCommand(text: string): MovementAsk | null {
   const lang = langOf(t) as VoiceLanguage;
   if (lang === 'en') {
     const s = t.toLowerCase().replace(/^(?:(?:hey|ok|okay)\s+)?(?:homehub[,\s]+)?(?:please\s+|can you\s+|could you\s+)?/, '');
-    if (/^(?:stop|end|finish|quit)\s+(?:the\s+)?(?:tai\s*chi|taichi|stretch(?:es|ing)?|exercises?|routine)$/.test(s)) return { op: 'stop', lang };
+    if (/^(?:stop|end|finish|quit)\s+(?:the\s+)?(?:tai\s*chi|taichi|stretch(?:es|ing)?|exercises?|routine|work\s*out)$/.test(s)) return { op: 'stop', lang };
     const m = /^(?:let'?s\s+)?(?:start|begin|do|play|lead(?:\s+me\s+through)?)\s+(?:the\s+|some\s+|a\s+|my\s+)?(.+?)(?:\s+(?:now|together|with me))?$/.exec(s);
     if (!m) return null;
     if (SEATED_EN.test(m[1]) && m[1].replace(SEATED_EN, '').trim() === '') return { op: 'start', routine: 'seated-stretch', lang };
     if (new RegExp(`^${TAI_CHI_EN.source}$`).test(m[1])) return { op: 'start', routine: 'tai-chi-8', lang };
+    if (new RegExp(`^${WORKOUT_EN.source}$`).test(m[1])) return { op: 'start', routine: 'workout', lang };
     return null;
   }
   if (lang === 'yue' || lang === 'zh') {
     const s = t.replace(/^(?:唔該|唔该|請|请|幫我|帮我)/, '').replace(/(?:啦|吧|喇|呀|啊|囉|咯)+$/, '');
-    if (/^(?:停|停止|唔做|不做|結束|结束|收)(?:咗|了)?(?:打)?(?:太極|太极|伸展|拉筋|運動|运动)/.test(s)) return { op: 'stop', lang };
+    if (/^(?:停|停止|唔做|不做|結束|结束|收)(?:咗|了)?(?:打)?(?:太極|太极|伸展|拉筋|運動|运动|健身)/.test(s)) return { op: 'stop', lang };
     const m = /^(?:開始|开始|一齊|一起|我哋|我们|帶我|带我|陪我)?(?:一齊|一起)?(?:打|做|練|练)?(?:吓|下|一下)?(.+)$/.exec(s);
     if (!m) return null;
     if (new RegExp(`^(?:${SEATED_ZH.source})$`).test(m[1])) return { op: 'start', routine: 'seated-stretch', lang };
     // 打太極, 開始打太極, 一齊打太極拳: a verb or 開始 is needed, so "太極" alone (a question about it) isn't.
     if (new RegExp(`^${TAI_CHI_ZH.source}$`).test(m[1]) && m[1] !== s) return { op: 'start', routine: 'tai-chi-8', lang };
+    // 開始健身, 一齊做健身: as with 太極, not 健身 alone.
+    if (new RegExp(`^${WORKOUT_ZH.source}$`).test(m[1]) && m[1] !== s) return { op: 'start', routine: 'workout', lang };
     return null;
   }
   const s = t.toLowerCase();
   if (/^(?:dừng|ngừng|thôi)\s+tập/.test(s)) return { op: 'stop', lang };
   if (/^(?:bắt đầu\s+|cùng\s+)?tập\s+(?:giãn cơ|thái cực(?:\s+quyền)?\s+ngồi)(?:\s+(?:nào|thôi|đi))?$/.test(s)) return { op: 'start', routine: 'seated-stretch', lang };
   if (/^(?:bắt đầu\s+|cùng\s+)?tập\s+thái cực(?:\s+quyền)?(?:\s+(?:nào|thôi|đi))?$/.test(s)) return { op: 'start', routine: 'tai-chi-8', lang };
+  if (/^(?:bắt đầu\s+|cùng\s+)?tập\s+(?:thể hình|không dụng cụ|workout)(?:\s+(?:nào|thôi|đi))?$/.test(s)) return { op: 'start', routine: 'workout', lang };
   return null;
 }
 
@@ -72,11 +78,20 @@ async function said(id: string, s: Session): Promise<void> {
   }
 }
 
-/** The words for each step, in order: the start, each move (its number, name and what to do), the end. */
+/** A move's words: its number, name and what to do. */
+export function moveWords(r: Routine, i: number, lang: VoiceLanguage): string {
+  const m = r.moves[i];
+  return `${say('movement.move', lang, { n: i + 1, name: m.name[lang] })}${m.cue[lang]}`;
+}
+
+/** The words for each step, in order: the start, each move (and a workout's rests between), the end. */
 export function stepsOf(r: Routine, lang: VoiceLanguage): { text: string; seconds: number }[] {
   return [
     { text: r.start[lang], seconds: 0 },
-    ...r.moves.map((m, i) => ({ text: `${say('movement.move', lang, { n: i + 1, name: m.name[lang] })}${m.cue[lang]}`, seconds: m.seconds })),
+    ...r.moves.flatMap((m, i) => [
+      { text: moveWords(r, i, lang), seconds: m.seconds },
+      ...(m.rest && r.rest ? [{ text: r.rest.words[lang], seconds: r.rest.seconds }] : []),
+    ]),
     { text: r.end[lang], seconds: 0 },
   ];
 }

@@ -118,13 +118,13 @@ export class Body {
     this.root.position.set(0, 0, 0);
     this.root.updateMatrixWorld(true);
 
-    // Hips: turned as the move's hips are.
+    // Hips: turned as the move's hips are, and tipped forward with the body as it bends from them.
     const hipSide = v3(j.lHip).sub(v3(j.rHip));
-    this.turn(b.pelvis, between(UP, dirOf(b.thigh_r, b.thigh_l), UP, hipSide));
+    const upTo = v3(j.neck).sub(v3(j.pelvis)).normalize();
+    this.turn(b.pelvis, between(UP, dirOf(b.thigh_r, b.thigh_l), upTo, hipSide));
 
     // Chest: leaning and turned as the move's back and shoulders, a third at each spine bone.
     const upNow = dirOf(b.spine_01, b.neck_01);
-    const upTo = v3(j.neck).sub(v3(j.pelvis)).normalize();
     const chest = between(upNow, dirOf(b.upperarm_r, b.upperarm_l), upTo, v3(j.lShoulder).sub(v3(j.rShoulder)));
     const third = new Quaternion().slerp(chest, 1 / 3);
     for (const s of [b.spine_01, b.spine_02, b.spine_03]) this.turn(s, third);

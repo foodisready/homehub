@@ -8,7 +8,7 @@ import { MovementFigureComponent } from './movement-figure.component';
 import { MovementTimesComponent } from './movement-times.component';
 import { BREATHS } from './movement-figure';
 import { MovementVoice } from './movement-voice';
-import { clock, poseOf, stepsOf, ui, type Lang, type MovementData, type Routine, type Step, type UiWord } from './movement-logic';
+import { clock, poseOf, shownRoutines, stepsOf, ui, type Lang, type MovementData, type Routine, type Step, type UiWord } from './movement-logic';
 
 /**
  * Tai chi and seated stretches, on the Family page: each routine with a figure doing its moves, to follow on this
@@ -36,12 +36,12 @@ import { clock, poseOf, stepsOf, ui, type Lang, type MovementData, type Routine,
         </div>
       }
       <div class="mv-cards">
-        @for (r of d.routines; track r.id) {
+        @for (r of routines(); track r.id) {
           <article class="mv-card" [attr.lang]="tag()">
             <app-movement-figure [pose]="r.moves[1]?.pose ?? r.moves[0].pose" [label]="r.name[lang()]" [playing]="!playing() && !wall()" />
             <div class="mv-body">
               <h3>{{ r.name[lang()] }}</h3>
-              <p class="mv-meta">{{ r.seated ? t('seated') : t('standing') }} · {{ t('minutes', { n: r.minutes }) }} · {{ t('moves', { n: r.moves.length }) }}</p>
+              <p class="mv-meta"><span class="mv-kind" [class.work]="r.kind === 'workout'">{{ r.kind === 'workout' ? t('workout') : t('gentle') }}</span> {{ r.seated ? t('seated') : t('standing') }} · {{ t('minutes', { n: r.minutes }) }} · {{ t('moves', { n: r.moves.length }) }}</p>
               <p class="mv-about">{{ r.about[lang()] }}</p>
               <div class="mv-actions">
                 <button type="button" class="btn-primary" (click)="open(r)">▶ {{ t('follow') }}</button>
@@ -80,7 +80,7 @@ import { clock, poseOf, stepsOf, ui, type Lang, type MovementData, type Routine,
         </div>
         <div class="mv-words">
           <p class="mv-label">
-            @if (s.kind === 'move') { {{ t('moveOf', { n: s.n!, of: r.moves.length }) }} } @else if (s.kind === 'start') { {{ t('getReady') }} } @else { {{ t('done') }} }
+            @if (s.kind === 'move') { {{ t('moveOf', { n: s.n!, of: r.moves.length }) }} } @else if (s.kind === 'start') { {{ t('getReady') }} } @else if (s.kind === 'rest') { {{ t('rest') }} } @else { {{ t('done') }} }
           </p>
           @if (s.move) { <h2 class="mv-name">{{ s.move.name[lang()] }}</h2> }
           <p class="mv-cue">{{ s.text[lang()] }}</p>
@@ -112,6 +112,8 @@ export class MovementComponent implements OnInit {
   speaker = '';
 
   readonly playing = signal<Routine | null>(null);
+  /** On the wall display, only the gentle routines: the workout is for younger family, on their phones. */
+  readonly routines = computed(() => shownRoutines(this.data()?.routines ?? [], this.wall()));
   readonly steps = computed(() => { const r = this.playing(); return r ? stepsOf(r) : []; });
   readonly step = signal(0);
   readonly left = signal(0);
@@ -228,5 +230,5 @@ function stored(key: string, fallback: boolean): boolean {
 function keep(key: string, on: boolean): void {
   try { localStorage.setItem(key, on ? 'on' : 'off'); } catch { /* private browsing */ }
 }
-/** A step's name for its sound: 'start', 'end', or its move's id. */
+/** A step's name for its sound: 'start', 'rest', 'end', or its move's id. */
 const stepId = (s: Step): string => (s.move ? s.move.id : s.kind);

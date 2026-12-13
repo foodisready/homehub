@@ -14,10 +14,10 @@ import { speechFor } from '../../sonos/clip';
 import { isActiveServer } from '../../system/role';
 import { getVoiceSettings, type VoiceLanguage } from '../../system/voice-bridge';
 import { ROUTINES, routineById } from './routines';
-import { stepsOf } from './session';
+import { moveWords } from './session';
 
 const LANGS: VoiceLanguage[] = ['en', 'yue', 'zh', 'vi'];
-/** A step: 'start', 'end', a move's id, or a breath ('in', 'out'). */
+/** A step: 'start', 'end', a move's id, a workout's 'rest', or a breath ('in', 'out'). */
 export type SpeechStep = string;
 
 /** The words for a step of a routine, as the speakers say them too (so the bridge keeps one copy), or null. */
@@ -26,11 +26,11 @@ export function wordsFor(routineId: string, step: SpeechStep, lang: VoiceLanguag
   if (step === 'out') return say('movement.breathe_out', lang);
   const r = routineById(routineId);
   if (!r) return null;
-  const steps = stepsOf(r, lang);
-  if (step === 'start') return steps[0].text;
-  if (step === 'end') return steps[steps.length - 1].text;
+  if (step === 'start') return r.start[lang];
+  if (step === 'end') return r.end[lang];
+  if (step === 'rest') return r.rest?.words[lang] ?? null;
   const i = r.moves.findIndex((m) => m.id === step);
-  return i < 0 ? null : steps[i + 1].text;
+  return i < 0 ? null : moveWords(r, i, lang);
 }
 
 export class MovementSpeechError extends Error {}
@@ -61,7 +61,7 @@ export function allSteps(languages: readonly string[]): { routine: string; step:
   const out: { routine: string; step: SpeechStep; lang: VoiceLanguage }[] = [];
   for (const lang of LANGS.filter((l) => languages.includes(l))) {
     out.push({ routine: ROUTINES[0].id, step: 'in', lang }, { routine: ROUTINES[0].id, step: 'out', lang });
-    for (const r of ROUTINES) for (const step of ['start', ...r.moves.map((m) => m.id), 'end']) out.push({ routine: r.id, step, lang });
+    for (const r of ROUTINES) for (const step of ['start', ...r.moves.map((m) => m.id), ...(r.rest ? ['rest'] : []), 'end']) out.push({ routine: r.id, step, lang });
   }
   return out;
 }

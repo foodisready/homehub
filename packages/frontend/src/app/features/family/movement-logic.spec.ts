@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { daysIn, nextTime, todayLine, type MovementTime } from './movement-logic.ts';
+import { daysIn, nextTime, poseOf, shownRoutines, stepsOf, todayLine, type MovementTime, type Routine } from './movement-logic.ts';
 
 const time = (over: Partial<MovementTime> = {}): MovementTime => ({
   id: 1, name: '嫲嫲', at: '08:30', days: [1, 2, 3, 4, 5], routine: 'tai-chi-8', speaker: 'Master Bedroom speaker', lang: 'yue', enabled: true, today: null, ...over,
@@ -35,5 +35,26 @@ describe('tai chi times on the page', () => {
     assert.equal(n.at.getDate(), 13, 'tomorrow at 4 PM: today’s has passed');
     assert.equal(nextTime([weekdays], sat)!.at.getDay(), 1, 'weekdays: Monday');
     assert.equal(nextTime([time({ enabled: false })], sat), null);
+  });
+});
+
+describe('the workout', () => {
+  const W = (t: string) => ({ en: t, yue: t, zh: t, vi: t });
+  const move = (id: string, rest?: true) => ({ id, name: W(id), cue: W(id), seconds: 40, pose: `workout-${id}`, ...(rest ? { rest } : {}) });
+  const workout: Routine = { id: 'workout', name: W('Workout'), about: W(''), seated: false, kind: 'workout', minutes: 11, start: W('go'), end: W('done'),
+    rest: { seconds: 20, words: W('Rest.') }, moves: [move('march'), move('squat', true), move('lunge', true), move('fold')] };
+  const gentle: Routine = { ...workout, id: 'tai-chi-8', kind: 'gentle', rest: undefined, moves: [move('a')] };
+
+  it('rests after the moves that have one, standing easy', () => {
+    const steps = stepsOf(workout);
+    assert.deepEqual(steps.map((s) => s.kind), ['start', 'move', 'move', 'rest', 'move', 'rest', 'move', 'end']);
+    assert.equal(steps[3].seconds, 20);
+    assert.equal(steps[4].n, 3, 'moves keep their numbers');
+    assert.equal(poseOf(workout, steps[3]), 'workout-rest');
+  });
+
+  it('stays off the wall display', () => {
+    assert.deepEqual(shownRoutines([gentle, workout], true).map((r) => r.id), ['tai-chi-8']);
+    assert.deepEqual(shownRoutines([gentle, workout], false).map((r) => r.id), ['tai-chi-8', 'workout']);
   });
 });

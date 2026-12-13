@@ -7,8 +7,13 @@ import type { RecipeLang } from '../shopping/recipe-logic';
 
 export type Lang = RecipeLang;
 export interface Words { en: string; yue: string; zh: string; vi: string }
-export interface MoveInfo { id: string; name: Words; cue: Words; seconds: number; pose: string; balance?: true }
-export interface Routine { id: string; name: Words; about: Words; seated: boolean; moves: MoveInfo[]; start: Words; end: Words; minutes: number }
+export interface MoveInfo { id: string; name: Words; cue: Words; seconds: number; pose: string; balance?: true; rest?: true }
+export interface Routine {
+  id: string; name: Words; about: Words; seated: boolean; moves: MoveInfo[]; start: Words; end: Words; minutes: number;
+  /** Gentle (anyone) or a workout (younger family). */
+  kind: 'gentle' | 'workout';
+  rest?: { seconds: number; words: Words };
+}
 export type VoiceLang = 'en' | 'yue' | 'zh' | 'vi';
 /** A tai chi time (backend family/movement/times.ts): a speaker asks at `at`, and leads the routine on a yes. */
 export interface MovementTime {
@@ -20,8 +25,8 @@ export interface MovementData {
   times?: MovementTime[]; languages?: VoiceLang[];
 }
 
-/** One screen of the player: the start, each move, the end. */
-export interface Step { kind: 'start' | 'move' | 'end'; text: Words; seconds: number; move?: MoveInfo; n?: number }
+/** One screen of the player: the start, each move (and a workout's rests), the end. */
+export interface Step { kind: 'start' | 'move' | 'rest' | 'end'; text: Words; seconds: number; move?: MoveInfo; n?: number }
 
 /** How long the start and end are shown before going on by themselves. */
 export const START_SECONDS = 10;
@@ -29,19 +34,31 @@ export const START_SECONDS = 10;
 export function stepsOf(r: Routine): Step[] {
   return [
     { kind: 'start', text: r.start, seconds: START_SECONDS },
-    ...r.moves.map((m, i) => ({ kind: 'move' as const, text: m.cue, seconds: m.seconds, move: m, n: i + 1 })),
+    ...r.moves.flatMap((m, i): Step[] => [
+      { kind: 'move', text: m.cue, seconds: m.seconds, move: m, n: i + 1 },
+      ...(m.rest && r.rest ? [{ kind: 'rest' as const, text: r.rest.words, seconds: r.rest.seconds }] : []),
+    ]),
     { kind: 'end', text: r.end, seconds: 0 },
   ];
 }
 
-/** The still pose for the start and end screens. */
+/** The still pose for the start, end and rest screens. */
 export function poseOf(r: Routine, s: Step): string {
   if (s.move) return s.move.pose;
+  if (r.kind === 'workout') return 'workout-rest';
   return r.seated ? 'seated-breathing' : s.kind === 'start' ? 'commencing' : 'closing';
+}
+
+/** The routines a page shows: on the wall display, only the gentle ones. */
+export function shownRoutines(routines: Routine[], wall: boolean): Routine[] {
+  return wall ? routines.filter((r) => r.kind !== 'workout') : routines;
 }
 
 const UI = {
   title: { en: 'Tai chi and stretches', yue: '太極同伸展', zh: '太极和伸展', vi: 'Thái cực và giãn cơ' },
+  gentle: { en: 'Gentle', yue: '溫和', zh: '温和', vi: 'Nhẹ nhàng' },
+  workout: { en: 'Workout, for younger family', yue: '運動，畀後生嘅家人', zh: '运动，给年轻的家人', vi: 'Bài tập cho người trẻ' },
+  rest: { en: 'Rest', yue: '抖吓', zh: '休息', vi: 'Nghỉ' },
   follow: { en: 'Follow along', yue: '跟住做', zh: '跟着做', vi: 'Tập theo' },
   minutes: { en: '{n} min', yue: '{n}分鐘', zh: '{n}分钟', vi: '{n} phút' },
   moves: { en: '{n} moves', yue: '{n}式', zh: '{n}式', vi: '{n} động tác' },

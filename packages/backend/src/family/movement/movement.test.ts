@@ -44,6 +44,23 @@ describe('Tai chi and stretches', () => {
     assert.deepEqual(taiChi.moves.map((m) => m.name.yue), ['起勢', '卷肱勢', '摟膝拗步', '野馬分鬃', '雲手', '金雞獨立', '蹬腳', '攬雀尾', '十字手', '收勢']);
     assert.ok(taiChi.moves.filter((m) => m.balance).every((m) => /chair/.test(m.cue.en) && /櫈/.test(m.cue.yue)), 'balance moves say to hold a chair');
     assert.equal(Math.round(routineSeconds(taiChi) / 60), 11);
+    assert.deepEqual(ROUTINES.map((r) => r.kind), ['gentle', 'gentle', 'workout']);
+  });
+
+  it('the workout rests between its moves, said on the speaker too, about 11 minutes in all', () => {
+    const w = ROUTINES.find((r) => r.id === 'workout')!;
+    const steps = stepsOf(w, 'en');
+    const rests = steps.filter((st) => st.text === w.rest!.words.en);
+    assert.equal(rests.length, w.moves.filter((m) => m.rest).length);
+    assert.ok(rests.length >= 6 && rests.every((st) => st.seconds === 20));
+    assert.equal(steps.length, 2 + w.moves.length + rests.length);
+    assert.ok(!w.moves[0].rest && !w.moves.at(-1)!.rest, 'no rest after the warm-up or the cool-down');
+    assert.equal(Math.round(routineSeconds(w) / 60), 11);
+    assert.match(w.about.en, /younger family/);
+    assert.match(w.moves.find((m) => m.id === 'push-ups')!.cue.yue, /膝頭落地/, 'push-ups say how to make them easier');
+    assert.equal(wordsFor('workout', 'rest', 'yue'), w.rest!.words.yue);
+    assert.equal(wordsFor('workout', 'push-ups', 'en'), steps.find((st) => st.text.includes('Push-ups'))!.text);
+    assert.equal(wordsFor('tai-chi-8', 'rest', 'en'), null);
   });
 
   it('starting and stopping is understood in each language, and nothing else is', () => {
@@ -56,6 +73,10 @@ describe('Tai chi and stretches', () => {
       ['开始打太极', { op: 'start', routine: 'tai-chi-8', lang: 'zh' }], ['停太極', { op: 'stop' }], ['停止太极', { op: 'stop' }],
       ['tập thái cực quyền', { op: 'start', routine: 'tai-chi-8', lang: 'vi' }], ['tập giãn cơ', { op: 'start', routine: 'seated-stretch' }],
       ['dừng tập', { op: 'stop' }],
+      ['start a workout', { op: 'start', routine: 'workout' }], ["let's do my workout", { op: 'start', routine: 'workout' }],
+      ['stop the workout', { op: 'stop' }], ['開始健身', { op: 'start', routine: 'workout' }], ['一齊做徒手健身', { op: 'start', routine: 'workout' }],
+      ['停止健身', { op: 'stop' }], ['tập thể hình', { op: 'start', routine: 'workout', lang: 'vi' }],
+      ['健身', null], ['what is a good workout', null],
       ['太極', null], ['what is tai chi', null], ['stop', null], ['停', null], ['start the music', null], ['開始', null],
       ['turn on the kitchen lights', null], ['tai chi is good for you', null],
     ];
@@ -108,7 +129,7 @@ describe('Tai chi and stretches', () => {
     assert.equal(wordsFor('tai-chi-8', 'out', 'zh'), '呼气。');
     assert.equal(wordsFor('tai-chi-8', 'say anything', 'en'), null, 'only a routine\'s own words');
     assert.equal(wordsFor('nope', 'start', 'en'), null);
-    assert.equal(allSteps(['en', 'yue']).length, 2 * (2 + (ROUTINES[0].moves.length + 2) + (ROUTINES[1].moves.length + 2)));
+    assert.equal(allSteps(['en', 'yue']).length, 2 * (2 + ROUTINES.reduce((n, r) => n + r.moves.length + 2 + (r.rest ? 1 : 0), 0)));
     assert.deepEqual(allSteps([]), []);
   });
 

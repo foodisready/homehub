@@ -8,7 +8,11 @@ const dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 const ROUTINE_POSES = [
   'commencing', 'repulse-monkey', 'brush-knee', 'wild-horse', 'cloud-hands', 'golden-rooster', 'heel-kick', 'grasp-sparrow', 'cross-hands', 'closing',
   'seated-breathing', 'seated-neck', 'seated-shoulders', 'seated-cloud-hands', 'seated-open-chest', 'seated-twist', 'seated-circles', 'seated-knees',
+  'workout-march', 'workout-squat', 'workout-lunge', 'workout-inchworm', 'workout-pushup', 'workout-down-dog', 'workout-toe-reach',
+  'workout-knee-elbow', 'workout-puppy', 'workout-fold', 'workout-rest',
 ];
+/** A pose as the figure itself has it, not turned side-on for the view: forward is +z. */
+const own = (move: { keys: unknown[] }, t: number, seated?: boolean) => joints({ ...poseAt(move as never, t), facing: 0 }, seated);
 
 describe('the tai chi figure', () => {
   it('has a drawing for every move in the routines', () => {
@@ -25,7 +29,8 @@ describe('the tai chi figure', () => {
         assert.ok(Math.abs(dist(j.rHip, j.rKnee) - FIGURE_PARTS.thigh) < 1e-6, `${id} thigh`);
         assert.ok(Math.abs(dist(j.rKnee, j.rFoot) - FIGURE_PARTS.shin) < 1e-6, `${id} shin`);
         // Knees bend forward, never backwards; feet stay on or above the floor.
-        assert.ok(j.lKnee[2] >= Math.min(j.lHip[2], j.lFoot[2]) - 0.02, `${id} left knee bends forward at ${t}`);
+        const o = own(move, t, move.seated);
+        assert.ok(o.lKnee[2] >= Math.min(o.lHip[2], o.lFoot[2]) - 0.02, `${id} left knee bends forward at ${t}`);
         assert.ok(j.lFoot[1] >= -1e-6 && j.rFoot[1] >= -1e-6, `${id} feet`);
       }
     }
@@ -52,6 +57,15 @@ describe('the tai chi figure', () => {
     assert.ok(seen([1, 1, 0]).y < 0, 'up is up on the screen');
   });
 
+  it('turns a floor move side-on as a whole, limbs and all, the same pose seen from the side', () => {
+    const plank = MOVES['workout-pushup'].keys[0];
+    const side = joints(plank), front = joints({ ...plank, facing: 0 });
+    assert.ok(Math.abs(dist(side.head, side.lFoot) - dist(front.head, front.lFoot)) < 1e-9);
+    assert.ok(Math.abs(side.head[1] - front.head[1]) < 1e-9, 'heights stay');
+    assert.ok(front.head[1] < 0.75 && front.head[2] > 0.6, 'a plank: the head low and forward of the hips');
+    assert.ok(front.lHand[1] < 0.1 && front.lPalm[1] === -1, 'hands flat on the floor');
+  });
+
   it('breathes in time with each move: a mark for every key pose, in and out taking turns', () => {
     for (const [id, move] of Object.entries(MOVES)) {
       const b = BREATHS[id];
@@ -76,7 +90,8 @@ describe('the tai chi figure', () => {
           assert.ok(Math.abs(f[0] * palm[0] + f[1] * palm[1] + f[2] * palm[2]) < 1e-6, `${id} palm square to the fingers`);
         }
         // Toes point forward-ish, never back, and a foot on the floor lies flat.
-        assert.ok(j.lToe[2] > j.lFoot[2] && j.rToe[2] > j.rFoot[2], `${id} toes forward at ${t}`);
+        const o = own(move, t, move.seated);
+        assert.ok(o.lToe[2] > o.lFoot[2] && o.rToe[2] > o.rFoot[2], `${id} toes forward at ${t}`);
         if (j.lFoot[1] < 1e-6) assert.equal(j.lToe[1], 0, `${id} left foot flat`);
         assert.ok(Math.abs(j.look) < 120, `${id} head turns as a neck can`);
       }

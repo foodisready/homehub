@@ -493,6 +493,8 @@ app-movement .mv-card .mv-figure { flex: none; width: 6.5rem; height: 7.6rem; }
 app-movement .mv-body { flex: 1; min-width: 0; }
 app-movement .mv-body h3 { margin: 0 0 0.2rem; font-size: 1.08rem; }
 app-movement .mv-meta { margin: 0 0 0.35rem; font-size: 0.82rem; color: var(--text-muted); }
+app-movement .mv-kind { display: inline-block; margin-right: 0.3rem; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.74rem; font-weight: 600; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+app-movement .mv-kind.work { background: color-mix(in srgb, #f59e0b 22%, transparent); }
 app-movement .mv-about { margin: 0 0 0.7rem; font-size: 0.9rem; line-height: 1.45; }
 app-movement .mv-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 app-movement .mv-speak { display: flex; gap: 0.35rem; align-items: center; width: 100%; }
