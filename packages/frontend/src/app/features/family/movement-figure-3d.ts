@@ -47,6 +47,9 @@ function trunk(profile: [number, number][], segments = 28): BufferGeometry {
   return g;
 }
 
+/** A chair to sit on (`seated`), to hold at the side (`holdX`), or in front (`front`: how far, and the figure's facing). */
+export interface Chair { seated: boolean; holdX: number | null; front?: { z: number; facing: number } | null }
+
 const UP = new Vector3(0, 1, 0);
 const v3 = (v: V3) => new Vector3(v[0], v[1], v[2]);
 
@@ -62,7 +65,7 @@ export class Figure3D {
   private readonly uniforms = { uPx: { value: 1 }, uWidth: { value: 2 }, uSize: { value: new Vector2(1, 1) } };
   private readonly simple = new Group();
   private body: Body | null = null;
-  private last: { j: Joints; chair: { seated: boolean; holdX: number | null } } | null = null;
+  private last: { j: Joints; chair: Chair } | null = null;
   private disposed = false;
   private readonly owned: (BufferGeometry | Material)[] = [];
   private viewYaw = VIEW_YAW;
@@ -203,14 +206,20 @@ export class Figure3D {
     void this.loadBody();
   }
 
-  /** Where every joint is, now. `chair`: a chair to sit on, or to hold at the side (x), or none. */
-  draw(j: Joints, chair: { seated: boolean; holdX: number | null }): void {
+  /** Where every joint is, now. `chair`: a chair to sit on, or to hold at the side (x) or in front, or none. */
+  draw(j: Joints, chair: Chair): void {
     this.last = { j, chair };
     const lookY = chair.seated ? LOOK_AT_SEATED : LOOK_AT.y;
     if (lookY !== this.lookY) { this.lookY = lookY; this.aim(); }
     this.seat.visible = chair.seated;
-    this.rail.visible = chair.holdX !== null;
-    if (chair.holdX !== null) { this.rail.position.x = chair.holdX; this.rail.rotation.y = chair.holdX > 0 ? 0 : Math.PI; }
+    this.rail.visible = chair.holdX !== null || !!chair.front;
+    if (chair.holdX !== null) { this.rail.position.set(chair.holdX, 0, 0); this.rail.rotation.y = chair.holdX > 0 ? 0 : Math.PI; }
+    if (chair.front) {
+      // In front, its back towards the figure, turned with it.
+      const f = (chair.front.facing * Math.PI) / 180;
+      this.rail.position.set(Math.sin(f) * chair.front.z, 0, Math.cos(f) * chair.front.z);
+      this.rail.rotation.y = f - Math.PI / 2;
+    }
     if (this.body) { this.body.pose(j); this.render(); return; }
     const L = 0, R = 1;
     this.bone(this.upperArm[L], j.lShoulder, j.lElbow);

@@ -33,6 +33,10 @@ export interface Pose {
   facing?: number;
   /** Elbows out to the sides (hands behind the head), 0 to 1, rather than down as tai chi asks. */
   elbowsOut?: number;
+  /** A side bend, in degrees: positive leans the body over to the figure's left. */
+  tilt?: number;
+  /** Knees hang down (a heel drawn up behind, for a thigh stretch) rather than bending forward. */
+  kneeDown?: boolean;
   /** Hands, from the pelvis, in the body's frame: left, right. */
   lh: V3;
   rh: V3;
@@ -47,8 +51,12 @@ export interface Move {
   /** Seconds for one loop. */
   loop: number;
   seated?: boolean;
-  /** A chair at the side to hold (balance moves). */
-  chair?: boolean;
+  /**
+   * A chair: at the side to hold (balance moves), beside the standing leg unless `chairSide` says (1 the figure's
+   * left, -1 its right); 'front' to hold its back while bending forward; 'seat' behind, to sit down on and stand up from.
+   */
+  chair?: true | 'front' | 'seat';
+  chairSide?: 1 | -1;
 }
 
 // ── Body sizes ──
@@ -74,6 +82,7 @@ export function mirror(p: Pose): Pose {
   const m = (v: V3): V3 => [-v[0], v[1], v[2]];
   return {
     ...p, waist: p.waist !== undefined ? -p.waist : undefined, shiftX: p.shiftX !== undefined ? -p.shiftX : undefined,
+    tilt: p.tilt !== undefined ? -p.tilt : undefined,
     look: p.look !== undefined ? -p.look : undefined,
     lh: m(p.rh), rh: m(p.lh), lf: p.rf ? m(p.rf) : undefined, rf: p.lf ? m(p.lf) : undefined,
   };
@@ -83,6 +92,10 @@ export function mirror(p: Pose): Pose {
 const bothSides = (keys: Pose[]): Pose[] => [...keys, ...keys.map(mirror)];
 
 const standing = (p: Partial<Pose>): Pose => ({ lh: HANDS_DOWN[0], rh: HANDS_DOWN[1], lf: FEET_WIDE[0], rf: FEET_WIDE[1], ...p });
+/** How far in front a chair stands, for holding its back while bending forward. */
+export const FRONT_CHAIR = 0.6;
+/** The right hand resting on the back of a chair at the figure's right. */
+const ON_CHAIR: V3 = [-0.3, -0.06, 0.02];
 /** Hip-width feet, hands behind the head with the elbows out, hands on the hips: the workout's. */
 const WORK_FEET: Partial<Pose> = { lf: [0.12, 0, 0], rf: [-0.12, 0, 0] };
 const BEHIND_HEAD: Partial<Pose> = { lh: [0.12, 0.66, -0.08], rh: [-0.12, 0.66, -0.08], elbowsOut: 1 };
@@ -192,6 +205,53 @@ export const MOVES: Record<string, Move> = {
     seated({ lf: [0.14, 0.16, 0.36] }),
   ]) },
 
+  // ── Standing stretch and balance, with a chair: gentle, for anyone ──
+  'stretch-side-reach': { loop: 12, keys: bothSides([
+    standing({ ...WORK_FEET, lh: [0.15, 1.0, 0.08], rh: [-0.15, 1.0, 0.08] }),
+    standing({ ...WORK_FEET, tilt: 14, lh: [0.24, -0.12, 0.04], rh: [0.02, 1.0, 0.06] }),
+  ]) },
+  'stretch-chest': { loop: 8, keys: [
+    standing({ ...WORK_FEET, ...BEHIND_HEAD, elbowsOut: 0.15 }),
+    standing({ ...WORK_FEET, ...BEHIND_HEAD, elbowsOut: 1, lean: -4 }),
+  ] },
+  'stretch-chair-bend': { loop: 12, chair: 'front', keys: [
+    floor({ lf: [0.12, 0, -0.4], rf: [-0.12, 0, -0.4], shiftZ: -0.35, lean: 50, lh: [0.2, 0.9, FRONT_CHAIR], rh: [-0.2, 0.9, FRONT_CHAIR] }, 60),
+    floor({ lf: [0.12, 0, -0.4], rf: [-0.12, 0, -0.4], hipY: 0.92, shiftZ: -0.5, lean: 85, lh: [0.2, 0.9, FRONT_CHAIR], rh: [-0.2, 0.9, FRONT_CHAIR] }, 60),
+  ] },
+  'stretch-calf': { loop: 14, chair: true, chairSide: -1, keys: [
+    standing({ ...WORK_FEET, lh: ON_HIPS.lh, rh: ON_CHAIR, elbowsOut: 0.4 }),
+    standing({ lf: [0.1, 0, 0.25], rf: [-0.1, 0, -0.45], sink: 0.08, shiftZ: 0.04, lean: 8, lh: ON_HIPS.lh, rh: ON_CHAIR, elbowsOut: 0.4 }),
+    standing({ ...WORK_FEET, lh: ON_HIPS.lh, rh: ON_CHAIR, elbowsOut: 0.4 }),
+    standing({ lf: [0.1, 0, -0.45], rf: [-0.1, 0, 0.25], sink: 0.08, shiftZ: 0.04, lean: 8, lh: ON_HIPS.lh, rh: ON_CHAIR, elbowsOut: 0.4 }),
+  ] },
+  'stretch-sit-stand': { loop: 7, chair: 'seat', keys: [
+    standing({ lf: [0.14, 0, 0.3], rf: [-0.14, 0, 0.3], hipY: 0.5, shiftZ: -0.04, lean: 20, lh: [-0.06, 0.4, 0.14], rh: [0.06, 0.42, 0.14] }),
+    standing({ lf: [0.14, 0, 0.3], rf: [-0.14, 0, 0.3], hipY: 0.93, shiftZ: 0.26, lh: [-0.06, 0.4, 0.14], rh: [0.06, 0.42, 0.14] }),
+  ] },
+  'stretch-march': { loop: 6, chair: true, chairSide: -1, keys: [
+    standing({ ...WORK_FEET, rh: ON_CHAIR }),
+    standing({ ...WORK_FEET, lf: [0.1, 0.2, 0.16], rh: ON_CHAIR, lh: [0.2, 0.12, 0.2] }),
+    standing({ ...WORK_FEET, rh: ON_CHAIR }),
+    standing({ ...WORK_FEET, rf: [-0.1, 0.2, 0.16], rh: ON_CHAIR, lh: [0.22, -0.12, -0.08] }),
+  ] },
+  'stretch-side-leg': { loop: 8, chair: true, chairSide: -1, keys: [
+    standing({ ...WORK_FEET, rh: ON_CHAIR, lh: ON_HIPS.lh, elbowsOut: 0.4 }),
+    standing({ ...WORK_FEET, lf: [0.42, 0.17, 0.02], shiftX: -0.05, tilt: -5, rh: ON_CHAIR, lh: ON_HIPS.lh, elbowsOut: 0.4 }),
+  ] },
+  'stretch-heel-raise': { loop: 5, chair: true, chairSide: -1, keys: [
+    standing({ ...WORK_FEET, rh: ON_CHAIR, lh: ON_HIPS.lh, elbowsOut: 0.4 }),
+    standing({ lf: [0.12, 0.07, 0], rf: [-0.12, 0.07, 0], hipY: 1.02, rh: [-0.3, -0.13, 0.02], lh: ON_HIPS.lh, elbowsOut: 0.4 }),
+  ] },
+  'stretch-thigh': { loop: 10, chair: true, chairSide: -1, keys: [
+    standing({ ...WORK_FEET, rh: ON_CHAIR }),
+    standing({ ...WORK_FEET, lf: [0.1, 0.78, -0.3], kneeDown: true, lean: 8, rh: ON_CHAIR, lh: [0.14, -0.1, -0.24] }),
+    standing({ ...WORK_FEET, lf: [0.1, 0.78, -0.3], kneeDown: true, lean: 8, rh: ON_CHAIR, lh: [0.14, -0.1, -0.24] }),
+  ] },
+  'stretch-breathe': { loop: 10, keys: [
+    standing({ ...WORK_FEET }),
+    standing({ ...WORK_FEET, lh: [0.15, 1.0, 0.12], rh: [-0.15, 1.0, 0.12] }),
+  ] },
+
   // ── The workout, for younger family (floor moves turned side-on, so they read) ──
   'workout-march': { loop: 4, keys: bothSides([
     standing({ ...WORK_FEET, ...BEHIND_HEAD }),
@@ -263,6 +323,11 @@ const scale = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
 const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const len = (a: V3) => Math.sqrt(dot(a, a));
 const norm = (a: V3): V3 => { const l = len(a) || 1; return scale(a, 1 / l); };
+/** Bent sideways by `deg`: up tips towards the figure's left (+x). */
+const roll = (v: V3, deg: number): V3 => {
+  const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  return [v[0] * c + v[1] * s, -v[0] * s + v[1] * c, v[2]];
+};
 /** Bent forward by `deg`: up tips towards the front (+z). */
 const pitch = (v: V3, deg: number): V3 => {
   const r = (deg * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
@@ -315,7 +380,7 @@ function upright(p: Pose, seatedMove: boolean): Joints {
   const w = p.waist ?? 0;
   const lean = p.lean ?? 0;
   // The body's frame: bent forward from the hips, then turned at the waist.
-  const turn = (v: V3): V3 => yaw(pitch(v, lean), w);
+  const turn = (v: V3): V3 => yaw(pitch(roll(v, p.tilt ?? 0), lean), w);
   const body = (v: V3): V3 => add(pelvis, turn(v));
   const shrug = p.shrug ?? 0;
   const lShoulder = body([SHOULDER[0], SHOULDER[1] + shrug, 0]);
@@ -337,8 +402,9 @@ function upright(p: Pose, seatedMove: boolean): Joints {
   const rOut = seatedMove ? 6 : rf[2] < lf[2] - back ? 40 : 12;
   const lDir = yaw([0, 0, 1], lOut), rDir = yaw([0, 0, 1], -rOut);
   // Knees bend the way the toes point.
-  const lLeg = reach(lHip, lf, THIGH, SHIN, add(lDir, [0.1, 0, 0]));
-  const rLeg = reach(rHip, rf, THIGH, SHIN, add(rDir, [-0.1, 0, 0]));
+  const down: V3 = [0, -1, 0.15];
+  const lLeg = reach(lHip, lf, THIGH, SHIN, p.kneeDown ? down : add(lDir, [0.1, 0, 0]));
+  const rLeg = reach(rHip, rf, THIGH, SHIN, p.kneeDown ? down : add(rDir, [-0.1, 0, 0]));
   const toe = (f: V3, d: V3): V3 => {
     // On the floor the foot lies flat; lifted, the toes come up a little (a heel leads a kick).
     const up = f[1] > 0.03 ? 0.04 : 0;
@@ -420,12 +486,12 @@ function flow(a: number, b: number, c: number, d: number, t: number): number {
 const feetOf = (p: Pose): [V3, V3] => [p.lf ?? FEET_TOGETHER[0], p.rf ?? FEET_TOGETHER[1]];
 
 function between(a: Pose, b: Pose, c: Pose, d: Pose, t: number): Pose {
-  const n = (k: 'waist' | 'sink' | 'shiftX' | 'shiftZ' | 'look' | 'shrug' | 'lean' | 'facing' | 'elbowsOut') => flow(a[k] ?? 0, b[k] ?? 0, c[k] ?? 0, d[k] ?? 0, t);
+  const n = (k: 'waist' | 'sink' | 'shiftX' | 'shiftZ' | 'look' | 'shrug' | 'lean' | 'facing' | 'elbowsOut' | 'tilt') => flow(a[k] ?? 0, b[k] ?? 0, c[k] ?? 0, d[k] ?? 0, t);
   const hip = (p: Pose) => p.hipY ?? PELVIS_STANDING - (p.sink ?? 0);
   const v = (f: (p: Pose) => V3): V3 => [0, 1, 2].map((i) => flow(f(a)[i], f(b)[i], f(c)[i], f(d)[i], t)) as V3;
   const pose: Pose = {
     waist: n('waist'), sink: n('sink'), shiftX: n('shiftX'), shiftZ: n('shiftZ'), look: n('look'), shrug: n('shrug'),
-    lean: n('lean'), facing: n('facing'), elbowsOut: n('elbowsOut'), handsInRoom: b.handsInRoom,
+    lean: n('lean'), facing: n('facing'), elbowsOut: n('elbowsOut'), tilt: n('tilt'), handsInRoom: b.handsInRoom, kneeDown: b.kneeDown || c.kneeDown,
     lh: v((p) => p.lh), rh: v((p) => p.rh), lf: v((p) => feetOf(p)[0]), rf: v((p) => feetOf(p)[1]),
   };
   if ([a, b, c, d].some((p) => p.hipY !== undefined)) pose.hipY = flow(hip(a), hip(b), hip(c), hip(d), t);
@@ -498,6 +564,17 @@ export const BREATHS: Record<string, Breath[]> = {
   'seated-twist': twice(['in', 'out']),
   'seated-circles': [null, null, null, null],
   'seated-knees': twice(['out', 'in']),
+  // Standing stretch and balance.
+  'stretch-side-reach': ['in', 'out', 'in', 'out'],
+  'stretch-chest': ['out', 'in'],
+  'stretch-chair-bend': ['in', 'out'],
+  'stretch-calf': ['in', 'out', 'in', 'out'],
+  'stretch-sit-stand': ['in', 'out'],
+  'stretch-march': [null, null, null, null],
+  'stretch-side-leg': ['in', 'out'],
+  'stretch-heel-raise': ['in', 'out'],
+  'stretch-thigh': [null, 'out', null],
+  'stretch-breathe': ['out', 'in'],
   // The workout: out on the effort (standing up, pushing up), in on the way down; none for the quick or flowing ones.
   'workout-march': [null, null, null, null],
   'workout-squat': ['out', 'in'],

@@ -44,7 +44,11 @@ describe('Tai chi and stretches', () => {
     assert.deepEqual(taiChi.moves.map((m) => m.name.yue), ['起勢', '卷肱勢', '摟膝拗步', '野馬分鬃', '雲手', '金雞獨立', '蹬腳', '攬雀尾', '十字手', '收勢']);
     assert.ok(taiChi.moves.filter((m) => m.balance).every((m) => /chair/.test(m.cue.en) && /櫈/.test(m.cue.yue)), 'balance moves say to hold a chair');
     assert.equal(Math.round(routineSeconds(taiChi) / 60), 11);
-    assert.deepEqual(ROUTINES.map((r) => r.kind), ['gentle', 'gentle', 'workout']);
+    assert.deepEqual(ROUTINES.map((r) => [r.id, r.kind]), [['tai-chi-8', 'gentle'], ['seated-stretch', 'gentle'], ['stand-stretch', 'gentle'], ['workout', 'workout']]);
+    const stand = ROUTINES.find((r) => r.id === 'stand-stretch')!;
+    assert.equal(Math.round(routineSeconds(stand) / 60), 9);
+    assert.ok(stand.moves.filter((m) => m.balance).every((m) => /chair/.test(m.cue.en) && /櫈/.test(m.cue.yue) && /椅/.test(m.cue.zh) && /ghế/.test(m.cue.vi)), 'the chair is said, in every language');
+    assert.match(stand.about.en, /doctor/);
   });
 
   it('the workout rests between its moves, said on the speaker too, about 11 minutes in all', () => {
@@ -77,6 +81,10 @@ describe('Tai chi and stretches', () => {
       ['stop the workout', { op: 'stop' }], ['開始健身', { op: 'start', routine: 'workout' }], ['一齊做徒手健身', { op: 'start', routine: 'workout' }],
       ['停止健身', { op: 'stop' }], ['tập thể hình', { op: 'start', routine: 'workout', lang: 'vi' }],
       ['健身', null], ['what is a good workout', null],
+      ['start standing stretches', { op: 'start', routine: 'stand-stretch' }], ['do some balance exercises', { op: 'start', routine: 'stand-stretch' }],
+      ['開始企住伸展', { op: 'start', routine: 'stand-stretch' }], ['做平衡運動', { op: 'start', routine: 'stand-stretch' }],
+      ['开始站立伸展', { op: 'start', routine: 'stand-stretch', lang: 'zh' }], ['tập thăng bằng', { op: 'start', routine: 'stand-stretch' }],
+      ['tập giãn cơ đứng', { op: 'start', routine: 'stand-stretch' }],
       ['太極', null], ['what is tai chi', null], ['stop', null], ['停', null], ['start the music', null], ['開始', null],
       ['turn on the kitchen lights', null], ['tai chi is good for you', null],
     ];

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import { MOVES, headingAt, joints, poseAt, seen, type Joints, type V3 } from './movement-figure';
+import { FRONT_CHAIR, MOVES, headingAt, joints, poseAt, seen, type Joints, type V3 } from './movement-figure';
 
 type Part =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; w: number; far: boolean; halo?: boolean }
@@ -102,7 +102,13 @@ export class MovementFigureComponent {
     const m = this.move(), j = this.j();
     if (!m.seated && !m.chair) return [];
     const L = (a: V3, b: V3) => { const p = seen(a), q = seen(b); return { x1: p.x, y1: p.y, x2: q.x, y2: q.y }; };
-    if (m.seated) {
+    if (m.chair === 'front') {
+      const f = m.keys[0].facing ?? 0, at = (v: V3): V3 => { const r = (f * Math.PI) / 180; return [v[0] * Math.cos(r) + v[2] * Math.sin(r), v[1], -v[0] * Math.sin(r) + v[2] * Math.cos(r)]; };
+      const z = FRONT_CHAIR, w = 0.22, top = 0.9;
+      return [L(at([-w, top, z]), at([w, top, z])), L(at([-w, top, z]), at([-w, 0, z])), L(at([w, top, z]), at([w, 0, z])),
+        L(at([-w, 0.46, z]), at([-w, 0.46, z + 0.4])), L(at([w, 0.46, z]), at([w, 0.46, z + 0.4])), L(at([w, 0.46, z + 0.4]), at([w, 0, z + 0.4]))];
+    }
+    if (m.seated || m.chair === 'seat') {
       const y = 0.46, b = -0.24, f = 0.16, w = 0.22;
       return [L([-w, y, f], [w, y, f]), L([-w, y, b], [w, y, b]), L([-w, y, f], [-w, 0, f]), L([w, y, f], [w, 0, f]),
         L([-w, y, b], [-w, 0, b]), L([w, y, b], [w, 0, b]), L([-w, y, b], [-w, 0.95, b]), L([w, y, b], [w, 0.95, b]), L([-w, 0.95, b], [w, 0.95, b])];
@@ -158,8 +164,10 @@ export class MovementFigureComponent {
   private draw3d(j: Joints, m: (typeof MOVES)[string]): void {
     if (!this.fig) return;
     // The chair to hold is beside the standing leg.
-    if (m.chair) { if (j.lFoot[1] > j.rFoot[1] + 0.03) this.holdSide = -1; else if (j.rFoot[1] > j.lFoot[1] + 0.03) this.holdSide = 1; }
-    try { this.fig.draw(j, { seated: !!m.seated, holdX: m.chair ? this.holdSide * 0.3 : null }); } catch { this.mode.set('2d'); }
+    if (m.chairSide) this.holdSide = m.chairSide;
+    else if (m.chair === true) { if (j.lFoot[1] > j.rFoot[1] + 0.03) this.holdSide = -1; else if (j.rFoot[1] > j.lFoot[1] + 0.03) this.holdSide = 1; }
+    const front = m.chair === 'front' ? { z: FRONT_CHAIR, facing: m.keys[0].facing ?? 0 } : null;
+    try { this.fig.draw(j, { seated: !!m.seated || m.chair === 'seat', holdX: m.chair === true ? this.holdSide * 0.3 : null, front }); } catch { this.mode.set('2d'); }
   }
 
   grab(e: PointerEvent): void {

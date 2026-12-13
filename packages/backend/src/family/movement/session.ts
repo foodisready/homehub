@@ -17,6 +17,8 @@ export type MovementAsk = { op: 'start'; routine: string; lang: VoiceLanguage } 
 
 const TAI_CHI_EN = /(?:tai\s*chi|taichi|tai\s*ji)/;
 const WORKOUT_EN = /(?:bodyweight\s+)?work\s*out/;
+const STANDING_EN = /standing\s+stretch(?:es|ing)?(?:\s+and\s+balance)?|balance(?:\s+exercises?)?|stretch(?:es|ing)?\s+and\s+balance/;
+const STANDING_ZH = /(?:企住|站立|站着|站著)(?:伸展|拉筋)(?:同平衡|和平衡|与平衡|與平衡)?|平衡(?:運動|运动|練習|练习)/;
 const WORKOUT_ZH = /(?:徒手)?健身/;
 const SEATED_EN = /(?:seated|chair|sitting)\s+(?:tai\s*chi|taichi|stretch(?:es|ing)?|exercises?)|stretch(?:es|ing)/;
 const TAI_CHI_ZH = /(?:太極|太极)(?:拳)?/;
@@ -32,6 +34,7 @@ export function readMovementCommand(text: string): MovementAsk | null {
     if (/^(?:stop|end|finish|quit)\s+(?:the\s+)?(?:tai\s*chi|taichi|stretch(?:es|ing)?|exercises?|routine|work\s*out)$/.test(s)) return { op: 'stop', lang };
     const m = /^(?:let'?s\s+)?(?:start|begin|do|play|lead(?:\s+me\s+through)?)\s+(?:the\s+|some\s+|a\s+|my\s+)?(.+?)(?:\s+(?:now|together|with me))?$/.exec(s);
     if (!m) return null;
+    if (new RegExp(`^(?:${STANDING_EN.source})$`).test(m[1])) return { op: 'start', routine: 'stand-stretch', lang };
     if (SEATED_EN.test(m[1]) && m[1].replace(SEATED_EN, '').trim() === '') return { op: 'start', routine: 'seated-stretch', lang };
     if (new RegExp(`^${TAI_CHI_EN.source}$`).test(m[1])) return { op: 'start', routine: 'tai-chi-8', lang };
     if (new RegExp(`^${WORKOUT_EN.source}$`).test(m[1])) return { op: 'start', routine: 'workout', lang };
@@ -42,6 +45,7 @@ export function readMovementCommand(text: string): MovementAsk | null {
     if (/^(?:停|停止|唔做|不做|結束|结束|收)(?:咗|了)?(?:打)?(?:太極|太极|伸展|拉筋|運動|运动|健身)/.test(s)) return { op: 'stop', lang };
     const m = /^(?:開始|开始|一齊|一起|我哋|我们|帶我|带我|陪我)?(?:一齊|一起)?(?:打|做|練|练)?(?:吓|下|一下)?(.+)$/.exec(s);
     if (!m) return null;
+    if (new RegExp(`^(?:${STANDING_ZH.source})$`).test(m[1])) return { op: 'start', routine: 'stand-stretch', lang };
     if (new RegExp(`^(?:${SEATED_ZH.source})$`).test(m[1])) return { op: 'start', routine: 'seated-stretch', lang };
     // 打太極, 開始打太極, 一齊打太極拳: a verb or 開始 is needed, so "太極" alone (a question about it) isn't.
     if (new RegExp(`^${TAI_CHI_ZH.source}$`).test(m[1]) && m[1] !== s) return { op: 'start', routine: 'tai-chi-8', lang };
@@ -51,6 +55,7 @@ export function readMovementCommand(text: string): MovementAsk | null {
   }
   const s = t.toLowerCase();
   if (/^(?:dừng|ngừng|thôi)\s+tập/.test(s)) return { op: 'stop', lang };
+  if (/^(?:bắt đầu\s+|cùng\s+)?tập\s+(?:giãn cơ\s+(?:khi\s+)?đứng|thăng bằng)(?:\s+(?:nào|thôi|đi))?$/.test(s)) return { op: 'start', routine: 'stand-stretch', lang };
   if (/^(?:bắt đầu\s+|cùng\s+)?tập\s+(?:giãn cơ|thái cực(?:\s+quyền)?\s+ngồi)(?:\s+(?:nào|thôi|đi))?$/.test(s)) return { op: 'start', routine: 'seated-stretch', lang };
   if (/^(?:bắt đầu\s+|cùng\s+)?tập\s+thái cực(?:\s+quyền)?(?:\s+(?:nào|thôi|đi))?$/.test(s)) return { op: 'start', routine: 'tai-chi-8', lang };
   if (/^(?:bắt đầu\s+|cùng\s+)?tập\s+(?:thể hình|không dụng cụ|workout)(?:\s+(?:nào|thôi|đi))?$/.test(s)) return { op: 'start', routine: 'workout', lang };
