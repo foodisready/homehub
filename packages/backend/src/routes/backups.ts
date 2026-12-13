@@ -5,7 +5,7 @@ import {
   BackupError, createBackup, deleteBackup, importBackup, listBackups, readFull, readMasked, restoreBackup, saveEdited,
 } from '../db/json-backup';
 import { asEncrypted, decryptBackup } from '../db/backup-crypto';
-import { backupEmailStatus, checkBackupEmail, emailBackup, setAutoEmail, setBackupPassphrase } from '../db/backup-email';
+import { backupEmailStatus, checkBackupEmail, emailBackup, setAutoEmail, setBackupPassphrase, setEmailEvery } from '../db/backup-email';
 import { follow, makePairingCode, serveSnapshot, stopFollowing, syncNow, syncStatus, unpair } from '../db/backup-sync';
 import { refreshDevices } from '../kasa/device.cache';
 import { notifyScheduler } from './schedules';
@@ -109,10 +109,11 @@ backupsRouter.get('/email', (_req: Request, res: Response) => {
   try { res.json(backupEmailStatus()); } catch (err) { fail(res, err); }
 });
 
-/** { passphrase?: string, hint?: string, auto?: boolean }. The hint goes with a new passphrase. */
+/** { passphrase?: string, hint?: string, auto?: boolean, every?: 7 | 14 | 30 }. The hint goes with a new passphrase. */
 backupsRouter.put('/email', async (req: Request, res: Response) => {
   try {
-    const { passphrase, hint, auto } = req.body ?? {};
+    const { passphrase, hint, auto, every } = req.body ?? {};
+    if (every !== undefined) setEmailEvery(Number(every));
     if (passphrase !== undefined) {
       if (typeof passphrase !== 'string') throw new BackupError('"passphrase" must be text');
       if (hint !== undefined && typeof hint !== 'string') throw new BackupError('"hint" must be text');

@@ -361,7 +361,7 @@ export const THIS_HOMEHUB_ONLY = [
   'automations_paused', 'server_role', 'server_active_since',
   // Whether this home is in Away mode now: a restored backup mustn't turn it on or off.
   'away_state', 'away_restore', 'away_family_until',
-  'backup_email_key', 'backup_email_hint', 'backup_email_auto', 'backup_email_last', 'backup_email_sent',
+  'backup_email_key', 'backup_email_hint', 'backup_email_auto', 'backup_email_last', 'backup_email_sent', 'backup_email_every',
   // Ring replaces its sign-in token as it's used, so two HomeHubs sharing one would sign each other out.
   'ring_token',
   // Alarm.com's trusted-device token: made for this HomeHub when its code was entered.

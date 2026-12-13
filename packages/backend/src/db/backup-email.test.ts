@@ -222,7 +222,7 @@ describe('backup emails', () => {
 
   describe('automatic emails', () => {
     const base = {
-      auto: true, passphraseSet: true, emailReady: true, paused: false, last: null, sent: null, version: 'v0.1.30',
+      auto: true, every: 7 as const, passphraseSet: true, emailReady: true, paused: false, last: null, sent: null, version: 'v0.1.30',
     };
     const now = Date.parse('2026-11-20T12:00:00Z');
     const ago = (ms: number) => new Date(now - ms).toISOString();
@@ -233,10 +233,46 @@ describe('backup emails', () => {
       assert.equal(be.dueReason(now, { ...base, sent: { at: ago(7 * DAY), version: 'v0.1.30' } }), 'weekly');
     });
 
-    it('sends one after an update, but not for a development build', () => {
+    it('every 2 weeks or every month, as chosen', () => {
+      const sent = { at: ago(13 * DAY), version: 'v0.1.30' };
+      assert.equal(be.dueReason(now, { ...base, every: 14, sent }), null);
+      assert.equal(be.dueReason(now, { ...base, every: 14, sent: { ...sent, at: ago(14 * DAY) } }), 'weekly');
+      assert.equal(be.dueReason(now, { ...base, every: 30, sent: { ...sent, at: ago(29 * DAY) } }), null);
+      assert.equal(be.dueReason(now, { ...base, every: 30, sent: { ...sent, at: ago(30 * DAY) } }), 'weekly');
+    });
+
+    it('sends one after an update only if none has gone in a week, and not for a development build', () => {
       const sent = { at: ago(DAY), version: 'v0.1.29' };
-      assert.equal(be.dueReason(now, { ...base, sent }), 'update');
-      assert.equal(be.dueReason(now, { ...base, sent, version: 'dev' }), null);
+      assert.equal(be.dueReason(now, { ...base, sent }), null, 'one went yesterday');
+      assert.equal(be.dueReason(now, { ...base, every: 30, sent: { ...sent, at: ago(8 * DAY) } }), 'update');
+      assert.equal(be.dueReason(now, { ...base, every: 30, sent: { ...sent, at: ago(8 * DAY) }, version: 'dev' }), null);
+    });
+
+    it('sends a due one only when something has changed, or the last was 3 months ago', () => {
+      const sent = { at: ago(7 * DAY), version: 'v0.1.30', fingerprint: 'abc' };
+      assert.equal(be.worthSending(now, sent, 'abc'), false);
+      assert.equal(be.worthSending(now, sent, 'def'), true);
+      assert.equal(be.worthSending(now, { ...sent, at: ago(90 * DAY) }, 'abc'), true);
+      assert.equal(be.worthSending(now, { at: ago(7 * DAY), version: 'v0.1.30' }, 'abc'), true, 'one sent before fingerprints');
+      assert.equal(be.worthSending(now, null, 'abc'), true);
+    });
+
+    it("a fingerprint changes with what people set, not with what changes by itself", () => {
+      const data = (devices: Record<string, unknown>[], settings: Record<string, unknown>[] = []) =>
+        ({ format: 'homehub-backup', version: 1, created_at: new Date().toISOString(), tables: { devices, settings } });
+      const lamp = { id: 1, alias: 'Lamp', room: 'Kitchen', last_seen_at: '2026-11-01', override_until: null, turned_on_at: 'x' };
+      const a = be.fingerprint(data([lamp], [{ key: 'location', value: 'here' }, { key: 'family_week_note_sent', value: '1' }]));
+      assert.equal(be.fingerprint(data([{ ...lamp, last_seen_at: '2026-11-20', turned_on_at: 'y' }], [{ key: 'location', value: 'here' }, { key: 'family_week_note_sent', value: '2' }])), a);
+      assert.notEqual(be.fingerprint(data([{ ...lamp, room: 'Hall' }], [{ key: 'location', value: 'here' }])), a);
+      assert.notEqual(be.fingerprint(data([lamp], [{ key: 'location', value: 'there' }, { key: 'family_week_note_sent', value: '1' }])), a);
+    });
+
+    it('keeps how often to itself, and only takes 7, 14 or 30 days', () => {
+      assert.equal(be.backupEmailStatus().every, 7, 'every week to start');
+      be.setEmailEvery(30);
+      assert.equal(be.backupEmailStatus().every, 30);
+      assert.throws(() => be.setEmailEvery(1), /7, 14 or 30/);
+      assert.ok(jb.THIS_HOMEHUB_ONLY.includes('backup_email_every'));
     });
 
     it('waits while off, paused or not set up, and after a failure', () => {
@@ -250,10 +286,11 @@ describe('backup emails', () => {
       assert.equal(be.dueReason(now, { ...base, last: { ...failed, reason: 'manual' } }), 'weekly', 'a failed manual email does not hold back the weekly one');
     });
 
-    it('sends a fresh backup once, and again after an update', async () => {
+    it('sends a fresh backup once; after an update a week on, only if something has changed', async () => {
       setUpEmail();
       await be.setBackupPassphrase(PASS);
       be.setAutoEmail(true);
+      be.resetQuietForTests();
 
       await be.checkBackupEmail();
       await be.checkBackupEmail();
@@ -263,8 +300,16 @@ describe('backup emails', () => {
 
       process.env.HOMEHUB_VERSION = 'v0.1.31';
       await be.checkBackupEmail();
+      assert.equal(outbox.length, 1, 'not the day after the last one');
+
+      const weekOn = Date.now() + 8 * DAY;
+      await be.checkBackupEmail(weekOn);
+      assert.equal(outbox.length, 1, 'nothing has changed');
+      be.resetQuietForTests();
+      putSetting('location_name', 'Somewhere new');
+      await be.checkBackupEmail(weekOn);
       assert.equal(outbox.length, 2);
-      assert.match(outbox[1].text, /after each update\. This one is from v0\.1\.31/);
+      assert.match(outbox[1].text, /every week when something in it has changed/, 'a week on, the weekly one');
     });
 
     it('does not send while automations are paused', async () => {

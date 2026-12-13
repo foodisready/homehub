@@ -1182,7 +1182,9 @@ Backups are kept on the same computer as HomeHub, so they're lost if its disk fa
 
 1. Set up email under **Settings → Integrations → Email alerts (SMTP)**, if you haven't already. Enter your email address first: for Gmail, Yahoo, iCloud and AOL, HomeHub fills in the server and says where to create an app password, which you use instead of your normal password. Outlook.com, Hotmail and Proton Mail addresses can't send from HomeHub, because those services don't accept passwords from apps; use one of the others to send, and your Outlook or Proton address as a recipient.
 2. In **Settings → Backups**, under **Email backups**, choose a backup passphrase of at least 10 characters and type it twice. The eye button shows what you've typed. You can add a hint to help you remember it: the hint goes in each backup email, unencrypted, and shows when you restore, so HomeHub won't accept one that contains the passphrase.
-3. Select **⋯ → Email** on any backup, or turn on **Email a backup every week, and after each HomeHub update**. Turning it on sends the first one straight away, so you can check it arrives.
+3. Select **⋯ → Email** on any backup, or turn on **Email a backup automatically**. Turning it on sends the first one straight away, so you can check it arrives.
+
+Automatic emails go **every week**, **every 2 weeks** or **every month**, as you choose under the switch, and only when something in the backup has changed since the last one: a device, room, scene, schedule, account, setting or anything else you set. Things that change by themselves as HomeHub runs, such as when a device was last seen, don't count. After a HomeHub update, one goes as well if none has gone in the last week. With nothing changed, one still goes every 3 months, so the copy in your inbox and your passphrase stay fresh.
 
 Every emailed backup is encrypted with your passphrase, because a backup holds your device logins. HomeHub keeps only a key made from the passphrase, not the passphrase itself, and can't show it or recover it. Write it down somewhere other than HomeHub's computer: without it, an emailed backup can't be opened.
 

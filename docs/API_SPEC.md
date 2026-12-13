@@ -995,6 +995,9 @@ JSON backups of settings tables (users, devices, thermostats, thermostat_schedul
 | `PUT` | `/api/backups/:name` | Saves edited text. Body: `{ content }`. `"<hidden>"` values are filled back in from the saved file by row id. The edit is test-restored and rolled back first; a failure returns `400` with the reason. |
 | `POST` | `/api/backups/:name/restore` | Saves the current state as `before-restore-*.json`, then replaces each table present in the file, except that `users` are merged: accounts already here are kept as they are, and backup accounts with a new name are added (with their `push_subscriptions` and `notification_preferences`). `home_latitude`, `home_longitude` and `home_timezone` stay if set here. Returns `{ counts, removed, accounts: { added, kept }, safetyBackup }`. |
 | `DELETE` | `/api/backups/:name` | Deletes it. Returns `204`. |
+| `GET` | `/api/backups/email` | Emailing backups: `{ emailReady, recipients, passphraseSet, hint, auto, every, paused, last }`. `every`: days between automatic emails, 7, 14 or 30 (7 to start). |
+| `PUT` | `/api/backups/email` | Body: `{ passphrase?, hint?, auto?, every? }`. Turning `auto` on sends the first one straight away. An automatic email is due the chosen `every` days after the last, or after an update if none went in 7 days; it's sent only if the backup's fingerprint (what people set, leaving out timestamps and what changes by itself) differs from the last one sent, or that was 90 days ago. All of these settings stay on this HomeHub, out of backups. |
+| `POST` | `/api/backups/:name/email` | Emails that backup, encrypted with the passphrase, to the alert addresses. |
 
 Names must match `^[A-Za-z0-9][A-Za-z0-9._-]*\.json$`. A restore removes history rows whose device, sensor or user isn't in the backup.
 

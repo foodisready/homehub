@@ -8,6 +8,7 @@ interface EmailStatus {
   passphraseSet: boolean;
   hint?: string;
   auto: boolean;
+  every: 7 | 14 | 30;
   paused: boolean;
   last: { at: string; ok: boolean; reason: 'manual' | 'weekly' | 'update'; file: string; error?: string } | null;
 }
@@ -104,6 +105,8 @@ const COUNT_LABELS: [string, string, string][] = [
     .eye:hover { color:var(--text); }
     .check { display:flex; align-items:flex-start; gap:0.5rem; font-size:0.85rem; margin-top:0.55rem; cursor:pointer; }
     .check input { flex:none; width:auto; margin:0.2rem 0 0; }
+    .every { display:block; margin:0.5rem 0 0; }
+    .every select { width:auto; min-height:36px; margin:0; }
     .check span { flex:1; }
     .linkish { background:none; border:none; padding:0; color:var(--accent, var(--text)); text-decoration:underline; cursor:pointer; font-size:inherit; }
     .confirm {
@@ -187,8 +190,18 @@ const COUNT_LABELS: [string, string, string][] = [
         } @else {
           <label class="check">
             <input type="checkbox" [checked]="e.auto" (change)="setAuto($any($event.target).checked)" [disabled]="busy()" />
-            <span>Email a backup every week, and after each HomeHub update</span>
+            <span>Email a backup automatically</span>
           </label>
+          @if (e.auto) {
+            <label class="every">
+              <select [ngModel]="e.every" (ngModelChange)="setEvery(+$event)" [disabled]="busy()" aria-label="How often">
+                <option [ngValue]="7">Every week</option>
+                <option [ngValue]="14">Every 2 weeks</option>
+                <option [ngValue]="30">Every month</option>
+              </select>
+            </label>
+            <p>Only when something has changed since the last one, and after a HomeHub update if none has gone in the last week. With nothing changed, one still goes every 3 months.</p>
+          }
           <p>
             Sent to {{ e.recipients.join(', ') }}, encrypted with your backup passphrase.
             You can also email any backup from its <b>⋯</b> menu.
@@ -463,6 +476,14 @@ export class BackupsComponent implements OnInit {
     });
   }
 
+  setEvery(every: number): void {
+    this.busy.set(true);
+    this.http.put<EmailStatus>('/api/backups/email', { every }).subscribe({
+      next: (s) => { this.busy.set(false); this.email.set(s); },
+      error: (err) => { this.busy.set(false); this.show(this.errorText(err), true); this.loadEmail(); },
+    });
+  }
+
   emailIt(name: string): void {
     this.busy.set(true);
     this.http.post<{ file: string; recipients: string[] }>(`/api/backups/${encodeURIComponent(name)}/email`, {}).subscribe({
@@ -477,7 +498,7 @@ export class BackupsComponent implements OnInit {
   }
 
   reasonText(reason: 'manual' | 'weekly' | 'update'): string {
-    return reason === 'weekly' ? ' (weekly)' : reason === 'update' ? ' (after an update)' : '';
+    return reason === 'weekly' ? ' (automatic)' : reason === 'update' ? ' (after an update)' : '';
   }
 
   private load(): void {
