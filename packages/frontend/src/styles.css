@@ -468,7 +468,9 @@ app-recipe-sheet .timer-pill.rang { background: #22c55e; color: #052e16; animati
 /* ── Tai chi and stretches (features/family/movement*.ts) ── */
 .mv-figure { display: block; }
 .mv-figure svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.mv-figure canvas { display: block; width: 100%; height: 100%; }
+.mv-figure canvas { display: block; width: 100%; height: 100%; border-radius: 10px; background-color: #f8f7f3;
+  background-image: linear-gradient(rgba(40, 40, 50, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(40, 40, 50, 0.1) 1px, transparent 1px);
+  background-size: 16px 16px; background-position: center bottom; }
 .mv-figure canvas[hidden] { display: none; }
 .mv-figure.turnable canvas { cursor: grab; touch-action: pan-y; }
 .mv-figure line { stroke: var(--accent); stroke-linecap: round; }
@@ -536,8 +538,8 @@ app-movement-times .mt-today { margin: 0.2rem 0 0; font-size: 0.85rem; color: va
 .mv-player .mv-dots { flex: 1; display: flex; gap: 4px; }
 .mv-player .mv-dots span { flex: 1; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text-muted) 25%, transparent); }
 .mv-player .mv-dots span.on { background: var(--accent); }
-.mv-player .mv-stage { position: relative; flex: 1 1 auto; min-height: 9rem; display: grid; place-items: center; }
-.mv-player .mv-stage .mv-figure { height: 100%; max-height: 52vh; aspect-ratio: 0.85; }
+.mv-player .mv-stage { position: relative; flex: 1 1 auto; min-height: 9rem; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
+.mv-player .mv-stage .mv-figure { height: 100%; max-height: 52vh; max-width: 100%; aspect-ratio: 0.85; }
 .mv-player .mv-chair { position: absolute; top: 0.4rem; right: 0; padding: 0.3rem 0.7rem; border-radius: 999px; background: color-mix(in srgb, #f59e0b 20%, var(--surface)); font-size: 0.88rem; }
 .mv-player .mv-words { max-width: 40rem; width: 100%; margin: 0 auto; text-align: center; }
 .mv-player .mv-label { margin: 0.2rem 0 0; font-size: 0.82rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }

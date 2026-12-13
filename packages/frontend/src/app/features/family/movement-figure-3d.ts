@@ -1,32 +1,31 @@
 import {
-  AmbientLight, BoxGeometry, CircleGeometry, DirectionalLight, Group, HemisphereLight, LatheGeometry, Matrix4, Mesh,
-  MeshStandardMaterial, PCFSoftShadowMap, PerspectiveCamera, Quaternion, Scene, ShadowMaterial, SphereGeometry, Vector2,
-  Vector3, WebGLRenderer, type BufferGeometry, type Material, type Object3D,
+  BackSide, BoxGeometry, CircleGeometry, DirectionalLight, Group, LatheGeometry, Matrix4, Mesh, PCFShadowMap,
+  PerspectiveCamera, Quaternion, Scene, ShaderMaterial, ShadowMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderer,
+  type BufferGeometry, type Material, type Object3D,
 } from 'three';
 import { FIGURE_PARTS, type Joints, type V3 } from './movement-figure';
+import { OUTLINE_FRAG, OUTLINE_VERT, SKETCH_FRAG, SKETCH_VERT } from './movement-sketch';
+import type { Body } from './movement-body';
 
 /**
- * The tai chi figure in 3D (movement-figure.component.ts), lit and shaded with a shadow on the floor, so the body's
- * shape and which way each part faces read at a glance. A person in a light tai chi top and darker trousers: chest,
- * waist and hips shaped and turning separately, arms and legs tapered, hands with the palm facing as the move asks,
- * shoes pointing where the feet do, and a head with hair, nose and ears showing where it looks.
+ * The tai chi figure in 3D (movement-figure.component.ts), drawn as a pencil sketch on grid paper: ink outlines round
+ * every part, the shaded side hatched in pencil strokes (crossed where it's darkest), and a shadow on the floor, so the
+ * body's shape and which way each part faces read at a glance. An athletic figure in shorts, barefoot: broad shoulders
+ * and chest, a narrow waist, arms and calves with muscle; chest, waist and hips turning separately, hands with the palm
+ * facing as the move asks, feet pointing where they do, and a bald head with nose and ears showing where it looks.
  *
  * It only draws: where every joint is comes from movement-figure.ts (`joints`), the same as the flat drawing used when
- * a device has no 3D. Built from simple shapes here, so it's ours to ship and needs nothing downloaded.
+ * a device has no 3D. Built from simple shapes here, needing nothing downloaded; once the full body has loaded
+ * (movement-body.ts, a real man's shape with muscles), that's drawn instead, and these shapes stay for when it can't.
  */
 
-const COLORS = {
-  skin: 0xd9a47c,
-  top: 0xe4e9f0,
-  trousers: 0x4c6290,
-  shoes: 0x2e3440,
-  hair: 0x2a2421,
-  chair: 0x9a7b5a,
-};
+/** How light each kind of part is drawn, 1 = paper white in full light; darker tones get hatched sooner. */
+const TONES = { skin: 1, shorts: 0.66, chair: 0.8 };
+
 
 /** From the front and a little to the figure's left, as the flat drawing (movement-figure.ts `seen`). */
 export const VIEW_YAW = 28;
-const LOOK_AT = new Vector3(0, 0.9, 0);
+const LOOK_AT = new Vector3(0, 0.86, 0);
 const DISTANCE = 5.2;
 
 /** A rounded, tapering shape along +y from 0 to `length`: radii at points along it, with round ends. */
@@ -53,7 +52,16 @@ export class Figure3D {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(24, 1, 0.1, 30);
-  private readonly mats: Record<keyof typeof COLORS, MeshStandardMaterial>;
+  private readonly mats: Record<keyof typeof TONES, ShaderMaterial>;
+  private readonly outline: ShaderMaterial;
+  private readonly contour: ShaderMaterial;
+  private readonly contourWidth = { value: 1 };
+  /** Shared by every sketch material: pixels per CSS pixel; the outlines' width in pixels and the canvas size. */
+  private readonly uniforms = { uPx: { value: 1 }, uWidth: { value: 2 }, uSize: { value: new Vector2(1, 1) } };
+  private readonly simple = new Group();
+  private body: Body | null = null;
+  private last: { j: Joints; chair: { seated: boolean; holdX: number | null } } | null = null;
+  private disposed = false;
   private readonly owned: (BufferGeometry | Material)[] = [];
   private viewYaw = VIEW_YAW;
 
@@ -61,6 +69,7 @@ export class Figure3D {
   private readonly forearm: [Mesh, Mesh];
   private readonly thigh: [Mesh, Mesh];
   private readonly shin: [Mesh, Mesh];
+  private readonly shortsLeg: [Mesh, Mesh];
   private readonly shoulder: [Mesh, Mesh];
   private readonly hand: [Group, Group];
   private readonly shoe: [Mesh, Mesh];
@@ -75,20 +84,23 @@ export class Figure3D {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.setClearColor(0x000000, 0);
 
-    const mat = (color: number, roughness = 0.75) => this.own(new MeshStandardMaterial({ color, roughness, metalness: 0 }));
-    this.mats = {
-      skin: mat(COLORS.skin, 0.6), top: mat(COLORS.top, 0.7), trousers: mat(COLORS.trousers, 0.9),
-      shoes: mat(COLORS.shoes, 0.55), hair: mat(COLORS.hair, 0.9), chair: mat(COLORS.chair, 0.7),
+    const sketch = (tone: number) => {
+      return this.own(new ShaderMaterial({ vertexShader: SKETCH_VERT, fragmentShader: SKETCH_FRAG, uniforms: { uTone: { value: tone }, uPx: this.uniforms.uPx } }));
     };
+    this.mats = { skin: sketch(TONES.skin), shorts: sketch(TONES.shorts), chair: sketch(TONES.chair) };
+    // The body's outline in ink; the muscles' contours in finer, lighter pencil.
+    const line = (ink: number, width: { value: number }) => this.own(new ShaderMaterial({
+      vertexShader: OUTLINE_VERT, fragmentShader: OUTLINE_FRAG, side: BackSide,
+      uniforms: { uWidth: width, uSize: this.uniforms.uSize, uInk: { value: ink } },
+    }));
+    this.outline = line(0.1, this.uniforms.uWidth);
+    this.contour = line(0.3, this.contourWidth);
 
-    // Light: soft all round, a key light from above front-left that casts the shadow, and a light from behind that
-    // outlines the figure against a dark page.
-    this.scene.add(new HemisphereLight(0xf4f7ff, 0x30343e, 1.15));
-    this.scene.add(new AmbientLight(0xffffff, 0.25));
-    const key = new DirectionalLight(0xfff8f0, 2.6);
+    // The light only casts the shadow on the floor; the sketch shades itself, lit from above front-left.
+    const key = new DirectionalLight(0xffffff, 1);
     key.position.set(1.6, 3.4, 2.6);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -97,32 +109,28 @@ export class Figure3D {
     key.shadow.normalBias = 0.02;
     key.shadow.radius = 4;
     this.scene.add(key);
-    const rim = new DirectionalLight(0xbfd4ff, 1.4);
-    rim.position.set(-2, 2.5, -3);
-    this.scene.add(rim);
 
-    const floor = new Mesh(this.own(new CircleGeometry(0.75, 48)), this.own(new ShadowMaterial({ opacity: 0.32 })));
+    const floor = new Mesh(this.own(new CircleGeometry(0.75, 48)), this.own(new ShadowMaterial({ opacity: 0.22, color: 0x202028 })));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.scene.add(floor);
-    const spot = new Mesh(this.own(new CircleGeometry(0.62, 48)), this.own(new MeshStandardMaterial({ color: 0x8090a8, transparent: true, opacity: 0.14, roughness: 1 })));
-    spot.rotation.x = -Math.PI / 2;
-    spot.position.y = -0.002;
-    this.scene.add(spot);
 
     const { upperArm: UA, forearm: FA, thigh: TH, shin: SH } = FIGURE_PARTS;
     const both = <T>(make: () => T): [T, T] => [make(), make()];
-    // Long sleeves and loose trousers, as a tai chi suit.
-    const gUpper = this.own(limb(UA, [[0, 0.054], [0.3, 0.05], [0.75, 0.044], [1, 0.042]]));
-    const gFore = this.own(limb(FA, [[0, 0.042], [0.3, 0.043], [0.8, 0.036], [1, 0.034]]));
-    const gThigh = this.own(limb(TH, [[0, 0.068], [0.25, 0.072], [0.7, 0.06], [1, 0.052]]));
-    const gShin = this.own(limb(SH, [[0, 0.052], [0.3, 0.054], [0.8, 0.05], [1, 0.048]]));
-    this.upperArm = both(() => this.part(gUpper, this.mats.top));
-    this.forearm = both(() => this.part(gFore, this.mats.top));
-    this.thigh = both(() => this.part(gThigh, this.mats.trousers));
-    this.shin = both(() => this.part(gShin, this.mats.trousers));
-    const gShoulder = this.own(new SphereGeometry(0.054, 20, 14));
-    this.shoulder = both(() => this.part(gShoulder, this.mats.top));
+    // Bare arms and legs with muscle: biceps, forearms tapering to the wrist, thighs, calves.
+    const gUpper = this.own(limb(UA, [[0, 0.054], [0.3, 0.058], [0.55, 0.063], [0.82, 0.045], [1, 0.038]]));
+    const gFore = this.own(limb(FA, [[0, 0.038], [0.2, 0.051], [0.55, 0.038], [1, 0.028]]));
+    const gThigh = this.own(limb(TH, [[0, 0.078], [0.35, 0.083], [0.75, 0.062], [0.95, 0.046], [1, 0.045]]));
+    const gShin = this.own(limb(SH, [[0, 0.044], [0.2, 0.063], [0.4, 0.058], [0.78, 0.035], [1, 0.031]]));
+    // Shorts over the top of each thigh.
+    const gLegOfShorts = this.own(limb(TH * 0.38, [[0, 0.084], [1, 0.08]]));
+    this.upperArm = both(() => this.part(gUpper, this.mats.skin));
+    this.forearm = both(() => this.part(gFore, this.mats.skin));
+    this.thigh = both(() => this.part(gThigh, this.mats.skin));
+    this.shortsLeg = both(() => this.part(gLegOfShorts, this.mats.shorts));
+    this.shin = both(() => this.part(gShin, this.mats.skin));
+    const gShoulder = this.own(new SphereGeometry(0.063, 20, 14));
+    this.shoulder = both(() => this.part(gShoulder, this.mats.skin));
 
     // Hands: a palm with the fingers together, and a thumb; built along +y (fingers), palm facing +z.
     const gPalm = this.own(new SphereGeometry(1, 18, 12));
@@ -135,47 +143,70 @@ export class Figure3D {
       const thumb = this.part(gThumb, this.mats.skin, g);
       thumb.position.set(0.034, 0.035, 0.01);
       thumb.rotation.z = -0.7;
-      this.scene.add(g);
+      this.simple.add(g);
       return g;
     });
-    // Shoes: along +z from the ankle, flat on the floor.
-    const gShoe = this.own(new SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.62));
-    this.shoe = both(() => { const m = this.part(gShoe, this.mats.shoes); m.scale.set(0.052, 0.075, 0.125); return m; });
+    // Bare feet: along +z from the ankle, flat on the floor.
+    const gFoot = this.own(new SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.62));
+    this.shoe = both(() => { const m = this.part(gFoot, this.mats.skin); m.scale.set(0.047, 0.06, 0.118); return m; });
 
-    // Chest and shoulders, from the waist up; turns with the waist. Half-widths, squashed front to back.
-    const chest = this.part(this.own(trunk([[0, 0], [0, 0.128], [0.06, 0.142], [0.14, 0.15], [0.24, 0.16], [0.33, 0.165], [0.4, 0.155], [0.45, 0.13], [0.49, 0.09], [0.51, 0.055], [0.52, 0]])), this.mats.top, this.chest);
-    chest.scale.z = 0.68;
-    this.scene.add(this.chest);
-    // Belly and hips under the hem of the top, then the trousers; turn less than the chest.
-    const belly = this.part(this.own(trunk([[0, 0], [0, 0.19], [0.06, 0.185], [0.14, 0.168], [0.2, 0.145], [0.28, 0.125], [0.34, 0.118], [0.34, 0]])), this.mats.top, this.hips);
-    belly.scale.z = 0.7;
+    // Chest and shoulders, from the waist up, broad at the top; turns with the waist. Half-widths, squashed front to back.
+    const chest = this.part(this.own(trunk([[0, 0], [0, 0.118], [0.08, 0.124], [0.18, 0.142], [0.27, 0.165], [0.35, 0.18], [0.41, 0.172], [0.46, 0.14], [0.5, 0.092], [0.52, 0.055], [0.53, 0]])), this.mats.skin, this.chest);
+    chest.scale.z = 0.66;
+    // Pectorals, and the stomach muscles below them.
+    const gMuscle = this.own(new SphereGeometry(1, 18, 12));
+    for (const s of [1, -1]) {
+      const pec = this.part(gMuscle, this.mats.skin, this.chest, 'contour');
+      pec.scale.set(0.1, 0.064, 0.034);
+      pec.rotation.z = s * -0.12;
+      pec.position.set(s * 0.074, 0.35, 0.094);
+      // The trapezius, from the neck down to the shoulder.
+      const trap = this.part(gMuscle, this.mats.skin, this.chest, 'contour');
+      trap.scale.set(0.09, 0.042, 0.06);
+      trap.rotation.z = s * -0.45;
+      trap.position.set(s * 0.085, 0.5, -0.01);
+      for (const [y, z] of [[0.235, 0.078], [0.175, 0.074], [0.115, 0.07]]) {
+        const ab = this.part(gMuscle, this.mats.skin, this.chest, 'contour');
+        ab.scale.set(0.044, 0.03, 0.02);
+        ab.position.set(s * 0.042, y, z);
+      }
+    }
+    this.simple.add(this.chest);
+    // Waist and hips, the shorts from the waist down; turn less than the chest.
+    const belly = this.part(this.own(trunk([[0, 0], [0, 0.17], [0.08, 0.165], [0.16, 0.14], [0.24, 0.124], [0.34, 0.118], [0.34, 0]])), this.mats.skin, this.hips);
+    belly.scale.z = 0.68;
     belly.position.y = -0.1;
-    const seatOf = this.part(this.own(new SphereGeometry(1, 24, 14)), this.mats.trousers, this.hips);
-    seatOf.scale.set(0.15, 0.11, 0.1);
-    seatOf.position.y = -0.06;
-    this.scene.add(this.hips);
+    const shorts = this.part(this.own(trunk([[-0.09, 0], [-0.09, 0.168], [-0.03, 0.17], [0.03, 0.164], [0.03, 0]])), this.mats.shorts, this.hips);
+    shorts.scale.z = 0.72;
+    const seatOf = this.part(this.own(new SphereGeometry(1, 24, 14)), this.mats.shorts, this.hips);
+    seatOf.scale.set(0.15, 0.1, 0.11);
+    seatOf.position.set(0, -0.05, -0.02);
+    this.simple.add(this.hips);
 
-    this.neck = this.part(this.own(limb(0.1, [[0, 0.045], [1, 0.042]], 14)), this.mats.skin);
+    this.neck = this.part(this.own(limb(0.1, [[0, 0.056], [1, 0.046]], 14)), this.mats.skin);
 
-    // The head, a little taller than wide; hair over the top and back; nose and ears to show where it looks.
+    // The head, bald and a little taller than wide; nose and ears to show where it looks.
     const skull = this.part(this.own(new SphereGeometry(0.1, 28, 20)), this.mats.skin, this.head);
     skull.scale.set(0.86, 1.04, 0.95);
-    const hair = this.part(this.own(new SphereGeometry(0.104, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.6)), this.mats.hair, this.head);
-    hair.scale.set(0.88, 1.04, 0.97);
-    hair.rotation.x = -0.55;
-    hair.position.set(0, 0.008, -0.004);
     const nose = this.part(this.own(new SphereGeometry(0.018, 12, 8)), this.mats.skin, this.head);
     nose.scale.set(0.8, 1, 1.2);
     nose.position.set(0, -0.012, 0.094);
     const gEar = this.own(new SphereGeometry(0.022, 10, 8));
     for (const s of [1, -1]) { const ear = this.part(gEar, this.mats.skin, this.head); ear.scale.set(0.5, 1, 0.8); ear.position.set(s * 0.085, -0.005, 0); }
-    this.scene.add(this.head);
+    this.simple.add(this.head);
+    this.scene.add(this.simple);
 
     this.buildChairs();
+    void this.loadBody();
   }
 
   /** Where every joint is, now. `chair`: a chair to sit on, or to hold at the side (x), or none. */
   draw(j: Joints, chair: { seated: boolean; holdX: number | null }): void {
+    this.last = { j, chair };
+    this.seat.visible = chair.seated;
+    this.rail.visible = chair.holdX !== null;
+    if (chair.holdX !== null) { this.rail.position.x = chair.holdX; this.rail.rotation.y = chair.holdX > 0 ? 0 : Math.PI; }
+    if (this.body) { this.body.pose(j); this.render(); return; }
     const L = 0, R = 1;
     this.bone(this.upperArm[L], j.lShoulder, j.lElbow);
     this.bone(this.forearm[L], j.lElbow, j.lHand);
@@ -184,6 +215,8 @@ export class Figure3D {
     this.bone(this.thigh[L], j.lHip, j.lKnee);
     this.bone(this.shin[L], j.lKnee, j.lFoot);
     this.bone(this.thigh[R], j.rHip, j.rKnee);
+    this.bone(this.shortsLeg[L], j.lHip, j.lKnee);
+    this.bone(this.shortsLeg[R], j.rHip, j.rKnee);
     this.bone(this.shin[R], j.rKnee, j.rFoot);
     this.shoulder[L].position.copy(v3(j.lShoulder));
     this.shoulder[R].position.copy(v3(j.rShoulder));
@@ -205,9 +238,6 @@ export class Figure3D {
     this.head.position.set(j.head[0], j.head[1], j.head[2]);
     this.head.rotation.y = (j.look * Math.PI) / 180;
 
-    this.seat.visible = chair.seated;
-    this.rail.visible = chair.holdX !== null;
-    if (chair.holdX !== null) { this.rail.position.x = chair.holdX; this.rail.rotation.y = chair.holdX > 0 ? 0 : Math.PI; }
     this.render();
   }
 
@@ -218,6 +248,13 @@ export class Figure3D {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
+    const px = this.renderer.getPixelRatio();
+    this.uniforms.uPx.value = px;
+    // Finer lines on a small card's figure, so they don't crowd it.
+    const small = h < 300;
+    this.uniforms.uWidth.value = (small ? 1.2 : 2.1) * px;
+    this.contourWidth.value = (small ? 0.7 : 1.1) * px;
+    this.uniforms.uSize.value.set(w * px, h * px);
     this.camera.aspect = w / h;
     // The figure fits, arms out wide or standing tall.
     const tall = Math.max(2.1, 1.75 / this.camera.aspect);
@@ -227,10 +264,27 @@ export class Figure3D {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.body?.dispose();
     for (const o of this.owned) o.dispose();
     this.renderer.dispose();
     // Phones allow only a few 3D canvases at once: give this one back now, not whenever the page lets it go.
     this.renderer.forceContextLoss();
+  }
+
+  /** The full body, in place of the simple shapes once it's here; if it can't be had, the simple shapes stay. */
+  private async loadBody(): Promise<void> {
+    try {
+      const { Body } = await import('./movement-body');
+      const body = await Body.load(document.baseURI, this.uniforms);
+      if (this.disposed) { body.dispose(); return; }
+      this.body = body;
+      this.scene.add(body.root);
+      this.simple.visible = false;
+      if (this.last) this.draw(this.last.j, this.last.chair);
+    } catch (e) {
+      console.warn('Tai chi figure: drawing the simple figure', e);
+    }
   }
 
   private aim(): void {
@@ -244,11 +298,12 @@ export class Figure3D {
 
   private own<T extends BufferGeometry | Material>(x: T): T { this.owned.push(x); return x; }
 
-  private part(g: BufferGeometry, m: Material, parent: Object3D = this.scene): Mesh {
+  /** A part drawn with its ink outline, or a muscle with a finer pencil contour. */
+  private part(g: BufferGeometry, m: Material, parent: Object3D = this.simple, line: 'ink' | 'contour' = 'ink'): Mesh {
     const mesh = new Mesh(g, m);
     mesh.castShadow = true;
-    mesh.receiveShadow = true;
     parent.add(mesh);
+    mesh.add(new Mesh(g, line === 'ink' ? this.outline : this.contour));
     return mesh;
   }
 
