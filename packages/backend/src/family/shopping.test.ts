@@ -451,6 +451,18 @@ describe('shopping list', () => {
       const ask = (t: string, ai = false) => s.runShoppingCommand(t, 'user:1', undefined, ai)?.response ?? null;
       assert.match(ask('how much did I pay for milk, bok choy')!, /^Milk was \$3\.29 at H Mart, \S.*\. Bok choy was \$2\.09 at H Mart, /);
       assert.match(ask('how much did I pay for milk, bok choy, shrimp')!, /Bok choy was .* I don’t have a price for shrimp yet\./);
+      // In Chat, a table of those with a price, the rest as a note under it; the sentences are what's said.
+      const shown = s.runShoppingCommand('how much did I pay for milk, bok choy, shrimp', 'user:1')!.actions;
+      assert.equal(shown.length, 1);
+      const t = shown[0].result as { columns: string[]; rows: string[][]; note?: string };
+      assert.equal(shown[0].tool, 'show_table');
+      assert.deepEqual(t.columns, ['Item', 'Price', 'Where', 'When']);
+      assert.deepEqual(t.rows.map((r) => r.slice(0, 3)), [['Milk', '$3.29', 'H Mart'], ['Bok choy', '$2.09', 'H Mart']]);
+      assert.doesNotMatch(t.rows[0][3], /^on /, 'a day, without "on"');
+      assert.equal(t.note, 'I don’t have a price for shrimp yet. It’ll be there after a receipt that has it.');
+      assert.equal((s.runShoppingCommand('上次牛奶同白菜幾錢', 'user:1')!.actions[0].result as { columns: string[] }).columns.join('|'), '貨品|價錢|喺邊度買|幾時');
+      assert.deepEqual(s.runShoppingCommand('how much was milk', 'user:1')!.actions, [], 'one thing: a sentence');
+      assert.deepEqual(s.runShoppingCommand('where are milk and bok choy cheapest', 'user:1')!.actions, [], 'cheapest: sentences');
       // Those without a price, said once together.
       assert.match(ask('how much did I pay for milk, shrimp and squid')!, /^Milk was .* I don’t have a price for shrimp and squid yet\. They’ll be there after a receipt that has them\.$/);
       // One not known, perhaps misspelt ("beed shank"): Claude reads it, when it's there, and can ask about them all.

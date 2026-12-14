@@ -176,6 +176,17 @@ export const shopping = {
     vi: '{said} và {item} đều là món bạn đã mua. Muốn gộp lại, hãy mở một món trên trang Mua sắm và chọn Same as another item.',
     params: ['said', 'item'],
   },
+  // A price answer about several things, shown as a table in Chat (family/prices.ts priceTable); said as sentences.
+  'shopping.table.item': { en: 'Item', yue: '貨品', zh: '商品', vi: 'Món' },
+  'shopping.table.price': { en: 'Price', yue: '價錢', zh: '价格', vi: 'Giá' },
+  'shopping.table.store': { en: 'Where', yue: '喺邊度買', zh: '在哪买', vi: 'Mua ở' },
+  'shopping.table.when': { en: 'When', yue: '幾時', zh: '什么时候', vi: 'Khi nào' },
+  'shopping.table.usual': { en: 'Usually', yue: '平時', zh: '一般', vi: 'Thường' },
+  'shopping.table.range': { en: '{low} to {high}', yue: '{low}至{high}', zh: '{low}到{high}', vi: '{low} đến {high}', params: ['low', 'high'] },
+  'shopping.table.date': {
+    en: '{monthName} {day}', yue: '{month}月{day}號', zh: '{month}月{day}日', vi: '{day}/{month}',
+    params: ['monthName', 'month', 'day'], note: 'A day in a table cell: no "on"',
+  },
   'shopping.when.date': {
     en: 'on {monthName} {day}', yue: '{month}月{day}號', zh: '{month}月{day}日', vi: 'ngày {day} tháng {month}',
     params: ['monthName', 'month', 'day'],

@@ -250,15 +250,31 @@ const WEEKDAYS = ['setup.day.sunday', 'setup.day.monday', 'setup.day.tuesday', '
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** "today", "on Friday", "on November 29", in the language asked. */
-export function when(day: string, lang: Lang, today: string): string {
+export function when(day: string, lang: Lang, today: string, cell = false): string {
   if (day === today) return say('shopping.when.today', lang);
   if (day === daysAgo(today, 1)) return say('shopping.when.yesterday', lang);
   const [y, mo, d] = day.split('-').map(Number);
   if (day > daysAgo(today, 7)) {
     const weekday = say(WEEKDAYS[new Date(y, mo - 1, d).getDay()], lang);
-    return say('shopping.when.weekday', lang, { weekday });
+    return cell ? weekday : say('shopping.when.weekday', lang, { weekday });
   }
-  return say('shopping.when.date', lang, { monthName: MONTHS[mo - 1], month: mo, day: d });
+  return say(cell ? 'shopping.table.date' : 'shopping.when.date', lang, { monthName: MONTHS[mo - 1], month: mo, day: d });
+}
+
+/** A table for Chat to show in place of the sentences: what Chat's bubble shows (chat.component.ts). */
+export interface PriceTable { columns: string[]; rows: string[][]; note?: string }
+
+function priceTable(items: string[], lang: Lang, today: string, note: string | undefined): PriceTable {
+  const sums = items.map((item) => { const p = findProduct(item)!; return { name: itemName(p, item, lang), s: priceSummary(p.id)! }; });
+  const usual = sums.some(({ s }) => s.usual && s.usual.low !== s.usual.high);
+  const columns = ['item', 'price', 'store', 'when', ...(usual ? ['usual'] : [])].map((c) => say(`shopping.table.${c}` as 'shopping.table.item', lang));
+  const rows = sums.map(({ name, s }) => {
+    const $ = (c: number) => money(c, s.basis, lang);
+    const range = s.usual && s.usual.low !== s.usual.high ? say('shopping.table.range', lang, { low: $(s.usual.low), high: $(s.usual.high) }) : '';
+    const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+    return [cap(name), $(s.last.value), s.last.store ?? '', cap(when(s.last.day, lang, today, true)), ...(usual ? [range] : [])];
+  });
+  return note ? { columns, rows, note } : { columns, rows };
 }
 
 /** "$3.49", 3.49蚊, "3.49 đô"; by the pound for something weighed. */
@@ -284,9 +300,14 @@ export function runPriceAsk(ask: PriceAsk, today = dayKey(new Date())): Shopping
     const priced = (item: string) => { const p = findProduct(item); return !!(p && priceSummary(p.id)); };
     const each = ask.items.filter(priced).map((item) => runPriceAsk({ ...ask, item, items: undefined }, today).response);
     const none = ask.items.filter((item) => !priced(item)).map((item) => itemName(findProduct(item), item, lang));
-    if (none.length === 1) each.push(say('shopping.price_none', lang, { item: none[0] }));
-    else if (none.length) each.push(say('shopping.price_none_many', lang, { items: none }));
-    return { response: each.join(lang === 'yue' || lang === 'zh' ? '' : ' '), actions: [], lang };
+    const missing = none.length === 1 ? say('shopping.price_none', lang, { item: none[0] })
+      : none.length ? say('shopping.price_none_many', lang, { items: none }) : undefined;
+    if (missing) each.push(missing);
+    const response = each.join(lang === 'yue' || lang === 'zh' ? '' : ' ');
+    // Two or more with a price, and not "where is it cheapest": a table in Chat. Spoken, the sentences.
+    const withPrice = ask.items.filter(priced);
+    if (withPrice.length < 2 || ask.mode === 'cheapest') return { response, actions: [], lang };
+    return { response, actions: [{ tool: 'show_table', args: {}, result: priceTable(withPrice, lang, today, missing) }], lang };
   }
   const product = findProduct(ask.item);
   const s = product ? priceSummary(product.id) : null;

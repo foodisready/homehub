@@ -8,6 +8,7 @@ import { ChatHistory, type ActionTaken, type ChatEntry, type ChatOffer, type Doo
 
 import { suggest, type ChatNames, type Chip } from './chat-suggest';
 import { actionLabel, replyLang } from './action-label';
+import { tableOf, taggedActions, TABLE_TOOL } from './answer-table';
 import { MIC_ORDER, canListen, canSpeak, defaultMicLang, hasVoiceFor, listenOnce, primeSpeech, sayAloud, stopSpeaking, type MicLang } from './speech';
 
 /** "Don't show again" on the Claude hint: this browser only. */
@@ -116,6 +117,14 @@ const PANEL_IDLE_MS = 2 * 60_000;
     .bubble-user      { background: var(--accent); color: #fff; border-bottom-right-radius: 0.25rem; }
     .bubble-assistant { background: var(--surface); color: var(--text); border-bottom-left-radius: 0.25rem; }
     .bubble-error     { background: #450a0a; color: var(--red); }
+    /* A price answer about several things, as a table (answer-table.ts). */
+    .answer-table { border-collapse: collapse; white-space: normal; font-size: inherit; }
+    .answer-table th, .answer-table td { text-align: left; padding: 0.2rem 0.9rem 0.2rem 0; vertical-align: top; }
+    .answer-table th { color: var(--text-muted); font-weight: 600; font-size: 0.85em; border-bottom: 1px solid var(--border); }
+    .answer-table tr + tr td { border-top: 1px solid var(--border); }
+    .answer-table td:first-child { font-weight: 600; }
+    .table-note { margin: 0.5rem 0 0; }
+    .bubble:has(.answer-table) { overflow-x: auto; }
 
     .answered { font-size:0.72rem; color:var(--text-muted); margin-top:0.3rem; display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; }
     .hear { background:none; border:1px solid var(--border); color:var(--text-muted); border-radius:999px; min-width:2rem; height:1.75rem; padding:0 0.5rem; font-size:0.8rem; line-height:1; cursor:pointer; }
@@ -278,10 +287,10 @@ const PANEL_IDLE_MS = 2 * 60_000;
                 {{ entry.role === 'user' ? (userInitial()) : 'AI' }}
               </div>
               <div class="bubble-col">
-                <div class="bubble" [class.bubble-user]="entry.role === 'user'" [class.bubble-assistant]="entry.role === 'assistant'" [class.bubble-error]="entry.error">{{ entry.content }}</div>
-                @if (entry.actions?.length) {
+                <div class="bubble" [class.bubble-user]="entry.role === 'user'" [class.bubble-assistant]="entry.role === 'assistant'" [class.bubble-error]="entry.error">@if (tableOf(entry.actions); as t) {<table class="answer-table"><thead><tr>@for (c of t.columns; track $index) {<th scope="col">{{ c }}</th>}</tr></thead><tbody>@for (row of t.rows; track $index) {<tr>@for (cell of row; track $index) {<td>{{ cell }}</td>}</tr>}</tbody></table>@if (t.note) {<p class="table-note">{{ t.note }}</p>}} @else {{{ entry.content }}}</div>
+                @if (taggedActions(entry.actions).length) {
                   <div class="actions-list">
-                    @for (a of entry.actions!; track $index) {
+                    @for (a of taggedActions(entry.actions); track $index) {
                       <span class="action-chip">{{ actionLabel(a, entry) }}</span>
                     }
                   </div>
@@ -922,7 +931,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
               } else if (event.type === 'done') {
                 const finalText = this._streamingText();
                 // Something switched by HomeHub's own rules: a command worth offering again.
-                if (by === 'rules' && !answering && actions.some((a) => (a.result as { success?: boolean } | null)?.success !== false && !(a.result as { error?: unknown } | null)?.error)) this.remember(text);
+                if (by === 'rules' && !answering && actions.some((a) => a.tool !== TABLE_TOOL && (a.result as { success?: boolean } | null)?.success !== false && !(a.result as { error?: unknown } | null)?.error)) this.remember(text);
                 // States may have changed: the next suggestions read them again.
                 this.namesAt = 0;
                 this.history.add({
@@ -1000,6 +1009,9 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
     const s = Math.round(seconds);
     return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
   }
+
+  readonly tableOf = tableOf;
+  readonly taggedActions = taggedActions;
 
   /** The green tag, in the reply's language. */
   actionLabel(action: ActionTaken, entry: ChatEntry): string {
