@@ -635,6 +635,16 @@ class SeveralTest(unittest.TestCase):
         self.assertEqual([t for t, _ in hub.sent], ['turn on 客廳女人燈'])
 
 
+class EnglishWakeMissTest(unittest.TestCase):
+    def test_a_miss_after_hey_jarvis_heard_as_mandarin_is_said_in_english(self):
+        hub = Hub()
+        hub.command = lambda text, *_, **__: CommandResult(False, '')
+        b = answer(AUDIO, True, Whisper(''), hub, Ears('zh', '请认好。', chinese=('yue', 'zh')), wake='Hey Jarvis')
+        self.assertFalse(b.handled)
+        self.assertEqual(b.lang, 'en')
+        self.assertEqual(b.reply, msg.say('voice.not_understood', 'en'))
+
+
 class LoopedTest(unittest.TestCase):
     def test_whisper_saying_one_thing_over_and_over(self):
         from homehub_voice.pipeline import looped

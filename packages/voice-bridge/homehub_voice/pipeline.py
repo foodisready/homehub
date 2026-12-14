@@ -259,6 +259,11 @@ def answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander,
     elif (not a.handled and wake and not asked and getattr(a, 'lang', 'en') == 'en' and a.asked is None
             and (said_in := miss_language(wake)) and (prefer in (None, said_in))):
         a.reply, a.lang = msg.say('voice.not_understood', said_in), said_in
+    # Not understood after an English wake word, heard as Mandarin or Cantonese: a cut-off "turn on the breakfast
+    # light" after Hey Jarvis was written 请认好, and the speaker said 抱歉，我没听懂 (2026-12-14). In English.
+    elif (not a.handled and wake and not asked and miss_language(wake) is None and wake_language(wake) is None
+            and getattr(a, 'lang', 'en') in ('yue', 'zh') and a.asked is None and prefer in (None, 'en')):
+        a.reply, a.lang = msg.say('voice.not_understood', 'en'), 'en'
     names = list(getattr(homehub, 'names', []))
     if not a.handled and a.asked is None and not asked and (looks_like_chatter(a.heard, names) or lone_filler(a.heard)):
         a.chatter = True
