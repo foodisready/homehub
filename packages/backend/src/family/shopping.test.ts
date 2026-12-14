@@ -443,6 +443,24 @@ describe('shopping list', () => {
       assert.match((s.runShoppingTool({ action: 'price', items: ['milk'], mode: 'cheapest' }, 'user:1', 'en') as { response: string }).response, /^Milk has been cheapest/);
     });
 
+    it('answers each thing in a question about several, not only the first (2026-12-14)', () => {
+      buy(2, 'H Mart', [{ name: 'Milk', priceCents: 329, product: milk }, { name: 'Bok choy', priceCents: 209, category: 'produce', product: bokchoy }]);
+      const read = pr.readPriceAsk('how much did I pay for milk, bok choy and shrimp?')!;
+      assert.deepEqual([read.items, read.known], [['milk', 'bok choy', 'shrimp'], false]);
+      assert.deepEqual(pr.readPriceAsk('上次牛奶同白菜幾錢')?.items, ['牛奶', '白菜']);
+      const ask = (t: string, ai = false) => s.runShoppingCommand(t, 'user:1', undefined, ai)?.response ?? null;
+      assert.match(ask('how much did I pay for milk, bok choy')!, /^Milk was \$3\.29 at H Mart, \S.*\. Bok choy was \$2\.09 at H Mart, /);
+      assert.match(ask('how much did I pay for milk, bok choy, shrimp')!, /Bok choy was .* I don’t have a price for shrimp yet\./);
+      // Those without a price, said once together.
+      assert.match(ask('how much did I pay for milk, shrimp and squid')!, /^Milk was .* I don’t have a price for shrimp and squid yet\. They’ll be there after a receipt that has them\.$/);
+      // One not known, perhaps misspelt ("beed shank"): Claude reads it, when it's there, and can ask about them all.
+      assert.equal(ask('how much did I pay for milk, bok choy, shrimp', true), null);
+      const tool = s.runShoppingTool({ action: 'price', items: ['milk', 'bok choy'] }, 'user:1', 'en') as { response: string };
+      assert.match(tool.response, /^Milk was .* Bok choy was /);
+      // Open questions about things never bought stay unread, as before.
+      assert.equal(pr.readPriceAsk('how much is the water and electricity'), null);
+    });
+
     it('roughly costs the list, and flags a receipt line far from usual', () => {
       for (const [n, c] of [[30, 300], [20, 320], [10, 310], [5, 330]] as const) buy(n, 'Kroger', [{ name: 'Milk', priceCents: c, product: milk }]);
       s.addItems(['牛奶', 'Dragon fruit'], 'user:1');

@@ -110,6 +110,19 @@ describe('Is the garage closed?', () => {
     set('Living room lamp', false);
   });
 
+  it('answers each of several names, a shorter one too (2026-12-14)', () => {
+    // đèn hành lang is longer than đèn bếp, which was left out.
+    assert.equal(say('đèn bếp và đèn hành lang có bật không'),
+      'Đèn bếp đang bật. Không kết nối được đèn hành lang, nên tôi không biết đang bật hay tắt.');
+    assert.equal(say('廚房燈同走廊燈開咗未'), '廚房燈開咗，連唔到走廊燈，唔知佢開定熄。');
+    // Two names both off: each said, not as one name's "all of them".
+    assert.equal(say('油畫燈同走廊燈熄咗未'), '油畫燈熄咗，連唔到走廊燈，唔知佢開定熄。');
+    set('Hallway lamp', false);
+    assert.equal(say('廚房燈同走廊燈熄咗未'), '廚房燈開咗，走廊燈熄咗。');
+    assert.equal(say('油畫燈同走廊燈熄咗未'), '油畫燈同走廊燈熄咗。');
+    set('Hallway lamp', 'offline');
+  });
+
   it('leaves alone what isn’t a question about a device', () => {
     for (const q of ['開廚房燈', '幫我閂車房門', '開燈好嗎', '可以开厨房灯吗', '係咪要開廚房燈', 'bật đèn bếp', 'giúp tôi tắt đèn bếp nhé',
       'close the garage door', 'is the kitchen light on', 'is the front door locked', '今日天氣點', 'is the pool open']) {

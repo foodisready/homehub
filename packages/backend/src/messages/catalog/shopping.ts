@@ -134,6 +134,13 @@ export const shopping = {
     vi: 'Tôi chưa có giá {item}. Sau khi đọc hóa đơn có món này thì sẽ có.',
     params: ['item'],
   },
+  'shopping.price_none_many': {
+    en: 'I don’t have a price for {items:and} yet. They’ll be there after a receipt that has them.',
+    yue: '我仲未有{items:list}嘅價錢。讀咗有佢哋嘅收據之後就會有。',
+    zh: '我还没有{items:list}的价格。读过有它们的收据之后就会有。',
+    vi: 'Tôi chưa có giá {items:and}. Sau khi đọc hóa đơn có các món này thì sẽ có.',
+    params: ['items'], note: 'Several things asked about at once, none with a price yet.',
+  },
   'shopping.money': {
     en: '${amount}', yue: '{amount}蚊', zh: '{amount}美元', vi: '{amount} đô',
     params: ['amount'], note: 'A price in US dollars, such as 3.49',

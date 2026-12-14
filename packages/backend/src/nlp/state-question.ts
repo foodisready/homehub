@@ -66,26 +66,32 @@ const squash = (s: string) => s.replace(/\s+/g, '');
 const words = (s: string) => ` ${fold(s).replace(/[^a-z0-9㐀-鿿 ]+/g, ' ').replace(/\s+/g, ' ').trim()} `;
 
 /**
- * The devices a question names, by the longest name or nickname in it, and that name as written:
- * 客廳油畫燈開咗未 is 油畫燈's, not 客廳燈's. Failing that, a garage word means the garage doors.
+ * The devices a question names, each by the longest name or nickname at its place in it, and that name as
+ * written when it's the only one: 客廳油畫燈開咗未 is 油畫燈's, not 客廳燈's. Several names are each answered:
+ * "đèn bếp và đèn cổng có bật không" left out đèn bếp, the shorter (2026-12-14). Failing that, a garage word
+ * means the garage doors.
  */
 function devicesIn(text: string, lang: Lang): { rows: Row[]; name: string | null } {
   const rows = allRows().filter((r) => !isCamera(r));
   const chinese = lang === 'yue' || lang === 'zh';
   const said = chinese ? squash(fold(text)) : words(text);
-  let best = 0;
-  let found: { row: Row; name: string }[] = [];
+  const hits: { row: Row; name: string; at: number; end: number }[] = [];
   for (const r of rows) {
     for (const n of namesOf(r)) {
       const ways = chinese ? (hasChinese(n) ? [squash(fold(n))] : []) : [fold(n), ...viRoomWays(fold(n))].map((w) => words(w).trim());
       for (const w of ways) {
-        if (!w || !(chinese ? said.includes(w) : said.includes(` ${w} `))) continue;
-        if (w.length > best) { best = w.length; found = []; }
-        if (w.length === best && !found.some((f) => f.row.id === r.id)) found.push({ row: r, name: n });
+        const at = !w ? -1 : chinese ? said.indexOf(w) : said.indexOf(` ${w} `);
+        if (at >= 0) hits.push({ row: r, name: n, at, end: at + w.length + (chinese ? 0 : 2) });
       }
     }
   }
-  if (found.length) return { rows: found.map((f) => f.row), name: found[0].name };
+  // A name inside a longer one said there isn't meant: 客廳燈 in 客廳油畫燈.
+  const meant = hits.filter((h) => !hits.some((o) => o.end - o.at > h.end - h.at && o.at <= h.at && h.end <= o.end));
+  const found = meant.filter((h, i) => meant.findIndex((o) => o.row.id === h.row.id) === i);
+  if (found.length) {
+    const names = new Set(found.map((f) => fold(f.name)));
+    return { rows: found.map((f) => f.row), name: names.size === 1 ? found[0].name : null };
+  }
   const garage = chinese ? GARAGE.zh.test(text) : GARAGE.vi.test(said);
   return { rows: garage ? rows.filter(isGarageDoor) : [], name: null };
 }

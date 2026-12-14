@@ -48,7 +48,7 @@ export function unknownItems(args: Record<string, unknown>): string[] {
   const op = args['action'];
   if (op !== 'price' && op !== 'history') return [];
   const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string') : [];
-  const named = (op === 'price' ? items.slice(0, 1).map(cleanName) : items.map(cleanItem)).filter(Boolean);
+  const named = (op === 'price' ? items.map(cleanName) : items.map(cleanItem)).filter(Boolean);
   return named.filter((i) => !findProduct(i));
 }
 

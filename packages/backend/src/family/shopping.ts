@@ -575,7 +575,7 @@ export const SHOPPING_TOOL = {
   function: {
     name: 'shopping_list',
     description: 'The household’s shopping list. "add" what someone says they need to buy or have run out of; "remove" what they say to take off it; '
-      + '"read" to say what is on it; "use_soon" for fresh food to eat first; "dinner" for dinner ideas from what is in the kitchen; "usual" to add what the household is running low on ("add the usual"); "price" for what one thing cost, from the household’s receipts (mode "last": last time, "usual": usually, '
+      + '"read" to say what is on it; "use_soon" for fresh food to eat first; "dinner" for dinner ideas from what is in the kitchen; "usual" to add what the household is running low on ("add the usual"); "price" for what things cost, from the household’s receipts (mode "last": last time, "usual": usually, '
       + '"cheapest": which shop is cheapest); "history" for what was bought, from the household’s saved trips: say which "question" '
       + '(bought: whether and when a thing was bought; last: when it was last bought; often: how often; amount: how much of it; cost: what it cost each time; '
       + 'spent: money spent, on a thing in items, a category, at a store, or in all; trip: what was bought on a trip, at a store or on a day; where: which shops it was bought at; '
@@ -587,7 +587,7 @@ export const SHOPPING_TOOL = {
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['add', 'remove', 'read', 'price', 'usual', 'use_soon', 'dinner', 'history'] },
-        items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items. For price: the one thing. For history: each thing asked about, all in one call ("beets and limes": both).' },
+        items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items. For price: each thing asked about, all in one call. For history: each thing asked about, all in one call ("beets and limes": both).' },
         mode: { type: 'string', enum: ['last', 'usual', 'cheapest'], description: 'For price.' },
         question: { type: 'string', enum: [...PURCHASE_QS], description: 'For history.' },
         store: { type: 'string', description: 'For history: a shop, as said.' },
@@ -643,10 +643,10 @@ export function runShoppingTool(args: Record<string, unknown>, who: string, lang
   if (op === 'dinner') return runDinnerAsk(lang);
   if (op === 'history') return runPurchaseTool(args, lang);
   if (op === 'price') {
-    const item = Array.isArray(args['items']) && typeof args['items'][0] === 'string' ? cleanName(args['items'][0]) : '';
-    if (!item) return { error: 'items is required: the one thing to price' };
+    const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string').map(cleanName).filter(Boolean).slice(0, 6) : [];
+    if (!items.length) return { error: 'items is required: the things to price' };
     const mode: PriceMode = args['mode'] === 'usual' || args['mode'] === 'cheapest' ? args['mode'] : 'last';
-    return runPriceAsk({ item, mode, lang, known: true });
+    return runPriceAsk({ item: items[0], items: items.length > 1 ? items : undefined, mode, lang, known: true });
   }
   if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove, read, usual, use_soon, dinner, price or history' };
   const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string').map(cleanName).filter(Boolean) : [];

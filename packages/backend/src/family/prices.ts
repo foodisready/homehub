@@ -16,7 +16,7 @@ import type { Lang } from '../nlp/confirm';
 import { dayKey } from './checkin';
 import { langOf } from './page';
 import { findProduct, hintOf, unitOf, type Product, type Unit } from './products';
-import { cleanName, listItems, type ShoppingAnswer } from './shopping';
+import { cleanName, listItems, splitItems, type ShoppingAnswer } from './shopping';
 
 export interface PricePoint { day: string; store: string | null; priceCents: number; quantity: number | null; unit: Unit | null }
 export type Basis = 'lb' | 'item';
@@ -143,7 +143,11 @@ export function listEstimate(): { cents: number; priced: number; unpriced: numbe
 // ── Asked by voice and in Chat ──────────────────────────────────
 
 export type PriceMode = 'last' | 'usual' | 'cheapest';
-export interface PriceAsk { item: string; mode: PriceMode; lang: Lang; known: boolean }
+/** items: several things asked about at once ("leek, beef bone and beef shank"), item the first. */
+export interface PriceAsk { item: string; mode: PriceMode; lang: Lang; known: boolean; items?: string[] }
+
+// The most things answered in one question.
+const MOST_PRICES = 6;
 
 const MONEY_TAIL = '(?:幾錢|几钱|幾多錢|几多钱|多少錢|多少钱|咩價|什麼價|什么价)';
 const ZH_END = '(?:呀|啊|呢|嚟|嘅|的|㗎|喎|啦)*';
@@ -177,7 +181,16 @@ export function readPriceAsk(text: string): PriceAsk | null {
     let item = cleanName(said ?? '').replace(/^(?:the|a|an|some)\s+/i, '');
     for (let i = 0; i < 3; i++) item = item.replace(TRAILING_WHEN, '').trim();
     item = item.replace(ZH_WHEN, '').replace(VI_WHEN, '').trim();
-    if (!item || item.length > 60) return null;
+    if (!item || item.length > 80) return null;
+    // "leek, beef bone, beef shank", 韭菜同牛骨: each thing, unless it's one thing's name. Only the first was
+    // answered before (2026-12-14). Known: all of them are, so Claude reads a misspelt one ("beed shank").
+    const parts = findProduct(item) ? [item] : splitItems(item);
+    if (parts.length > 1 && parts.length <= MOST_PRICES) {
+      const names = parts.map((x) => (findProduct(x) ? x : knownStart(x) ?? x));
+      if (!sure && !names.some((x) => findProduct(x))) return null;
+      return { item: names[0], items: names, mode, lang, known: names.every((x) => !!findProduct(x)) };
+    }
+    if (item.length > 60) return null;
     // Else the longest known name it starts with: "tofu on sale" is tofu.
     const name = findProduct(item) ? item : knownStart(item);
     if (name) return { item: name, mode, lang, known: true };
@@ -266,6 +279,15 @@ export function itemName(p: Product | null, said: string, lang: Lang): string {
 
 export function runPriceAsk(ask: PriceAsk, today = dayKey(new Date())): ShoppingAnswer {
   const { lang } = ask;
+  if (ask.items && ask.items.length > 1) {
+    // Each thing with a price in turn, as if asked about alone; those without one said together, once.
+    const priced = (item: string) => { const p = findProduct(item); return !!(p && priceSummary(p.id)); };
+    const each = ask.items.filter(priced).map((item) => runPriceAsk({ ...ask, item, items: undefined }, today).response);
+    const none = ask.items.filter((item) => !priced(item)).map((item) => itemName(findProduct(item), item, lang));
+    if (none.length === 1) each.push(say('shopping.price_none', lang, { item: none[0] }));
+    else if (none.length) each.push(say('shopping.price_none_many', lang, { items: none }));
+    return { response: each.join(lang === 'yue' || lang === 'zh' ? '' : ' '), actions: [], lang };
+  }
   const product = findProduct(ask.item);
   const s = product ? priceSummary(product.id) : null;
   const item = itemName(product, ask.item, lang);
