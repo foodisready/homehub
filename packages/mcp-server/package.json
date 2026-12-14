@@ -29,5 +29,8 @@
     "@types/suncalc": "^1.9.2",
     "tsx": "^4.23.15",
     "typescript": "^5.7.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2"
   }
 }
