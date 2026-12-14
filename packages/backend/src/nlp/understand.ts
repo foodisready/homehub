@@ -94,6 +94,7 @@ export function understandPrompt(home: HomeNames): string {
 
 action:
 - on / off: switch something on or off (開, 着, 打开, bật, mở = on; 關, 熄, 关, 閂, tắt = off)
+  An on word and an off word together at the start (開熄客廳燈, 熄開廚房燈) is a change of mind: the second one counts. 開關 is a switch, not two words.
 - open / close: a garage door (開車房門, mở cửa ga-ra = open; 關/鎖車房門, đóng cửa ga-ra = close)
   A robot vacuum is on or off: on starts it cleaning (start, clean, vacuum, 開始, 掃地, 吸塵, quét nhà, hút bụi), off sends it back to its dock (stop, send home, go home, 停, 返去, 回去, dừng, về sạc).
 - scene: run one of the scenes

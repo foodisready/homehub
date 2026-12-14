@@ -62,6 +62,14 @@ describe('commands typed in Vietnamese and Chinese', () => {
       ['打开厨房灯', { lang: 'zh', state: true, name: '厨房灯' }],
       ['把书房灯关掉吧', { lang: 'zh', state: false, name: '书房灯' }],
       ['请关闭厨房灯。', { lang: 'zh', state: false, name: '厨房灯' }],
+      // Two words together, a change of mind: the second counts (开熄车女人啊啲 on the Voice PE, 2026-12-14).
+      ['開熄廚房燈', { lang: 'yue', state: false, name: '廚房燈' }],
+      ['开熄厨房灯', { lang: 'zh', state: false, name: '厨房灯' }],
+      ['熄開書房燈啦', { lang: 'yue', state: true, name: '書房燈' }],
+      ['開閂車房門', { lang: 'yue', state: false, name: '車房門' }],
+      ['唔該開熄咗亞娘床頭燈', { lang: 'yue', state: false, name: '亞娘床頭燈' }],
+      // 開關 is a switch, and 開開熄熄 on and off over and over: left as they were.
+      ['熄開關', { lang: 'yue', state: false, name: '開關' }],
     ];
     for (const [text, want] of cases) {
       it(`reads "${text}"`, () => {
@@ -69,6 +77,10 @@ describe('commands typed in Vietnamese and Chinese', () => {
         assert.deepEqual(got && { lang: got.lang, state: got.state, name: got.name }, want);
       });
     }
+
+    it('leaves 開開熄熄 (on and off, over and over) as it was', () => {
+      assert.equal(native.parseNativeCommand('開開熄熄廚房燈')?.name, '開熄熄廚房燈');
+    });
 
     const timed: Array<[string, { name: string; minutes: number }]> = [
       ['bật đèn bếp 10 phút', { name: 'đèn bếp', minutes: 10 }],

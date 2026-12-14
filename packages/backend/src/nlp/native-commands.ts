@@ -207,6 +207,7 @@ const ZH_OFF_LAST = ['關掉', '关掉', '關閉', '关闭', '關上', '关上',
 const ZH_BEFORE = /^(?:(?:唔該|唔该|請|请|麻煩|麻烦|幫我|帮我|幫手|帮手|你|可唔可以|可不可以|可以|能不能|同我|給我|给我)\s*)+/;
 const ZH_AFTER = /(?:\s*(?:啦|喇|吧|呀|啊|吖|了|一下|下|先|喎|嘞|唔該|唔该|謝謝|谢谢|得唔得|好嗎|好吗|好唔好|嗎|吗))+$/;
 const ZH_BA = /^(?:把|將|将)/;
+const ZH_CHANGED_MIND = /^(?:[開开][熄閂闩]|[熄閂闩][開开])(?![開开熄閂闩關关])/;
 // Characters only written in simplified Chinese, or in Mandarin: then the reply is Mandarin (language/lang.ts).
 import { MANDARIN, chineseLang, hasChinese } from '../language/lang';
 export { MANDARIN, hasChinese };
@@ -311,6 +312,9 @@ export function parseChinese(text: string): NativeCommand | null {
   // On for a while, or off and kept off a while (熄廚房燈半個鐘: motion doesn't turn it back on meanwhile).
   const timed = (c: NativeCommand | null): NativeCommand | null => (!c || !minutes ? c : { ...c, minutes });
 
+  // 開熄客廳燈: started to say one and said the other, so the last word counts (2026-12-14). Not 開關 (a switch:
+  // 熄開關 is "turn off the switch") nor 開開熄熄 (on and off, over and over).
+  if (ZH_CHANGED_MIND.test(t)) t = t.slice(1);
   const on = takeFirst(t, ZH_ON), off = takeFirst(t, ZH_OFF);
   const first = [on, off].filter(Boolean).sort((a, b) => b!.length - a!.length)[0];
   if (first) {
