@@ -49,12 +49,19 @@ export interface TripItem {
 }
 /** An item as sent to be saved: what the receipt said it is, and the list item it was. */
 interface NewTripItem extends TripItem { hint?: ProductHint | null; listItemId?: number | null }
+/** groceries: brought home. dining: a restaurant's bill, kept for spending only, with no items (2026-12-14). */
+export type TripKind = 'groceries' | 'dining';
+export const tripKind = (v: unknown): TripKind => (v === 'dining' ? 'dining' : 'groceries');
+
 export interface Trip {
   id: number; day: string; store: string | null; totalCents: number; taxCents: number | null;
   source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[];
+  kind: TripKind; tipCents: number | null;
 }
 export interface NewTrip {
   day: string; store: string | null; totalCents: number; taxCents?: number | null; source: 'typed' | 'receipt';
+  /** Groceries when left out. Dining out keeps no items and takes nothing off the list. */
+  kind?: TripKind; tipCents?: number | null;
   /** What was bought; left out, the list items in `bought`, without prices. */
   items?: NewTripItem[];
   /** List items bought on this trip: they come off the list. */
@@ -199,7 +206,7 @@ export function usualItems(limit = 12): string[] {
 
 /** Shops already used, most recent first, for the Done shopping form. */
 export function recentStores(limit = 10): string[] {
-  return (getDb().prepare(`SELECT store, MAX(day) AS last FROM shopping_trips WHERE store IS NOT NULL AND store != ''
+  return (getDb().prepare(`SELECT store, MAX(day) AS last FROM shopping_trips WHERE store IS NOT NULL AND store != '' AND kind = 'groceries'
     GROUP BY lower(store) ORDER BY last DESC LIMIT ?`).all(limit) as { store: string }[]).map((r) => r.store);
 }
 
@@ -240,16 +247,18 @@ export function saveTrip(trip: NewTrip, who: string): Trip {
   const taxCents = trip.taxCents === null || trip.taxCents === undefined ? null : cents(trip.taxCents, 'The tax');
   const store = typeof trip.store === 'string' && trip.store.trim() ? trip.store.trim().slice(0, LIMITS.store) : null;
   const source = trip.source === 'receipt' ? 'receipt' : 'typed';
-  const bought = Array.isArray(trip.bought) ? [...new Set(trip.bought.map(Number).filter(Number.isInteger))] : [];
+  const kind = tripKind(trip.kind);
+  const tipCents = kind === 'dining' && trip.tipCents !== null && trip.tipCents !== undefined ? cents(trip.tipCents, 'The tip') : null;
+  const bought = kind === 'groceries' && Array.isArray(trip.bought) ? [...new Set(trip.bought.map(Number).filter(Number.isInteger))] : [];
   const db = getDb();
   const onList = bought.length
     ? db.prepare(`SELECT * FROM shopping_items WHERE id IN (${bought.map(() => '?').join(',')})`).all(...bought) as ItemRow[]
     : [];
-  const items: NewTripItem[] = trip.items !== undefined ? tripItems(trip.items) : onList.map((r) => ({ name: r.name, priceCents: null, quantity: null, category: null }));
+  const items: NewTripItem[] = kind === 'dining' ? [] : trip.items !== undefined ? tripItems(trip.items) : onList.map((r) => ({ name: r.name, priceCents: null, quantity: null, category: null }));
   const by = byWho(who);
   const id = db.transaction(() => {
-    const tripId = Number(db.prepare('INSERT INTO shopping_trips (day, store, total_cents, tax_cents, source, added_by) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(trip.day, store, totalCents, taxCents, source, by).lastInsertRowid);
+    const tripId = Number(db.prepare('INSERT INTO shopping_trips (day, store, total_cents, tax_cents, source, added_by, kind, tip_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(trip.day, store, totalCents, taxCents, source, by, kind, tipCents).lastInsertRowid);
     const add = db.prepare('INSERT INTO shopping_trip_items (trip_id, name, price_cents, quantity, category, product_id, unit) VALUES (?, ?, ?, ?, ?, ?, ?)');
     const listName = new Map(onList.map((r) => [r.id, r.name]));
     for (const i of items) {
@@ -263,12 +272,12 @@ export function saveTrip(trip: NewTrip, who: string): Trip {
     for (const r of onList) del.run(r.id);
     return tripId;
   })();
-  logger.info({ trip: id, source, items: items.length, cleared: onList.length }, 'Shopping trip recorded');
+  logger.info({ trip: id, source, kind, items: items.length, cleared: onList.length }, 'Shopping trip recorded');
   emitShopping();
   return getTrip(id)!;
 }
 
-interface TripRow { id: number; day: string; store: string | null; total_cents: number; tax_cents: number | null; source: 'typed' | 'receipt'; added_by: string | null }
+interface TripRow { id: number; day: string; store: string | null; total_cents: number; tax_cents: number | null; source: 'typed' | 'receipt'; added_by: string | null; kind: string | null; tip_cents: number | null }
 interface TripItemRow { trip_id: number; name: string; price_cents: number | null; quantity: number | null; category: string | null; product_id: number | null; unit: string | null }
 
 function withItems(rows: TripRow[]): Trip[] {
@@ -277,6 +286,7 @@ function withItems(rows: TripRow[]): Trip[] {
     .all(...rows.map((r) => r.id)) as TripItemRow[];
   return rows.map((r) => ({
     id: r.id, day: r.day, store: r.store, totalCents: r.total_cents, taxCents: r.tax_cents, source: r.source, addedBy: r.added_by,
+    kind: tripKind(r.kind), tipCents: r.tip_cents,
     items: items.filter((i) => i.trip_id === r.id).map((i) => ({
       name: i.name, priceCents: i.price_cents, quantity: i.quantity,
       category: CATEGORIES.includes(i.category as Category) ? (i.category as Category) : null,
@@ -302,8 +312,10 @@ export interface MonthSpending {
   byCategory: { category: Category; cents: number }[];
   taxCents: number;
   notItemizedCents: number;
-  /** The months before and including this one, oldest first: up to 12. */
-  months: { month: string; totalCents: number; trips: number }[];
+  /** The months before and including this one, oldest first: up to 12. Groceries; dining out apart. */
+  months: { month: string; totalCents: number; trips: number; diningCents: number }[];
+  /** Eating out this month: restaurants' bills, not in totalCents. */
+  dining: { cents: number; trips: number; tipCents: number };
 }
 
 const monthAfter = (m: string) => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
@@ -317,7 +329,9 @@ export function spending(month = dayKey(new Date()).slice(0, 7)): MonthSpending 
   const stores = new Map<string, { store: string | null; cents: number; trips: number }>();
   const kinds = new Map<Category, number>();
   let taxCents = 0, notItemizedCents = 0;
+  const dining = { cents: 0, trips: 0, tipCents: 0 };
   for (const t of trips) {
+    if (t.kind === 'dining') { dining.cents += t.totalCents; dining.trips += 1; dining.tipCents += t.tipCents ?? 0; continue; }
     const key = (t.store ?? '').toLowerCase();
     const s = stores.get(key) ?? { store: t.store, cents: 0, trips: 0 };
     s.cents += t.totalCents; s.trips += 1;
@@ -328,24 +342,27 @@ export function spending(month = dayKey(new Date()).slice(0, 7)): MonthSpending 
     for (const i of priced) kinds.set(i.category ?? 'other', (kinds.get(i.category ?? 'other') ?? 0) + i.priceCents!);
   }
   const first = monthBefore(month, 11);
-  const months = db.prepare(`SELECT substr(day, 1, 7) AS month, SUM(total_cents) AS total, COUNT(*) AS trips FROM shopping_trips
-    WHERE day >= ? AND day < ? GROUP BY month ORDER BY month`).all(`${first}-01`, `${monthAfter(month)}-01`) as { month: string; total: number; trips: number }[];
+  const months = db.prepare(`SELECT substr(day, 1, 7) AS month,
+      SUM(CASE WHEN kind = 'dining' THEN 0 ELSE total_cents END) AS total, SUM(kind != 'dining') AS trips,
+      SUM(CASE WHEN kind = 'dining' THEN total_cents ELSE 0 END) AS dining FROM shopping_trips
+    WHERE day >= ? AND day < ? GROUP BY month ORDER BY month`).all(`${first}-01`, `${monthAfter(month)}-01`) as { month: string; total: number; trips: number; dining: number }[];
   const byMonth = new Map(months.map((m) => [m.month, m]));
   const series: MonthSpending['months'] = [];
   for (let n = 11; n >= 0; n--) {
     const m = monthBefore(month, n);
     const row = byMonth.get(m);
-    if (row || series.length) series.push({ month: m, totalCents: row?.total ?? 0, trips: row?.trips ?? 0 });
+    if (row || series.length) series.push({ month: m, totalCents: row?.total ?? 0, trips: row?.trips ?? 0, diningCents: row?.dining ?? 0 });
   }
   return {
     month,
-    totalCents: trips.reduce((s, t) => s + t.totalCents, 0),
+    totalCents: trips.filter((t) => t.kind === 'groceries').reduce((s, t) => s + t.totalCents, 0),
     trips,
     byStore: [...stores.values()].sort((a, b) => b.cents - a.cents),
     byCategory: [...kinds.entries()].filter(([, c]) => c > 0).map(([category, c]) => ({ category, cents: c })).sort((a, b) => b.cents - a.cents),
     taxCents,
     notItemizedCents,
-    months: series.length ? series : [{ month, totalCents: 0, trips: 0 }],
+    months: series.length ? series : [{ month, totalCents: 0, trips: 0, diningCents: 0 }],
+    dining,
   };
 }
 
@@ -371,19 +388,20 @@ export function spendingPace(today = dayKey(new Date())): SpendingPace | null {
   if (!MONTH.test(month) || !(day >= PACE.fromDay)) return null;
   const db = getDb();
   const earliest = monthBefore(month, PACE.months);
-  const first = (db.prepare('SELECT MIN(day) AS day FROM shopping_trips').get() as { day: string | null }).day;
+  // Groceries only: eating out is its own spending.
+  const first = (db.prepare("SELECT MIN(day) AS day FROM shopping_trips WHERE kind = 'groceries'").get() as { day: string | null }).day;
   if (!first || first > `${earliest}-${String(PACE.fromDay - 1).padStart(2, '0')}`) return null;
   const totals: number[] = [];
   for (let n = 1; n <= PACE.months; n++) {
     const m = monthBefore(month, n);
-    const row = db.prepare('SELECT COUNT(*) AS trips, COALESCE(SUM(total_cents), 0) AS total FROM shopping_trips WHERE day >= ? AND day < ?')
+    const row = db.prepare("SELECT COUNT(*) AS trips, COALESCE(SUM(total_cents), 0) AS total FROM shopping_trips WHERE day >= ? AND day < ? AND kind = 'groceries'")
       .get(`${m}-01`, `${monthAfter(m)}-01`) as { trips: number; total: number };
     if (!row.trips) return null;
     totals.push(row.total);
   }
   const usualCents = [...totals].sort((a, b) => a - b)[Math.floor(PACE.months / 2)];
   if (usualCents <= 0) return null;
-  const spent = (db.prepare('SELECT COALESCE(SUM(total_cents), 0) AS total FROM shopping_trips WHERE day >= ? AND day <= ?')
+  const spent = (db.prepare("SELECT COALESCE(SUM(total_cents), 0) AS total FROM shopping_trips WHERE day >= ? AND day <= ? AND kind = 'groceries'")
     .get(`${month}-01`, today) as { total: number }).total;
   const [y, mo] = month.split('-').map(Number);
   const days = new Date(y, mo, 0).getDate();
@@ -578,7 +596,7 @@ export const SHOPPING_TOOL = {
       + '"read" to say what is on it; "use_soon" for fresh food to eat first; "dinner" for dinner ideas from what is in the kitchen; "usual" to add what the household is running low on ("add the usual"); "price" for what things cost, from the household’s receipts (mode "last": last time, "usual": usually, '
       + '"cheapest": which shop is cheapest); "history" for what was bought, from the household’s saved trips: say which "question" '
       + '(bought: whether and when a thing was bought; last: when it was last bought; often: how often; amount: how much of it; cost: what it cost each time; '
-      + 'spent: money spent, on a thing in items, a category, at a store, or in all; trip: what was bought on a trip, at a store or on a day; where: which shops it was bought at; '
+      + 'spent: money spent on groceries, on a thing in items, a category, at a store, or in all; dining: money spent eating out (restaurant bills, kept apart from groceries); trip: what was bought on a trip, at a store or on a day; where: which shops it was bought at; '
       + 'last_visit: the last trip to a store; top_items: what most was spent on; dearest: the most expensive thing; top_stores: the shops gone to most; '
       + 'biggest: the biggest trip; tax: tax paid; trend: whether a thing’s price went up or down; good_price: whether "price" is a good price for it), '
       + 'with "from" and "to" (YYYY-MM-DD, both included) when a time was said ("in November": its first and last day). Never make up an answer: say what it returns. '

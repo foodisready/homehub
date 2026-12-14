@@ -915,6 +915,10 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN unit TEXT'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN used_at TEXT'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN wasted INTEGER'); } catch {}
+  // A restaurant's bill (2026-12-14): kept for spending, apart from groceries, with no items, so prices, the kitchen
+  // and the list aren't touched. tip_cents: the tip, when the receipt shows one.
+  try { db.exec("ALTER TABLE shopping_trips ADD COLUMN kind TEXT NOT NULL DEFAULT 'groceries'"); } catch {}
+  try { db.exec('ALTER TABLE shopping_trips ADD COLUMN tip_cents INTEGER'); } catch {}
   db.exec('CREATE INDEX IF NOT EXISTS idx_shopping_trip_items_product ON shopping_trip_items(product_id)');
   // Dishes the family made (family/dinner.ts): "We made it" on a dinner idea. One a dish a day; made_by is the user.
   db.exec(`

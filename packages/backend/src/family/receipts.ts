@@ -11,7 +11,7 @@ import { aiMode, anthropicOptions, CLAUDE_MODEL, claudeErrorText, explainKey, ov
 import { logger } from '../logger';
 import { dayKey } from './checkin';
 import { hintOf, unitOf, type ProductHint, type Unit } from './products';
-import { CATEGORIES, cleanName, listItems, type Category } from './shopping';
+import { CATEGORIES, cleanName, listItems, type Category, type TripKind } from './shopping';
 
 export class ReceiptError extends Error {
   constructor(readonly reason: 'no_claude' | 'over_limit' | 'too_many' | 'not_receipt' | 'bad_photo' | 'failed', message: string = reason) { super(message); }
@@ -25,10 +25,13 @@ export interface ReceiptLine {
   unit: Unit | null;
 }
 export interface ReceiptDraft {
+  /** dining: a restaurant's bill, with no items: kept for spending only. */
+  kind: TripKind;
   store: string | null;
   day: string | null;
   totalCents: number | null;
   taxCents: number | null;
+  tipCents: number | null;
   items: ReceiptLine[];
   /** List items bought, by id: those the receipt's lines are. */
   bought: number[];
@@ -72,6 +75,8 @@ export function checkPhotos(raw: unknown): Photo[] {
 export const RECEIPT_SYSTEM = `You read shopping receipts for a household's spending records. The photos are of one receipt, in order from top to bottom; where they overlap, count each line once.
 
 Fill in:
+- kind: "dining" for a bill for food or drink made to eat now: a restaurant, café, bar, bubble tea or coffee shop, food truck, takeout or food delivery. "groceries" for anything else: supermarkets, markets, bakeries, pharmacies, hardware and other shops.
+- For dining: store is the restaurant's name; date; total is what was paid, with the tip when one is printed or written in; tax; tip, or null; and items stays empty.
 - store: the shop's name as people say it ("Kroger", "Costco", "H Mart"), or null.
 - date: the day of the purchase as YYYY-MM-DD, or null if it isn't printed.
 - total: the amount paid, after tax and savings. tax: the sales tax, or null.
@@ -79,7 +84,8 @@ Fill in:
 - product: what the thing is, so the same thing is known whatever each shop calls it. slug: plain English, singular, lower case, no brand, size, weight or packaging, but keeping what makes it a different thing ("milk" for 2% or whole milk in any size; "oat milk" isn't "milk"; "chicken thigh"; "bok choy"; "jasmine rice"; "soy sauce"). yue: its everyday name in Cantonese, in traditional characters (牛奶, 白菜, 豉油). zh: in Mandarin, in simplified characters (牛奶, 白菜, 酱油). vi: in Vietnamese (sữa, cải thìa, nước tương). keeps_days: for fresh food, about how many days it keeps once bought, stored as people usually store it (leafy greens 4, herbs 5, tofu 5, fresh fish 2, fresh meat 3, berries 4, bananas 5, milk 10, yogurt 14, eggs 28, bread 5, hard cheese 30); null for food that keeps (frozen, canned, dried, rice, noodles, sauces, snacks) and for anything that isn't food. product is null for a line that isn't a thing bought: savings, deposits, bag fees, a line printed only as a department.
 - unit: "lb", "kg" or "oz" when it was sold by weight, "each" when by count, else null.
 - list_item_id: when a line is clearly the same thing as an item on the household's shopping list (given below), that item's id; else null. Never the same id twice.
-- is_receipt: false if the photos aren't a shopping receipt, or are too blurred or cut off to read; then leave items empty.
+- tip: for dining, the tip when printed or written in, else null. null for groceries.
+- is_receipt: false if the photos aren't a shopping receipt or a restaurant's bill, or are too blurred or cut off to read; then leave items empty.
 
 Reading the lines:
 - A price is printed on the same line as its item's name. A weight or count line ("3.23 lb @ $2.39/lb", "2 @ $1.19 each") isn't an item: it belongs to the item whose price it multiplies out to (3.23 × 2.39 = 7.72), which some shops print below that item and some above it. Use it for quantity.
@@ -92,6 +98,8 @@ export const RECEIPT_SCHEMA = {
   type: 'object',
   properties: {
     is_receipt: { type: 'boolean' },
+    kind: { type: 'string', enum: ['groceries', 'dining'] },
+    tip: { type: ['number', 'null'] },
     store: { type: ['string', 'null'] },
     date: { type: ['string', 'null'] },
     total: { type: ['number', 'null'] },
@@ -130,7 +138,7 @@ export const RECEIPT_SCHEMA = {
       },
     },
   },
-  required: ['is_receipt', 'store', 'date', 'total', 'tax', 'items'],
+  required: ['is_receipt', 'kind', 'tip', 'store', 'date', 'total', 'tax', 'items'],
   additionalProperties: false,
 } as const;
 
@@ -190,7 +198,7 @@ export async function readReceipt(photos: Photo[], who: string, opts: { client?:
   let got: Record<string, unknown>;
   try { got = JSON.parse(text); } catch { throw new ReceiptError('failed', 'Claude’s answer couldn’t be read.'); }
   const draft = draftFrom(got, list.map((i) => i.id), now);
-  logger.info({ ms: Date.now() - t0, photos: photos.length, items: draft.items.length, bought: draft.bought.length }, 'Receipt read');
+  logger.info({ ms: Date.now() - t0, photos: photos.length, kind: draft.kind, items: draft.items.length, bought: draft.bought.length }, 'Receipt read');
   return draft;
 }
 
@@ -204,10 +212,12 @@ function productHint(raw: unknown): ProductHint | null {
 /** What Claude read, checked: only real list ids, each once; a sensible day; amounts in cents. */
 export function draftFrom(got: Record<string, unknown>, listIds: number[], now = new Date()): ReceiptDraft {
   if (got['is_receipt'] !== true) throw new ReceiptError('not_receipt');
+  const kind: TripKind = got['kind'] === 'dining' ? 'dining' : 'groceries';
   const ids = new Set(listIds);
   const used = new Set<number>();
   const items: ReceiptLine[] = [];
-  for (const raw of Array.isArray(got['items']) ? got['items'].slice(0, 200) : []) {
+  // A restaurant's dishes aren't kept: nothing for prices, the kitchen or the list.
+  for (const raw of kind === 'groceries' && Array.isArray(got['items']) ? got['items'].slice(0, 200) : []) {
     const i = (raw ?? {}) as Record<string, unknown>;
     const name = cleanName(String(i['name'] ?? ''));
     const priceCents = toCents(i['price']);
@@ -225,7 +235,7 @@ export function draftFrom(got: Record<string, unknown>, listIds: number[], now =
       unit: unitOf(i['unit']),
     });
   }
-  if (!items.length) throw new ReceiptError('not_receipt');
+  if (kind === 'groceries' && !items.length) throw new ReceiptError('not_receipt');
   // A day printed on it, not after tomorrow (time zones) and not years ago (a misread year).
   const date = typeof got['date'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(got['date']) && !Number.isNaN(Date.parse(got['date'])) ? got['date'] : null;
   const latest = dayKey(new Date(now.getTime() + 86_400_000));
@@ -233,11 +243,15 @@ export function draftFrom(got: Record<string, unknown>, listIds: number[], now =
   const store = typeof got['store'] === 'string' && got['store'].trim() ? got['store'].trim().slice(0, 60) : null;
   const total = toCents(got['total']);
   const tax = toCents(got['tax']);
+  const tip = kind === 'dining' ? toCents(got['tip']) : null;
+  if (kind === 'dining' && (total === null || total <= 0)) throw new ReceiptError('not_receipt');
   return {
+    kind,
     store,
     day: date && date <= latest && date >= earliest ? date : null,
     totalCents: total !== null && total >= 0 ? total : null,
     taxCents: tax !== null && tax >= 0 ? tax : null,
+    tipCents: tip !== null && tip >= 0 ? tip : null,
     items,
     bought: [...used],
   };

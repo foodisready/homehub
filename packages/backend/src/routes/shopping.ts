@@ -115,7 +115,8 @@ shoppingRouter.post('/receipt', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/shopping/trips { day, store, totalCents, taxCents?, source, items?, bought? }: Done shopping.
+// POST /api/shopping/trips { day, store, totalCents, taxCents?, source, items?, bought?, kind?, tipCents? }: Done shopping,
+// or a restaurant's bill (kind 'dining': kept for spending, with no items).
 shoppingRouter.post('/trips', (req: Request, res: Response) => {
   try {
     const b = req.body as Record<string, unknown>;
@@ -124,6 +125,7 @@ shoppingRouter.post('/trips', (req: Request, res: Response) => {
       taxCents: (b['taxCents'] as number | null | undefined) ?? null, source: b['source'] === 'receipt' ? 'receipt' : 'typed',
       ...(b['items'] !== undefined ? { items: b['items'] as never } : {}),
       bought: Array.isArray(b['bought']) ? (b['bought'] as number[]) : [],
+      kind: b['kind'] === 'dining' ? 'dining' : 'groceries', tipCents: (b['tipCents'] as number | null | undefined) ?? null,
     }, who(req));
     res.status(201).json({ trip, ...view() });
   } catch (err) { bad(res, err); }

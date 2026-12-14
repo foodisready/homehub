@@ -22,6 +22,8 @@ interface Line {
   priceFlag?: { dir: 'up' | 'down'; pct: number } | null;
 }
 interface Draft {
+  /** dining: a restaurant's bill (backend family/receipts.ts), kept for spending only. */
+  kind?: 'groceries' | 'dining'; tipCents?: number | null;
   store: string | null; day: string | null; totalCents: number | null; taxCents: number | null;
   items: { name: string; priceCents: number; quantity: number | null; category: Category; listItemId: number | null; product: ProductHint | null; unit: string | null; priceFlag?: { dir: 'up' | 'down'; pct: number } | null }[];
   bought: number[];
@@ -94,6 +96,9 @@ const MAX_PHOTOS = 4;
     .privacy { font-size: 0.78rem; color: var(--text-muted); margin: 0.8rem 0 0; line-height: 1.45; }
     .privacy a { color: var(--accent); }
     input[type=date] { color-scheme: dark; }
+    .kind { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 0.15rem; gap: 0.15rem; margin: 0 0 0.8rem; }
+    .kind button { border: none; background: transparent; color: var(--text-muted); border-radius: 999px; padding: 0.35rem 0.9rem; font-size: 0.86rem; min-height: 2rem; }
+    .kind button.on { background: var(--accent); color: #fff; }
     .cap { display: inline-block; }
     .cap::first-letter { text-transform: uppercase; }
     @media (max-width: 599px) {
@@ -138,9 +143,13 @@ const MAX_PHOTOS = 4;
 
           @case ('typed') {
             <form (submit)="$event.preventDefault(); saveTyped()">
+              <div class="kind" role="group" aria-label="What kind of receipt">
+                <button type="button" [class.on]="kind() === 'groceries'" [attr.aria-pressed]="kind() === 'groceries'" (click)="kind.set('groceries')">🛒 Groceries</button>
+                <button type="button" [class.on]="kind() === 'dining'" [attr.aria-pressed]="kind() === 'dining'" (click)="kind.set('dining')">🍽 Dining out</button>
+              </div>
               <div class="grid">
-                <label class="f">Shop
-                  <input [(ngModel)]="store" name="store" list="shops" maxlength="60" placeholder="e.g. Kroger" autocomplete="off" #first />
+                <label class="f">{{ kind() === 'dining' ? 'Restaurant' : 'Shop' }}
+                  <input [(ngModel)]="store" name="store" [attr.list]="kind() === 'dining' ? null : 'shops'" maxlength="60" [placeholder]="kind() === 'dining' ? 'e.g. Pho 24' : 'e.g. Kroger'" autocomplete="off" #first />
                   <datalist id="shops">@for (s of stores(); track s) { <option [value]="s"></option> }</datalist>
                 </label>
                 <label class="f">Total
@@ -150,7 +159,9 @@ const MAX_PHOTOS = 4;
                   <input type="date" [(ngModel)]="day" name="day" [max]="todayIs" />
                 </label>
               </div>
-              @if (tickedIds().length) {
+              @if (kind() === 'dining') {
+                <p class="sub">Kept for spending, apart from groceries. Nothing is added to prices, the kitchen or the list.</p>
+              } @else if (tickedIds().length) {
                 <label class="check"><input type="checkbox" [(ngModel)]="clearTicked" name="clear" /> Take the {{ tickedIds().length }} item{{ tickedIds().length === 1 ? '' : 's' }} in the cart off the list</label>
               }
               @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
@@ -199,9 +210,13 @@ const MAX_PHOTOS = 4;
           @case ('review') {
             <form (submit)="$event.preventDefault(); saveReceipt()">
               <p class="sub">Check what was read, and fix anything that’s wrong before saving.</p>
+              <div class="kind" role="group" aria-label="What kind of receipt">
+                <button type="button" [class.on]="kind() === 'groceries'" [attr.aria-pressed]="kind() === 'groceries'" (click)="kind.set('groceries')">🛒 Groceries</button>
+                <button type="button" [class.on]="kind() === 'dining'" [attr.aria-pressed]="kind() === 'dining'" (click)="kind.set('dining')">🍽 Dining out</button>
+              </div>
               <div class="grid">
-                <label class="f">Shop
-                  <input [(ngModel)]="store" name="store" list="shops2" maxlength="60" autocomplete="off" />
+                <label class="f">{{ kind() === 'dining' ? 'Restaurant' : 'Shop' }}
+                  <input [(ngModel)]="store" name="store" [attr.list]="kind() === 'dining' ? null : 'shops2'" maxlength="60" autocomplete="off" />
                   <datalist id="shops2">@for (s of stores(); track s) { <option [value]="s"></option> }</datalist>
                 </label>
                 <label class="f">Day
@@ -213,8 +228,16 @@ const MAX_PHOTOS = 4;
                 <label class="f">Tax
                   <span class="money"><input [(ngModel)]="tax" name="tax" inputmode="decimal" autocomplete="off" placeholder="0.00" (ngModelChange)="touch()" /></span>
                 </label>
+                @if (kind() === 'dining') {
+                  <label class="f">Tip
+                    <span class="money"><input [(ngModel)]="tip" name="tip" inputmode="decimal" autocomplete="off" placeholder="0.00" /></span>
+                  </label>
+                }
               </div>
 
+              @if (kind() === 'dining') {
+                <p class="sub">A meal out: kept for spending, apart from groceries. The dishes aren’t added to prices, the kitchen or the list.</p>
+              } @else {
               <h3>{{ lines().length }} item{{ lines().length === 1 ? '' : 's' }}</h3>
               <div class="lines">
                 @for (l of lines(); track $index; let i = $index) {
@@ -249,6 +272,7 @@ const MAX_PHOTOS = 4;
                 @for (i of listItems(); track i.id) {
                   <label class="check"><input type="checkbox" [checked]="clearIds().has(i.id)" (change)="toggleClear(i.id)" /> <span class="cap">{{ i.name }}</span></label>
                 }
+              }
               }
               @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
               <div class="form-foot">
@@ -291,9 +315,12 @@ export class DoneShoppingComponent {
   /** Bumped when an amount is typed, so the sum check is worked out again. */
   private readonly edits = signal(0);
 
+  /** Groceries, or a meal out (kept for spending only). Read from the receipt; can be switched. */
+  readonly kind = signal<'groceries' | 'dining'>('groceries');
   store = '';
   total = '';
   tax = '';
+  tip = '';
   day = today();
   clearTicked = true;
 
@@ -366,6 +393,8 @@ export class DoneShoppingComponent {
         this.day = d.day ?? today();
         this.total = moneyInput(d.totalCents);
         this.tax = moneyInput(d.taxCents);
+        this.kind.set(d.kind === 'dining' ? 'dining' : 'groceries');
+        this.tip = moneyInput(d.tipCents ?? null);
         this.lines.set(d.items.map((i) => ({
           name: i.name, price: moneyInput(i.priceCents), quantity: i.quantity, category: i.category,
           readName: i.name, readPrice: moneyInput(i.priceCents), product: i.product ?? null, unit: i.unit ?? null, listItemId: i.listItemId, priceFlag: i.priceFlag ?? null,
@@ -391,6 +420,7 @@ export class DoneShoppingComponent {
     const totalCents = this.totalCents();
     if (totalCents === null) { this.error.set('Enter the total, such as 42.50.'); return; }
     if (!this.day) { this.error.set('Choose the day.'); return; }
+    if (this.kind() === 'dining') { this.post({ day: this.day, store: this.store.trim() || null, totalCents, source: 'typed', kind: 'dining' }); return; }
     this.post({ day: this.day, store: this.store.trim() || null, totalCents, source: 'typed', bought: this.clearTicked ? this.tickedIds() : [] });
   }
 
@@ -400,6 +430,12 @@ export class DoneShoppingComponent {
     if (!this.day) { this.error.set('Choose the day.'); return; }
     const tax = this.tax.trim() ? parseMoney(this.tax) : null;
     if (this.tax.trim() && tax === null) { this.error.set('The tax isn’t an amount.'); return; }
+    if (this.kind() === 'dining') {
+      const tip = this.tip.trim() ? parseMoney(this.tip) : null;
+      if (this.tip.trim() && tip === null) { this.error.set('The tip isn’t an amount.'); return; }
+      this.post({ day: this.day, store: this.store.trim() || null, totalCents, taxCents: tax, tipCents: tip, source: 'receipt', kind: 'dining' });
+      return;
+    }
     const items = [];
     for (const l of this.lines()) {
       if (!l.name.trim() && !l.price.trim()) continue;

@@ -160,6 +160,26 @@ describe('shopping list', () => {
       assert.throws(() => s.saveTrip({ day: '2026-12-05', store: null, totalCents: 1.5, source: 'typed' }, 'user:1'), /total/);
     });
 
+    it('keeps a restaurant’s bill for spending only, apart from groceries (2026-12-14)', () => {
+      s.addItems(['Beef'], 'user:1');
+      const [beef] = s.listItems();
+      s.saveTrip({ day: '2026-12-03', store: 'Kroger', totalCents: 2000, source: 'typed' }, 'user:1');
+      const meal = s.saveTrip({ day: '2026-12-04', store: 'Pho 24', totalCents: 5600, taxCents: 400, tipCents: 800, source: 'receipt', kind: 'dining',
+        items: [{ name: 'Beef pho', priceCents: 1500, quantity: 1, category: 'meat' }], bought: [beef.id] }, 'user:1');
+      assert.deepEqual([meal.kind, meal.tipCents, meal.items.length], ['dining', 800, 0], 'no dishes kept');
+      assert.deepEqual(names(), ['Beef'], 'nothing taken off the list');
+      const dec = s.spending('2026-12');
+      assert.equal(dec.totalCents, 2000, 'groceries only');
+      assert.deepEqual(dec.dining, { cents: 5600, trips: 1, tipCents: 800 });
+      assert.deepEqual(dec.byStore.map((b) => b.store), ['Kroger']);
+      assert.equal(dec.months.at(-1)!.diningCents, 5600);
+      assert.equal(dec.trips.length, 2, 'both listed for the month');
+      assert.ok(!s.recentStores().includes('Pho 24'), 'not offered as a shop');
+      assert.throws(() => s.saveTrip({ day: '2026-12-04', store: null, totalCents: 100, tipCents: -1, kind: 'dining', source: 'typed' }, 'user:1'), /tip/);
+      for (const t of dec.trips) s.deleteTrip(t.id);
+      s.deleteItem(beef.id);
+    });
+
     it('a month’s spending by shop and kind, and the months before', () => {
       s.saveTrip({ day: '2026-12-02', store: 'Kroger', totalCents: 2150, taxCents: 150, source: 'receipt', items: [
         { name: 'Milk', priceCents: 400, quantity: 1, category: 'dairy' },
@@ -176,7 +196,7 @@ describe('shopping list', () => {
       assert.equal(dec.taxCents, 150);
       assert.equal(dec.notItemizedCents, 4000);
       assert.deepEqual(dec.months.map((m) => [m.month, m.totalCents]), [['2026-10', 9900], ['2026-11', 0], ['2026-12', 6150]]);
-      assert.deepEqual(s.spending('2027-01').months.at(-1), { month: '2027-01', totalCents: 0, trips: 0 });
+      assert.deepEqual(s.spending('2027-01').months.at(-1), { month: '2027-01', totalCents: 0, trips: 0, diningCents: 0 });
       assert.throws(() => s.spending('December'), s.ShoppingError);
       const id = dec.trips[0].id;
       s.deleteTrip(id);
@@ -824,6 +844,12 @@ describe('shopping list', () => {
       assert.equal(r.draftFrom({ is_receipt: true, date: '2019-01-01', items: [{ name: 'x', price: 1 }] }, [], now).day, null, 'a misread year');
       assert.throws(() => r.draftFrom({ is_receipt: false, items: [] }, [], now), (e: unknown) => (e as { reason: string }).reason === 'not_receipt');
       assert.throws(() => r.draftFrom({ is_receipt: true, items: [] }, [], now), (e: unknown) => (e as { reason: string }).reason === 'not_receipt');
+      // A restaurant's bill: the total, tax and tip, and no dishes, even if Claude lists some (2026-12-14).
+      const meal = r.draftFrom({ is_receipt: true, kind: 'dining', store: 'Pho 24', total: 56, tax: 4, tip: 8, items: [{ name: 'Beef pho', price: 15, list_item_id: 1 }] }, [1], now);
+      assert.deepEqual([meal.kind, meal.store, meal.totalCents, meal.taxCents, meal.tipCents, meal.items.length, meal.bought.length], ['dining', 'Pho 24', 5600, 400, 800, 0, 0]);
+      assert.throws(() => r.draftFrom({ is_receipt: true, kind: 'dining', total: null, items: [] }, [], now), (e: unknown) => (e as { reason: string }).reason === 'not_receipt', 'a bill with no total');
+      assert.equal(r.draftFrom({ is_receipt: true, kind: 'groceries', tip: 3, items: [{ name: 'x', price: 1 }] }, [], now).tipCents, null, 'no tip on groceries');
+      assert.equal(r.draftFrom({ is_receipt: true, items: [{ name: 'x', price: 1 }] }, [], now).kind, 'groceries', 'groceries unless said');
     });
 
     it('sends the photos and the list to Claude, and nothing without Claude', async () => {

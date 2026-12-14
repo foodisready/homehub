@@ -99,18 +99,18 @@ function dayWhen(day: string, lang: Lang, today: string): string {
 // ── What was saved ──────────────────────────────────────────────
 
 interface Line { name: string; priceCents: number | null; quantity: number | null; unit: Unit | null; category: Category | null; productId: number | null }
-interface SavedTrip { id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; items: Line[] }
+interface SavedTrip { id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; items: Line[]; dining: boolean; tipCents: number | null }
 
 function tripsIn(p: Period): SavedTrip[] {
   const db = getDb();
-  const rows = db.prepare('SELECT id, day, store, total_cents, tax_cents FROM shopping_trips WHERE day >= ? AND day <= ? ORDER BY day, id')
-    .all(p.from ?? '0000-00-00', p.to) as { id: number; day: string; store: string | null; total_cents: number; tax_cents: number | null }[];
+  const rows = db.prepare('SELECT id, day, store, total_cents, tax_cents, kind, tip_cents FROM shopping_trips WHERE day >= ? AND day <= ? ORDER BY day, id')
+    .all(p.from ?? '0000-00-00', p.to) as { id: number; day: string; store: string | null; total_cents: number; tax_cents: number | null; kind: string | null; tip_cents: number | null }[];
   if (!rows.length) return [];
   const items = db.prepare(`SELECT trip_id, name, price_cents, quantity, unit, category, product_id FROM shopping_trip_items
     WHERE trip_id IN (${rows.map(() => '?').join(',')}) ORDER BY id`).all(...rows.map((r) => r.id)) as
     { trip_id: number; name: string; price_cents: number | null; quantity: number | null; unit: string | null; category: string | null; product_id: number | null }[];
   return rows.map((r) => ({
-    id: r.id, day: r.day, store: r.store, totalCents: r.total_cents, taxCents: r.tax_cents,
+    id: r.id, day: r.day, store: r.store, totalCents: r.total_cents, taxCents: r.tax_cents, dining: r.kind === 'dining', tipCents: r.tip_cents,
     items: items.filter((i) => i.trip_id === r.id).map((i) => ({
       name: i.name, priceCents: i.price_cents, quantity: i.quantity, unit: unitOf(i.unit),
       category: CATEGORIES.includes(i.category as Category) ? (i.category as Category) : null, productId: i.product_id,
@@ -200,7 +200,7 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
   }
   productCache.clear();
   const { lang } = ask;
-  const p = ask.period ?? period(DEFAULT_PERIOD[ask.q] ?? (ask.q === 'spent' && !ask.item && !ask.store && !ask.category ? 'this_month' : 'ever'), today);
+  const p = ask.period ?? period(DEFAULT_PERIOD[ask.q] ?? ((ask.q === 'spent' && !ask.item && !ask.store && !ask.category) || ask.q === 'dining' ? 'this_month' : 'ever'), today);
   const when = periodWords(p, lang, today);
   const product: Product | null = ask.item ? findProduct(ask.item) : null;
   // In English, the word they used ("eggs", not the receipt's "egg"); in the others, its name in that language.
@@ -212,7 +212,8 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
   switch (ask.q) {
     case 'bought': case 'cost': case 'amount': case 'spent': case 'last': case 'often': case 'where': {
       if (ask.q === 'spent' && !ask.item) break;
-      const all = tripsIn(ask.q === 'last' || ask.q === 'often' || ask.q === 'where' ? period('ever', today) : p).filter((t) => atStore(t, store));
+      // What was bought: groceries' items (a meal out keeps none).
+      const all = tripsIn(ask.q === 'last' || ask.q === 'often' || ask.q === 'where' ? period('ever', today) : p).filter((t) => !t.dining && atStore(t, store));
       const hits = hitsOf(all, product?.id ?? null);
       if (!hits.length) return notFound(all, item, p, lang, today, ask.q === 'last' || ask.q === 'often' || ask.q === 'where');
       const last = hits[hits.length - 1];
@@ -252,7 +253,7 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
       return answer([say('purchases.bought_many', lang, { item, times: times(hits.length, lang), period: when, last: line(last.day, last.store, last.cents, lang, today) })], lang);
     }
     case 'trip': {
-      const all = tripsIn(ask.period ?? period('ever', today)).filter((t) => atStore(t, store));
+      const all = tripsIn(ask.period ?? period('ever', today)).filter((t) => (store ? atStore(t, store) : !t.dining));
       if (!all.length) return store ? noStore(store, ask.period ? p : null, lang, today) : answer([say('purchases.no_trips', lang, { period: when })], lang);
       // A day: each trip that day; otherwise the last one.
       const shown = ask.period?.kind === 'day' || ask.period?.kind === 'today' || ask.period?.kind === 'yesterday' ? all.slice(-3) : all.slice(-1);
@@ -287,8 +288,18 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
     }
   }
 
-  // Spending, the most, tax: over a period.
-  const all = tripsIn(p).filter((t) => atStore(t, store));
+  // Eating out: restaurants' bills, apart from groceries.
+  if (ask.q === 'dining') {
+    const meals = tripsIn(p).filter((t) => t.dining && atStore(t, store));
+    if (!meals.length) return answer([say('purchases.dining_none', lang, { period: when })], lang);
+    const tips = meals.reduce((s, t) => s + (t.tipCents ?? 0), 0);
+    return answer([say('purchases.dining', lang, { price: $(meals.reduce((s, t) => s + t.totalCents, 0), lang), period: when, times: times(meals.length, lang) }),
+      tips > 0 ? say('purchases.dining_tip', lang, { price: $(tips, lang) }) : ''], lang);
+  }
+
+  // Spending, the most, tax: over a period. Groceries, unless a place is named (a restaurant, asked by name).
+  const inPeriod = tripsIn(p);
+  const all = inPeriod.filter((t) => (store ? atStore(t, store) : !t.dining));
   if (!all.length) return store ? noStore(store, p, lang, today) : answer([say(ask.q === 'spent' ? 'purchases.spent_none' : 'purchases.no_trips', lang, { period: when })], lang);
   const lines = all.flatMap((t) => t.items.filter((i) => (i.priceCents ?? 0) > 0).map((i) => ({ ...i, day: t.day, store: t.store })));
   switch (ask.q) {
@@ -298,9 +309,11 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
         return answer([say('purchases.spent_category', lang, { price: $(cents, lang), category: say(CATEGORY_IDS[ask.category], lang), period: when })], lang);
       }
       const cents = all.reduce((s, t) => s + t.totalCents, 0);
+      const out = store ? 0 : inPeriod.filter((t) => t.dining).reduce((s, t) => s + t.totalCents, 0);
       return answer([store
         ? say('purchases.spent_store', lang, { price: $(cents, lang), store: all[all.length - 1].store ?? store, period: when, trips: trips(all.length, lang) })
-        : say('purchases.spent', lang, { price: $(cents, lang), period: when, trips: trips(all.length, lang) })], lang);
+        : say('purchases.spent', lang, { price: $(cents, lang), period: when, trips: trips(all.length, lang) }),
+        out > 0 ? say('purchases.dining_also', lang, { price: $(out, lang) }) : ''], lang);
     }
     case 'tax':
       return answer([say('purchases.tax', lang, { price: $(all.reduce((s, t) => s + (t.taxCents ?? 0), 0), lang), period: when })], lang);
@@ -355,7 +368,7 @@ function boughtTogether(ask: PurchaseAsk, today: string): ShoppingAnswer | null 
   const { lang } = ask;
   const p = ask.period ?? period('ever', today);
   const store = ask.store ? knownStore(ask.store) ?? ask.store : null;
-  const all = tripsIn(p).filter((t) => atStore(t, store));
+  const all = tripsIn(p).filter((t) => !t.dining && atStore(t, store));
   const groups = new Map<string, { day: string; store: string | null; items: string[] }>();
   const missing: string[] = [];
   for (const said of ask.items ?? []) {
@@ -567,6 +580,10 @@ function spentOn(lang: Lang, said: string | undefined, store: string | undefined
 }
 
 const WE = String.raw`(?:we|i|you|us|my\s+family|the\s+family)`;
+// Eating out, in each language: asked about apart from groceries.
+const EN_DINING = /\b(?:eat(?:ing)?\s+out|dining\s+out|dine\s+out|restaurants?|take-?\s?out|takeaway|food\s+delivery|meals?\s+out)\b/i;
+const ZH_DINING = /出街食|出去食|喺出面食|喺外面食|在外面吃|出去吃|外出就餐|外出用餐|下館子|下馆子|餐廳|餐厅|飯館|饭馆|酒樓|酒楼|茶樓|茶楼|外賣|外卖/u;
+const VI_DINING = /ăn\s+ngoài|đi\s+ăn|nhà\s+hàng|quán\s+ăn|đồ\s+ăn\s+mang\s+về/iu;
 const BUY = String.raw`(?:buy|get|pick\s+up|purchase|order)`;
 const BOUGHT = String.raw`(?:bought|got|gotten|picked\s+up|purchased|ordered)`;
 const PRICE = String.raw`\$?\s?(\d{1,4}(?:\.\d{1,2})?)(?:\s*(?:dollars?|bucks))?(\s*(?:a|per|\/)\s*(?:pound|lb))?`;
@@ -578,6 +595,8 @@ function readEn(t: string, today: string): Reading | null {
   const { rest: s, p } = takeEnPeriod(s0, today);
   const lang: Lang = 'en';
   let m: RegExpExecArray | null;
+  // "How much did we spend eating out this month?", "what did we spend at restaurants?"
+  if (EN_DINING.test(s) && /\b(?:spen[dt]|cost|how\s+much)\b/i.test(s)) return { ask: { q: 'dining', lang, period: p }, known: true };
   const storeAsk = (q: PurchaseQ, said: string): Reading => {
     const store = said.replace(/^(?:the\s+)?/i, '').trim();
     return { ask: { q, lang, store, period: p }, known: !!knownStore(store) };
@@ -695,6 +714,8 @@ function readZh(t: string, lang: Lang, today: string): Reading | null {
   const { rest: s, p } = takeZhPeriod(s0, today);
   let m: RegExpExecArray | null;
   const has = (re: string) => new RegExp(re, 'u').test(s);
+  // 出街食飯使咗幾多錢？ 这个月在外面吃饭花了多少？
+  if (ZH_DINING.test(s) && has('(?:使|花|用)') && has('(?:幾多|几多|多少)')) return { ask: { q: 'dining', lang, period: p }, known: true };
 
   if (has(`(?:最常|最多|成日|經常|经常|通常)(?:去|喺|在)${WHEREZ}`) || has(`(?:去|喺|在)${WHEREZ}(?:買嘢|买东西|買餸|买菜)?(?:最多|最常)`)) return { ask: { q: 'top_stores', lang, period: p }, known: true };
   if (has('(?:使|花)(?:錢|钱)?(?:得)?(?:最多)(?:錢|钱)?(?:係|是|喺|在)(?:邊樣|边样|咩|乜嘢|什麼|什么|哪樣|哪样|邊啲|哪些)') || has('(?:邊樣|边样|咩|乜嘢|什么|什麼|哪樣|哪样)(?:嘢|東西|东西)?(?:使|花)(?:錢|钱)?(?:得)?最多')) return { ask: { q: 'top_items', lang, period: p }, known: true };
@@ -764,6 +785,8 @@ function readVi(t: string, today: string): Reading | null {
   const { rest: s, p } = takeViPeriod(s0, today);
   const lang: Lang = 'vi';
   let m: RegExpExecArray | null;
+  // "Tháng này ăn ngoài hết bao nhiêu?"
+  if (VI_DINING.test(s) && /bao\s+nhiêu/iu.test(s)) return { ask: { q: 'dining', lang, period: p }, known: true };
 
   if (/(?:đi|mua\s+(?:ở|tại))\s+(?:chỗ|tiệm|siêu\s+thị|cửa\s+hàng)\s+nào\s+nhiều\s+nhất/iu.test(s)) return { ask: { q: 'top_stores', lang, period: p }, known: true };
   if (/(?:tiêu|chi|xài|tốn)\s+(?:tiền\s+)?nhiều\s+nhất\s+(?:vào|cho)\s+(?:cái\s+|món\s+)?gì/iu.test(s)) return { ask: { q: 'top_items', lang, period: p }, known: true };

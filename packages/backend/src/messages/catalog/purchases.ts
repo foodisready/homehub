@@ -165,6 +165,27 @@ export const purchases = {
     zh: '{period}买{category}花了{price}（按收据算）。', vi: '{period:cap} đã chi {price} cho {category}, theo hóa đơn.',
     params: ['price', 'category', 'period'], note: 'category: purchases.category.*',
   },
+  // Eating out: restaurants' bills, kept apart from groceries (2026-12-14). times: purchases.times.*
+  'purchases.dining': {
+    en: '{price} eating out {period}, {times}.', yue: '{period}出街食飯使咗{price}，{times}。',
+    zh: '{period}在外面吃饭花了{price}，{times}。', vi: '{period:cap} ăn ngoài hết {price}, {times}.',
+    params: ['price', 'period', 'times'],
+  },
+  'purchases.dining_tip': {
+    en: 'That includes {price} in tips.', yue: '包括{price}貼士。', zh: '其中小费{price}。', vi: 'Trong đó tiền boa {price}.',
+    params: ['price'],
+  },
+  'purchases.dining_none': {
+    en: 'No meals out saved {period}. Scan a restaurant’s receipt on the Shopping page to keep it.',
+    yue: '{period}冇記低出街食飯。喺購物頁影低餐廳張收據就會記低。',
+    zh: '{period}没有在外面吃饭的记录。在购物页拍下餐厅的收据就会记下。',
+    vi: '{period:cap} chưa lưu bữa ăn ngoài nào. Chụp hóa đơn nhà hàng ở trang Mua sắm để lưu.',
+    params: ['period'],
+  },
+  'purchases.dining_also': {
+    en: 'Eating out was another {price}.', yue: '出街食飯另外使咗{price}。', zh: '在外面吃饭另外花了{price}。', vi: 'Ăn ngoài thêm {price}.',
+    params: ['price'], note: 'After purchases.spent, when meals out were saved in the same period',
+  },
   'purchases.spent_none': {
     en: 'No spending saved {period}.', yue: '{period}冇記低使過錢。', zh: '{period}没有消费记录。', vi: '{period:cap} không có khoản chi nào được lưu.',
     params: ['period'],

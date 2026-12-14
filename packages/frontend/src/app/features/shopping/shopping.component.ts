@@ -23,13 +23,19 @@ interface View {
   receipts: { canRead: boolean; plan: boolean; privacy: string | null };
 }
 interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
-interface Trip { id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[] }
+interface Trip {
+  id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[];
+  /** dining: a meal out, kept for spending only, apart from groceries. */
+  kind?: 'groceries' | 'dining'; tipCents?: number | null;
+}
 interface Spending {
   month: string; totalCents: number; trips: Trip[];
   byStore: { store: string | null; cents: number; trips: number }[];
   byCategory: { category: Category; cents: number }[];
   taxCents: number; notItemizedCents: number;
-  months: { month: string; totalCents: number; trips: number }[];
+  months: { month: string; totalCents: number; trips: number; diningCents?: number }[];
+  /** Eating out that month: not in totalCents. */
+  dining?: { cents: number; trips: number; tipCents: number };
   /** Thrown out that month, from Use soon. */
   thrownOut?: { cents: number; items: number };
   /** On pace for…: this month only, once there are three whole months before it (null until then). */
@@ -232,7 +238,8 @@ const TAB_KEY = 'homehub.shopping.tab';
 
       @if (tab() === 'spending') {
         @if (spending(); as s) {
-          <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ s.trips.length }} trip{{ s.trips.length === 1 ? '' : 's' }}</span></div>
+          @let shops = groceryTrips(s);
+          <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ shops }} trip{{ shops === 1 ? '' : 's' }}{{ s.dining?.trips ? ', groceries' : '' }}</span></div>
           @if (s.pace) { <p class="pace">{{ paceText(s.pace) }}</p> }
           @if (s.months.length > 1) {
             <div class="chart" role="img" [attr.aria-label]="chartLabel(s)">
@@ -260,6 +267,15 @@ const TAB_KEY = 'homehub.shopping.tab';
                 </div>
               </div>
             }
+            @if (s.dining?.trips) {
+              <div class="card">
+                <h3>Eating out</h3>
+                <div class="rows">
+                  <div class="row plain"><span>🍽 {{ s.dining!.trips }} meal{{ s.dining!.trips === 1 ? '' : 's' }} out, not in the total above</span><span class="amt">{{ money(s.dining!.cents) }}</span></div>
+                  @if (s.dining!.tipCents) { <div class="row plain"><span>Tips</span><span class="amt">{{ money(s.dining!.tipCents) }}</span></div> }
+                </div>
+              </div>
+            }
             <div class="card">
               <h3>By shop</h3>
               <div class="rows">
@@ -276,7 +292,7 @@ const TAB_KEY = 'homehub.shopping.tab';
                   <li class="trip">
                     <button type="button" (click)="toggleTrip(t.id)" [attr.aria-expanded]="openTrip() === t.id">
                       <span class="shop">{{ t.store || 'Shop not given' }}</span><span class="amt">{{ money(t.totalCents) }}</span>
-                      <small>{{ dayName(t.day) }} · {{ t.source === 'receipt' ? t.items.length + ' items from the receipt' : t.items.length ? t.items.length + ' from the list' : 'total only' }}{{ t.addedBy ? ' · ' + t.addedBy : '' }}</small>
+                      <small>{{ dayName(t.day) }} · {{ t.kind === 'dining' ? '🍽 Eating out' + (t.tipCents ? ', tip ' + money(t.tipCents) : '') : t.source === 'receipt' ? t.items.length + ' items from the receipt' : t.items.length ? t.items.length + ' from the list' : 'total only' }}{{ t.addedBy ? ' · ' + t.addedBy : '' }}</small>
                     </button>
                     @if (openTrip() === t.id) {
                       @if (t.items.length) {
@@ -358,6 +374,8 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   private socket = inject(SocketService);
 
   readonly money = money;
+  /** Shopping trips this month, not meals out. */
+  groceryTrips(s: Spending): number { return s.trips.filter((t) => t.kind !== 'dining').length; }
   readonly monthName = monthName;
   readonly paceText = paceText;
   readonly dayName = dayName;
