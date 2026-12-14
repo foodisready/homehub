@@ -15,6 +15,7 @@ from aioesphomeapi.model import VoiceAssistantEventType as E
 from aioesphomeapi.model import VoiceAssistantFeature
 
 from . import confirm
+from . import messages as msg
 from .chatter import command_over_noise, english_talk
 from .config import Speaker
 from .endpoint import BYTES_PER_SECOND, MAX_S, Endpointer, loudness, new_endpointer
@@ -136,16 +137,24 @@ def sentences(text: str) -> list[str]:
 def first_words(speak, reply: str, short: str | None, lang: str, may_split: bool) -> tuple[str, list[str], bool]:
     """What to say straight away, the sentences to say after it, and whether the whole reply should be
     made meanwhile for next time. A reply that's ready (a quick voice, or said before) is said whole.
-    Otherwise a short reply that says the same (好，開咗。) if there is one and it's ready; otherwise the
-    first sentence, then the rest one at a time, if the speaker can be told to say more after its run."""
+    Otherwise a short reply that says the same (好，開咗。) if there is one and it's ready. Otherwise, if the
+    speaker can be told to say more after its run: the first sentence if it's ready, then the rest one at a
+    time; or 等一等。 at once, then the whole reply as it's made, so nobody waits in silence for a reply said
+    for the first time, such as which doors are open (2026-12-13)."""
     ready = getattr(speak, 'ready', None)
     if ready is None or ready(reply, lang):
         return reply, [], False
     if short and ready(short, lang):
         return short, [], True
     parts = sentences(reply)
-    if may_split and len(parts) > 1:
-        return parts[0], parts[1:], False
+    if may_split:
+        if len(parts) > 1 and ready(parts[0], lang):
+            return parts[0], parts[1:], False
+        wait = msg.say('voice.one_moment', lang)
+        if ready(wait, lang):
+            return wait, parts or [reply], False
+        if len(parts) > 1:
+            return parts[0], parts[1:], False
     return reply, [], False
 
 # Its own reply, heard back, isn't a command: only in a run that started while it was still being said

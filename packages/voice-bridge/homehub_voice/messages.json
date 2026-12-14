@@ -1,5 +1,5 @@
 {
-  "version": "3dd299174356",
+  "version": "cac1344b6eda",
   "messages": {
     "voice.not_understood": {
       "en": "Sorry, I didn't catch that.",
@@ -48,6 +48,12 @@
       "yue": "搞掂。",
       "zh": "好的。",
       "vi": "Xong."
+    },
+    "voice.one_moment": {
+      "en": "One moment.",
+      "yue": "等一等。",
+      "zh": "请稍等。",
+      "vi": "Chờ một chút."
     },
     "voice.question_gone": {
       "en": "That question has timed out. Please say it again.",

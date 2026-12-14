@@ -20,6 +20,10 @@ export const voice = {
   'voice.short.on': { en: 'OK, on.', yue: '好，開咗。', zh: '好的，已打开。', vi: 'Được, đã bật.', note: 'Said first while a slow voice makes the full reply' },
   'voice.short.off': { en: 'OK, off.', yue: '好，熄咗。', zh: '好的，已关掉。', vi: 'Được, đã tắt.' },
   'voice.short.scene': { en: 'Done.', yue: '搞掂。', zh: '好的。', vi: 'Xong.' },
+  'voice.one_moment': {
+    en: 'One moment.', yue: '等一等。', zh: '请稍等。', vi: 'Chờ một chút.',
+    note: 'Said at once while a slow voice makes a reply said for the first time (a door\'s answer), which follows it',
+  },
   'voice.question_gone': {
     en: 'That question has timed out. Please say it again.', yue: '嗰個問題已經過咗時，請再講一次。',
     zh: '那个问题已经过时了，请再说一次。', vi: 'Câu hỏi đó đã hết hạn, vui lòng nói lại.',

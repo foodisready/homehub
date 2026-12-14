@@ -2143,3 +2143,38 @@ class CantoneseReadingsTest(unittest.TestCase):
                          sorted(['飯 f a ː n ˨', '落 l ɔ ː k ̚ ˨', '\ue000 h ɔ ː ˧ ˥']))
         self.assertEqual(original.read_text(encoding='utf-8'), '落 l a ː i ˨\n飯 f a ː n ˨\n', 'left as it was')
         self.assertEqual(corrected_lexicon(folder / 'missing.txt', {}), folder / 'missing.txt')
+
+
+class FirstWordsTest(unittest.TestCase):
+    """What a speaker says straight away when the Cantonese voice hasn't made the reply yet (2026-12-13)."""
+
+    class Speak:
+        def __init__(self, ready):
+            self.made = set(ready)
+
+        def ready(self, text, lang):
+            return text in self.made
+
+    def test_a_ready_reply_is_said_whole(self):
+        from homehub_voice.speakers import first_words
+        self.assertEqual(first_words(self.Speak({'熄咗廚房燈喇。'}), '熄咗廚房燈喇。', '好，熄咗。', 'yue', True), ('熄咗廚房燈喇。', [], False))
+
+    def test_the_short_reply_first_then_the_whole_is_made(self):
+        from homehub_voice.speakers import first_words
+        self.assertEqual(first_words(self.Speak({'好，熄咗。', '等一等。'}), '熄咗廚房燈。', '好，熄咗。', 'yue', True), ('好，熄咗。', [], True))
+
+    def test_one_moment_then_the_answer(self):
+        from homehub_voice.speakers import first_words
+        speak = self.Speak({'等一等。'})
+        self.assertEqual(first_words(speak, '車房門開咗十分鐘。', None, 'yue', True), ('等一等。', ['車房門開咗十分鐘。'], False))
+        self.assertEqual(first_words(speak, '車房門開咗。其他全部閂晒。', None, 'yue', True),
+                         ('等一等。', ['車房門開咗。', '其他全部閂晒。'], False))
+
+    def test_a_ready_first_sentence_goes_first(self):
+        from homehub_voice.speakers import first_words
+        speak = self.Speak({'等一等。', '車房門開咗。'})
+        self.assertEqual(first_words(speak, '車房門開咗。其他全部閂晒。', None, 'yue', True), ('車房門開咗。', ['其他全部閂晒。'], False))
+
+    def test_a_speaker_that_cant_say_more_waits_for_the_whole(self):
+        from homehub_voice.speakers import first_words
+        self.assertEqual(first_words(self.Speak({'等一等。'}), '車房門開咗十分鐘。', None, 'yue', False), ('車房門開咗十分鐘。', [], False))

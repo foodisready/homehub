@@ -391,7 +391,8 @@ SHORT_IDS = {'on': 'voice.short.on', 'off': 'voice.short.off', 'scene': 'voice.s
 
 
 def shorts() -> list[str]:
-    return [msg.say(i, LANG) for i in SHORT_IDS.values()]
+    """Made when the bridge starts: the short replies, and 等一等。 said before any other reply that isn't ready."""
+    return [msg.say(i, LANG) for i in (*SHORT_IDS.values(), 'voice.one_moment')]
 
 
 def replies_for(name: str) -> list[str]:

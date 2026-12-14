@@ -17,9 +17,10 @@ from pathlib import Path
 log = logging.getLogger('homehub-voice')
 
 KEEP_S = 600
-# Spoken replies kept for reuse, the least recently used dropped first: about 100 KB each. Enough for
-# five replies about each Cantonese name (cantonese.replies_for) and the sentences said lately.
-KEEP_FILES = 1000
+# Spoken replies kept for reuse, the least recently used dropped first: about 150 KB each. Enough for
+# five replies about each Cantonese name (cantonese.replies_for) and the sentences said lately. 1000 was full on the
+# box on 2026-12-14 (152 MB), so 3000, about 450 MB.
+KEEP_FILES = 3000
 
 
 def address_towards(host: str) -> str:
