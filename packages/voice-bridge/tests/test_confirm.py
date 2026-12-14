@@ -527,3 +527,41 @@ class ListenForAnswerTest(unittest.TestCase):
     def test_an_older_homehub_sends_no_listen(self):
         from homehub_voice.homehub import CommandResult as R
         self.assertIsNone(asked_of(R(True, 'Which speaker?', [], None, 'Which speaker?', 'en')))
+
+
+class MissedAnswerTest(unittest.TestCase):
+    """2026-12-13: asked 係咪要熄客廳燈？, the answer was labelled English, went to Whisper, which took 20 s to write
+    '早晨, 早晨, …', and the speaker said "I heard words, just not ones I know" in English."""
+
+    def test_a_miss_after_a_cantonese_question_is_cantonese_and_whisper_isnt_asked(self):
+        class NoWhisper:
+            def transcribe(self, audio, names):
+                raise AssertionError("Whisper isn't asked")
+        class Mumbled(Ears):
+            def transcribe(self, audio, lang=None):
+                return '催雨風'   # neither a yes nor a no (嗯嗯 is a yes)
+        hub = Hub()
+        hub.command = lambda text, *_, **__: CommandResult(False, '')
+        b = answer(AUDIO, True, NoWhisper(), hub, Mumbled('en', 'Hmm.'), asked='confirm:c1|off', prefer='yue')
+        self.assertFalse(b.handled)
+        self.assertEqual(b.lang, 'yue')
+        self.assertNotRegex(b.reply, '[A-Za-z]')
+
+    def test_a_yes_labelled_english_is_still_a_yes(self):
+        class Labelled(Ears):
+            def transcribe(self, audio, lang=None):
+                return '係呀'
+        hub = Hub()
+        b = answer(AUDIO, True, Whisper(''), hub, Labelled('en', 'Hi ya.'), asked='confirm:c1|off', prefer='yue')
+        self.assertEqual(hub.answers, [('c1', 'yes')])
+        self.assertTrue(b.handled)
+
+
+class LoopedTest(unittest.TestCase):
+    def test_whisper_saying_one_thing_over_and_over(self):
+        from homehub_voice.pipeline import looped
+        for t in ['早晨, 早晨, 早晨, 早晨, 早晨, 早晨, 早晨, 早晨, 早晨', '早唞, 早唞, 早唞, 早唞',
+                  'Thank you for watching. Thank you for watching. Thank you for watching. Thank you for watching.']:
+            self.assertTrue(looped(t), t)
+        for t in ['早晨', '早晨, 早晨', 'Turn on the kitchen lights.', 'on on on off', '熄熄熄客廳燈']:
+            self.assertFalse(looped(t), t)

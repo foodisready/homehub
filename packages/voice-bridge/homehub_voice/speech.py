@@ -166,8 +166,9 @@ class CantoneseVoice:
         self.model_file = model
         self.lock = threading.Lock()
 
-    # Kept replies made before the readings came from rime-cantonese aren't played again (replies.ReplyCache.voice_id).
-    version = 'rime-1'
+    # Kept replies made before the readings came from rime-cantonese aren't played again (replies.ReplyCache.voice_id);
+    # nor, from rime-2, those made before a 咗 sentence ended on 喇 (with_la).
+    version = 'rime-2'
     # Announcements (pages, reminders, check-ins) can be said at a person's pace: see say().
     can_pace = True
 
@@ -187,6 +188,7 @@ class CantoneseVoice:
         """paced: an announcement, said slower (0.8) with a breath after each comma and a longer one after a colon or
         full stop, as a person would; all at once it came out rushed (2026-12-12, chosen over three others by ear).
         Answers to commands aren't: they're short, and wanted quickly."""
+        text = with_la(text)
         parts = [p for p in CLAUSE.findall(text) if p.strip()] if paced else [text]
         out: list[np.ndarray] = []
         rate = 0
@@ -204,6 +206,21 @@ class CantoneseVoice:
             w.setsampwidth(2)
             w.setframerate(rate or 16000)
             w.writeframes(pcm.tobytes())
+
+
+# Sounds a Cantonese sentence can already end on: nothing is added after them.
+PARTICLES = set('啦喇呀啊囉咯喎嘅咩吖嘛㗎噃呢喔哦㖭嚟吓')
+
+
+def with_la(text: str) -> str:
+    """A sentence saying something is done (開咗客廳女人燈。) as it's said, ending on 喇: the voice stops before the
+    end of its last sound, and 燈 came out cut off even with silence after it (2026-12-08, 2026-12-13). Ended on 喇,
+    it's 喇 that's clipped, which isn't heard, and the family chose it by ear (2026-12-13). Only a last sentence with
+    咗 that ends in a full stop and on a word: questions, and sentences already ending on a sound, are as they were."""
+    m = re.search(r'([^。！!？?]*咗[^。！!？?，,]*?)([\u3400-\u9fff])([。.]?)\s*$', text)
+    if not m or m.group(2) in PARTICLES:
+        return text
+    return text[: m.end(2)] + '喇' + (m.group(3) or '。')
 
 
 # Stand-ins for the syllables: characters from Unicode's private area, which no text HomeHub says contains.

@@ -555,3 +555,19 @@ class RepliesMadeAheadTest(unittest.TestCase):
                              (yue.Command('ask', '廚房燈', 1.0), True)):
             self.assertIn(yue.reply(cmd, handled, 'ok', []), made)
         self.assertIn('係咪要開廚房燈？', made, "HomeHub's own question (confirm.ts askText)")
+
+
+class WithLaTest(unittest.TestCase):
+    """The Cantonese voice clips its last sound: a done sentence ends on 喇, so 燈 is heard whole (2026-12-13)."""
+
+    def test_done_sentences_end_on_la(self):
+        from homehub_voice.speech import with_la
+        self.assertEqual(with_la('開咗客廳女人燈。'), '開咗客廳女人燈喇。')
+        self.assertEqual(with_la('熄咗廚房枱面燈'), '熄咗廚房枱面燈喇。')
+        self.assertEqual(with_la('好，熄咗客廳燈。'), '好，熄咗客廳燈喇。')
+
+    def test_others_are_as_they_were(self):
+        from homehub_voice.speech import with_la
+        for t in ['係咪要熄客廳燈？', '唔好意思，我聽唔明。', '開咗客廳燈啦。', '開咗客廳燈喇。', '開咗Porch light。',
+                  '已經熄咗嘅。', '你食咗藥未？']:
+            self.assertEqual(with_la(t), t, t)

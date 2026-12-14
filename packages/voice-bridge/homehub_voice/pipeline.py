@@ -387,6 +387,11 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
             if a := special(again, prefer, homehub, t0, where, just_asked):
                 a.label = lang
                 return a
+            if _confirming.get():
+                # Not a yes or no to 係咪要熄客廳燈？ either: SenseVoice's English is still tried (a new command said in
+                # English), but not Whisper, and a miss is said in the question's language. Whisper took 20 s to
+                # write '早晨, 早晨, …' and the speaker said "I heard words, just not ones I know" (2026-12-13).
+                missed_in = (prefer, Reading(again, None, None, 2))
     elif in_vietnamese:
         return answer_vietnamese(heard_vi, homehub, t0, asked)
     # English. SenseVoice has already heard the words, in about a second; Whisper takes about ten
@@ -411,6 +416,11 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
         log.info('The answer to a question in %s wasn\'t heard in it (%r) nor in English (%r), so Whisper isn\'t asked', lang_asked, r.text, quick)
         return Answer(r.text or quick, WAYS[lang_asked].not_understood, False, time.monotonic() - t0, lang=lang_asked, passes=r.passes)
     text = listener.transcribe(audio, homehub.names)
+    if looped(text):
+        # Over near silence Whisper can write one phrase again and again until its limit: '早晨, 早晨, …' nine
+        # times after 老友記 (2026-12-13), "Thank you for watching" (2026-12-09). Nothing was said to it.
+        log.info('Whisper wrote %r, one phrase over and over: taken as nothing heard', text[:60])
+        text = ''
     if not text.strip(' .,!?'):
         return Answer('', msg.say('voice.not_understood', 'en'), False, time.monotonic() - t0)
     if quick.strip(' .,!?') and bare_name(text, homehub.names) and not same_talk(quick, text):
@@ -422,6 +432,13 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
     if a := special(text, 'en', homehub, t0, where, just_asked):
         return a
     return finish(english(completed(text, en_which), homehub, asked), time.monotonic() - t0)
+
+
+def looped(text: str) -> bool:
+    """Whether `text` is one word or phrase said four or more times and nothing else: Whisper over near silence."""
+    words = [w.lower() for w in re.split(r'[\s,，。.!！?？、]+', text) if w]
+    phrases = [p.strip().lower() for p in re.split(r'[,，。.!！?？、]+', text) if p.strip()]
+    return (len(words) >= 4 and len(set(words)) == 1) or (len(phrases) >= 4 and len(set(phrases)) == 1)
 
 
 def bare_name(text: str, names: list[str]) -> bool:
