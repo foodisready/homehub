@@ -19,7 +19,7 @@ import type { Lang } from '../nlp/confirm';
 import { dayKey } from './checkin';
 import { langOf } from './page';
 import { findProduct, unitOf, type Product, type Unit } from './products';
-import { daysAgo, itemName, money, priceSummary } from './prices';
+import { daysAgo, itemName, money, priceSummary, when as dayCell, type PriceTable } from './prices';
 import { CATEGORIES, cleanName, splitItems, type Category, type ShoppingAnswer } from './shopping';
 import { PURCHASE_QS, type PurchaseQ } from './purchase-questions';
 
@@ -294,11 +294,11 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
     if (!meals.length) return answer([say('purchases.dining_none', lang, { period: when })], lang);
     const tips = meals.reduce((s, t) => s + (t.tipCents ?? 0), 0);
     // Where: the one meal's restaurant and day, or each restaurant, the most spent first ("which restaurant?", 2026-12-14).
-    const places = new Map<string, { store: string; n: number; cents: number }>();
+    const places = new Map<string, { store: string; n: number; cents: number; last: string }>();
     for (const t of meals) if (t.store) {
       const k = storeKey(t.store);
-      const pl = places.get(k) ?? { store: t.store, n: 0, cents: 0 };
-      pl.n++; pl.cents += t.totalCents; places.set(k, pl);
+      const pl = places.get(k) ?? { store: t.store, n: 0, cents: 0, last: t.day };
+      pl.n++; pl.cents += t.totalCents; if (t.day > pl.last) pl.last = t.day; places.set(k, pl);
     }
     const ranked = [...places.values()].sort((a, b) => b.cents - a.cents);
     const shown = ranked.slice(0, DINING_PLACES);
@@ -307,9 +307,19 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
       : shown.length ? say('purchases.dining_at', lang, { places: shown.map((pl) => pl.n === 1
         ? say('purchases.dining_place', lang, { store: pl.store, price: $(pl.cents, lang) })
         : say('purchases.dining_place_times', lang, { store: pl.store, times: times(pl.n, lang), price: $(pl.cents, lang) })) }) : '';
-    return answer([say('purchases.dining', lang, { price: $(meals.reduce((s, t) => s + t.totalCents, 0), lang), period: when, times: times(meals.length, lang) }),
-      where, ranked.length > shown.length ? say('purchases.dining_more', lang, { n: ranked.length - shown.length }) : '',
-      tips > 0 ? say('purchases.dining_tip', lang, { price: $(tips, lang) }) : ''], lang);
+    const total = say('purchases.dining', lang, { price: $(meals.reduce((s, t) => s + t.totalCents, 0), lang), period: when, times: times(meals.length, lang) });
+    const tipped = tips > 0 ? say('purchases.dining_tip', lang, { price: $(tips, lang) }) : '';
+    const said = answer([total, where, ranked.length > shown.length ? say('purchases.dining_more', lang, { n: ranked.length - shown.length }) : '', tipped], lang);
+    if (ranked.length < 2) return said;
+    // Two restaurants or more: a table in Chat, every one of them, under the month's total (chat answer-table.ts).
+    const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+    const table: PriceTable = {
+      title: total,
+      columns: ['restaurant', 'times', 'spent', 'last'].map((c) => say(`purchases.table.${c}` as 'purchases.table.restaurant', lang)),
+      rows: ranked.map((pl) => [pl.store, cap(times(pl.n, lang)), $(pl.cents, lang), cap(dayCell(pl.last, lang, today, true))]),
+      ...(tipped ? { note: tipped } : {}),
+    };
+    return { ...said, actions: [{ tool: 'show_table', args: {}, result: table }] };
   }
 
   // Spending, the most, tax: over a period. Groceries, unless a place is named (a restaurant, asked by name).

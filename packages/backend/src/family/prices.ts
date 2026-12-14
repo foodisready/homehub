@@ -262,7 +262,7 @@ export function when(day: string, lang: Lang, today: string, cell = false): stri
 }
 
 /** A table for Chat to show in place of the sentences: what Chat's bubble shows (chat.component.ts). */
-export interface PriceTable { columns: string[]; rows: string[][]; note?: string }
+export interface PriceTable { columns: string[]; rows: string[][]; note?: string; title?: string }
 
 function priceTable(items: string[], lang: Lang, today: string, note: string | undefined): PriceTable {
   const sums = items.map((item) => { const p = findProduct(item)!; return { name: itemName(p, item, lang), s: priceSummary(p.id)! }; });

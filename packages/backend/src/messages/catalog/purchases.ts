@@ -190,6 +190,11 @@ export const purchases = {
   'purchases.dining_more': {
     en: 'And {n} more.', yue: '仲有{n}間。', zh: '还有{n}家。', vi: 'Và {n} chỗ khác.', params: ['n'],
   },
+  // Meals out at two or more restaurants, as a table in Chat (family/purchases.ts); said as sentences.
+  'purchases.table.restaurant': { en: 'Restaurant', yue: '餐廳', zh: '餐厅', vi: 'Nhà hàng' },
+  'purchases.table.times': { en: 'Times', yue: '次數', zh: '次数', vi: 'Số lần' },
+  'purchases.table.spent': { en: 'Spent', yue: '使咗', zh: '花了', vi: 'Đã chi' },
+  'purchases.table.last': { en: 'Last time', yue: '上次', zh: '上次', vi: 'Lần cuối' },
   'purchases.dining_tip': {
     en: 'That includes {price} in tips.', yue: '包括{price}貼士。', zh: '其中小费{price}。', vi: 'Trong đó tiền boa {price}.',
     params: ['price'],

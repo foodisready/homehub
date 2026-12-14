@@ -8,6 +8,7 @@ describe('a table sent with an answer', () => {
   it('is read from the answer’s actions, with a note when there is one', () => {
     assert.deepEqual(tableOf([{ tool: 'set_power_state' }, { tool: 'show_table', result: table }]), table);
     assert.deepEqual(tableOf([{ tool: 'show_table', result: { ...table, note: 'No price for squid yet.' } }])?.note, 'No price for squid yet.');
+    assert.equal(tableOf([{ tool: 'show_table', result: { ...table, title: '$140.50 eating out this month.' } }])?.title, '$140.50 eating out this month.');
   });
 
   it('is left out when missing or malformed, so the sentences show', () => {

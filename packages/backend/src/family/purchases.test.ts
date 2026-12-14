@@ -106,7 +106,17 @@ describe('what was bought', () => {
     assert.equal(ask('這個月出街食飯使咗幾多錢？'), '今個月出街食飯使咗140.50蚊，兩次。去咗Din Tai Fung（84.50蚊）、Pho 24（56蚊）。包括8蚊貼士。');
     assert.equal(ask('这个月在外面吃饭花了多少钱'), '这个月在外面吃饭花了140.50美元，两次。去了Din Tai Fung（84.50美元）、Pho 24（56美元）。其中小费8美元。');
     assert.match(ask('tháng này ăn ngoài hết bao nhiêu')!, /^Tháng này ăn ngoài hết 140\.50 đô, hai lần\. Ở Din Tai Fung \(84\.50 đô\) và Pho 24 \(56 đô\)\. Trong đó tiền boa 8 đô\.$/);
+    // In Chat, two restaurants or more as a table under the total; the sentences are what's said.
+    const t = pu.runPurchaseCommand('how much did we spend eating out this month', undefined, false, TODAY)!.actions[0];
+    assert.equal(t.tool, 'show_table');
+    assert.deepEqual(t.result, {
+      title: '$140.50 eating out this month, twice.',
+      columns: ['Restaurant', 'Times', 'Spent', 'Last time'],
+      rows: [['Din Tai Fung', 'Once', '$84.50', 'Tuesday'], ['Pho 24', 'Once', '$56', 'Friday']],
+      note: 'That includes $8 in tips.',
+    });
     s.deleteTrip(ids.pop()!);
+    assert.deepEqual(pu.runPurchaseCommand('how much did we spend eating out this month', undefined, false, TODAY)!.actions, [], 'one restaurant: a sentence');
     assert.equal(ask('how much did we spend eating out this month'), '$56 eating out this month, once. That was at Pho 24, on Friday. That includes $8 in tips.');
     assert.equal(ask('what was the biggest shopping trip this month'), 'The biggest shop this month was today at H Mart ($23.98).', 'a meal out isn’t a shopping trip');
     for (const id of ids) s.deleteTrip(id);

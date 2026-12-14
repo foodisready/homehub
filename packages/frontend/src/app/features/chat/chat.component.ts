@@ -124,6 +124,7 @@ const PANEL_IDLE_MS = 2 * 60_000;
     .answer-table tr + tr td { border-top: 1px solid var(--border); }
     .answer-table td:first-child { font-weight: 600; }
     .table-note { margin: 0.5rem 0 0; }
+    .table-title { margin: 0 0 0.45rem; }
     .bubble:has(.answer-table) { overflow-x: auto; }
 
     .answered { font-size:0.72rem; color:var(--text-muted); margin-top:0.3rem; display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap; }
@@ -287,7 +288,7 @@ const PANEL_IDLE_MS = 2 * 60_000;
                 {{ entry.role === 'user' ? (userInitial()) : 'AI' }}
               </div>
               <div class="bubble-col">
-                <div class="bubble" [class.bubble-user]="entry.role === 'user'" [class.bubble-assistant]="entry.role === 'assistant'" [class.bubble-error]="entry.error">@if (tableOf(entry.actions); as t) {<table class="answer-table"><thead><tr>@for (c of t.columns; track $index) {<th scope="col">{{ c }}</th>}</tr></thead><tbody>@for (row of t.rows; track $index) {<tr>@for (cell of row; track $index) {<td>{{ cell }}</td>}</tr>}</tbody></table>@if (t.note) {<p class="table-note">{{ t.note }}</p>}} @else {{{ entry.content }}}</div>
+                <div class="bubble" [class.bubble-user]="entry.role === 'user'" [class.bubble-assistant]="entry.role === 'assistant'" [class.bubble-error]="entry.error">@if (tableOf(entry.actions); as t) {@if (t.title) {<p class="table-title">{{ t.title }}</p>}<table class="answer-table"><thead><tr>@for (c of t.columns; track $index) {<th scope="col">{{ c }}</th>}</tr></thead><tbody>@for (row of t.rows; track $index) {<tr>@for (cell of row; track $index) {<td>{{ cell }}</td>}</tr>}</tbody></table>@if (t.note) {<p class="table-note">{{ t.note }}</p>}} @else {{{ entry.content }}}</div>
                 @if (taggedActions(entry.actions).length) {
                   <div class="actions-list">
                     @for (a of taggedActions(entry.actions); track $index) {

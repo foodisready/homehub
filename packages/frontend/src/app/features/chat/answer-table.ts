@@ -3,7 +3,8 @@
  * leek, beef bone and beef shank?" (backend family/prices.ts priceTable). Read aloud, the sentences are said.
  * No Angular, so Node tests it directly.
  */
-export interface AnswerTable { columns: string[]; rows: string[][]; note?: string }
+/** title: a sentence above it (a total); note: one under it. */
+export interface AnswerTable { columns: string[]; rows: string[][]; note?: string; title?: string }
 
 export const TABLE_TOOL = 'show_table';
 
@@ -14,7 +15,10 @@ export function tableOf(actions: readonly { tool: string; result?: unknown }[] |
   const r = actions?.find((a) => a.tool === TABLE_TOOL)?.result as Partial<AnswerTable> | undefined;
   if (!r || !strings(r.columns) || !r.columns.length || !Array.isArray(r.rows) || !r.rows.length) return null;
   if (!r.rows.every((row) => strings(row) && row.length === r.columns!.length)) return null;
-  return typeof r.note === 'string' && r.note ? { columns: r.columns, rows: r.rows, note: r.note } : { columns: r.columns, rows: r.rows };
+  const t: AnswerTable = { columns: r.columns, rows: r.rows };
+  if (typeof r.title === 'string' && r.title) t.title = r.title;
+  if (typeof r.note === 'string' && r.note) t.note = r.note;
+  return t;
 }
 
 /** The actions shown as tags under the answer: not the table. */
