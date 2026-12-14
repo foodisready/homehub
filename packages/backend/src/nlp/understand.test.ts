@@ -75,3 +75,24 @@ describe('the form from Ollama', () => {
     assert.match(r.error ?? '', /model not found/);
   });
 });
+
+describe('several devices in one message (2026-12-14)', () => {
+  const room: HomeNames = {
+    devices: [
+      { alias: 'Living room statue', nicknames: ['客廳男人燈'], room: 'Living room', light: true },
+      { alias: 'Woman statue', nicknames: ['客廳女人燈'], room: 'Living room', light: true },
+      { alias: 'Garage door', nicknames: [], room: 'Garage' },
+    ],
+    scenes: [],
+  };
+
+  it('takes the others named with the first, from the list only', async () => {
+    const { parseUnderstanding, understandingSchema } = await import('./understand');
+    assert.ok((understandingSchema(room) as { required: string[] }).required.includes('also'));
+    const form = (also: unknown, action = 'on') => JSON.stringify({ action, target: 'Living room statue', also, scene: null, minutes: 15, lang: 'yue' });
+    assert.deepEqual(parseUnderstanding(form(['Woman statue']), room)?.devices, ['Living room statue', 'Woman statue']);
+    assert.deepEqual(parseUnderstanding(form(['Not a device', 'Living room statue']), room)?.devices, ['Living room statue'], 'unknown and the first again: left out');
+    assert.deepEqual(parseUnderstanding(form(['Woman statue'], 'question'), room)?.devices, ['Living room statue'], 'only for on or off');
+    assert.deepEqual(parseUnderstanding(JSON.stringify({ action: 'on', target: 'Woman statue', scene: null, minutes: null, lang: 'yue' }), room)?.devices, ['Woman statue'], 'an older form without also');
+  });
+});

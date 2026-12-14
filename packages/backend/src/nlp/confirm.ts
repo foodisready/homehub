@@ -91,6 +91,9 @@ export function learnable(phrase: string | null | undefined): string | null {
   if (/[.!?;。！？；]/.test(trimmed) || /\b(?:turn|switch|and|then)\b/.test(key)) return null;
   // A length of time: "廚房間三十分鐘二十幾" was saved as the kitchen lights' nickname (2026-11-28).
   if (DURATION.test(trimmed)) return null;
+  // Two things named back to back, misheard: "泊車女人燈幻人燈" for 客廳男人燈女人燈 was saved as the woman statue's
+  // nickname (2026-12-14). A name has one 燈, 門 or 掣; two are two names.
+  if ((trimmed.match(/[燈灯門门掣]/g) ?? []).length >= 2) return null;
   const chinese = (key.match(/[㐀-鿿]/g) ?? []).length;
   const latin = (key.match(/[a-z0-9]/g) ?? []).length;
   return chinese >= 2 || latin >= 3 ? trimmed : null;
@@ -308,7 +311,8 @@ export interface Confirmed { response: string; actions: ActionTaken[]; learned: 
  * The person said yes: switch, then save the words as the devices' nickname, if they're worth
  * keeping and HomeHub would then read them as exactly these devices.
  */
-export async function confirm(p: Proposal): Promise<Confirmed> {
+/** spoken: said by a speaker, where "Next time I'll know …" is left unsaid (still learned): it kept the speaker talking. */
+export async function confirm(p: Proposal, spoken = false): Promise<Confirmed> {
   if (p.scene) {
     const { runConfirmedScene } = await import('./commands');
     const ran = await runConfirmedScene(p.scene.id);
@@ -351,7 +355,7 @@ export async function confirm(p: Proposal): Promise<Confirmed> {
     : inLanguage(done, { lang: p.lang, state: p.state, name: listNames(p.names ?? p.aliases, p.lang), verb: p.door ? 'đóng' : undefined,
       // 開咗廚房燈，三十分鐘後熄: the timer said, as the rules say it.
       ...(p.state && p.minutes ? { minutes: p.minutes } : {}) });
-  const response = learned ? `${said.response} ${say('confirm.remembered', p.lang, { phrase: learned })}` : said.response;
+  const response = learned && !spoken ? `${said.response} ${say('confirm.remembered', p.lang, { phrase: learned })}` : said.response;
   return { response, actions: done.actions, learned };
 }
 

@@ -369,6 +369,74 @@ def parse(text: str, names: list[str], scenes: list[str] | None = None, groups: 
     return None
 
 
+# Several things in one command: 開客廳男人燈同女人燈十五分鐘, 熄廚房燈、門口燈. Joined by 同, 同埋, 和, 跟 or 及, or
+# said back to back: a lamp's name ends with 燈 (門 can be inside a name: 門口燈) (2026-12-14: 開客廳房男人燈女人燈 went to Claude, which asked
+# about the woman's lamp only).
+JOINS = {'tung', 'wo', 'gan', 'kap'}
+NAME_ENDS = {'dang'}
+MOST_NAMES = 4
+
+
+def name_parts(s: tuple[str, ...]) -> list[tuple[str, ...]]:
+    """The sounds after the verb, as each name said: split at a joining word or after 燈."""
+    parts: list[tuple[str, ...]] = []
+    cur: list[str] = []
+    i = 0
+    while i < len(s):
+        x = s[i]
+        if x in JOINS and (cur or parts):   # 同 after a name: after 燈 the name has already ended
+            if cur:
+                parts.append(tuple(cur))
+            cur = []
+            i += 2 if x == 'tung' and i + 1 < len(s) and s[i + 1] == 'maai' else 1   # 同埋
+            continue
+        cur.append(x)
+        if x in NAME_ENDS:
+            parts.append(tuple(cur))
+            cur = []
+        i += 1
+    if cur:
+        parts.append(tuple(cur))
+    return parts
+
+
+def parse_several(text: str, names: list[str], groups: list[list[str]] | None = None) -> list[Command] | None:
+    """Two to four devices switched in one command, each name read by sound as parse() reads one, or None.
+    A room said once is the others' too: in 客廳房男人燈女人燈, 女人燈 is 客廳女人燈."""
+    if asks_whether(text):
+        return None
+    cantonese = [n for n in names if has_chinese(n)]
+    text, minutes = take_duration(text)
+    s = syllables(text)
+    while s and s[-1] in TRAILING:
+        s = s[:-1]
+    action, rest = read_verb(s)
+    if action not in ('on', 'off') or not rest:
+        return None
+    parts = name_parts(rest)
+    if not 2 <= len(parts) <= MOST_NAMES:
+        return None
+    found: list[Command] = []
+    first = parts[0]
+    for k, part in enumerate(parts):
+        tries = [part] + ([first[: len(first) - len(part)] + part] if k and len(first) > len(part) else [])
+        for heard in tries:
+            name, score, runner = best_name(heard, cantonese, groups=groups)
+            if name and score >= MATCH and score - runner >= MARGIN:
+                break
+        else:
+            return None
+        if any(c.name == name or same_device(c.name, name, groups) for c in found):
+            return None   # the same thing twice: not a list
+        found.append(Command(action, name, round(score, 2), minutes))
+    return found
+
+
+def joined(names: list[str]) -> str:
+    """客廳男人燈同客廳女人燈; 廚房燈、門口燈同客廳燈."""
+    return names[0] if len(names) == 1 else '、'.join(names[:-1]) + '同' + names[-1]
+
+
 @lru_cache(maxsize=1)
 def _to_traditional():
     import opencc

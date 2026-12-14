@@ -588,6 +588,53 @@ class ChineseWakeNoWhisperTest(unittest.TestCase):
         self.assertTrue(b.handled)
 
 
+class YesShortTest(unittest.TestCase):
+    """2026-12-14: a yes to 係咪要開客廳女人燈？ was answered 等一等, then two sentences over 25 s."""
+
+    def test_a_yes_in_cantonese_has_the_short_reply(self):
+        class CantoneseHub(Hub):
+            def answer_confirm(self, confirm_id, k, heard=''):
+                return {'handled': True, 'response': '開咗客廳女人燈，15分鐘之後熄。', 'lang': 'yue'}
+        class Yes(Ears):
+            def transcribe(self, audio, lang=None):
+                return '係啦'
+        b = answer(AUDIO, True, Whisper(''), CantoneseHub(), Yes('yue', '係啦'), asked='confirm:c1|on', prefer='yue')
+        self.assertTrue(b.handled)
+        self.assertEqual(b.short, msg.say('voice.short.on', 'yue'))
+        self.assertEqual(b.reply, '開咗客廳女人燈，15分鐘之後熄。')
+
+
+class SeveralTest(unittest.TestCase):
+    """2026-12-14: 開客廳房男人燈女人燈15分鐘 went to Claude, which asked about the woman's lamp only."""
+
+    class LivingRoom(Hub):
+        names = ['客廳男人燈', '客廳女人燈', '客廳燈', '廚房燈', '門口燈']
+
+        def command(self, text, retry=False, lang=None, ask=False, **kw):
+            self.sent.append((text, kw.get('spoken')))
+            return CommandResult(True, 'Done.')
+
+    def run_it(self, said):
+        hub = self.LivingRoom()
+        return hub, answer(AUDIO, True, Whisper(''), hub, Ears('yue', said), wake='老友記')
+
+    def test_two_lamps_a_room_said_once_and_how_long(self):
+        hub, b = self.run_it('開客廳房男人燈女人燈15分鐘')
+        self.assertEqual([t for t, _ in hub.sent], ['turn on 客廳男人燈 for 15 minutes', 'turn on 客廳女人燈 for 15 minutes'])
+        self.assertTrue(b.handled)
+        self.assertIn('客廳男人燈同客廳女人燈', b.reply)
+        self.assertEqual(b.lang, 'yue')
+
+    def test_joined_by_tung(self):
+        hub, b = self.run_it('熄廚房燈同門口燈')
+        self.assertEqual([t for t, _ in hub.sent], ['turn off 廚房燈', 'turn off 門口燈'])
+        self.assertTrue(b.handled)
+
+    def test_one_name_is_as_before(self):
+        hub, b = self.run_it('開客廳女人燈')
+        self.assertEqual([t for t, _ in hub.sent], ['turn on 客廳女人燈'])
+
+
 class LoopedTest(unittest.TestCase):
     def test_whisper_saying_one_thing_over_and_over(self):
         from homehub_voice.pipeline import looped

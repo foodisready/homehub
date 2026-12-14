@@ -165,6 +165,8 @@ describe('Did you mean…?', () => {
       assert.equal(c.learnable('đèn phòng ăn'), 'đèn phòng ăn');
       assert.equal(c.learnable('the uffice lighs'), 'uffice lighs');
       assert.equal(c.learnable('民房灯'), '民房灯');
+      assert.equal(c.learnable('泊車女人燈幻人燈'), null, 'two lamps run together, misheard (2026-12-14)');
+      assert.equal(c.learnable('客廳女人燈'), '客廳女人燈');
       for (const generic of ['lights', 'the lights', 'đèn', 'hết đèn', '燈', '灯', 'it', 'all']) assert.equal(c.learnable(generic), null, generic);
       assert.equal(c.learnable('office light. turn off office light'), null);
       for (const timed of ['廚房間三十分鐘二十幾', '书房灯十五分钟', 'office lamp for 10 minutes', 'đèn bếp 30 phút', '客廳燈兩個鐘']) assert.equal(c.learnable(timed), null, timed);

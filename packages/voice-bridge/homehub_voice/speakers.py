@@ -161,6 +161,8 @@ def first_words(speak, reply: str, short: str | None, lang: str, may_split: bool
 # or within this long of its end. Someone who says the wake word later and repeats its words is answered:
 # "TẮT ĐÈN" after "Tắt đèn nào?", 20 s later, was taken for the reply heard back (2026-12-04).
 ECHO_S = 5.0
+# How long after a speaker last spoke that replies are still not made ahead (Speakers.busy).
+QUIET_AFTER_S = 20.0
 
 
 def own_words(heard: str, said: str) -> bool:
@@ -899,8 +901,11 @@ class Speakers:
         self.changed = asyncio.Event()
 
     def busy(self) -> bool:
-        """Whether a speaker is listening or answering right now."""
-        return any(l.run is not None for l in self.links.values())
+        """Whether a speaker is listening or answering, or did in the last QUIET_AFTER_S: replies made ahead wait
+        till then. Made straight after a yes, five took the Pi's four cores for 52 s, the speaker's own sentences
+        came 6 to 12 s apart, and 老友記 said between them didn't wake it (2026-12-14)."""
+        now = time.monotonic()
+        return any(l.run is not None or now < l.said_until + QUIET_AFTER_S for l in self.links.values())
 
     def status(self) -> list[dict]:
         """Speakers for HomeHub's Health page. Devices that turned out not to be speakers are left out."""

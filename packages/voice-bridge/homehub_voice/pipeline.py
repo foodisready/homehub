@@ -616,10 +616,11 @@ class Reading:
     command: yue.Command | None
     kind: str | None   # a question instead: 'time', 'today', ...
     passes: int
+    several: tuple = ()   # two to four devices in one Cantonese command, each a yue.Command
 
     @property
     def understood(self) -> bool:
-        return self.kind is not None or (self.command is not None and self.command.action != 'ask')
+        return self.kind is not None or bool(self.several) or (self.command is not None and self.command.action != 'ask')
 
 
 def read_chinese(way: Chinese, audio: bytes, ears: CantoneseEars, homehub: Commander, asked: str | None,
@@ -650,6 +651,11 @@ def read_chinese(way: Chinese, audio: bytes, ears: CantoneseEars, homehub: Comma
         verb = way.verb_alone(text)
         if verb:
             command = yue.Command(verb, asked, 1.0)
+    # 開客廳房男人燈女人燈十五分鐘: two lamps in one command, each read by sound, a room said once for both.
+    if way.lang == 'yue' and not asked and (command is None or command.action == 'ask'):
+        for t in dict.fromkeys(x for x in (text, quick) if x):
+            if several := yue.parse_several(t, homehub.names, groups):
+                return Reading(t, None, None, passes, tuple(several))
     return Reading(text, command, None, passes)
 
 
@@ -664,6 +670,8 @@ def send_chinese(way: Chinese, r: Reading, homehub: Commander, t0: float, where:
         return answer_question(r.text, r.kind, way.lang, homehub, t0, passes=r.passes)
     text, command, passes = r.text, r.command, r.passes
     t1 = time.monotonic()
+    if r.several:
+        return send_several(way, r, homehub, t0, t1)
     if not text.strip(' 。，.,!?！？'):
         return None if only_if_taken else Answer('', way.not_understood, False, t1 - t0, lang=way.lang, passes=passes)
     # A name alone switches nothing: HomeHub can't know whether on or off was meant. Answering HomeHub's
@@ -692,6 +700,27 @@ def send_chinese(way: Chinese, r: Reading, homehub: Commander, t0: float, where:
     short = way.short(act, res.handled, res.response, res.failed) if way.short and act else None
     return Answer(heard, reply, bool(act) and res.handled, t1 - t0, time.monotonic() - t1, lang=way.lang,
                   asked=command.name if command and command.action == 'ask' else None, passes=passes, short=short)
+
+
+def send_several(way: Chinese, r: Reading, homehub: Commander, t0: float, t1: float) -> Answer:
+    """Each device in a command that names several, sent as its own command; one reply for them all:
+    開咗客廳男人燈同客廳女人燈，十五分鐘後熄。"""
+    done: list[str] = []
+    failed: list[str] = []
+    for c in r.several:
+        try:
+            res = to_homehub(homehub, c.homehub_text, way.lang, may_ask=False, spoken=spoken_of(c))
+        except HomeHubError as e:
+            log.warning('%s', e)
+            return Answer(r.text, way.no_homehub, False, t1 - t0, time.monotonic() - t1, lang=way.lang, passes=r.passes)
+        (done if res.handled else failed).append(c.name)
+    first = r.several[0]
+    together = yue.Command(first.action, yue.joined([c.name for c in r.several]), first.score, first.minutes)
+    handled = bool(done)
+    heard = f'{r.text} → ' + ' + '.join(c.homehub_text for c in r.several)
+    reply = way.reply(together, handled, '', failed)
+    short = way.short(together, handled, '', failed) if way.short else None
+    return Answer(heard, reply, handled, t1 - t0, time.monotonic() - t1, lang=way.lang, passes=r.passes, short=short)
 
 
 def answer_cantonese(audio: bytes, ears: CantoneseEars, homehub: Commander, t0: float, asked: str | None = None,
@@ -787,7 +816,12 @@ def special(text: str, lang: str, homehub: Commander, t0: float, where: str, jus
                           False, t1 - t0, time.monotonic() - t1, lang=lang)
         # Answered: a second pass of the same words mustn't answer it again.
         _confirming.set(None)
-        return Answer(f'{text} → {k}', r.reply, r.handled, t1 - t0, r.homehub_s, lang=r.lang)
+        # A yes to 係咪要開客廳女人燈？: 好，開咗 straight away while the whole reply is made, as for a command done.
+        # It was 等一等, then two sentences over 25 s, and 老友記 said meanwhile didn't wake it (2026-12-14).
+        verb = _confirm_verb.get()
+        quick = (msg.say(f'voice.short.{verb}', r.lang) if r.handled and k == 'yes' and verb in ('on', 'off')
+                 and r.lang in ('yue',) else None)
+        return Answer(f'{text} → {k}', r.reply, r.handled, t1 - t0, r.homehub_s, lang=r.lang, short=quick)
     # A check-in's "are you OK?" before a reminder's "done yet?": "好" answers the check-in.
     for what in ask.kinds_waiting(homehub):
         waiting = ask.waiting(homehub, None, what)

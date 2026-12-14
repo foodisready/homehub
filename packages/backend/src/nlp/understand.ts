@@ -64,11 +64,12 @@ export function understandingSchema(home: HomeNames) {
     properties: {
       action:  { type: 'string', enum: [...ACTIONS] },
       target:  { anyOf: [{ type: 'string', enum: targets(home).map((t) => t.label) }, { type: 'null' }] },
+      also:    { type: 'array', items: { type: 'string', enum: targets(home).map((t) => t.label) } },
       scene:   scenes.length ? { anyOf: [{ type: 'string', enum: scenes }, { type: 'null' }] } : { type: 'null' },
       minutes: { anyOf: [{ type: 'integer', minimum: 1, maximum: 1440 }, { type: 'null' }] },
       lang:    { type: 'string', enum: [...LANGS] },
     },
-    required: ['action', 'target', 'scene', 'minutes', 'lang'],
+    required: ['action', 'target', 'also', 'scene', 'minutes', 'lang'],
     additionalProperties: false,
   };
 }
@@ -102,6 +103,7 @@ action:
 - unclear: anything else, or you can't tell what is meant
 
 target: the one device, or the one room's lights, that the message means, written exactly as in the list. A device's other names and its room count. null for a question, a scene, or unclear.
+also: when the message names more than one device for the same on or off, the others, each written exactly as in the list ("開客廳男人燈女人燈十五分鐘": the living room's man and woman lamps, the room said once for both; "turn off the kitchen and porch lights"). Each must be clearly named; otherwise []. [] when only one is named.
 "now on" or "now off" in the list is how a device is at the moment. A clear on or off word is read as said, even if it's already so. When the word for on or off was misheard and can't be made out, but the device is clear, the person most likely wants to change it: "欧亮灯" (啊亮燈, its word lost) is off when that lamp is now on, and on when it's now off.
 minutes: only if a length of time is said ("for 10 minutes", 十分鐘, mười phút), else null.
 lang: the language of the message: en, yue (Cantonese), zh (Mandarin), vi (Vietnamese).
@@ -234,16 +236,25 @@ export async function understandWithClaude(
   }
 }
 
+/** The devices of the other targets the form names with the first, up to three, as the list has them. */
+function alsoDevices(also: unknown, home: HomeNames, first: string): string[] {
+  if (!Array.isArray(also)) return [];
+  const all = targets(home);
+  return also.filter((x): x is string => typeof x === 'string' && x !== first).slice(0, 3)
+    .flatMap((label) => all.find((t) => t.label === label)?.devices ?? []);
+}
+
 /** The model's form, checked again here: anything outside the schema counts as unclear. */
 export function parseUnderstanding(raw: string, home: HomeNames): Understanding | null {
-  let v: { action?: unknown; target?: unknown; scene?: unknown; minutes?: unknown; lang?: unknown };
+  let v: { action?: unknown; target?: unknown; also?: unknown; scene?: unknown; minutes?: unknown; lang?: unknown };
   try { v = JSON.parse(raw); } catch { return null; }
   if (!v || !ACTIONS.includes(v.action as Understanding['action'])) return null;
   const target = targets(home).find((t) => t.label === v.target);
   const scenes = new Set(home.scenes.map((s) => s.name));
   return {
     action:  v.action as Understanding['action'],
-    devices: target ? target.devices : [],
+    // The others named with it (2026-12-14: 開客廳房男人燈女人燈 asked about the woman's lamp only), up to three more.
+    devices: target ? [...new Set([...target.devices, ...(v.action === 'on' || v.action === 'off' ? alsoDevices(v.also, home, target.label) : [])])] : [],
     scene:   typeof v.scene === 'string' && scenes.has(v.scene) ? v.scene : null,
     minutes: Number.isInteger(v.minutes) && (v.minutes as number) > 0 ? v.minutes as number : null,
     lang:    LANGS.includes(v.lang as Understanding['lang']) ? v.lang as Understanding['lang'] : 'en',

@@ -1089,7 +1089,7 @@ export async function answerVoiceAsk(confirmId: string, answer: 'yes' | 'no', he
   if (answer === 'no') return { response: declined(asked), actions: [], lang: asked.lang };
   const minutes = heard && asked.state && !asked.door && !asked.scene ? durationAtEnd(heard) : null;
   const proposal = minutes ? { ...asked, minutes } : asked;
-  const done = await confirm(proposal);
+  const done = await confirm(proposal, true);
   return { response: done.response, actions: done.actions, lang: proposal.lang };
 }
 
