@@ -171,6 +171,25 @@ export const purchases = {
     zh: '{period}在外面吃饭花了{price}，{times}。', vi: '{period:cap} ăn ngoài hết {price}, {times}.',
     params: ['price', 'period', 'times'],
   },
+  'purchases.dining_one_at': {
+    en: 'That was at {store}, {when}.', yue: '係{when}喺{store}食嘅。', zh: '是{when}在{store}吃的。', vi: 'Đó là ở {store}, {when}.',
+    params: ['store', 'when'], note: 'One meal out: where and when. when: dayWhen',
+  },
+  'purchases.dining_at': {
+    en: 'At {places:and}.', yue: '去咗{places:list}。', zh: '去了{places:list}。', vi: 'Ở {places:and}.',
+    params: ['places'], note: 'Several meals out: each restaurant, purchases.dining_place, the most spent first',
+  },
+  'purchases.dining_place': {
+    en: '{store} ({price})', yue: '{store}（{price}）', zh: '{store}（{price}）', vi: '{store} ({price})',
+    params: ['store', 'price'],
+  },
+  'purchases.dining_place_times': {
+    en: '{store} ({times}, {price})', yue: '{store}（{times}，{price}）', zh: '{store}（{times}，{price}）', vi: '{store} ({times}, {price})',
+    params: ['store', 'times', 'price'], note: 'times: purchases.times.*',
+  },
+  'purchases.dining_more': {
+    en: 'And {n} more.', yue: '仲有{n}間。', zh: '还有{n}家。', vi: 'Và {n} chỗ khác.', params: ['n'],
+  },
   'purchases.dining_tip': {
     en: 'That includes {price} in tips.', yue: '包括{price}貼士。', zh: '其中小费{price}。', vi: 'Trong đó tiền boa {price}.',
     params: ['price'],

@@ -94,13 +94,20 @@ describe('what was bought', () => {
     const meal = (day: string, store: string, totalCents: number, tipCents: number | null) =>
       s.saveTrip({ day, store, totalCents, tipCents, kind: 'dining', source: 'receipt' }, 'user:1').id;
     const ids = [meal('2026-12-04', 'Pho 24', 5600, 800), meal('2026-12-08', 'Din Tai Fung', 8450, null)];
-    assert.equal(ask('How much did we spend eating out this month?'), '$140.50 eating out this month, twice. That includes $8 in tips.');
-    assert.equal(ask('what did we spend at restaurants in December'), '$140.50 eating out in December, twice. That includes $8 in tips.');
+    assert.equal(ask('How much did we spend eating out this month?'), '$140.50 eating out this month, twice. At Din Tai Fung ($84.50) and Pho 24 ($56). That includes $8 in tips.');
+    assert.equal(ask('what did we spend at restaurants in December'), '$140.50 eating out in December, twice. At Din Tai Fung ($84.50) and Pho 24 ($56). That includes $8 in tips.');
+    // Which restaurant: the same answer, asked another way (2026-12-14).
+    for (const q of ['Which restaurant did we go to this month?', 'which restaurants', 'where did we eat out this month', '今個月去咗邊間餐廳？', '这个月去了哪家餐厅', 'tháng này đi ăn nhà hàng nào']) {
+      assert.match(ask(q)!, /Din Tai Fung/, q);
+    }
+    assert.equal(ask('how much did we spend eating out in November'), 'No meals out saved in November. Scan a restaurant’s receipt on the Shopping page to keep it.');
     assert.equal(ask('How much did we spend this month?'), '$23.98 on shopping this month, over one trip. Eating out was another $140.50.');
     assert.equal(ask('how much did we spend at Pho 24'), '$56 at Pho 24 so far, over one trip.', 'a restaurant by name: as a shop');
-    assert.equal(ask('這個月出街食飯使咗幾多錢？'), '今個月出街食飯使咗140.50蚊，兩次。包括8蚊貼士。');
-    assert.equal(ask('这个月在外面吃饭花了多少钱'), '这个月在外面吃饭花了140.50美元，两次。其中小费8美元。');
-    assert.match(ask('tháng này ăn ngoài hết bao nhiêu')!, /^Tháng này ăn ngoài hết 140\.50 đô, hai lần\. Trong đó tiền boa 8 đô\.$/);
+    assert.equal(ask('這個月出街食飯使咗幾多錢？'), '今個月出街食飯使咗140.50蚊，兩次。去咗Din Tai Fung（84.50蚊）、Pho 24（56蚊）。包括8蚊貼士。');
+    assert.equal(ask('这个月在外面吃饭花了多少钱'), '这个月在外面吃饭花了140.50美元，两次。去了Din Tai Fung（84.50美元）、Pho 24（56美元）。其中小费8美元。');
+    assert.match(ask('tháng này ăn ngoài hết bao nhiêu')!, /^Tháng này ăn ngoài hết 140\.50 đô, hai lần\. Ở Din Tai Fung \(84\.50 đô\) và Pho 24 \(56 đô\)\. Trong đó tiền boa 8 đô\.$/);
+    s.deleteTrip(ids.pop()!);
+    assert.equal(ask('how much did we spend eating out this month'), '$56 eating out this month, once. That was at Pho 24, on Friday. That includes $8 in tips.');
     assert.equal(ask('what was the biggest shopping trip this month'), 'The biggest shop this month was today at H Mart ($23.98).', 'a meal out isn’t a shopping trip');
     for (const id of ids) s.deleteTrip(id);
   });

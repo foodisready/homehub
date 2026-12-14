@@ -293,7 +293,22 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
     const meals = tripsIn(p).filter((t) => t.dining && atStore(t, store));
     if (!meals.length) return answer([say('purchases.dining_none', lang, { period: when })], lang);
     const tips = meals.reduce((s, t) => s + (t.tipCents ?? 0), 0);
+    // Where: the one meal's restaurant and day, or each restaurant, the most spent first ("which restaurant?", 2026-12-14).
+    const places = new Map<string, { store: string; n: number; cents: number }>();
+    for (const t of meals) if (t.store) {
+      const k = storeKey(t.store);
+      const pl = places.get(k) ?? { store: t.store, n: 0, cents: 0 };
+      pl.n++; pl.cents += t.totalCents; places.set(k, pl);
+    }
+    const ranked = [...places.values()].sort((a, b) => b.cents - a.cents);
+    const shown = ranked.slice(0, DINING_PLACES);
+    const where = meals.length === 1 && meals[0].store
+      ? say('purchases.dining_one_at', lang, { store: meals[0].store, when: dayWhen(meals[0].day, lang, today) })
+      : shown.length ? say('purchases.dining_at', lang, { places: shown.map((pl) => pl.n === 1
+        ? say('purchases.dining_place', lang, { store: pl.store, price: $(pl.cents, lang) })
+        : say('purchases.dining_place_times', lang, { store: pl.store, times: times(pl.n, lang), price: $(pl.cents, lang) })) }) : '';
     return answer([say('purchases.dining', lang, { price: $(meals.reduce((s, t) => s + t.totalCents, 0), lang), period: when, times: times(meals.length, lang) }),
+      where, ranked.length > shown.length ? say('purchases.dining_more', lang, { n: ranked.length - shown.length }) : '',
       tips > 0 ? say('purchases.dining_tip', lang, { price: $(tips, lang) }) : ''], lang);
   }
 
@@ -580,6 +595,8 @@ function spentOn(lang: Lang, said: string | undefined, store: string | undefined
 }
 
 const WE = String.raw`(?:we|i|you|us|my\s+family|the\s+family)`;
+// Restaurants named in an eating-out answer, the most spent first.
+const DINING_PLACES = 4;
 // Eating out, in each language: asked about apart from groceries.
 const EN_DINING = /\b(?:eat(?:ing)?\s+out|dining\s+out|dine\s+out|restaurants?|take-?\s?out|takeaway|food\s+delivery|meals?\s+out)\b/i;
 const ZH_DINING = /出街食|出去食|喺出面食|喺外面食|在外面吃|出去吃|外出就餐|外出用餐|下館子|下馆子|餐廳|餐厅|飯館|饭馆|酒樓|酒楼|茶樓|茶楼|外賣|外卖/u;
@@ -597,6 +614,9 @@ function readEn(t: string, today: string): Reading | null {
   let m: RegExpExecArray | null;
   // "How much did we spend eating out this month?", "what did we spend at restaurants?"
   if (EN_DINING.test(s) && /\b(?:spen[dt]|cost|how\s+much)\b/i.test(s)) return { ask: { q: 'dining', lang, period: p }, known: true };
+  // "Which restaurant did we go to?", "where did we eat out this month?"
+  if (/^(?:which|what)\s+restaurants?\b/i.test(s) || /^where\s+(?:did|have)\s+(?:we|i)\s+(?:been\s+)?(?:eat(?:en)?|eating|dine[d]?|dining)\s+out\b/i.test(s)
+    || /^(?:which|what)\s+(?:places?|restaurants?)\s+(?:did|have)\s+(?:we|i)\s+(?:eat(?:en)?|been|gone|go)\b/i.test(s)) return { ask: { q: 'dining', lang, period: p }, known: true };
   const storeAsk = (q: PurchaseQ, said: string): Reading => {
     const store = said.replace(/^(?:the\s+)?/i, '').trim();
     return { ask: { q, lang, store, period: p }, known: !!knownStore(store) };
@@ -716,6 +736,8 @@ function readZh(t: string, lang: Lang, today: string): Reading | null {
   const has = (re: string) => new RegExp(re, 'u').test(s);
   // 出街食飯使咗幾多錢？ 这个月在外面吃饭花了多少？
   if (ZH_DINING.test(s) && has('(?:使|花|用)') && has('(?:幾多|几多|多少)')) return { ask: { q: 'dining', lang, period: p }, known: true };
+  // 去咗邊間餐廳？ 喺邊度出街食飯？ 去了哪家餐厅？
+  if (has('(?:邊間|边间|哪間|哪间|哪家|邊度|边度|哪裡|哪里)(?:餐廳|餐厅|酒樓|酒楼|茶樓|茶楼|飯館|饭馆)') || (ZH_DINING.test(s) && has('(?:邊間|边间|邊度|边度|哪家|哪間|哪间|哪裡|哪里)'))) return { ask: { q: 'dining', lang, period: p }, known: true };
 
   if (has(`(?:最常|最多|成日|經常|经常|通常)(?:去|喺|在)${WHEREZ}`) || has(`(?:去|喺|在)${WHEREZ}(?:買嘢|买东西|買餸|买菜)?(?:最多|最常)`)) return { ask: { q: 'top_stores', lang, period: p }, known: true };
   if (has('(?:使|花)(?:錢|钱)?(?:得)?(?:最多)(?:錢|钱)?(?:係|是|喺|在)(?:邊樣|边样|咩|乜嘢|什麼|什么|哪樣|哪样|邊啲|哪些)') || has('(?:邊樣|边样|咩|乜嘢|什么|什麼|哪樣|哪样)(?:嘢|東西|东西)?(?:使|花)(?:錢|钱)?(?:得)?最多')) return { ask: { q: 'top_items', lang, period: p }, known: true };
@@ -787,6 +809,8 @@ function readVi(t: string, today: string): Reading | null {
   let m: RegExpExecArray | null;
   // "Tháng này ăn ngoài hết bao nhiêu?"
   if (VI_DINING.test(s) && /bao\s+nhiêu/iu.test(s)) return { ask: { q: 'dining', lang, period: p }, known: true };
+  // "Đi ăn nhà hàng nào?", "ăn ngoài ở đâu?"
+  if (/nhà\s+hàng\s+nào|quán\s+(?:ăn\s+)?nào/iu.test(s) || (VI_DINING.test(s) && /ở\s+đâu/iu.test(s))) return { ask: { q: 'dining', lang, period: p }, known: true };
 
   if (/(?:đi|mua\s+(?:ở|tại))\s+(?:chỗ|tiệm|siêu\s+thị|cửa\s+hàng)\s+nào\s+nhiều\s+nhất/iu.test(s)) return { ask: { q: 'top_stores', lang, period: p }, known: true };
   if (/(?:tiêu|chi|xài|tốn)\s+(?:tiền\s+)?nhiều\s+nhất\s+(?:vào|cho)\s+(?:cái\s+|món\s+)?gì/iu.test(s)) return { ask: { q: 'top_items', lang, period: p }, known: true };
