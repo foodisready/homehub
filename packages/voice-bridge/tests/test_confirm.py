@@ -557,6 +557,37 @@ class MissedAnswerTest(unittest.TestCase):
         self.assertTrue(b.handled)
 
 
+class ChineseWakeNoWhisperTest(unittest.TestCase):
+    """2026-12-14: after 老友記, a cut-off command labelled English ('6.') went to Whisper, which took 9 s to write
+    "See you.", and the speaker seemed to ignore it."""
+
+    def test_after_lao_you_gei_a_miss_is_said_at_once_in_cantonese(self):
+        class NoWhisper:
+            def transcribe(self, audio, names):
+                raise AssertionError("Whisper isn't asked after 老友記")
+        hub = Hub()
+        hub.command = lambda text, *_, **__: CommandResult(False, '')
+        b = answer(AUDIO, True, NoWhisper(), hub, Ears('en', '6.'), wake='老友記')
+        self.assertFalse(b.handled)
+        self.assertEqual(b.lang, 'yue')
+        self.assertNotRegex(b.reply, '[A-Za-z]')
+
+    def test_english_after_lao_you_gei_still_works_from_sensevoice(self):
+        class NoWhisper:
+            def transcribe(self, audio, names):
+                raise AssertionError("Whisper isn't asked after 老友記")
+        hub = Hub()
+        hub.command = lambda text, *_, **__: CommandResult(text.lower().startswith('turn off'), 'Turned off Kitchen lights.')
+        b = answer(AUDIO, True, NoWhisper(), hub, Ears('en', 'Turn off the kitchen lights.'), wake='老友記')
+        self.assertTrue(b.handled)
+
+    def test_an_english_wake_word_still_asks_whisper(self):
+        hub = Hub()
+        hub.command = lambda text, *_, **__: CommandResult('kitchen' in text.lower(), 'Turned off Kitchen lights.' if 'kitchen' in text.lower() else '')
+        b = answer(AUDIO, True, Whisper('Turn off the kitchen lights.'), hub, Ears('en', 'Turn off the kitch.'), wake='Hey Jarvis')
+        self.assertTrue(b.handled)
+
+
 class LoopedTest(unittest.TestCase):
     def test_whisper_saying_one_thing_over_and_over(self):
         from homehub_voice.pipeline import looped

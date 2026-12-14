@@ -415,6 +415,14 @@ def _answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander
         lang_asked, r = missed_in
         log.info('The answer to a question in %s wasn\'t heard in it (%r) nor in English (%r), so Whisper isn\'t asked', lang_asked, r.text, quick)
         return Answer(r.text or quick, WAYS[lang_asked].not_understood, False, time.monotonic() - t0, lang=lang_asked, passes=r.passes)
+    woken_in = miss_language(_woken.get())
+    if woken_in in ('yue', 'zh') and not en_which:
+        # Woken by 老友記: SenseVoice has read the words both ways, Chinese and English, and neither was a command.
+        # Whisper isn't asked: it took 9 s to write "See you." for a cut-off command labelled English ('6.'), and
+        # the speaker seemed to ignore it (2026-12-14). "Didn't understand" at once, in the wake word's language,
+        # and the speaker listens again.
+        log.info('SenseVoice heard %r after %s, not a command, so Whisper isn\'t asked', quick, _woken.get())
+        return Answer(quick, msg.say('voice.not_understood', woken_in), False, time.monotonic() - t0, lang=woken_in)
     text = listener.transcribe(audio, homehub.names)
     if looped(text):
         # Over near silence Whisper can write one phrase again and again until its limit: '早晨, 早晨, …' nine
