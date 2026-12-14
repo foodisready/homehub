@@ -18,8 +18,9 @@ import { saidOnce } from './spoken';
  */
 
 // At the start only. 冇有 is the end of 老友 heard again, only straight before an on or off word: 有冇
-// the other way round asks a question (有冇開廚房燈？) and is left alone.
-const CHINESE_LEAD = /^(?:(?:呃|哼|嗯|欸|誒|喂|位?老友|老有|大佬|冇有(?=[開开熄關关閂闩]))[，,、。.\s]*)+/u;
+// the other way round asks a question (有冇開廚房燈？) and is left alone. 記 (or 計) the same, the end of
+// 老友記, the wake word from 2026-12-13.
+const CHINESE_LEAD = /^(?:(?:呃|哼|嗯|欸|誒|喂|位?老友記?|老有|大佬|(?:冇有|記|計)(?=[開开熄關关閂闩]))[，,、。.\s]*)+/u;
 const ENGLISH_LEAD = /^(?:(?:um+|uh+|er+|mm+(?:-?hmm)?|hmm+|oh|okay|ok)\b[,.!]?\s+)+/i;
 
 /** Without the sounds or wake word at the start; as said if nothing would be left. */

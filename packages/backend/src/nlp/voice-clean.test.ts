@@ -30,7 +30,7 @@ describe('the command in what a voice speaker heard', () => {
 
   it('drops a sound or the wake word caught at the start', () => {
     for (const [heard, want] of [
-      ['呃開廚房燈', '開廚房燈'], ['哼開阿亮燈', '開阿亮燈'], ['位老友熄油畫燈', '熄油畫燈'], ['老友開廚房燈', '開廚房燈'],
+      ['呃開廚房燈', '開廚房燈'], ['哼開阿亮燈', '開阿亮燈'], ['位老友熄油畫燈', '熄油畫燈'], ['老友開廚房燈', '開廚房燈'], ['老友記開廚房燈', '開廚房燈'], ['喂老友記，熄油畫燈', '熄油畫燈'], ['記熄阿亮燈', '熄阿亮燈'],
       ['冇有熄啊亮燈', '熄啊亮燈'], ['嗯，熄油畫燈', '熄油畫燈'], ['Um, turn on the kitchen ceiling lights', 'turn on the kitchen ceiling lights'],
     ]) assert.equal(clean.commandIn(heard), want, heard);
   });
