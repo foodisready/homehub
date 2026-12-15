@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AutomationsService } from '../../core/services/automations.service';
 import { SystemService } from '../../core/services/system.service';
 import { NicknameReviewComponent } from './nickname-review.component';
+import { WakeRecordingsComponent } from './wake-recordings.component';
 
 interface BridgeStatus {
   state: 'off' | 'starting' | 'running'; kind: 'docker' | 'service' | null; version: string | null;
@@ -63,7 +64,7 @@ const POLL_MS = 5_000;
 @Component({
   selector: 'app-voice-control',
   standalone: true,
-  imports: [FormsModule, NicknameReviewComponent],
+  imports: [FormsModule, NicknameReviewComponent, WakeRecordingsComponent],
   styles: [`
     .intro { font-size:0.82rem; color:var(--text-muted); margin:0 0 0.8rem; line-height:1.45; }
     .check { display:flex; align-items:flex-start; gap:0.55rem; font-size:0.9rem; color:var(--text); margin:0 0 0.55rem; cursor:pointer; }
@@ -267,6 +268,10 @@ const POLL_MS = 5_000;
           }
           @if (fwMessage()) { <p class="msg" [class.ok]="!fwFailed()" [class.err]="fwFailed()" role="status">{{ fwMessage() }}</p> }
         </section>
+      }
+
+      @if (fwOffered().length && canRestart()) {
+        <app-wake-recordings [speakers]="speakers()" />
       }
 
       @if (canRestart()) {

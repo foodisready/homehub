@@ -256,6 +256,13 @@ class Speech:
         self.lengths[url] = length
         return url
 
+    def chime(self, name: str, host: str, flac: bool = False) -> str:
+        """A chime alone (chimes.CHIMES), as the URL `host` plays it from: the beeps of a wake word recording."""
+        from .chimes import wav
+        path, file = self.server.new_file()
+        path.write_bytes(wav(name, rate=16000))
+        return self._served(path, file, host, flac)
+
     def __call__(self, text: str, host: str, lang: str = 'en', flac: bool = False, chime: str | None = None,
                  paced: bool = False) -> str:
         """chime: an announcement's (chimes.CHIMES), played before the words. Kept replies are the words alone.

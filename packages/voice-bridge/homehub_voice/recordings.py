@@ -157,10 +157,14 @@ class RecordingServer:
     speech, after the chime if one is named, as the URL `host` (a Sonos speaker) can play it from, and how many
     seconds it plays. GET /chime?name=: the chime alone as a WAV, to hear it in Settings. GET /false-wakes: how many
     false wakes are kept (false_wakes.py), with the newest listed; GET /false-wakes.zip: all of them; GET /false-wakes/clip?file=:
-    one, to hear it; POST /false-wakes/clear: delete them all; POST /false-wakes/delete?file=: delete one."""
+    one, to hear it; POST /false-wakes/clear: delete them all; POST /false-wakes/delete?file=: delete one.
+    The same for wake word recordings (wake_recordings.py) under /wake-recordings, plus POST /wake-recordings/start
+    {speaker, wake, who, count}: a speaker starts recording; POST /wake-recordings/stop: it stops after this one."""
 
     def __init__(self, port: int, key: str, hear: Callable[[bytes, str], str], host: str = '127.0.0.1',
-                 speak: Callable[..., str] | None = None, false_wakes=None) -> None:
+                 speak: Callable[..., str] | None = None, false_wakes=None, wake_recordings=None,
+                 start_recording: Callable[[str, str, object, object], dict] | None = None,
+                 recorders: Callable[[], list[str]] = lambda: []) -> None:
         # One recording at a time: each waits on the same models as the speakers, so a queue of them would
         # hold up spoken commands. Another arriving meanwhile is told HomeHub is busy.
         busy = threading.BoundedSemaphore(1)
@@ -178,6 +182,8 @@ class RecordingServer:
             def do_GET(self) -> None:  # noqa: N802
                 from .chimes import CHIMES, wav
                 url = urllib.parse.urlparse(self.path)
+                if url.path in ('/wake-recordings', '/wake-recordings.zip', '/wake-recordings/clip'):
+                    return self._wake_get(url)
                 if url.path not in ('/chime', '/false-wakes', '/false-wakes.zip', '/false-wakes/clip') or (url.path != '/chime' and false_wakes is None):
                     return self._send(404, {'error': 'Not found', 'code': 'NOT_FOUND'})
                 if not hmac.compare_digest(self.headers.get('X-Internal-Key', '').encode('utf-8', 'replace'), key_bytes):
@@ -207,8 +213,72 @@ class RecordingServer:
                 self.end_headers()
                 self.wfile.write(data)
 
+            def _authorised(self) -> bool:
+                if hmac.compare_digest(self.headers.get('X-Internal-Key', '').encode('utf-8', 'replace'), key_bytes):
+                    return True
+                self._send(401, {'error': 'Wrong key', 'code': 'UNAUTHORIZED'})
+                return False
+
+            def _bytes(self, data: bytes, kind: str) -> None:
+                self.send_response(200)
+                self.send_header('Content-Type', kind)
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _wake_get(self, url) -> None:
+                if wake_recordings is None:
+                    return self._send(404, {'error': 'Not found', 'code': 'NOT_FOUND'})
+                if not self._authorised():
+                    return
+                if url.path == '/wake-recordings':
+                    return self._send(200, {**wake_recordings.summary(), 'speakers': recorders()})
+                if url.path == '/wake-recordings.zip':
+                    return self._bytes(wake_recordings.zip(), 'application/zip')
+                data = wake_recordings.read((urllib.parse.parse_qs(url.query).get('file') or [''])[0])
+                if data is None:
+                    return self._send(404, {'error': 'No such clip', 'code': 'NOT_FOUND'})
+                return self._bytes(data, 'audio/wav')
+
+            def _wake_post(self, url) -> None:
+                if wake_recordings is None or start_recording is None:
+                    return self._send(404, {'error': 'Not found', 'code': 'NOT_FOUND'})
+                if not self._authorised():
+                    return
+                if url.path == '/wake-recordings/start':
+                    try:
+                        size = int(self.headers.get('Content-Length', ''))
+                        body = json.loads(self.rfile.read(size)) if 0 < size <= 4096 else None
+                    except (ValueError, json.JSONDecodeError):
+                        body = None
+                    if not isinstance(body, dict):
+                        return self._send(400, {'error': 'Send {speaker, wake, who, count}', 'code': 'VALIDATION_ERROR'})
+                    speaker = body.get('speaker') if isinstance(body.get('speaker'), str) else ''
+                    try:
+                        session = start_recording(speaker, body.get('wake'), body.get('who'), body.get('count'))
+                    except ValueError as e:
+                        return self._send(409, {'error': str(e), 'code': 'CANT_RECORD'})
+                    except Exception:
+                        log.exception('a wake word recording couldn\'t start')
+                        return self._send(500, {'error': 'It couldn’t start. Try again.', 'code': 'FAILED'})
+                    if session.get('state') == 'failed':
+                        return self._send(409, {'error': session.get('message') or 'It couldn’t start.', 'code': 'CANT_RECORD', 'session': session})
+                    return self._send(200, {'session': session})
+                if url.path == '/wake-recordings/stop':
+                    return self._send(200, {'stopping': wake_recordings.stop()})
+                if url.path == '/wake-recordings/clear':
+                    n = wake_recordings.clear()
+                    log.info('wake word recordings deleted from Settings: %d', n)
+                    return self._send(200, {'deleted': n})
+                file = (urllib.parse.parse_qs(url.query).get('file') or [''])[0]
+                if not wake_recordings.delete(file):
+                    return self._send(404, {'error': 'No such clip', 'code': 'NOT_FOUND'})
+                return self._send(200, {'deleted': 1})
+
             def do_POST(self) -> None:  # noqa: N802
                 url = urllib.parse.urlparse(self.path)
+                if url.path in ('/wake-recordings/start', '/wake-recordings/stop', '/wake-recordings/clear', '/wake-recordings/delete'):
+                    return self._wake_post(url)
                 if (url.path not in ('/recording', '/speech', '/false-wakes/clear', '/false-wakes/delete') or (url.path == '/speech' and speak is None)
                         or (url.path.startswith('/false-wakes/') and false_wakes is None)):
                     return self._send(404, {'error': 'Not found', 'code': 'NOT_FOUND'})

@@ -182,6 +182,117 @@ nlpRouter.delete('/voice/false-wakes', requireAdmin, async (req: Request, res: R
   }
 });
 
+// ── Wake word recordings: someone saying a wake word, recorded by a speaker itself, to retrain it ──
+// The voice bridge does the recording and keeps the clips (wake_recordings.py); these pass Settings through.
+const RECORDING_DOWN = { error: 'Voice control isn’t running, so the speakers can’t record.', code: 'BRIDGE_DOWN' };
+const RECORDING_OLD = { error: 'The voice bridge is too old to record wake words: update HomeHub.', code: 'BRIDGE_FAILED' };
+const clipFile = (q: unknown) => (typeof q === 'string' && q && q.length <= 200 ? q : null);
+
+/** Passes the bridge's JSON answer on: as it is when it worked or says why it can't (409); a bridge without
+ *  these (404) or failing is "too old". */
+async function relayJson(res: Response, r: globalThis.Response): Promise<Response> {
+  const body = await r.json().catch(() => null) as Record<string, unknown> | null;
+  if (body && (r.ok || r.status === 409)) return res.status(r.status).json(body);
+  return res.status(502).json(RECORDING_OLD);
+}
+
+// GET /api/nlp/voice/wake-recordings — { count, wakeWords: { 老友記: { Mum: 20 } }, counts, session, recent, speakers }.
+nlpRouter.get('/voice/wake-recordings', requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    return await relayJson(res, await fetch(`${bridgeBase()}/wake-recordings`, { headers: bridgeKey(), signal: AbortSignal.timeout(10_000) }));
+  } catch {
+    return res.status(503).json(RECORDING_DOWN);
+  }
+});
+
+// POST /api/nlp/voice/wake-recordings/start { speaker?, wake, who?, count } — the speaker beeps and starts recording.
+nlpRouter.post('/voice/wake-recordings/start', requireAdmin, async (req: Request, res: Response) => {
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const body = {
+    speaker: typeof b.speaker === 'string' ? b.speaker.slice(0, 100) : '',
+    wake: typeof b.wake === 'string' ? b.wake.slice(0, 40) : '',
+    who: typeof b.who === 'string' ? b.who.slice(0, 60) : '',
+    count: typeof b.count === 'number' ? b.count : 50,
+  };
+  if (!body.wake.trim()) return res.status(400).json({ error: 'Choose the wake word to record.', code: 'VALIDATION_ERROR' });
+  try {
+    const r = await fetch(`${bridgeBase()}/wake-recordings/start`, {
+      method: 'POST', headers: { ...bridgeKey(), 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(80_000),
+    });
+    if (r.ok) logger.info({ wake: body.wake, speaker: body.speaker, count: body.count, by: req.user?.name }, 'Wake word recording started');
+    return await relayJson(res, r);
+  } catch {
+    return res.status(503).json(RECORDING_DOWN);
+  }
+});
+
+// POST /api/nlp/voice/wake-recordings/stop — stops after the clip it's listening for.
+nlpRouter.post('/voice/wake-recordings/stop', requireAdmin, async (_req: Request, res: Response) => {
+  try {
+    return await relayJson(res, await fetch(`${bridgeBase()}/wake-recordings/stop`, { method: 'POST', headers: bridgeKey(), signal: AbortSignal.timeout(10_000) }));
+  } catch {
+    return res.status(503).json(RECORDING_DOWN);
+  }
+});
+
+// GET /api/nlp/voice/wake-recordings.zip — every clip, a folder per wake word, for the training notebook.
+nlpRouter.get('/voice/wake-recordings.zip', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const r = await fetch(`${bridgeBase()}/wake-recordings.zip`, { headers: bridgeKey(), signal: AbortSignal.timeout(60_000) });
+    if (!r.ok) return res.status(502).json(RECORDING_OLD);
+    logger.info({ by: req.user?.name }, 'Wake word recordings downloaded');
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="wake-recordings-${new Date().toISOString().slice(0, 10)}.zip"`);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(Buffer.from(await r.arrayBuffer()));
+  } catch {
+    return res.status(503).json(RECORDING_DOWN);
+  }
+});
+
+// GET /api/nlp/voice/wake-recordings/clip?file= — one clip as audio/wav, to hear it in Settings.
+nlpRouter.get('/voice/wake-recordings/clip', requireAdmin, async (req: Request, res: Response) => {
+  const file = clipFile(req.query.file);
+  if (!file) return res.status(400).json({ error: 'file: as listed', code: 'VALIDATION_ERROR' });
+  try {
+    const r = await fetch(`${bridgeBase()}/wake-recordings/clip?file=${encodeURIComponent(file)}`, { headers: bridgeKey(), signal: AbortSignal.timeout(10_000) });
+    if (r.status === 404) return res.status(404).json({ error: 'That clip is gone.', code: 'NOT_FOUND' });
+    if (!r.ok) return res.status(502).json(RECORDING_OLD);
+    res.setHeader('Content-Type', 'audio/wav');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(Buffer.from(await r.arrayBuffer()));
+  } catch {
+    return res.status(503).json(RECORDING_DOWN);
+  }
+});
+
+// DELETE /api/nlp/voice/wake-recordings/clip?file= — deletes one, such as one cut off or talked over.
+nlpRouter.delete('/voice/wake-recordings/clip', requireAdmin, async (req: Request, res: Response) => {
+  const file = clipFile(req.query.file);
+  if (!file) return res.status(400).json({ error: 'file: as listed', code: 'VALIDATION_ERROR' });
+  try {
+    const r = await fetch(`${bridgeBase()}/wake-recordings/delete?file=${encodeURIComponent(file)}`, { method: 'POST', headers: bridgeKey(), signal: AbortSignal.timeout(10_000) });
+    if (r.status === 404) return res.status(404).json({ error: 'That clip is gone.', code: 'NOT_FOUND' });
+    if (!r.ok) return res.status(502).json(RECORDING_OLD);
+    return res.json({ deleted: 1 });
+  } catch {
+    return res.status(503).json(RECORDING_DOWN);
+  }
+});
+
+// DELETE /api/nlp/voice/wake-recordings — deletes every clip.
+nlpRouter.delete('/voice/wake-recordings', requireAdmin, async (req: Request, res: Response) => {
+  try {
+    const r = await fetch(`${bridgeBase()}/wake-recordings/clear`, { method: 'POST', headers: bridgeKey(), signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) return res.status(502).json(RECORDING_OLD);
+    const body = await r.json() as { deleted?: number };
+    logger.info({ deleted: body.deleted, by: req.user?.name }, 'Wake word recordings deleted');
+    return res.json(body);
+  } catch {
+    return res.status(503).json(RECORDING_DOWN);
+  }
+});
+
 // GET /api/nlp/voice/chime/:name — the chime alone as a WAV, made by the voice bridge, to hear it in Settings.
 nlpRouter.get('/voice/chime/:name', requireAdmin, async (req: Request, res: Response) => {
   const name = String(req.params.name);

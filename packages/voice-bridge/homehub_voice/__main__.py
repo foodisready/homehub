@@ -16,6 +16,7 @@ from . import __version__, config as cfg, messages
 from .homehub import HomeHub, HomeHubError
 from .pipeline import answer
 from .false_wakes import FalseWakes
+from .wake_recordings import WakeRecordings
 from .recordings import RecordingServer, hearer
 from .replies import ReplyCache, ReplyServer, speak_with
 from .speakers import OneAnswers, SpeakerLink, Speakers
@@ -32,6 +33,8 @@ REPORT_EVERY_S = 60
 # Between check-ins, how often to look whether the voice settings changed, so a newly ticked
 # language starts loading within seconds of Save rather than a minute.
 CONFIG_CHECK_S = 10
+# Longest a wake word recording session takes to start: the speaker beeps, then listens.
+ANNOUNCE_START_S = 70
 # While starting, how often to say what it's doing, so the download's progress moves on screen.
 STARTING_REPORT_S = 5
 # Loggers that report every web request of a model download.
@@ -102,11 +105,27 @@ async def run_voice(conf: cfg.Config, homehub: HomeHub, stop: asyncio.Event) -> 
     # its Sonos speakers (a page). Never stops the speakers.
     # Wakes that came to nothing, kept for retraining the wake words while Settings says so (off at first).
     false_wakes = FalseWakes(conf.false_wakes_dir or 'false-wakes')
+    # Someone saying a wake word, recorded through a speaker when Settings asks (wake_recordings.py).
+    wake_recordings = WakeRecordings(conf.wake_recordings_dir or 'wake-recordings')
+
+    def start_recording(speaker: str, wake: str, who: object, want: object) -> dict:
+        """From the recording server's thread: starts a session on the speaker, and says how it went."""
+        if not speaker:
+            able = speakers.recorders()
+            if len(able) != 1:
+                raise ValueError('Choose the speaker to record with.' if able else 'No speaker can record: is one connected?')
+            speaker = able[0]
+        session = wake_recordings.begin(speaker, wake, who, want)
+        asyncio.run_coroutine_threadsafe(speakers.record(session), loop).result(ANNOUNCE_START_S)
+        return session.view()
+
     recordings = None
     if conf.recording_port:
         try:
             recordings = RecordingServer(conf.recording_port, conf.internal_key,
-                                         hearer(listener, ears, vi_ears, homehub), speak=speak, false_wakes=false_wakes)
+                                         hearer(listener, ears, vi_ears, homehub), speak=speak, false_wakes=false_wakes,
+                                         wake_recordings=wake_recordings, start_recording=start_recording,
+                                         recorders=lambda: speakers.recorders())
         except OSError as e:
             log.warning('Siri recordings can\'t be heard: port %d: %s', conf.recording_port, e.strerror)
     log.info('HomeHub at %s knows %d device and scene names', conf.homehub_url, len(homehub.refresh_names()))
@@ -120,7 +139,7 @@ async def run_voice(conf: cfg.Config, homehub: HomeHub, stop: asyncio.Event) -> 
             s, lambda audio, spoke, asked=None, prefer=None, wake='': answer(audio, spoke, listener, homehub, ears, asked, vi_ears, prefer,
                                                                           made[0].name if made else s.label, wake),
             speak, listed, on_change=lambda: speakers.changed.set(), one_answers=one_answers, languages=languages,
-            false_wakes=false_wakes,
+            false_wakes=false_wakes, wake_recordings=wake_recordings,
         ))
         return made[0]
 

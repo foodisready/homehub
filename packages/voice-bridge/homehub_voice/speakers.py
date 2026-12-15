@@ -57,10 +57,16 @@ class Run:
     # Listening for the answer to its own question, or a second try: no wake word was said, though the
     # Voice PE names the last one.
     answering: bool = False
+    # Part of a wake word recording session (wake_recordings.py): kept, never answered.
+    recording: bool = False
+    # The speaker's second channel, the one its wake word engine listens to, while recording.
+    wake_audio: bytearray = field(default_factory=bytearray)
 
     @property
     def tag(self) -> str:
         """For the log: the wake word, or that it's listening again without one."""
+        if self.recording:
+            return 'recording'
         return 'listening again' if self.answering else (self.wake or 'no wake word')
 
     def volume(self) -> float:
@@ -277,6 +283,7 @@ class SpeakerLink:
         one_answers: OneAnswers | None = None,
         languages: list[str] | None = None,
         false_wakes=None,
+        wake_recordings=None,
     ) -> None:
         self.speaker = speaker
         self.languages = languages  # the ones that are on, so a wake word's language is one of them
@@ -287,6 +294,9 @@ class SpeakerLink:
         self.name = speaker.label
         # Where a wake that came to nothing is kept for retraining the wake word, when that's on (false_wakes.py).
         self.false_wakes = false_wakes
+        # Recording someone saying a wake word through this speaker, when Settings starts it (wake_recordings.py).
+        self.wake_recordings = wake_recordings
+        self.recording = None   # the Session, while this speaker records
         self.run: Run | None = None
         self.count = 0
         self.task: asyncio.Task | None = None
@@ -407,6 +417,9 @@ class SpeakerLink:
             self.player_busy = None
             self._loud, self._quiet_volume = 0, None
             self._set_connected(False)
+            if self.recording is not None:
+                self.recording.finish('failed', 'The speaker disconnected. Start again once it’s back.')
+                self.recording = None
             if self.run:
                 self.run.ended.set()
             await c.disconnect()
@@ -553,6 +566,84 @@ class SpeakerLink:
         except Exception as e:  # noqa: BLE001 — never in the way of answering
             log.warning('%s #%d: the false wake couldn\'t be kept: %s', self.who, run.n, e)
 
+    async def record(self, session) -> bool:
+        """Starts a wake word recording session (wake_recordings.py): a beep, then the speaker listens with no
+        wake word. Each clip is kept by _recorded, which beeps for the next. False if it can't start."""
+        c = self.client
+        if not c or not self.connected:
+            session.finish('failed', f'{self.name} isn’t connected.')
+            return False
+        if not self.can_announce or not self.can_start:
+            session.finish('failed', f'{self.name} can’t listen without its wake word: update the speaker’s app.')
+            return False
+        if self.run is not None:
+            session.finish('failed', f'{self.name} is busy with a command. Try again in a moment.')
+            return False
+        self.recording = session
+        loop = asyncio.get_running_loop()
+        try:
+            url = await loop.run_in_executor(None, self._chime('beep'))
+            done = await c.send_voice_assistant_announcement_await_response(url, ANNOUNCE_TIMEOUT_S, '', start_conversation=True)
+        except Exception as e:  # noqa: BLE001 — Settings says why
+            log.warning('%s could not start recording: %s', self.who, e)
+            self.recording = None
+            session.finish('failed', f'{self.name} didn’t start listening. Try again.')
+            return False
+        if getattr(done, 'success', True) is False:
+            self.recording = None
+            session.finish('failed', f'{self.name} didn’t start listening. Try again.')
+            return False
+        return True
+
+    def _chime(self, name: str) -> Callable[[], str]:
+        """A chime alone, as a URL this speaker plays."""
+        return functools.partial(self.speak.chime, name, self.speaker.host, **({'flac': True} if self.flac else {}))
+
+    async def _recorded(self, c: api.APIClient, run: Run, t_end: float, event) -> None:
+        """One listen of a recording session: kept if someone spoke, then a beep and the next, or a last chime."""
+        from .wake_recordings import trim
+        s = self.recording
+        event(E.VOICE_ASSISTANT_STT_VAD_END)
+        try:
+            if s is None or not s.active:
+                return
+            heard = run.listen.spoke and not near_silence(run.listen.voiced, run.listen.peak)
+            if heard:
+                s.silent = 0
+                channel = 'wake' if run.wake_audio else 'command'
+                pcm = trim(bytes(run.wake_audio or run.listen.audio), run.listen.speech_at)
+                if self.wake_recordings is not None and self.wake_recordings.keep(s, pcm, channel):
+                    s.count += 1
+                log.info('%s #%d recorded %r %d of %d (%.1fs, from the %s channel)', self.who, run.n, s.wake, s.count, s.want,
+                         len(pcm) / BYTES_PER_SECOND, channel)
+            else:
+                s.silent += 1
+                log.info('%s #%d heard nobody to record (%d in a row)', self.who, run.n, s.silent)
+            more = s.more()
+            if not more:
+                s.finish()
+                self.recording = None
+                log.info('%s: recording %r %s, %d kept', self.who, s.wake, s.state, s.count)
+            event(E.VOICE_ASSISTANT_STT_END, {'text': ' '})
+            event(E.VOICE_ASSISTANT_INTENT_START)
+            event(E.VOICE_ASSISTANT_INTENT_END, {'conversation_id': run.conversation, 'continue_conversation': '1' if more else '0'})
+            event(E.VOICE_ASSISTANT_TTS_START, {'text': ' '})
+            url = await asyncio.get_running_loop().run_in_executor(None, self._chime('beep' if more else 'rising'))
+            event(E.VOICE_ASSISTANT_TTS_END, {'url': url})
+        except Exception as e:  # noqa: BLE001 — the speaker must always hear the run end
+            log.exception('%s #%d: recording failed', self.who, run.n)
+            if s is not None:
+                s.finish('failed', 'Something went wrong. Try again.')
+            self.recording = None
+            event(E.VOICE_ASSISTANT_ERROR, {'code': 'bridge-error', 'message': str(e)[:200]})
+        finally:
+            settle = MIC_STOP_S - (time.monotonic() - t_end)
+            if settle > 0:
+                await asyncio.sleep(settle)
+            event(E.VOICE_ASSISTANT_RUN_END)
+            if self.run is run:
+                self.run = None
+
     def _louder(self, c: api.APIClient) -> bool:
         """Turns the speaker up to the volume chosen for reminders and pages, if that's louder than it is.
         True when it's turned up (or already was, for another announcement): _back_to then puts it back."""
@@ -660,6 +751,9 @@ class SpeakerLink:
                     event(E.VOICE_ASSISTANT_RUN_END)
                 return
             t_end = time.monotonic()
+            if run.recording:
+                await self._recorded(c, run, t_end, event)
+                return
             if run.echo:
                 event(E.VOICE_ASSISTANT_STT_VAD_END)
                 log.info('%s #%d (%s) woke during or just after a reply in another language, most likely hearing it, so it stays quiet',
@@ -823,6 +917,19 @@ class SpeakerLink:
             now = time.monotonic()
             answering = bool((self.asked and now - self.asked[1] <= FOLLOW_UP_S) or (self.again and now - self.again[0] <= FOLLOW_UP_S))
             run.answering = answering
+            if self.recording is not None and self.recording.active:
+                run.recording = True
+                run.answering = False
+                self.recording.state = 'listening'
+                # Given time to start: they hear the beep, then speak.
+                run.listen.for_answer()
+                log.info('%s #%d listens for %r to record (%d of %d)', self.who, run.n, self.recording.wake,
+                         self.recording.count + 1, self.recording.want)
+                event(E.VOICE_ASSISTANT_RUN_START, {'conversation_id': run.conversation})
+                event(E.VOICE_ASSISTANT_STT_START)
+                event(E.VOICE_ASSISTANT_STT_VAD_START)
+                asyncio.create_task(process(run))
+                return 0
             # Every wake, as it starts: a run that never gets further still shows it reached the bridge. Listening
             # again isn't logged as "woke", so counting the wake word's triggers counts only real ones (2026-12-05).
             if answering:
@@ -849,10 +956,13 @@ class SpeakerLink:
                     run.dropped = True
                 run.ended.set()
 
-        async def on_audio(data: bytes, *_rest) -> None:
+        async def on_audio(data: bytes, data2: bytes | None = None, *_rest) -> None:
             run = self.run
-            if run and not run.ended.is_set() and run.listen.add(data):
-                run.ended.set()
+            if run and not run.ended.is_set():
+                if run.recording and data2:
+                    run.wake_audio.extend(data2)
+                if run.listen.add(data):
+                    run.ended.set()
 
         c.subscribe_voice_assistant(handle_start=on_start, handle_stop=on_stop, handle_audio=on_audio)
 
@@ -944,6 +1054,18 @@ class Speakers:
         done = await asyncio.gather(*(l.announce(text, lang, ask, **extra) if ask is not None else l.announce(text, lang, **extra) for l in able))
         said = [l.name for l, ok in zip(able, done) if ok]
         return said, '' if said else 'the speaker didn’t say it'
+
+    def recorders(self) -> list[str]:
+        """The speakers that can record a wake word: connected, and able to listen without one."""
+        return [l.name for l in list(self.links.values()) if l.usable and l.connected and l.can_announce and l.can_start]
+
+    async def record(self, session) -> bool:
+        """Starts a wake word recording session on the speaker it names."""
+        link = next((l for l in self.links.values() if l.usable and l.name == session.speaker), None)
+        if link is None:
+            session.finish('failed', f'No speaker called {session.speaker}.')
+            return False
+        return await link.record(session)
 
     def add(self, speaker: Speaker, listed: bool) -> None:
         key = f'{resolve(speaker.host)}:{speaker.port}'

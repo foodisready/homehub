@@ -49,6 +49,7 @@ class Config:
     reply_cache_dir: Path | None = None
     # Wakes that came to nothing, kept for retraining the wake words while HomeHub's Settings says so.
     false_wakes_dir: Path | None = None
+    wake_recordings_dir: Path | None = None
     # Look for speakers on the network as well as any listed in SPEAKERS.
     discover: bool = True
 
@@ -121,6 +122,7 @@ def load(env: dict[str, str] | None = None) -> Config:
         recording_port=int(recording_port),
         reply_cache_dir=data / 'reply-cache',
         false_wakes_dir=data / 'false-wakes',
+        wake_recordings_dir=data / 'wake-recordings',
         discover=_flag(env.get('DISCOVER'), True),
         cantonese='yue' in extra,
         managed=managed,
