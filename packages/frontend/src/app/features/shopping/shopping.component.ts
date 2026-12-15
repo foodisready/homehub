@@ -114,6 +114,7 @@ const TAB_KEY = 'homehub.shopping.tab';
     .total { text-align: center; margin: 0.6rem 0 1rem; }
     .total strong { display: block; font-size: 2.3rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
     .total span { color: var(--text-muted); font-size: 0.88rem; }
+    .total .eat { display: block; margin-top: 0.3rem; color: var(--text); font-size: 0.95rem; }
     .pace { text-align: center; margin: -0.4rem 0 1rem; font-size: 0.92rem; }
     .chart { display: flex; align-items: flex-end; gap: 0.3rem; height: 6.5rem; padding: 0 0.2rem; margin-bottom: 0.3rem; }
     .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 0.25rem; background: none; border: none; padding: 0; min-width: 0; }
@@ -239,7 +240,11 @@ const TAB_KEY = 'homehub.shopping.tab';
       @if (tab() === 'spending') {
         @if (spending(); as s) {
           @let shops = groceryTrips(s);
-          <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ shops }} trip{{ shops === 1 ? '' : 's' }}{{ s.dining?.trips ? ', groceries' : '' }}</span></div>
+          <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ shops }} trip{{ shops === 1 ? '' : 's' }}{{ s.dining?.trips ? ', groceries' : '' }}</span>
+            @if (s.dining?.trips) {
+              <span class="eat">🍽 {{ money(s.dining!.cents) }} eating out, {{ s.dining!.trips }} meal{{ s.dining!.trips === 1 ? '' : 's' }} · {{ money(s.totalCents + s.dining!.cents) }} in all</span>
+            }
+          </div>
           @if (s.pace) { <p class="pace">{{ paceText(s.pace) }}</p> }
           @if (s.months.length > 1) {
             <div class="chart" role="img" [attr.aria-label]="chartLabel(s)">
