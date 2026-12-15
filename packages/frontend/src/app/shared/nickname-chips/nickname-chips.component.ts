@@ -41,10 +41,12 @@ const key = (s: string) => s.normalize('NFC').toLowerCase().replace(/[\s-]+/g, '
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="nick">
-      <div class="label-row">
-        <span class="label">Nicknames</span>
-        <span class="hint">For Chat and voice</span>
-      </div>
+      @if (heading()) {
+        <div class="label-row">
+          <span class="label">Nicknames</span>
+          <span class="hint">For Chat and voice</span>
+        </div>
+      }
 
       @if (nicknames().length) {
         <ul class="tags" aria-label="Nicknames">
@@ -200,6 +202,8 @@ export class NicknameChipsComponent {
   nicknames = model<string[]>([]);
   /** HomeHub's suggestions for this device. Ones already added are hidden. */
   suggestions = input<NicknameSuggestion[]>([]);
+  /** Its own "Nicknames" heading; off where the page already has one. */
+  heading = input(true);
   /** The other devices, to show which nicknames are shared. */
   others = input<Array<{ alias: string; nicknames: string[] }>>([]);
 

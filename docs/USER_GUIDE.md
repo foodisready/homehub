@@ -1096,7 +1096,7 @@ The answer, on the Scenes page, the wall display, in Chat or by voice, ends with
 The same words can do something different for each person. When Brenden says "good night", it can turn off only his lamps, while yours turns off the bedroom lamps, plays sleep music and arms the alarm.
 
 1. Make a scene for that person, such as **Brenden good night**, with their devices.
-2. In **Settings → People** (administrators only), under that person, select **+ Their own scene**. Choose **When they say Good night, run Brenden good night**. It's saved straight away.
+2. In **Settings → People** (administrators only), tap that person, and under **Their own scenes** select **+ Add one**. Choose **Asks for** Good night and **Runs instead** Brenden good night. It's saved straight away.
 
 This works when HomeHub knows who's asking: through **Siri on their own iPhone or iPad** (their own Siri key, see [Siri on iPhone and iPad](#siri-on-iphone-and-ipad)), or in **Chat** signed in as themselves. A voice speaker can't tell voices apart, so it runs the house's Good night, and so does anyone without their own. Tapping a scene runs the scene you tapped. The answer names the scene that ran, such as "Ran Brenden good night", and their scene keeps its own settings: it arms the alarm only if it's set to.
 
@@ -1209,7 +1209,7 @@ A restore never changes the accounts already on this HomeHub, so you can still s
 - Accounts that are only in the backup are added, with their passwords and notification choices from the backup.
 - Your home's location and time zone stay as they are. If they aren't set here yet, they come from the backup.
 
-Undoing a restore doesn't remove accounts it added. Remove those under **Settings → Users**.
+Undoing a restore doesn't remove accounts it added. Remove those under **Settings → People**.
 
 A restore also removes energy history for devices that aren't in the backup.
 
@@ -1372,7 +1372,7 @@ The easiest way to add people is an invite. In **Settings → People**, select *
 - Invited people get family logins, never administrator ones.
 - Open HomeHub at its network address, such as `http://homehub.local:4200`, before showing the code. A code made on `localhost` points phones at an address they can't reach, and HomeHub warns you.
 
-You can also add someone by typing a name and password under **Settings → People**. **Change password** on your own name lets your browser's password manager update your saved HomeHub password. On anyone else's it doesn't, so your saved password stays yours. Other secrets HomeHub asks for, such as the alarm PIN, a device's or service's password and the backup passphrase, are never offered to the password manager as your HomeHub password.
+**Settings → People** lists everyone who can sign in. Tap a person to open what can be changed for them alone: their password, where they can use HomeHub, their nicknames, their own scenes, and **Remove**. Each part names whose it is, such as **New password for Ethan**. **+ Add a person** adds someone by typing a name and password. **Change my password** on your own name lets your browser's password manager update your saved HomeHub password. On anyone else's it doesn't, so your saved password stays yours. Other secrets HomeHub asks for, such as the alarm PIN, a device's or service's password and the backup passphrase, are never offered to the password manager as your HomeHub password.
 
 Everyone can switch devices and set timers. Only administrators can add, edit or remove devices, or change settings.
 
@@ -1382,7 +1382,7 @@ Everyone can switch devices and set timers. Only administrators can add, edit or
 
 **Settings → People** shows under each name when they last used HomeHub and from where, such as "Used 5 min ago · on home Wi-Fi" or "Used yesterday · through Tailscale". "Through Tailscale" means away from home, or a phone with Tailscale on at home that opened HomeHub's Tailscale address (`https://….ts.net`); HomeHub can't tell those two apart. People who used HomeHub before v0.3.54 show "Not used since HomeHub started noting it" until they next open it.
 
-Tick **Home Wi-Fi only** under a family member to keep their HomeHub at home. Away from home they can't sign in, use the app, get live updates or use Siri, and the sign-in page tells them it works only on the home Wi-Fi. At home they open HomeHub at its home address, such as `http://192.168.86.88:4200`, not the Tailscale one, which counts as away. Administrators can't be limited, so no one can lock HomeHub's admins out. Who can reach HomeHub from outside at all is set in Tailscale: only phones on your Tailscale network, or ones you shared it with, can ([Remote Access](./REMOTE_ACCESS.md)).
+Tick **Home Wi-Fi only** for a family member (tap their name in **Settings → People**) to keep their HomeHub at home. Away from home they can't sign in, use the app, get live updates or use Siri, and the sign-in page tells them it works only on the home Wi-Fi. At home they open HomeHub at its home address, such as `http://192.168.86.88:4200`, not the Tailscale one, which counts as away. Administrators can't be limited, so no one can lock HomeHub's admins out. Who can reach HomeHub from outside at all is set in Tailscale: only phones on your Tailscale network, or ones you shared it with, can ([Remote Access](./REMOTE_ACCESS.md)).
 
 Settings shows one section at a time. Select a section's name to open it, and the one that was open closes. Select it again to close it. Devices starts open, and each browser remembers the section open last.
 

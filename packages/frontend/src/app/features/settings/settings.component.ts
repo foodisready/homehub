@@ -33,7 +33,7 @@ import { SettingsTilesComponent, type SettingsTile } from './settings-tiles.comp
 import { AutomationsService } from '../../core/services/automations.service';
 import { SecretInputDirective } from '../../shared/secret-input/secret-input.directive';
 import { NicknameChipsComponent, type NicknameSuggestion } from '../../shared/nickname-chips/nickname-chips.component';
-import { PersonalScenesComponent, type PersonalScene } from './personal-scenes.component';
+import { PeopleComponent, type UserRow } from './people.component';
 import { ThermostatRangesComponent } from '../../shared/thermostat/thermostat-ranges.component';
 import { DeviceLockComponent } from '../../shared/lock/device-lock.component';
 import { SpotifyConnectComponent } from '../../shared/spotify/spotify-connect.component';
@@ -71,27 +71,6 @@ interface SettingsSummary {
 
 const LANGUAGE_NAME: Record<string, string> = { en: 'English', yue: 'Cantonese', zh: 'Mandarin', vi: 'Vietnamese' };
 const LANG_ORDER = ['en', 'yue', 'zh', 'vi'];
-
-interface UserRow {
-  id:   number;
-  name: string;
-  role: 'admin' | 'member';
-  /** Refused anywhere but on the home network. */
-  home_only?: boolean;
-  last_seen_at?: string | null;
-  last_seen_where?: 'home' | 'tailscale' | 'internet' | 'local' | null;
-  /** What the family calls them (卓羲, Grandma), for the intercom. */
-  nicknames?: string[];
-  /** Their own versions of house scenes, used through their Siri or Chat. */
-  personal_scenes?: PersonalScene[];
-}
-
-const SEEN_WHERE: Record<string, string> = {
-  home: 'on home Wi-Fi',
-  tailscale: 'through Tailscale',
-  internet: 'from the internet',
-  local: 'at home',
-};
 
 interface DiscoveredDevice {
   ip:           string;
@@ -131,7 +110,7 @@ const DRIVER_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CloseXComponent, SecretInputDirective, NicknameChipsComponent, PersonalScenesComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, MessagesEditorComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
+  imports: [CloseXComponent, SecretInputDirective, NicknameChipsComponent, PeopleComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, MessagesEditorComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
   styles: [`
     .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; }
     .settings-head { margin-bottom: 1.1rem; }
@@ -906,7 +885,7 @@ const DRIVER_LABEL: Record<string, string> = {
       @if (isAdmin()) {
         <div class="section">
           <button type="button" id="section-users" class="section-title section-toggle" (click)="toggleSection('users')" [attr.aria-expanded]="isSectionOpen('users')">
-            <span class="chev">{{ isSectionOpen('users') ? '▾' : '▸' }}</span> Users
+            <span class="chev">{{ isSectionOpen('users') ? '▾' : '▸' }}</span> People
           </button>
           @if (isSectionOpen('users')) {
             <div class="card" style="margin-bottom:0.75rem">
@@ -914,64 +893,7 @@ const DRIVER_LABEL: Record<string, string> = {
               <p style="font-size:0.82rem;color:var(--text-muted);margin-bottom:0.75rem">They scan a code and choose their own name and password.</p>
               <app-invite-qr />
             </div>
-            <div class="card">
-              @for (u of users(); track u.id) {
-                <div class="row-item">
-                  @if (editingUserId() === u.id) {
-                    <div style="flex:1;width:100%">
-                      <div class="edit-row single">
-                        @if (u.name === currentUser()) {
-                          <!-- Your own: a real password box, so the browser offers to update your saved HomeHub password. -->
-                          <input type="text" autocomplete="username" [value]="u.name" readonly hidden aria-hidden="true" />
-                          <input type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" [(ngModel)]="editPassword" placeholder="Your new password" aria-label="Your new password" />
-                        } @else {
-                          <!-- Someone else's: not a password box, so it never replaces your saved password. -->
-                          <input type="text" class="secret" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore [(ngModel)]="editPassword" placeholder="New password" />
-                        }
-                      </div>
-                      <div style="display:flex;gap:0.5rem;margin-top:0.4rem">
-                        <button class="btn-sm btn-primary" (click)="savePassword(u.id)">Save</button>
-                        <button class="btn-sm btn-ghost" (click)="cancelUserEdit()">Cancel</button>
-                        @if (userMsg()) { <span class="msg" [class.ok]="!userErr()" [class.err]="userErr()">{{ userMsg() }}</span> }
-                      </div>
-                    </div>
-                  } @else {
-                    <span class="row-label">{{ u.name }}</span>
-                    <span class="role-badge" [class.admin]="u.role === 'admin'">{{ u.role }}</span>
-                    <button class="btn-sm btn-ghost" (click)="startUserEdit(u.id)">Change password</button>
-                    @if (u.name !== currentUser()) {
-                      <button class="btn-sm btn-danger" (click)="deleteUser(u.id, u.name)">✕</button>
-                    }
-                    <div style="flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;margin-top:-0.35rem">
-                      <span class="row-meta">{{ seenText(u) }}</span>
-                      @if (u.role !== 'admin') {
-                        <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.8rem;cursor:pointer">
-                          <input type="checkbox" [checked]="!!u.home_only" [disabled]="homeOnlySaving() === u.id" (change)="setHomeOnly(u, $any($event.target))" />
-                          Home Wi-Fi only
-                        </label>
-                      }
-                    </div>
-                    <div style="flex-basis:100%;margin-top:0.35rem">
-                      <app-nickname-chips [nicknames]="u.nicknames ?? []" (nicknamesChange)="saveUserNicknames(u, $event)" />
-                      @if (nickMsg()?.id === u.id) { <p class="msg err" role="alert">{{ nickMsg()!.text }}</p> }
-                      @if (sceneNames().length > 1) {
-                        <app-personal-scenes [userId]="u.id" [name]="u.name" [scenes]="sceneNames()" [value]="u.personal_scenes"
-                                             (saved)="setPersonalScenes(u.id, $event)" />
-                      }
-                    </div>
-                  }
-                </div>
-              }
-
-              <div class="add-form" style="margin-top:0.75rem">
-                <input type="text"     [(ngModel)]="newUsername" placeholder="Username" autocomplete="off" />
-                <input type="text" class="secret" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore [(ngModel)]="newPassword" placeholder="Password" />
-                <button class="btn-sm btn-primary" style="grid-column:span 2" (click)="addUser()" [disabled]="!newUsername.trim() || !newPassword.trim()">Add user</button>
-              </div>
-              @if (addUserMsg()) { <p class="msg" [class.ok]="!addUserErr()" [class.err]="addUserErr()">{{ addUserMsg() }}</p> }
-              <p class="row-meta" style="margin-top:0.75rem"><b>Nicknames</b> are what the family calls each person, such as 卓羲 or Grandma: “叫卓羲落嚟食飯” or “tell Grandma dinner is ready” then pages them on the speakers and their phone.</p>
-              <p class="row-meta" style="margin-top:0.5rem">“Through Tailscale” is away from home, or a phone with Tailscale on at home using the Tailscale address. <b>Home Wi-Fi only</b> stops a family member using HomeHub anywhere else: signing in, the app and Siri. At home they use HomeHub’s home address{{ homeUrl() ? ', ' + homeUrl() : '' }}. Admins can always use it from anywhere.</p>
-            </div>
+            <app-people [users]="users()" [currentUser]="currentUser()" [sceneNames]="sceneNames()" (usersChange)="_users.set($event)" />
           }
         </div>
       }
@@ -1232,7 +1154,9 @@ const DRIVER_LABEL: Record<string, string> = {
 })
 export class SettingsComponent implements OnInit, OnDestroy {
   private readonly _devices = signal<Device[]>([]);
-  private readonly _users   = signal<UserRow[]>([]);
+  readonly _users   = signal<UserRow[]>([]);
+  /** Scene names, for each person's own scenes. */
+  readonly sceneNames = signal<{ id: number; name: string }[]>([]);
 
   readonly devices = this._devices.asReadonly();
   readonly users   = this._users.asReadonly();
@@ -1660,18 +1584,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
   private stopWatchingOnline?: () => void;
   protected kasaUsername = '';
   deviceErr = signal(false);
-
-  // User editing
-  editingUserId = signal<number | null>(null);
-  editPassword  = '';
-  userMsg = signal('');
-  userErr = signal(false);
-
-  // Add user
-  newUsername = '';
-  newPassword = '';
-  addUserMsg = signal('');
-  addUserErr = signal(false);
 
   // Manual add + probe
   newDeviceAlias      = '';
@@ -2379,104 +2291,6 @@ export class SettingsComponent implements OnInit, OnDestroy {
         setTimeout(() => this.probeMsg.set(''), 2000);
       },
       error: (err) => { this.probeMsg.set(err.error?.error ?? 'Failed to add device.'); this.probeErr.set(true); },
-    });
-  }
-
-  // ── User methods ────────────────────────────────────────────
-
-  startUserEdit(id: number): void {
-    this.editingUserId.set(id);
-    this.editPassword = '';
-    this.userMsg.set('');
-  }
-
-  cancelUserEdit(): void {
-    this.editingUserId.set(null);
-    this.userMsg.set('');
-  }
-
-  savePassword(id: number): void {
-    if (!this.editPassword.trim()) return;
-    this.http.patch(`/api/users/${id}/password`, { newPassword: this.editPassword }).subscribe({
-      next: () => {
-        this.userMsg.set('Password updated');
-        this.userErr.set(false);
-        setTimeout(() => this.cancelUserEdit(), 800);
-      },
-      error: (err) => { this.userMsg.set(err.error?.error ?? 'Failed'); this.userErr.set(true); },
-    });
-  }
-
-  /** "Used 5 min ago · on home Wi-Fi", or "Not used since this was added". */
-  seenText(u: UserRow): string {
-    if (!u.last_seen_at) return 'Not used since HomeHub started noting it';
-    const mins = Math.max(0, Math.round((Date.now() - Date.parse(u.last_seen_at)) / 60_000));
-    const when = mins < 2 ? 'just now' : mins < 60 ? `${mins} min ago` : mins < 48 * 60 ? `${Math.round(mins / 60)} h ago`
-      : new Date(u.last_seen_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-    const where = u.last_seen_where ? SEEN_WHERE[u.last_seen_where] ?? '' : '';
-    return `Used ${when}${where ? ` · ${where}` : ''}`;
-  }
-
-  readonly homeOnlySaving = signal<number | null>(null);
-  /** Why a person's nicknames weren't saved, under them. */
-  readonly nickMsg = signal<{ id: number; text: string } | null>(null);
-
-  /** Scene names, for each person's own scenes. */
-  readonly sceneNames = signal<{ id: number; name: string }[]>([]);
-  setPersonalScenes(id: number, personal_scenes: PersonalScene[]): void {
-    this._users.update((list) => list.map((x) => (x.id === id ? { ...x, personal_scenes } : x)));
-  }
-
-  saveUserNicknames(u: UserRow, nicknames: string[]): void {
-    const was = u.nicknames ?? [];
-    this.nickMsg.set(null);
-    this._users.update((list) => list.map((x) => (x.id === u.id ? { ...x, nicknames } : x)));
-    this.http.put<{ nicknames: string[] }>(`/api/users/${u.id}/nicknames`, { nicknames }).subscribe({
-      next: (r) => this._users.update((list) => list.map((x) => (x.id === u.id ? { ...x, nicknames: r.nicknames } : x))),
-      error: (e) => {
-        this._users.update((list) => list.map((x) => (x.id === u.id ? { ...x, nicknames: was } : x)));
-        this.nickMsg.set({ id: u.id, text: e?.error?.error ?? 'Couldn’t save the nicknames. Try again.' });
-      },
-    });
-  }
-
-  /** HomeHub's home address as this page knows it, when it's open on one (http://192.168…:4200). */
-  homeUrl(): string {
-    const h = location.hostname;
-    return /^(192\.168|10)\./.test(h) ? location.origin : '';
-  }
-
-  setHomeOnly(u: UserRow, box: HTMLInputElement): void {
-    const on = box.checked;
-    this.homeOnlySaving.set(u.id);
-    this.http.patch(`/api/users/${u.id}/home-only`, { homeOnly: on }).subscribe({
-      next: () => { this.homeOnlySaving.set(null); this._users.update((list) => list.map((x) => (x.id === u.id ? { ...x, home_only: on } : x))); },
-      error: (err) => {
-        this.homeOnlySaving.set(null);
-        box.checked = !on;   // as it was
-        alert(err.error?.error ?? 'Couldn’t change it.');
-      },
-    });
-  }
-
-  deleteUser(id: number, name: string): void {
-    if (!confirm(`Delete user "${name}"?`)) return;
-    this.http.delete(`/api/users/${id}`).subscribe({
-      next: () => this._users.update((list) => list.filter((u) => u.id !== id)),
-    });
-  }
-
-  addUser(): void {
-    this.http.post<UserRow>('/api/users', { name: this.newUsername, password: this.newPassword, role: 'member' }).subscribe({
-      next: (u) => {
-        this._users.update((list) => [...list, u]);
-        this.newUsername = '';
-        this.newPassword = '';
-        this.addUserMsg.set(`User "${u.name}" created`);
-        this.addUserErr.set(false);
-        setTimeout(() => this.addUserMsg.set(''), 2000);
-      },
-      error: (err) => { this.addUserMsg.set(err.error?.error ?? 'Failed'); this.addUserErr.set(true); },
     });
   }
 

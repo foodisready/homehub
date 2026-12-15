@@ -12,25 +12,36 @@ interface SceneName { id: number; name: string }
 @Component({
   selector: 'app-personal-scenes',
   standalone: true,
+  styles: [`
+    .scenes { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.55rem; }
+    .rule { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0.5rem; align-items: end;
+      padding: 0.6rem; border-radius: 12px; background: var(--bg); }
+    .rule label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; color: var(--text-muted); min-width: 0; }
+    .rule select { width: 100%; font-size: 0.86rem; }
+    .x { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: var(--text-muted); }
+    .more { align-self: flex-start; min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 600; font-size: 0.86rem; }
+    @media (max-width: 420px) { .rule { grid-template-columns: minmax(0, 1fr) auto; } .rule label:nth-of-type(2) { grid-column: 1; } .x { grid-row: 1 / span 2; grid-column: 2; align-self: center; } }
+  `],
   template: `
-    <div style="margin-top:0.5rem;font-size:0.82rem">
-      <div style="color:var(--text-muted);margin-bottom:0.25rem">Their own scenes, through their Siri or Chat</div>
+    <div class="scenes">
       @for (p of rows(); track $index) {
-        <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;margin-bottom:0.3rem">
-          <span>When they say</span>
-          <select style="width:auto;flex:1 1 8rem;font-size:0.82rem" [attr.aria-label]="'Scene ' + name + ' asks for'" (change)="change($index, 'sceneId', $any($event.target).value)">
-            <option value="" [selected]="!p.sceneId">Choose…</option>
-            @for (s of scenes; track s.id) { <option [value]="s.id" [selected]="s.id === p.sceneId">{{ s.name }}</option> }
-          </select>
-          <span>run</span>
-          <select style="width:auto;flex:1 1 8rem;font-size:0.82rem" [attr.aria-label]="'Scene to run for ' + name" (change)="change($index, 'runSceneId', $any($event.target).value)">
-            <option value="" [selected]="!p.runSceneId">Choose…</option>
-            @for (s of scenes; track s.id) { @if (s.id !== p.sceneId) { <option [value]="s.id" [selected]="s.id === p.runSceneId">{{ s.name }}</option> } }
-          </select>
-          <button type="button" class="btn-sm" [attr.aria-label]="'Remove'" (click)="remove($index)">✕</button>
+        <div class="rule">
+          <label>Asks for
+            <select [attr.aria-label]="'House scene ' + name + ' asks for'" (change)="change($index, 'sceneId', $any($event.target).value)">
+              <option value="" [selected]="!p.sceneId">Choose a scene…</option>
+              @for (s of scenes; track s.id) { <option [value]="s.id" [selected]="s.id === p.sceneId">{{ s.name }}</option> }
+            </select>
+          </label>
+          <label>Runs instead
+            <select [attr.aria-label]="'Scene to run for ' + name" (change)="change($index, 'runSceneId', $any($event.target).value)">
+              <option value="" [selected]="!p.runSceneId">Choose a scene…</option>
+              @for (s of scenes; track s.id) { @if (s.id !== p.sceneId) { <option [value]="s.id" [selected]="s.id === p.runSceneId">{{ s.name }}</option> } }
+            </select>
+          </label>
+          <button type="button" class="x" [attr.aria-label]="'Remove this one'" (click)="remove($index)">✕</button>
         </div>
       }
-      <button type="button" class="btn-sm" (click)="add()">+ Their own scene</button>
+      <button type="button" class="more" (click)="add()">+ Add one</button>
       @if (msg()) { <p class="msg" [class.err]="error()" role="status" style="margin:0.25rem 0 0">{{ msg() }}</p> }
     </div>
   `,
