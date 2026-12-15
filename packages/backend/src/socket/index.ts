@@ -62,6 +62,11 @@ export function emitShopping(): void {
   _io?.emit('shopping:changed');
 }
 
+/** A weigh-in arrived, or a profile or weigh-in changed: the Body page loads again (body/body.ts). */
+export function emitBody(): void {
+  _io?.emit('body:changed');
+}
+
 type StateListener =(deviceId: number, change: { state?: boolean; online?: boolean }) => void;
 const stateListeners = new Set<StateListener>();
 

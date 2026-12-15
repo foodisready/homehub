@@ -107,6 +107,12 @@ export class SocketService implements OnDestroy {
     return () => this.socket?.off('shopping:changed', callback);
   }
 
+  /** A weigh-in came from the bathroom scale, or one was claimed, deleted or a body profile changed: load them again. */
+  onBodyChanged(callback: () => void): () => void {
+    this.socket?.on('body:changed', callback);
+    return () => this.socket?.off('body:changed', callback);
+  }
+
   /** A motion sensor reported. */
   onMotion(callback: (event: { deviceId: number; occupied: boolean }) => void): () => void {
     this.socket?.on('motion', callback);

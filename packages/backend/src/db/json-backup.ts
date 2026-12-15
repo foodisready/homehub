@@ -55,6 +55,11 @@ export const BACKUP_TABLES = [
   'household_recipes',
   // Tai chi times: who a speaker asks, when, and which routine (family/movement/times.ts).
   'movement_times',
+  // The bathroom scale (body/): the Bluetooth relays it's read through, who steps on it, and every weigh-in,
+  // which is the family's own record and small (a few a day).
+  'ble_relays',
+  'body_people',
+  'weigh_ins',
 ] as const;
 type TableName = typeof BACKUP_TABLES[number];
 
@@ -497,6 +502,17 @@ export function applyBackup(data: BackupFile, opts: { dryRun?: boolean } = {}): 
             n++;
           });
           result.counts[t] = n;
+          continue;
+        }
+
+        if (t === 'body_people') {
+          // Linked to an account by its name: an account kept here has this HomeHub's id, not the backup's.
+          const nameOf = new Map((data.tables.users ?? []).map((u) => [u.id, u.name]));
+          const idHere = (name: unknown) =>
+            (db.prepare('SELECT id FROM users WHERE name = ?').get(name) as { id: number } | undefined)?.id ?? null;
+          db.prepare(`DELETE FROM ${t}`).run();
+          rows.forEach((row, i) => insertRow(db, t, row, i, { set: { user_id: row.user_id == null ? null : idHere(nameOf.get(row.user_id)) } }));
+          result.counts[t] = rows.length;
           continue;
         }
 

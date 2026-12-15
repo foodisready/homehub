@@ -25,9 +25,10 @@ import { voice } from './voice';
 import { lyricsArea } from './lyrics';
 import { shopping } from './shopping';
 import { purchases } from './purchases';
+import { body } from './body';
 
 /** Every message, by id. */
-export const CATALOG = { ...power, ...doors, ...confirm, ...music, ...intercom, ...thermostat, ...vacuum, ...status, ...family, ...weatherArea, ...statesArea, ...setupArea, ...helpArea, ...scenes, ...voice, ...lyricsArea, ...shopping, ...purchases } as const;
+export const CATALOG = { ...power, ...doors, ...confirm, ...music, ...intercom, ...thermostat, ...vacuum, ...status, ...family, ...weatherArea, ...statesArea, ...setupArea, ...helpArea, ...scenes, ...voice, ...lyricsArea, ...shopping, ...purchases, ...body } as const;
 
 export type MessageId = keyof typeof CATALOG;
 

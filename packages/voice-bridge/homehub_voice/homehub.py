@@ -111,6 +111,22 @@ class HomeHub:
             body['detail'] = detail
         return self._call('/status', body)
 
+    def scales(self) -> dict:
+        """The Bluetooth relays near a bathroom scale, and what a weigh-in needs (scale.py): the display unit, the
+        home's UTC offset and the latest weight. HomeHub before the scale answers 404 (HomeHubError)."""
+        return self._call('/scales')
+
+    def scale_status(self, relays: list[dict]) -> dict:
+        """Each relay's state, for the Sensors page: [{'id', 'connected', 'error'?, 'scaleSeenAt'?}]."""
+        return self._call('/scales/status', {'relays': relays})
+
+    def weigh_in(self, relay_id: int, scale: str, address: str, weight_kg: float, resistance: int | None,
+                 at: str | None = None) -> dict:
+        """One weigh-in read from the scale; HomeHub works out whose it is and the body measures."""
+        return self._call('/weigh-ins', {'relayId': relay_id, 'scale': scale, 'address': address,
+                                         'weightKg': round(float(weight_kg), 2), 'resistance': resistance,
+                                         **({'at': at} if at else {})})
+
     def config(self) -> dict:
         """Voice on or off, and its languages, from HomeHub's Settings."""
         return self._call('/config')

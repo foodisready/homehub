@@ -974,5 +974,42 @@ function migrate(db: Database.Database): void {
       note         TEXT,
       UNIQUE(time_id, day)
     );
+
+    -- Bluetooth relays (ESPHome Bluetooth proxies) the voice bridge reads the bathroom scale through
+    -- (body/relays.ts). api_key: the relay's ESPHome API encryption key, never sent back to the app.
+    CREATE TABLE IF NOT EXISTS ble_relays (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      name        TEXT    NOT NULL,
+      host        TEXT    NOT NULL,
+      api_key     TEXT    NOT NULL,
+      created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+    -- Who steps on the scale (body/body.ts): what body composition is worked out from. user_id: their
+    -- HomeHub account, if they have one (null for a child without one).
+    CREATE TABLE IF NOT EXISTS body_people (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      name        TEXT    NOT NULL,
+      user_id     INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+      sex         TEXT    NOT NULL CHECK(sex IN ('male', 'female')),
+      birth_date  TEXT    NOT NULL,
+      height_cm   REAL    NOT NULL,
+      athlete     INTEGER NOT NULL DEFAULT 0,
+      unit        TEXT    NOT NULL CHECK(unit IN ('lb', 'kg')),
+      created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+    -- Each weigh-in. person_id null: not yet known whose (asked in the app). guessed: matched by weight,
+    -- not chosen by someone. resistance: ohms from the scale's feet pads, null with shoes on.
+    CREATE TABLE IF NOT EXISTS weigh_ins (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      at          TEXT    NOT NULL,
+      person_id   INTEGER REFERENCES body_people(id) ON DELETE CASCADE,
+      weight_kg   REAL    NOT NULL,
+      resistance  INTEGER,
+      guessed     INTEGER NOT NULL DEFAULT 0,
+      scale       TEXT,
+      address     TEXT,
+      relay_id    INTEGER REFERENCES ble_relays(id) ON DELETE SET NULL
+    );
+    CREATE INDEX IF NOT EXISTS weigh_ins_person_at ON weigh_ins(person_id, at);
   `);
 }

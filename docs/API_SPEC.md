@@ -429,6 +429,25 @@ Wave sensors: a gesture sensor that says `swipe_right`, `swipe_left` or `hold`, 
 
 A gesture is sent to the app as the socket event `wave` `{ sensorId, gesture, at }`, and its switches are in Activity with source `wave` and the sensor's name as `detail`.
 
+### `/api/body` — everyone in the household
+The bathroom scale (`body/`): who steps on it, their weigh-ins and the 13 measures. An admin sees every person; anyone else sees themself and people linked to no account (children). `canEdit` is true for an admin and for the person's own account. Errors are `{ error, code }`: 400 `VALIDATION_ERROR`, 403 `FORBIDDEN`, 404 `NOT_FOUND` (also for a person you can't see).
+
+- `GET /api/body` gives `{ unit, people, unclaimed, canAddAnyone, me: { userId, personId }, relays }`. `unit` is the household's (`lb` where temperatures are in °F, else `kg`). `unclaimed`: weigh-ins of the last 30 days nobody has been given, newest first, at most 20. `relays`: how many Bluetooth relays are set up.
+- A person is `{ id, name, userId, sex, birthDate, heightCm, athlete, unit, canEdit, age, latest, ranges }`; `latest` is a reading or `null`; `ranges` are healthy bands `{ bmi, bodyFatPct, waterPct, visceralFat }`, each `[low, high]`, for their age and sex.
+- A reading is `{ id, at, weightKg, resistance, guessed, personId, metrics }`. `resistance` is ohms between the feet, `null` with shoes on. `guessed`: given by weight, not by someone. `metrics` (`null` for an unclaimed one) is `{ bmi, bodyFatPct, fatFreeKg, waterPct, skeletalMusclePct, muscleKg, boneKg, proteinPct, subcutaneousFatPct, visceralFat, bmr, metabolicAge }`, worked out when read from the person's profile today; all but `bmi` are `null` without resistance.
+- `GET /api/body/people/:id` gives one person. `GET /api/body/people/:id/readings?days=365` gives `{ readings }`, oldest first (`days` 0 for all, up to 3650).
+- `POST /api/body/people` takes `{ name, userId?, sex, birthDate, heightCm, athlete?, unit? }` (**201**). `sex` is `male` or `female`; `birthDate` `YYYY-MM-DD` (age 6 to 120); `heightCm` 90–250. Anyone but an admin can only make their own (`userId` left out or theirs); an admin may link any account without one, or none. One profile per account.
+- `PATCH /api/body/people/:id` takes any of those; `DELETE /api/body/people/:id` (**204**) removes the person and their weigh-ins.
+- `PATCH /api/body/weigh-ins/:id` takes `{ personId }` (a person, or `null` for "not me"): it's then no longer `guessed`. `DELETE /api/body/weigh-ins/:id` (**204**). Anyone may give or delete an unclaimed weigh-in; a person's own, only they or an admin.
+
+The socket event `body:changed` (no payload) follows any weigh-in, profile or change to one.
+
+### `/api/ble-relays` — `admin` only
+Bluetooth relays (`body/relays.ts`): ESPHome Bluetooth proxies the voice bridge reads the bathroom scale through, with their ESPHome API encryption key.
+
+- `GET /api/ble-relays` lists `[{ id, name, host, hasKey, connected, error, reportedAt, scaleSeenAt, lastWeighInAt }]`. `connected` is what the voice bridge last reported (`null` until it does); `scaleSeenAt`, when the relay last heard the scale. The key is never returned.
+- `POST /api/ble-relays` takes `{ name, host, key }` (**201**); `key` is the relay's `api_key`, 44 characters of base64 ending in `=`. `PATCH /api/ble-relays/:id` takes any of them; a blank key keeps the saved one. `DELETE /api/ble-relays/:id` (**204**).
+
 ### `/api/ai` — `admin` only
 Which AI reads what the rules don't. `GET /api/ai` gives `{ mode, keyHint, plan: { offered, linked, hint, signingUp, legal }, model, price, usage, monthlyLimitUsd, overLimit }`; `usage` is `{ month, requests, inputTokens, outputTokens, fallbacks, costUsd, lastError?, lastErrorAt?, lastOkAt?, problemNow }`, where `problemNow` says whether the last problem is still current (from the last 24 hours, with no answer from Claude since), the only time Settings shows it and `fallbacks`; `mode` is `local`, `plan` (the HomeHub plan: Claude Haiku through the relay, with the box's plan code) or `claude` (the household's own Anthropic key). `plan.offered` is true when the backend has `HOMEHUB_RELAY_URL` (HTTPS); `plan.legal` is then `{ terms, privacy }`, the plan's terms and privacy policy on the relay (`/terms`, `/privacy`), linked from Settings.
 
@@ -1044,6 +1063,9 @@ Names must match `^[A-Za-z0-9][A-Za-z0-9._-]*\.json$`. A restore removes history
 | `POST` | `/internal/voice/asks/:id` | internal key | The answer heard to a question listed in `asking` (`/internal/voice/config`): `{ answer: 'yes' \| 'no', kind? }`. No `kind`: a reminder's "done yet?"; `checkin`: a check-in's "are you OK?"; `movement`: a tai chi time's "shall we?", whose yes starts the routine on that speaker. **404** once it isn't asking. |
 | `POST` | `/internal/voice/confirm/:id` | internal key | The yes or no to a question with a `confirmId`: `{ answer: 'yes' \| 'no', heard? }`. Answers `{ handled, response, lang, actions }`; **404** once it isn't asking (answered, or after 2 minutes). |
 | `GET` | `/internal/voice/device-names` | internal key | `{ names, scenes, groups, version }`: every device name, nickname, room and scene name; the scenes' names among them; and `groups`, each device's alias with its nicknames (devices with at least one nickname). |
+| `GET` | `/internal/voice/scales` | internal key | For reading the bathroom scale (`body/relays.ts`; the bridge's `homehub_voice/scale.py`, every 60 s, voice on or off): `{ relays: [{ id, name, host, key }], unit, utcOffsetMinutes, lastWeightKg }`. `unit` (`lb` or `kg`) is shown on the scale; `utcOffsetMinutes` sets its clock; `lastWeightKg` (or `null`) goes in its guest profile. |
+| `POST` | `/internal/voice/scales/status` | internal key | How each relay is doing: `{ relays: [{ id, connected, error?, scaleSeenAt? }] }`, on a change and every 60 s. Answers `{ ok: true }`. |
+| `POST` | `/internal/voice/weigh-ins` | internal key | One weigh-in: `{ relayId, scale, address, weightKg, resistance, at? }` (`resistance` in ohms, `null` with shoes on). **201** `{ id, personId }`: given to the person whose last weight in 90 days it's within 2 kg (or 3%) of and clearly closest to, or to the only profile unless it's far from their last; else `personId: null`, asked in the app. The same scale, within 0.05 kg and 2 minutes of the last, is the same weigh-in: **200** with its id. |
 
 `POST /api/system/update` uses the updater when it answers, switching to the latest release, and Watchtower otherwise.
 

@@ -55,6 +55,9 @@ import { sendPushToUsers } from '../push/push.service';
 import { inRoom, speakerRoom } from '../nlp/speaker-room';
 import { inLanguage } from '../nlp/native-commands';
 import { runMovementCommand } from '../family/movement/session';
+import { BodyError, recordWeighIn } from '../body/body';
+import { runBodyQuestion } from '../body/question';
+import { noteRelayStatus, scaleConfig } from '../body/relays';
 
 export const internalRouter = Router();
 
@@ -86,6 +89,31 @@ internalRouter.post('/service-token', (_req: Request, res: Response) => {
     return;
   }
   res.json({ accessToken: issueTokens(user).accessToken });
+});
+
+// GET /internal/voice/scales
+// The Bluetooth relays the bridge reads the bathroom scale through, and what to tell the scale (body/relays.ts).
+internalRouter.get('/voice/scales', (_req: Request, res: Response) => {
+  res.json(scaleConfig());
+});
+
+// POST /internal/voice/scales/status — { relays: [{ id, connected, error?, scaleSeenAt? }] }
+internalRouter.post('/voice/scales/status', (req: Request, res: Response) => {
+  noteRelayStatus((req.body ?? {}).relays);
+  res.json({ ok: true });
+});
+
+// POST /internal/voice/weigh-ins — { relayId, scale, address, weightKg, resistance, at? }
+// One weigh-in, matched to whoever it's closest to (body/body.ts). A repeat of the last is kept once (200).
+internalRouter.post('/voice/weigh-ins', (req: Request, res: Response) => {
+  try {
+    const out = recordWeighIn(req.body ?? {});
+    if (!out.duplicate) logger.info({ personId: out.personId }, 'Weigh-in from the scale');
+    res.status(out.duplicate ? 200 : 201).json({ id: out.id, personId: out.personId });
+  } catch (err) {
+    if (err instanceof BodyError) return res.status(400).json({ error: err.message, code: err.code });
+    throw err;
+  }
 });
 
 // GET /internal/voice/device-names
@@ -258,6 +286,14 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     recordVoiceCommand(said ?? text.trim(), true, woken);
     const answer = { response: moved.response, actions: [] };
     if (canSay || moved.lang === 'en') return res.json(sayIt(answer, moved.lang));
+    return res.json({ handled: true, ...answer });
+  }
+  // "How much do I weigh?", 我而家幾重？: whoever just weighed in on the bathroom scale (body/question.ts).
+  const weighed = runBodyQuestion(said ?? spoken, 'voice', language);
+  if (weighed) {
+    recordVoiceCommand(said ?? text.trim(), true, woken);
+    const answer = { response: weighed.response, actions: [] };
+    if (canSay || weighed.lang === 'en') return res.json(sayIt(answer, weighed.lang as VoiceLanguage));
     return res.json({ handled: true, ...answer });
   }
   // "Add milk to the shopping list", 加牛奶落購物清單, "đọc danh sách mua sắm": the household's list.

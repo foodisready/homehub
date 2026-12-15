@@ -144,6 +144,23 @@ On its factory firmware it connects without an encryption key. Its firmware play
 
 It turns its microphone up until even a quiet room is as loud as speech, so loudness alone never heard a command end, and every command ran to the eight-second limit. The bridge therefore also runs Silero, the speech detector Whisper uses, on what it hears: once Silero has heard someone speak, 0.8 seconds without a voice ends the command (1.3 seconds after a short one). If Silero never hears a voice, loudness decides as before, so a command it missed isn't cut short. It takes about 1 ms of a Pi 4's time for each 32 ms of sound. On an idle Pi 4, recognising a command with `base.en` takes about 5 seconds, 3 of them Whisper reading its 30-second window, however short the command; right after an update, while the Pi was busy, it took 15 to 19.
 
+## Bathroom scale
+
+The bridge also reads a Renpho ES-CS20M (Elis 1) bathroom scale, through a Bluetooth relay near it: an ESPHome
+Bluetooth proxy (a XIAO ESP32-C3 running `homehub-business/scale-relay`). Add the relay on HomeHub's Sensors page
+with its address and API encryption key; the bridge fetches the list every minute, whether voice is on or not.
+
+When someone steps on, the scale wakes and advertises; the bridge connects to it through the relay, sets its clock,
+gives it a guest profile, sets its display unit (lb or kg, from HomeHub's temperature unit), and waits for the final
+measurement: weight and resistance (bioimpedance), or the settled weight alone if the scale switches off without
+one (shoes on). It posts that one weigh-in to HomeHub, which works out the body measures and whose it was, and
+disconnects. The scale's own BMI and body fat are for the guest profile, so they're ignored.
+
+Writes are kept to what [renpho-escs20m](https://github.com/ronnnnnnnnnnnnn/renpho-escs20m) (MIT, © 2026 Ron), whose
+protocol notes `scale.py` follows, found safe, and each is checked before it's sent: the clock, a guest profile
+(slot 9, never a user the scale keeps for the Renpho app), and the display unit with its mode left alone. Weigh-ins
+the scale stored while nobody was connected are never acknowledged, so they stay on the scale for the Renpho app.
+
 ## Not done yet
 
 - Languages other than English, Cantonese, Mandarin and Vietnamese.

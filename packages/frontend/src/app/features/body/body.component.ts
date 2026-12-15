@@ -1,0 +1,335 @@
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
+import { SocketService } from '../../core/socket/socket.service';
+import { BodyChartComponent } from './body-chart.component';
+import { BodyMeasuresComponent } from './body-measures.component';
+import { BodyProfileSheetComponent } from './body-profile-sheet.component';
+import { byDay, changeText, clockText, readingAgo, weightText, whenInSentence, whenText, type BodyState, type Person, type Reading, type Unit } from './body-logic';
+
+const PERSON_KEY = 'homehub.body.person';
+/** History rows shown before "Show all". */
+const HISTORY_FIRST = 12;
+
+
+/**
+ * Body: each person's weigh-ins from the bathroom scale (read through a Bluetooth relay by the voice bridge),
+ * their weight over time and the 13 measures worked out from each weigh-in. A weigh-in HomeHub couldn't match
+ * to anyone waits at the top for someone to say it was theirs.
+ */
+@Component({
+  selector: 'app-body',
+  standalone: true,
+  imports: [RouterLink, BodyChartComponent, BodyMeasuresComponent, BodyProfileSheetComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    .page { max-width: 720px; padding-bottom: 6rem; }
+    .head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.8rem; }
+    h1 { font-size: 1.4rem; font-weight: 700; margin: 0; }
+    .head-actions { display: flex; gap: 0.4rem; }
+    .icon-btn { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 40px; padding: 0 0.85rem; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--text); font-weight: 600; font-size: 0.85rem; }
+    .icon-btn svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .people { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.2rem; margin-bottom: 0.9rem; scrollbar-width: none; }
+    .people button { flex: none; min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border);
+      background: transparent; color: var(--text-muted); font-weight: 600; font-size: 0.9rem; }
+    .people button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .who { border: 1px solid #b45309; background: color-mix(in srgb, #f59e0b 10%, var(--surface)); border-radius: 14px; padding: 0.85rem 1rem; margin-bottom: 0.9rem; }
+    .who p { margin: 0 0 0.6rem; font-size: 0.95rem; line-height: 1.4; }
+    .who strong { font-variant-numeric: tabular-nums; }
+    .who .chips { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+    .who .chips button { min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 600; }
+    .who .chips button.not { color: var(--text-muted); background: transparent; }
+    .who .chips a { align-self: center; font-size: 0.88rem; }
+
+    .card { padding: 1.05rem 1.15rem; margin-bottom: 0.9rem; border-radius: 14px; }
+    .card h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0 0 0.7rem; font-weight: 600; }
+
+    .hero { text-align: center; padding-top: 1.3rem; padding-bottom: 1.2rem; }
+    .hero .w { font-size: 3rem; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.05; }
+    .hero .w small { font-size: 1.2rem; font-weight: 600; color: var(--text-muted); margin-left: 0.25rem; letter-spacing: 0; }
+    .hero .when { color: var(--text-muted); font-size: 0.9rem; margin-top: 0.3rem; }
+    .hero .guess { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.15rem; }
+    .moves { display: flex; justify-content: center; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.85rem; }
+    .move { display: flex; flex-direction: column; align-items: center; min-width: 7.5rem; padding: 0.45rem 0.8rem; border-radius: 12px; background: var(--bg); }
+    .move b { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+    .move span { font-size: 0.72rem; color: var(--text-muted); }
+    .first { color: var(--text-muted); font-size: 0.92rem; line-height: 1.5; margin: 0.5rem auto 0; max-width: 30rem; }
+
+    .hist { list-style: none; margin: 0; padding: 0; }
+    .h + .h { border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent); }
+    .h.newday + .h.newday, .h + .h.newday { border-top-color: var(--border); }
+    .h-row { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; min-height: 52px; }
+    .h-row .t { color: var(--text-muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; line-height: 1.3; }
+    .h-row .t b { display: block; color: var(--text); font-weight: 600; font-size: 0.85rem; }
+    .h-row .wt { font-weight: 650; font-variant-numeric: tabular-nums; }
+    .h-row .wt small { color: var(--text-muted); font-weight: 400; margin-left: 0.45rem; font-size: 0.82rem; }
+    .more-btn { width: 44px; height: 44px; padding: 0; border-radius: 50%; background: transparent; color: var(--text-muted); font-size: 1.2rem; line-height: 1; }
+    .more-btn:hover { background: var(--bg); color: var(--text); }
+    .acts { display: flex; gap: 0.5rem; justify-content: flex-end; padding: 0 0 0.6rem; }
+    .acts button { min-height: 40px; padding: 0 1rem; border-radius: 999px; background: transparent; border: 1px solid var(--border); color: var(--text); font-weight: 600; font-size: 0.85rem; }
+    .acts button.del { color: #f87171; }
+    .show-all { width: 100%; margin-top: 0.4rem; min-height: 44px; background: transparent; color: var(--accent); font-weight: 600; }
+
+    .empty { text-align: center; padding: 2rem 1.3rem; border: 1px dashed var(--border); border-radius: 14px; color: var(--text-muted); line-height: 1.55; }
+    .empty .big { font-size: 2.2rem; }
+    .empty strong { display: block; color: var(--text); font-size: 1.1rem; margin: 0.3rem 0 0.3rem; }
+    .empty .row { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; margin-top: 1rem; }
+    .empty .row button { min-height: 44px; padding: 0 1.3rem; }
+    .hint { display: flex; gap: 0.75rem; align-items: flex-start; font-size: 0.88rem; color: var(--text-muted); line-height: 1.5; }
+    .hint b { color: var(--text); }
+    .loading { color: var(--text-muted); padding: 2rem 0; text-align: center; }
+    @media (max-width: 380px) { .hero .w { font-size: 2.6rem; } .tile .v { font-size: 1.25rem; } }
+  `],
+  template: `
+    <div class="page">
+      <div class="head">
+        <h1>Body</h1>
+        <div class="head-actions">
+          @if (person()?.canEdit) {
+            <button type="button" class="icon-btn" (click)="edit(person()!)" [attr.aria-label]="'Edit ' + person()!.name + '’s profile'">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>Profile
+            </button>
+          }
+          @if (state()?.canAddAnyone) {
+            <button type="button" class="icon-btn" (click)="add(false)" aria-label="Add a person">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Person
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (state(); as s) {
+        @if (s.people.length > 1) {
+          <div class="people" role="tablist" aria-label="Whose weigh-ins">
+            @for (p of s.people; track p.id) {
+              <button type="button" role="tab" [attr.aria-selected]="p.id === person()?.id" (click)="select(p.id)">{{ p.name }}</button>
+            }
+          </div>
+        }
+
+        @for (u of s.unclaimed; track u.id) {
+          <section class="who" [attr.aria-label]="'Weigh-in to claim: ' + weight(u.weightKg, s.unit)">
+            <p>⚖️ Someone weighed <strong>{{ weight(u.weightKg, s.unit) }}</strong> {{ whenShort(u.at) }}. Who was it?</p>
+            <div class="chips">
+              @for (p of claimers(); track p.id) {
+                <button type="button" (click)="claim(u, p.id)">{{ p.id === s.me.personId ? 'Me' : p.name }}</button>
+              }
+              @if (!s.me.personId && !s.canAddAnyone) {
+                <a href="" (click)="$event.preventDefault(); add(true)">It was me: set up my profile</a>
+              }
+              <button type="button" class="not" (click)="drop(u)">Not us</button>
+            </div>
+          </section>
+        }
+
+        @if (!s.people.length) {
+          <div class="empty">
+            <div class="big" aria-hidden="true">⚖️</div>
+            <strong>Track your weight and body composition</strong>
+            Each time you step on the bathroom scale, HomeHub saves your weight, body fat, muscle and more, and shows how they move over weeks.
+            Set up a profile first: body fat is worked out from your height, age and sex.
+            <div class="row">
+              <button type="button" class="btn-primary" (click)="add(true)">Set up my profile</button>
+              @if (s.canAddAnyone) { <button type="button" class="btn-ghost" (click)="add(false)">Add someone else</button> }
+            </div>
+          </div>
+        } @else if (person(); as p) {
+          @let latest = p.latest;
+          <section class="card hero" aria-label="Latest weigh-in">
+            @if (latest) {
+              <div class="w">{{ num(latest.weightKg, p.unit) }}<small>{{ p.unit }}</small></div>
+              <div class="when">{{ when(latest.at) }}</div>
+              @if (latest.guessed) { <div class="guess">Matched to {{ p.name }} by weight</div> }
+              @if (week() || month()) {
+                <div class="moves">
+                  @if (week(); as w) { <div class="move"><b>{{ change(latest, w, p.unit) }}</b><span>{{ moveWord(latest, w, p.unit, 'a week ago') }}</span></div> }
+                  @if (month(); as m) { <div class="move"><b>{{ change(latest, m, p.unit) }}</b><span>{{ moveWord(latest, m, p.unit, 'a month ago') }}</span></div> }
+                </div>
+              }
+            } @else {
+              <div class="w" aria-hidden="true">–</div>
+              <p class="first">No weigh-ins for {{ p.name }} yet. Step on the scale barefoot and stay on until the numbers finish.
+                The first time, HomeHub asks here who it was; after that it knows by weight.</p>
+            }
+          </section>
+
+          @if (readings().length) {
+            <section class="card" aria-label="Weight over time">
+              <h2>Weight over time</h2>
+              <app-body-chart [readings]="readings()" [unit]="p.unit" />
+            </section>
+          }
+
+          @if (latest) {
+            <app-body-measures [person]="p" [latest]="latest" [monthAgo]="month()" />
+          }
+
+          @if (readings().length) {
+            <section class="card" aria-label="Weigh-ins">
+              <h2>Weigh-ins</h2>
+              <ul class="hist">
+                @for (g of history(); track g.day) {
+                  @for (r of g.readings; track r.id; let first = $first) {
+                    <li class="h" [class.newday]="first">
+                      <div class="h-row">
+                        <span class="t">@if (first) {<b>{{ g.day }}</b>}{{ clock(r.at) }}</span>
+                        <span class="wt">{{ weight(r.weightKg, p.unit) }}@if (r.metrics?.bodyFatPct != null) {<small>{{ r.metrics!.bodyFatPct!.toFixed(1) }}% fat</small>}</span>
+                        @if (p.canEdit) {
+                          <button type="button" class="more-btn" [attr.aria-expanded]="acting() === r.id" [attr.aria-label]="'Options for ' + weight(r.weightKg, p.unit) + ', ' + g.day + ' ' + clock(r.at)"
+                                  (click)="acting.set(acting() === r.id ? null : r.id)">⋯</button>
+                        }
+                      </div>
+                      @if (acting() === r.id) {
+                        <div class="acts">
+                          <button type="button" (click)="notMe(r)">Not {{ p.id === state()!.me.personId ? 'me' : p.name }}</button>
+                          <button type="button" class="del" (click)="remove(r)">Delete</button>
+                        </div>
+                      }
+                    </li>
+                  }
+                }
+              </ul>
+              @if (!showAll() && readings().length > historyFirst) {
+                <button type="button" class="show-all" (click)="showAll.set(true)">Show all {{ readings().length }} weigh-ins</button>
+              }
+            </section>
+          }
+        }
+
+        @if (s.canAddAnyone && !s.relays) {
+          <section class="card hint">
+            <span aria-hidden="true">📡</span>
+            <span><b>Connect the scale.</b> HomeHub reads the scale through a small Bluetooth relay near it. Add the relay on
+              <a routerLink="/sensors">Sensors</a>, then step on the scale.</span>
+          </section>
+        }
+        @if (s.people.length && !s.me.personId && !s.canAddAnyone) {
+          <section class="card hint">
+            <span aria-hidden="true">👤</span>
+            <span><b>Your own weigh-ins.</b> <a href="" (click)="$event.preventDefault(); add(true)">Set up your profile</a> to see yours here.</span>
+          </section>
+        }
+      } @else {
+        <p class="loading">Loading…</p>
+      }
+    </div>
+
+    @if (sheet(); as sh) {
+      <app-body-profile-sheet [person]="sh.person" [forSelf]="sh.forSelf" [canPickAccount]="!!state()?.canAddAnyone && !sh.forSelf"
+        [defaultUnit]="state()?.unit ?? 'lb'" [defaultName]="sh.forSelf ? (auth.user()?.name ?? '') : ''"
+        (closed)="sheet.set(null)" (saved)="sheet.set(null); load()" />
+    }
+  `,
+})
+export class BodyComponent implements OnInit, OnDestroy {
+  private http = inject(HttpClient);
+  private socket = inject(SocketService);
+  readonly auth = inject(AuthService);
+
+  readonly historyFirst = HISTORY_FIRST;
+
+  readonly state = signal<BodyState | null>(null);
+  readonly selectedId = signal<number | null>(this.savedPerson());
+  readonly readings = signal<Reading[]>([]);
+  readonly acting = signal<number | null>(null);
+  readonly showAll = signal(false);
+  readonly sheet = signal<{ person: Person | null; forSelf: boolean } | null>(null);
+  private off?: () => void;
+
+  readonly person = computed(() => {
+    const s = this.state();
+    if (!s?.people.length) return null;
+    return s.people.find((p) => p.id === this.selectedId()) ?? s.people.find((p) => p.id === s.me.personId) ?? s.people[0];
+  });
+  /** Who a weigh-in waiting to be claimed can be given to: people this account may edit, its own first. */
+  readonly claimers = computed(() => {
+    const s = this.state();
+    if (!s) return [];
+    return s.people.filter((p) => p.canEdit).sort((a, b) => (b.id === s.me.personId ? 1 : 0) - (a.id === s.me.personId ? 1 : 0));
+  });
+  readonly week = computed(() => readingAgo(this.readings(), 7));
+  readonly month = computed(() => readingAgo(this.readings(), 30));
+  readonly history = computed(() => {
+    const rs = this.readings();
+    return byDay(this.showAll() ? rs : rs.slice(-HISTORY_FIRST));
+  });
+
+  ngOnInit(): void {
+    this.load();
+    this.off = this.socket.onBodyChanged(() => this.load());
+  }
+
+  ngOnDestroy(): void { this.off?.(); }
+
+  load(): void {
+    this.http.get<BodyState>('/api/body').subscribe((s) => {
+      this.state.set(s);
+      this.loadReadings();
+    });
+  }
+
+  private loadReadings(): void {
+    const p = this.person();
+    if (!p) { this.readings.set([]); return; }
+    this.http.get<{ readings: Reading[] }>(`/api/body/people/${p.id}/readings?days=0`).subscribe({
+      next: (r) => { if (this.person()?.id === p.id) this.readings.set(r.readings); },
+      error: () => this.readings.set([]),
+    });
+  }
+
+  select(id: number): void {
+    if (id === this.selectedId()) return;
+    this.selectedId.set(id);
+    this.readings.set([]);
+    this.acting.set(null);
+    this.showAll.set(false);
+    try { localStorage.setItem(PERSON_KEY, String(id)); } catch { /* private mode */ }
+    this.loadReadings();
+  }
+
+  add(forSelf: boolean): void { this.sheet.set({ person: null, forSelf }); }
+  edit(p: Person): void { this.sheet.set({ person: p, forSelf: false }); }
+
+  claim(r: Reading, personId: number): void {
+    this.http.patch(`/api/body/weigh-ins/${r.id}`, { personId }).subscribe(() => { this.select(personId); this.load(); });
+  }
+
+  drop(r: Reading): void {
+    if (!confirm(`Delete the ${this.weight(r.weightKg, this.state()!.unit)} weigh-in? Nobody here stepped on the scale.`)) return;
+    this.http.delete(`/api/body/weigh-ins/${r.id}`).subscribe(() => this.load());
+  }
+
+  notMe(r: Reading): void {
+    this.acting.set(null);
+    this.http.patch(`/api/body/weigh-ins/${r.id}`, { personId: null }).subscribe(() => this.load());
+  }
+
+  remove(r: Reading): void {
+    if (!confirm(`Delete the ${this.weight(r.weightKg, this.person()!.unit)} weigh-in from ${whenText(r.at)}?`)) return;
+    this.acting.set(null);
+    this.http.delete(`/api/body/weigh-ins/${r.id}`).subscribe(() => this.load());
+  }
+
+  // Template helpers.
+  weight(kg: number, unit: Unit): string { return weightText(kg, unit); }
+  num(kg: number, unit: Unit): string { return weightText(kg, unit).split(' ')[0]; }
+  when(at: string): string { return whenText(at); }
+  /** "last night at 10:51 pm", for the claim banner. */
+  whenShort(at: string): string { return whenInSentence(at); }
+  clock(at: string): string { return clockText(new Date(at)); }
+  change(now: Reading, then: Reading, unit: Unit): string {
+    const c = changeText(now.weightKg - then.weightKg, unit);
+    return c === 'No change' ? 'Same' : c;
+  }
+  moveWord(now: Reading, then: Reading, unit: Unit, ago: string): string {
+    return changeText(now.weightKg - then.weightKg, unit) === 'No change' ? `as ${ago}` : `than ${ago}`;
+  }
+
+  private savedPerson(): number | null {
+    try { const v = Number(localStorage.getItem(PERSON_KEY)); return v > 0 ? v : null; } catch { return null; }
+  }
+}

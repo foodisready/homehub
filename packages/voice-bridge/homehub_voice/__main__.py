@@ -62,6 +62,18 @@ async def main() -> int:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
 
+    # The bathroom scale, through its Bluetooth relays (scale.py): read whether voice is on or not.
+    from .scale import Scales
+    scales_task = asyncio.create_task(Scales(homehub).run())
+    try:
+        return await run_voice(conf, homehub, stop)
+    finally:
+        scales_task.cancel()
+
+
+async def run_voice(conf: cfg.Config, homehub: HomeHub, stop: asyncio.Event) -> int:
+    """The speakers: waits until voice is on, loads the speech models and listens until stopped."""
+    loop = asyncio.get_running_loop()
     cantonese, vietnamese, mandarin, config_version = conf.cantonese, conf.vietnamese, conf.mandarin, None
     if conf.managed:
         homehub.kind = 'docker'

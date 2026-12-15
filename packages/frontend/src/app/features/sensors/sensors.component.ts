@@ -8,12 +8,13 @@ import { SocketService } from '../../core/socket/socket.service';
 import type { Sensor, FirmwareRelease } from '../../shared/models/sensor.model';
 import { MotionRulesComponent } from './motion-rules.component';
 import { WaveSensorsComponent } from './wave-sensors.component';
+import { BleRelaysComponent } from './ble-relays.component';
 import { SettingsTilesComponent, type SettingsTile } from '../settings/settings-tiles.component';
 
 @Component({
   selector: 'app-sensors',
   standalone: true,
-  imports: [FormsModule, MotionRulesComponent, WaveSensorsComponent, SettingsTilesComponent],
+  imports: [FormsModule, MotionRulesComponent, WaveSensorsComponent, BleRelaysComponent, SettingsTilesComponent],
   styles: [`
     .topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
     .topbar h1 { font-size: 1.4rem; font-weight: 700; }
@@ -103,7 +104,7 @@ import { SettingsTilesComponent, type SettingsTile } from '../settings/settings-
 
       @if (auth.user()?.role === 'admin') {
         <app-motion-rules (paging)="paging.set($event)" />
-        @if (!paging()) { <app-wave-sensors /> }
+        @if (!paging()) { <app-wave-sensors /> <app-ble-relays /> }
       }
     </div>
   `,

@@ -1,4 +1,5 @@
 import { answerAppNamesQuestion } from './app-names';
+import { runBodyQuestion } from '../body/question';
 import { currentActivity } from '../activity/activity';
 import { runFollowUp } from './undo';
 import { runLyricsQuestion } from './lyrics-question';
@@ -812,6 +813,9 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // "Start tai chi", 開始打太極: in Chat, where to follow it on the screen (a speaker says it step by step).
   const moved = runMovementCommand(text);
   if (moved) return { response: moved.response, actions: [], lang: moved.lang };
+  // "How much do I weigh?", 我而家幾重？: the asker's latest weigh-in on the bathroom scale (body/question.ts).
+  const weighed = runBodyQuestion(text, who);
+  if (weighed) return { response: weighed.response, actions: [], lang: weighed.lang };
   // "Add milk and eggs to the shopping list", 加牛奶落購物清單, "what's on the shopping list?": the household's list.
   // With Claude, what the rules aren't sure of goes to it: a price question about a thing they can't name.
   const shopping = runShoppingCommand(text, who, undefined, !!claudeInUse());
