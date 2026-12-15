@@ -77,6 +77,8 @@ export interface FoundRelay {
   /** False: it already has a key (set up by another HomeHub, or before a reset). */
   provisionable: boolean | null;
 }
+/** As shown on Sensors: whether it's the board just installed from this HomeHub's page. */
+export interface FoundView extends FoundRelay { installedHere: boolean }
 let found: FoundRelay[] = [];
 let foundAt = 0;
 /** What the bridge found goes stale if it stops saying (stopped, or older than this). */
@@ -102,27 +104,50 @@ export function noteFoundRelays(items: unknown): void {
   if (JSON.stringify(found) !== before) emitBody();
 }
 
+// Boards installed from the Sensors page lately, by network name: the one to add is the one just installed.
+const installed = new Map<string, number>();
+const INSTALLED_FOR_MS = 60 * 60_000;
+const RELAY_DEVICE = /^homehub-ble-relay-[0-9a-f]{6}$/;
+
+/** The install dialog finished with this board (its name, homehub-ble-relay-2c2f48, from Improv). */
+export function noteInstalled(device: unknown): boolean {
+  const d = typeof device === 'string' ? device.toLowerCase() : '';
+  if (!RELAY_DEVICE.test(d)) return false;
+  installed.set(d, Date.now());
+  return true;
+}
+const installedHere = (device: string) => Date.now() - (installed.get(device) ?? 0) < INSTALLED_FOR_MS;
+
 /** Relays found on the network that aren't added yet, for "Found: … Add" on the Sensors page. */
-export function foundRelays(): FoundRelay[] {
+export function foundRelays(): FoundView[] {
   if (Date.now() - foundAt > FOUND_STALE_MS) return [];
   const rows = relayRows();
-  return found.filter((f) => !rows.some((r) => r.mac === f.mac || r.host.toLowerCase() === `${f.device}.local`));
+  return found
+    .filter((f) => !rows.some((r) => r.mac === f.mac || r.host.toLowerCase() === `${f.device}.local`))
+    // Its name ends with the end of its hardware address; one that doesn't isn't telling the truth.
+    .filter((f) => !RELAY_DEVICE.test(f.device) || f.mac.endsWith(f.device.slice(-6)))
+    .map((f) => ({ ...f, installedHere: installedHere(f.device) }));
 }
 
 export class RelaySetupError extends Error {
-  constructor(message: string, readonly code: 'NOT_FOUND' | 'HAS_KEY' | 'VALIDATION_ERROR') { super(message); }
+  constructor(message: string, readonly code: 'NOT_FOUND' | 'HAS_KEY' | 'NOT_INSTALLED_HERE' | 'VALIDATION_ERROR') { super(message); }
 }
 
 /**
  * Adds a relay found on the network, with a new random key for the bridge to give it. One that already has a
- * key can't take another: it's reset first (plugged in and out 5 times).
+ * key can't take another: it's reset first (plugged in and out 5 times). One not installed from this HomeHub's
+ * page in the last hour (bought ready, or set up on another computer) is added only when the admin says it's
+ * theirs (`mine`): a device on the Wi-Fi pretending to be a relay would otherwise be handed a key.
  */
-export function adoptRelay(mac: unknown, name: unknown): RelayRow {
+export function adoptRelay(mac: unknown, name: unknown, mine?: unknown): RelayRow {
   const m = typeof mac === 'string' ? mac.toLowerCase() : '';
   const n = typeof name === 'string' ? name.trim() : '';
   if (!n || n.length > 60) throw new RelaySetupError('A name of up to 60 characters is required', 'VALIDATION_ERROR');
   const f = foundRelays().find((x) => x.mac === m);
   if (!f) throw new RelaySetupError('That relay isn’t on the network now: check it’s plugged in', 'NOT_FOUND');
+  if (!f.installedHere && mine !== true) {
+    throw new RelaySetupError('This relay wasn’t installed from this page in the last hour. Add it only if it’s yours.', 'NOT_INSTALLED_HERE');
+  }
   if (f.provisionable === false) {
     throw new RelaySetupError('This relay was set up before, by another HomeHub or by hand. Reset it: unplug it and plug it back in 5 times, a few seconds apart, then set it up again from this page.', 'HAS_KEY');
   }
@@ -146,7 +171,9 @@ export function utcOffsetMinutes(now = new Date()): number {
 /** What the bridge needs to read the scale: the relays and their keys, and what to tell the scale. */
 export function scaleConfig() {
   return {
-    relays: relayRows().map((r) => ({ id: r.id, name: r.name, host: r.host, key: r.api_key, ...(r.key_set ? {} : { setKey: true }) })),
+    // A key to give goes only to the relay found at that address with that hardware address (the bridge checks).
+    relays: relayRows().map((r) => ({ id: r.id, name: r.name, host: r.host, key: r.api_key,
+      ...(r.key_set ? {} : { setKey: true, mac: r.mac, address: found.find((f) => f.mac === r.mac)?.address ?? null }) })),
     /** Seconds until the bridge asks again: soon while a key is waiting to be given. */
     pollSeconds: relayRows().some((r) => !r.key_set) ? 5 : 60,
     unit: householdUnit(),

@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { whenText } from '../body/body-logic';
+import { guardWifiPassword } from './wifi-field-guard';
 
 interface Relay {
   id: number;
@@ -28,6 +29,8 @@ interface Found {
   address: string | null;
   /** False: it has a key already, from another HomeHub or before a reset. */
   provisionable: boolean | null;
+  /** The board installed from this page in the last hour. Any other is added only when the admin says it's theirs. */
+  installedHere: boolean;
 }
 
 /** The ESPHome API key: 32 bytes in base64. */
@@ -141,15 +144,19 @@ const MANIFEST = '/relay/manifest.json';
       <div class="card found" role="group" [attr.aria-label]="'New relay found: ' + f.device">
         <div class="what">
           <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 7l10 10-5 5V2l5 5L7 17" /></svg></span>
-          <span><b>New relay found</b><small>{{ f.device }}{{ f.address ? ' · ' + f.address : '' }}</small></span>
+          <span><b>{{ f.installedHere ? 'The relay you just installed' : 'New relay found' }}</b><small>{{ f.device }}{{ f.address ? ' · ' + f.address : '' }}</small></span>
         </div>
         @if (f.provisionable === false) {
           <p class="why">This relay was set up before, by another HomeHub or by hand. Reset it: unplug it and plug it back in 5 times, a few seconds apart.
             Then install the firmware again (step 1 under <b>Set up a Bluetooth relay</b>) to give it your Wi-Fi.</p>
         } @else {
+          @if (!f.installedHere) {
+            <p class="why">Not installed from this page in the last hour. Add it only if it’s yours, such as one you installed on another
+              computer or bought ready: something else on your Wi-Fi could pretend to be a relay to get a key.</p>
+          }
           <div class="row">
             <input [(ngModel)]="foundNames[f.mac]" placeholder="Name, like Bathroom" autocomplete="off" [attr.aria-label]="'Name for ' + f.device" (keydown.enter)="adopt(f)" />
-            <button class="btn-primary" type="button" [disabled]="!(foundNames[f.mac] || '').trim() || adopting() === f.mac" (click)="adopt(f)">Add</button>
+            <button class="btn-primary" type="button" [disabled]="!(foundNames[f.mac] || '').trim() || adopting() === f.mac" (click)="adopt(f)">{{ f.installedHere ? 'Add' : 'It’s mine: Add' }}</button>
           </div>
           <p class="note">Add it within 15 minutes of plugging it in. HomeHub gives it a key of its own, so it only talks to this HomeHub.</p>
         }
@@ -264,7 +271,12 @@ export class BleRelaysComponent implements OnInit, OnDestroy {
       const { connect } = await import('esp-web-tools/dist/connect.js');
       const el = document.createElement('esp-web-install-button') as unknown as Parameters<typeof connect>[0];
       el.setAttribute('manifest', MANIFEST);
+      const stopGuard = guardWifiPassword((device) => {
+        if (device) this.http.post('/api/ble-relays/installed', { device }).subscribe({ next: () => this.load(), error: () => undefined });
+      });
       await connect(el);
+      // No board picked: no dialog to watch.
+      if (!document.querySelector('ewt-install-dialog')) stopGuard();
     } finally {
       this.installing.set(false);
     }
@@ -275,7 +287,7 @@ export class BleRelaysComponent implements OnInit, OnDestroy {
     if (!name) return;
     this.adopting.set(f.mac);
     this.foundErrors.update((e) => ({ ...e, [f.mac]: '' }));
-    this.http.post<Relay>('/api/ble-relays/adopt', { mac: f.mac, name }).subscribe({
+    this.http.post<Relay>('/api/ble-relays/adopt', { mac: f.mac, name, ...(f.installedHere ? {} : { mine: true }) }).subscribe({
       next: () => { this.adopting.set(null); this.setup.set(false); delete this.foundNames[f.mac]; this.load(); },
       error: (e) => { this.adopting.set(null); this.foundErrors.update((x) => ({ ...x, [f.mac]: e.error?.error ?? 'That didn’t work. Try again.' })); },
     });

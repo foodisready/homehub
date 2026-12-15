@@ -200,20 +200,21 @@ class ScalesTest(unittest.TestCase):
 class KeyClient:
     """A relay's API as seen by RelayLink: what key it has, and whether it still takes one."""
 
-    def __init__(self, relay_state: dict, psk: str) -> None:
-        self.r, self.psk = relay_state, psk
+    def __init__(self, relay_state: dict, psk: str, host: str = '') -> None:
+        self.r, self.psk, self.host = relay_state, psk, host
 
     async def connect(self, on_stop=None, login=False):
         have = self.r['key']
         zero = self.psk == ZERO
         if (have is None and not zero) or (have is not None and self.psk != have):
             raise InvalidEncryptionKeyAPIError('bad key')
-        self.r['connects'].append('zero' if zero else 'key')
+        self.r['connects'].append(('zero@' + self.host) if zero else 'key')
         if on_stop and not zero:
             self.r['on_stop'] = on_stop
 
     async def device_info(self):
-        return type('Info', (), {'api_encryption_provisionable': self.r['key'] is None, 'bluetooth_proxy_feature_flags': 63})()
+        return type('Info', (), {'api_encryption_provisionable': self.r['key'] is None, 'bluetooth_proxy_feature_flags': 63,
+                                 'mac_address': self.r.get('mac', 'A0:B1:C2:D3:E4:F5')})()
 
     async def noise_encryption_set_key(self, key: bytes):
         if not self.r['window_open']:
@@ -241,9 +242,9 @@ KEY = 'vR8nNq2lqbH0Z1n8ZcLrX9mH3S2v8b0QkqkJbq2H3pQ='
 
 
 class GiveKeyTest(unittest.TestCase):
-    def session(self, relay_state):
-        relay = sc.Relay(1, 'Bathroom', 'homehub-ble-relay-d3e4f5.local', KEY, set_key=True)
-        link = sc.RelayLink(relay, lambda: sc.Settings(), None, asyncio.Event(), lambda r: KeyClient(relay_state, r.key))
+    def session(self, relay_state, address='192.168.86.70'):
+        relay = sc.Relay(1, 'Bathroom', 'homehub-ble-relay-d3e4f5.local', KEY, set_key=True, mac='a0b1c2d3e4f5', address=address)
+        link = sc.RelayLink(relay, lambda: sc.Settings(), None, asyncio.Event(), lambda r: KeyClient(relay_state, r.key, r.host))
 
         async def go():
             real_sleep = asyncio.sleep
@@ -270,7 +271,7 @@ class GiveKeyTest(unittest.TestCase):
         r = {'key': None, 'window_open': True, 'connects': []}
         link = self.session(r)
         self.assertEqual(r['key'], KEY)
-        self.assertEqual(r['connects'], ['zero', 'key'])
+        self.assertEqual(r['connects'], ['zero@192.168.86.70', 'key'], 'given at the address it was found at, not its name')
         self.assertTrue(link.state.key_set)
         self.assertEqual(link.state.report(1).get('keySet'), True)
 
@@ -286,6 +287,19 @@ class GiveKeyTest(unittest.TestCase):
             self.session(r)
         self.assertIn('15 minutes', str(e.exception))
         self.assertIsNone(r['key'])
+
+    def test_another_device_answering_there_isnt_given_the_key(self):
+        r = {'key': None, 'window_open': True, 'connects': [], 'mac': '11:22:33:44:55:66'}
+        with self.assertRaises(sc.SetupProblem) as e:
+            self.session(r)
+        self.assertIn('different device', str(e.exception))
+        self.assertIsNone(r['key'])
+
+    def test_not_seen_on_the_network_isnt_tried(self):
+        r = {'key': None, 'window_open': True, 'connects': []}
+        with self.assertRaises(sc.SetupProblem):
+            self.session(r, address=None)
+        self.assertEqual(r['connects'], [])
 
     def test_one_with_another_key_is_reset_first(self):
         r = {'key': ZERO[:-2] + 'B=', 'window_open': True, 'connects': []}

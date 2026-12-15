@@ -371,8 +371,11 @@ class Relay:
     name: str
     host: str
     key: str
-    # HomeHub made the key and the relay hasn't been given it yet.
+    # HomeHub made the key and the relay hasn't been given it yet: given only to the relay found at `address`
+    # whose hardware address is `mac`, never to whatever answers to its name.
     set_key: bool = False
+    mac: str | None = None
+    address: str | None = None
 
 
 class SetupProblem(Exception):
@@ -381,6 +384,9 @@ class SetupProblem(Exception):
 
 WINDOW_CLOSED = ('It takes its key only in the 15 minutes after it’s plugged in. Unplug it and plug it back in, '
                  'and HomeHub sets it up again.')
+NOT_THAT_RELAY = ('A different device answered where this relay was, so HomeHub didn’t give it the key. Unplug the '
+                  'relay and plug it back in; if this keeps happening, something on your Wi-Fi is pretending to be it.')
+NOT_SEEN = 'HomeHub can’t see this relay on the network right now. Check it’s plugged in.'
 HAS_OTHER_KEY = ('It already has a key from somewhere else. Reset it: unplug it and plug it back in 5 times, a few '
                  'seconds apart. Then set it up again from this page.')
 
@@ -457,7 +463,10 @@ class RelayLink:
         """Gives a new relay the key HomeHub made for it, over a zero-key encrypted connection. A relay that
         already has a key refuses that connection: it may be this key, given before (the session finds out)."""
         from aioesphomeapi import ZERO_NOISE_PSK
-        c = self.make_client(Relay(self.relay.id, self.relay.name, self.relay.host, ZERO_NOISE_PSK))
+        if not self.relay.address or not self.relay.mac:
+            raise SetupProblem(NOT_SEEN)
+        # The address it was found at, not its name looked up again, which anything on the network could answer.
+        c = self.make_client(Relay(self.relay.id, self.relay.name, self.relay.address, ZERO_NOISE_PSK))
         try:
             await asyncio.wait_for(c.connect(login=True), 15)
         except Exception as e:  # noqa: BLE001
@@ -468,6 +477,8 @@ class RelayLink:
             info = await c.device_info()
             if not getattr(info, 'api_encryption_provisionable', False):
                 return
+            if _bare_mac(getattr(info, 'mac_address', '')) != _bare_mac(self.relay.mac):
+                raise SetupProblem(NOT_THAT_RELAY)
             if not await c.noise_encryption_set_key(self.relay.key.encode()):
                 raise SetupProblem(WINDOW_CLOSED)
             log.info('scale relay %s: gave it its key', self.relay.name)
@@ -551,6 +562,10 @@ class RelayLink:
             self.busy = False
 
 
+def _bare_mac(m: str | None) -> str:
+    return ''.join(ch for ch in (m or '').lower() if ch in '0123456789abcdef')
+
+
 def _txt(txt: dict, key: str) -> str | None:
     v = txt.get(key.encode(), txt.get(key))
     return v.decode(errors='replace') if isinstance(v, bytes) else v
@@ -604,14 +619,14 @@ class Scales:
         for r in res.get('relays') or []:
             try:
                 relays[int(r['id'])] = Relay(int(r['id']), str(r.get('name') or r['host']), str(r['host']), str(r['key']),
-                                             r.get('setKey') is True)
+                                             r.get('setKey') is True, r.get('mac') or None, r.get('address') or None)
             except (KeyError, TypeError, ValueError):
                 continue
         for rid in list(self.links):
             link = self.links[rid]
             # Given its key since HomeHub last said: HomeHub no longer asks, and there's nothing to restart for.
-            same = rid in relays and (relays[rid] == link.relay
-                                      or (link.state.key_set and relays[rid] == Relay(**{**link.relay.__dict__, 'set_key': False})))
+            same = rid in relays and (relays[rid] == link.relay or (
+                link.state.key_set and relays[rid] == Relay(**{**link.relay.__dict__, 'set_key': False, 'mac': None, 'address': None})))
             if not same:
                 self.links.pop(rid).stop()
                 self.changed.set()

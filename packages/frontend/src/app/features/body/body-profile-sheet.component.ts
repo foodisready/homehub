@@ -117,6 +117,8 @@ export class BodyProfileSheetComponent implements OnInit {
   readonly person = input<Person | null>(null);
   /** Adding: the signed-in member's own profile (no account choice). */
   readonly forSelf = input(false);
+  /** The signed-in account, which a profile set up for oneself belongs to. */
+  readonly selfUserId = input<number | null>(null);
   readonly canPickAccount = input(false);
   readonly defaultUnit = input<Unit>('lb');
   readonly defaultName = input('');
@@ -182,6 +184,8 @@ export class BodyProfileSheetComponent implements OnInit {
     if (!heightCm || heightCm < 90 || heightCm > 250) return this.error.set('Add a height between 3 ft and 8 ft (90–250 cm).');
     const body: Record<string, unknown> = { name: this.name.trim(), sex: this.sex, birthDate: this.birthDate, heightCm, athlete: this.athlete, unit: this.unit };
     if (this.users().length) body['userId'] = this.userId;
+    // "Set up my profile": theirs, admins included (an admin's profile left unsaid would belong to nobody).
+    else if (this.forSelf() && !this.person() && this.selfUserId() != null) body['userId'] = this.selfUserId();
     this.busy.set(true);
     this.error.set('');
     const p = this.person();

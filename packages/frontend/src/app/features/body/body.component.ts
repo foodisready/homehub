@@ -246,7 +246,7 @@ const UNDO_MS = 10_000;
     </div>
 
     @if (sheet(); as sh) {
-      <app-body-profile-sheet [person]="sh.person" [forSelf]="sh.forSelf" [canPickAccount]="!!state()?.canAddAnyone && !sh.forSelf"
+      <app-body-profile-sheet [person]="sh.person" [forSelf]="sh.forSelf" [selfUserId]="state()?.me?.userId ?? null" [canPickAccount]="!!state()?.canAddAnyone && !sh.forSelf"
         [defaultUnit]="state()?.unit ?? 'lb'" [defaultName]="sh.forSelf ? (auth.user()?.name ?? '') : ''"
         (closed)="sheet.set(null)" (saved)="sheet.set(null); load()" />
     }

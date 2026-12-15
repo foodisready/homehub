@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { getDb } from '../db';
 import { emitBody } from '../socket';
-import { adoptRelay, API_KEY, forgetStatus, foundRelays, relayRow, relayRows, relayView, RelaySetupError } from '../body/relays';
+import { adoptRelay, API_KEY, forgetStatus, foundRelays, noteInstalled, relayRow, relayRows, relayView, RelaySetupError } from '../body/relays';
 
 /** Bluetooth relays on the Sensors page (body/relays.ts): what the bathroom scale is read through. Admins only. */
 export const bleRelaysRouter = Router();
@@ -38,13 +38,19 @@ bleRelaysRouter.get('/', (_req: Request, res: Response) => { res.json(relayRows(
 // GET /api/ble-relays/found — relays with HomeHub's firmware on the network, not added yet
 bleRelaysRouter.get('/found', (_req: Request, res: Response) => { res.json(foundRelays()); });
 
-// POST /api/ble-relays/adopt — { mac, name }: adds a found relay; HomeHub makes its key
+// POST /api/ble-relays/installed — { device }: the install dialog finished with this board
+bleRelaysRouter.post('/installed', (req: Request, res: Response) => {
+  if (!noteInstalled(req.body?.device)) return bad(res, 'Not a HomeHub relay’s name');
+  res.json({ ok: true });
+});
+
+// POST /api/ble-relays/adopt — { mac, name, mine? }: adds a found relay; HomeHub makes its key
 bleRelaysRouter.post('/adopt', (req: Request, res: Response) => {
   try {
-    res.status(201).json(relayView(adoptRelay(req.body?.mac, req.body?.name)));
+    res.status(201).json(relayView(adoptRelay(req.body?.mac, req.body?.name, req.body?.mine)));
   } catch (err) {
     if (!(err instanceof RelaySetupError)) throw err;
-    res.status(err.code === 'NOT_FOUND' ? 404 : err.code === 'HAS_KEY' ? 409 : 400).json({ error: err.message, code: err.code });
+    res.status(err.code === 'NOT_FOUND' ? 404 : err.code === 'HAS_KEY' || err.code === 'NOT_INSTALLED_HERE' ? 409 : 400).json({ error: err.message, code: err.code });
   }
 });
 
