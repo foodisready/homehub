@@ -120,6 +120,10 @@ class HomeHub:
         """Each relay's state, for the Sensors page: [{'id', 'connected', 'error'?, 'scaleSeenAt'?}]."""
         return self._call('/scales/status', {'relays': relays})
 
+    def scale_relays_found(self, relays: list[dict]) -> dict:
+        """HomeHub's relays announced on the network now: [{'mac', 'device', 'address', 'provisionable'}]."""
+        return self._call('/scales/found', {'relays': relays})
+
     def weigh_in(self, relay_id: int, scale: str, address: str, weight_kg: float, resistance: int | None,
                  at: str | None = None) -> dict:
         """One weigh-in read from the scale; HomeHub works out whose it is and the body measures."""

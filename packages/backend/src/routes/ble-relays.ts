@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { getDb } from '../db';
 import { emitBody } from '../socket';
-import { API_KEY, forgetStatus, relayRow, relayRows, relayView } from '../body/relays';
+import { adoptRelay, API_KEY, forgetStatus, foundRelays, relayRow, relayRows, relayView, RelaySetupError } from '../body/relays';
 
 /** Bluetooth relays on the Sensors page (body/relays.ts): what the bathroom scale is read through. Admins only. */
 export const bleRelaysRouter = Router();
@@ -35,7 +35,20 @@ function fields(body: Record<string, unknown>, creating: boolean): { error: stri
 // GET /api/ble-relays
 bleRelaysRouter.get('/', (_req: Request, res: Response) => { res.json(relayRows().map(relayView)); });
 
-// POST /api/ble-relays — { name, host, key }
+// GET /api/ble-relays/found — relays with HomeHub's firmware on the network, not added yet
+bleRelaysRouter.get('/found', (_req: Request, res: Response) => { res.json(foundRelays()); });
+
+// POST /api/ble-relays/adopt — { mac, name }: adds a found relay; HomeHub makes its key
+bleRelaysRouter.post('/adopt', (req: Request, res: Response) => {
+  try {
+    res.status(201).json(relayView(adoptRelay(req.body?.mac, req.body?.name)));
+  } catch (err) {
+    if (!(err instanceof RelaySetupError)) throw err;
+    res.status(err.code === 'NOT_FOUND' ? 404 : err.code === 'HAS_KEY' ? 409 : 400).json({ error: err.message, code: err.code });
+  }
+});
+
+// POST /api/ble-relays — { name, host, key }: a relay with its own firmware and key
 bleRelaysRouter.post('/', (req: Request, res: Response) => {
   const f = fields(req.body ?? {}, true);
   if ('error' in f) return bad(res, f.error);
@@ -52,8 +65,9 @@ bleRelaysRouter.patch('/:id', (req: Request, res: Response) => {
   if (!relay) return res.status(404).json({ error: 'Relay not found', code: 'NOT_FOUND' });
   const f = fields(req.body ?? {}, false);
   if ('error' in f) return bad(res, f.error);
-  getDb().prepare('UPDATE ble_relays SET name = ?, host = ?, api_key = ? WHERE id = ?')
-    .run(f.name ?? relay.name, f.host ?? relay.host, f.key ?? relay.api_key, id);
+  // A key typed in is the relay's own: nothing to give it.
+  getDb().prepare('UPDATE ble_relays SET name = ?, host = ?, api_key = ?, key_set = CASE WHEN ? THEN 1 ELSE key_set END WHERE id = ?')
+    .run(f.name ?? relay.name, f.host ?? relay.host, f.key ?? relay.api_key, f.key ? 1 : 0, id);
   if (f.host !== undefined || f.key !== undefined) forgetStatus(id);
   res.json(relayView(relayRow(id)!));
 });

@@ -1,0 +1,55 @@
+# HomeHub Bluetooth relay: a small ESP32 board near a Bluetooth device the HomeHub box can't hear, such as a
+# bathroom scale downstairs. It passes on what it hears and connects to a device when HomeHub asks (ESPHome's
+# Bluetooth proxy), so how each device is read lives in HomeHub, not here.
+#
+# One firmware for every home: no Wi-Fi password and no key are built in.
+# - Wi-Fi is set when it's installed, from HomeHub's Sensors page over USB (Improv).
+# - HomeHub sets the API key itself when someone taps Add: a relay with no key accepts one for 15 minutes after
+#   it powers up (ESPHome's provisioning window), then only talks to the HomeHub that set it.
+# - Unplugging and plugging it back in 5 times, quickly, wipes the key and the Wi-Fi, to set it up again.
+# - No updates over the network (no OTA password to share between homes): reinstall over USB to update.
+#
+# Built for each chip by build.sh, from the per-chip files beside this one.
+esphome:
+  name: homehub-ble-relay
+  friendly_name: HomeHub Bluetooth relay
+  name_add_mac_suffix: true
+  project:
+    name: homehub.ble_relay
+    version: "1.0.0"
+
+logger:
+
+wifi:
+
+improv_serial:
+
+api:
+  # No restart while HomeHub isn't connected (an update, or the box restarting).
+  reboot_timeout: 0s
+  encryption: {}
+
+provisioning:
+  timeout: 15min
+
+factory_reset:
+  resets_required: 5
+  max_delay: 10s
+
+esp32_ble_tracker:
+  scan_parameters:
+    # Mostly listening: a scale wakes for only a few seconds when someone steps on.
+    interval: 320ms
+    window: 300ms
+    active: true
+
+bluetooth_proxy:
+  active: true
+
+sensor:
+  - platform: wifi_signal
+    name: Wi-Fi signal
+    update_interval: 60s
+  - platform: uptime
+    name: Uptime
+    update_interval: 60s

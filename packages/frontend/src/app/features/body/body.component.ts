@@ -6,11 +6,13 @@ import { SocketService } from '../../core/socket/socket.service';
 import { BodyChartComponent } from './body-chart.component';
 import { BodyMeasuresComponent } from './body-measures.component';
 import { BodyProfileSheetComponent } from './body-profile-sheet.component';
-import { byDay, changeText, clockText, readingAgo, weightText, whenInSentence, whenText, type BodyState, type Person, type Reading, type Unit } from './body-logic';
+import { byDay, changeText, claimGap, clockText, readingAgo, weightText, whenInSentence, whenText, type BodyState, type Person, type Reading, type Unit } from './body-logic';
 
 const PERSON_KEY = 'homehub.body.person';
 /** History rows shown before "Show all". */
 const HISTORY_FIRST = 12;
+/** How long "Undo" stays after a weigh-in is claimed. */
+const UNDO_MS = 10_000;
 
 
 /**
@@ -44,6 +46,12 @@ const HISTORY_FIRST = 12;
     .who .chips button { min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-weight: 600; }
     .who .chips button.not { color: var(--text-muted); background: transparent; }
     .who .chips a { align-self: center; font-size: 0.88rem; }
+    .who.check { border-color: #dc2626; background: color-mix(in srgb, #ef4444 9%, var(--surface)); }
+    .who .chips button.yes { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .undo { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0.6rem 0.55rem 1rem; margin-bottom: 0.9rem;
+      border-radius: 14px; border: 1px solid var(--border); background: var(--surface); font-size: 0.92rem; animation: hh-fade .2s ease; }
+    .undo strong { font-variant-numeric: tabular-nums; }
+    .undo button { flex: none; min-height: 40px; padding: 0 1rem; border-radius: 999px; background: transparent; border: 1px solid var(--border); color: var(--accent); font-weight: 650; }
 
     .card { padding: 1.05rem 1.15rem; margin-bottom: 0.9rem; border-radius: 14px; }
     .card h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0 0 0.7rem; font-weight: 600; }
@@ -111,7 +119,25 @@ const HISTORY_FIRST = 12;
           </div>
         }
 
+        @if (undo(); as un) {
+          <div class="undo" role="status">
+            <span>⚖️ <strong>{{ weight(un.weightKg, s.unit) }}</strong> added to {{ un.whose }} weigh-ins.</span>
+            <button type="button" (click)="undoClaim()">Undo</button>
+          </div>
+        }
+
         @for (u of s.unclaimed; track u.id) {
+          @if (checking(); as c) { @if (c.reading.id === u.id) {
+            <section class="who check" role="alertdialog" [attr.aria-label]="'Check whose weigh-in ' + weight(u.weightKg, s.unit) + ' is'">
+              <p>⚖️ <strong>{{ weight(u.weightKg, c.person.unit) }}</strong> is <strong>{{ c.gap }}</strong> than {{ c.whose }} last weigh-in
+                ({{ weight(c.last.weightKg, c.person.unit) }}, {{ whenShort(c.last.at) }}). Was it really {{ c.mine ? 'you' : c.person.name }}?</p>
+              <div class="chips">
+                <button type="button" class="yes" (click)="claim(u, c.person.id, true)">Yes, it was {{ c.mine ? 'me' : c.person.name }}</button>
+                <button type="button" class="not" (click)="checking.set(null)">No, go back</button>
+              </div>
+            </section>
+          } }
+          @if (checking()?.reading?.id !== u.id) {
           <section class="who" [attr.aria-label]="'Weigh-in to claim: ' + weight(u.weightKg, s.unit)">
             <p>⚖️ Someone weighed <strong>{{ weight(u.weightKg, s.unit) }}</strong> {{ whenShort(u.at) }}. Who was it?</p>
             <div class="chips">
@@ -121,9 +147,10 @@ const HISTORY_FIRST = 12;
               @if (!s.me.personId && !s.canAddAnyone) {
                 <a href="" (click)="$event.preventDefault(); add(true)">It was me: set up my profile</a>
               }
-              <button type="button" class="not" (click)="drop(u)">Not us</button>
+              @if (s.canAddAnyone) { <button type="button" class="not" (click)="drop(u)">Not us</button> }
             </div>
           </section>
+          }
         }
 
         @if (!s.people.length) {
@@ -238,6 +265,11 @@ export class BodyComponent implements OnInit, OnDestroy {
   readonly acting = signal<number | null>(null);
   readonly showAll = signal(false);
   readonly sheet = signal<{ person: Person | null; forSelf: boolean } | null>(null);
+  /** A weigh-in far from the chosen person's last, waiting for "yes, it was". */
+  readonly checking = signal<{ reading: Reading; person: Person; last: Reading; gap: string; whose: string; mine: boolean } | null>(null);
+  /** The weigh-in just claimed, for 10 s of Undo. */
+  readonly undo = signal<{ id: number; weightKg: number; whose: string } | null>(null);
+  private undoTimer?: ReturnType<typeof setTimeout>;
   private off?: () => void;
 
   readonly person = computed(() => {
@@ -263,11 +295,13 @@ export class BodyComponent implements OnInit, OnDestroy {
     this.off = this.socket.onBodyChanged(() => this.load());
   }
 
-  ngOnDestroy(): void { this.off?.(); }
+  ngOnDestroy(): void { this.off?.(); clearTimeout(this.undoTimer); }
 
   load(): void {
     this.http.get<BodyState>('/api/body').subscribe((s) => {
       this.state.set(s);
+      const c = this.checking();
+      if (c && !s.unclaimed.some((u) => u.id === c.reading.id)) this.checking.set(null);
       this.loadReadings();
     });
   }
@@ -294,8 +328,35 @@ export class BodyComponent implements OnInit, OnDestroy {
   add(forSelf: boolean): void { this.sheet.set({ person: null, forSelf }); }
   edit(p: Person): void { this.sheet.set({ person: p, forSelf: false }); }
 
-  claim(r: Reading, personId: number): void {
-    this.http.patch(`/api/body/weigh-ins/${r.id}`, { personId }).subscribe(() => { this.select(personId); this.load(); });
+  /** Gives a waiting weigh-in to someone; one far from their last weight gets a second look first. */
+  claim(r: Reading, personId: number, sure = false): void {
+    const s = this.state();
+    const p = s?.people.find((x) => x.id === personId);
+    if (!s || !p) return;
+    const mine = p.id === s.me.personId;
+    const whose = mine ? 'your' : `${p.name}’s`;
+    const gap = sure ? null : claimGap(r.weightKg, p);
+    if (gap) {
+      this.checking.set({ reading: r, person: p, last: gap.last, gap: changeText(gap.deltaKg, p.unit), whose, mine });
+      return;
+    }
+    this.checking.set(null);
+    this.http.patch(`/api/body/weigh-ins/${r.id}`, { personId }).subscribe(() => {
+      this.select(personId);
+      this.load();
+      clearTimeout(this.undoTimer);
+      this.undo.set({ id: r.id, weightKg: r.weightKg, whose });
+      this.undoTimer = setTimeout(() => this.undo.set(null), UNDO_MS);
+    });
+  }
+
+  /** Takes a claim back: the weigh-in waits again for whoever it was. */
+  undoClaim(): void {
+    const u = this.undo();
+    if (!u) return;
+    clearTimeout(this.undoTimer);
+    this.undo.set(null);
+    this.http.patch(`/api/body/weigh-ins/${u.id}`, { personId: null }).subscribe(() => this.load());
   }
 
   drop(r: Reading): void {

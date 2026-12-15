@@ -1012,4 +1012,8 @@ function migrate(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS weigh_ins_person_at ON weigh_ins(person_id, at);
   `);
+  // A relay HomeHub found on the network and set up itself: mac from its announcement; key_set 0 while the
+  // key HomeHub made hasn't reached the relay yet (the bridge gives it over, body/relays.ts).
+  try { db.exec('ALTER TABLE ble_relays ADD COLUMN mac TEXT'); } catch {}
+  try { db.exec('ALTER TABLE ble_relays ADD COLUMN key_set INTEGER NOT NULL DEFAULT 1'); } catch {}
 }

@@ -57,7 +57,7 @@ import { inLanguage } from '../nlp/native-commands';
 import { runMovementCommand } from '../family/movement/session';
 import { BodyError, recordWeighIn } from '../body/body';
 import { runBodyQuestion } from '../body/question';
-import { noteRelayStatus, scaleConfig } from '../body/relays';
+import { noteFoundRelays, noteRelayStatus, scaleConfig } from '../body/relays';
 
 export const internalRouter = Router();
 
@@ -100,6 +100,13 @@ internalRouter.get('/voice/scales', (_req: Request, res: Response) => {
 // POST /internal/voice/scales/status — { relays: [{ id, connected, error?, scaleSeenAt? }] }
 internalRouter.post('/voice/scales/status', (req: Request, res: Response) => {
   noteRelayStatus((req.body ?? {}).relays);
+  res.json({ ok: true });
+});
+
+// POST /internal/voice/scales/found — { relays: [{ mac, device, address?, provisionable? }] }
+// Relays with HomeHub's firmware announced on the network now, for "Found: … Add" on the Sensors page.
+internalRouter.post('/voice/scales/found', (req: Request, res: Response) => {
+  noteFoundRelays((req.body ?? {}).relays);
   res.json({ ok: true });
 });
 

@@ -284,9 +284,14 @@ export function assignWeighIn(id: number, personId: unknown, who: Who): Reading 
   return toReading(weighInRow(id)!, target, homeToday());
 }
 
+/**
+ * Deletes a weigh-in. One nobody has claimed yet may be someone's real weigh-in waiting for them, so only an
+ * admin deletes those; otherwise they leave the list on their own after 30 days.
+ */
 export function removeWeighIn(id: number, who: Who): void {
   const r = weighInRow(id);
   if (!r) throw new BodyError('Weigh-in not found', 'NOT_FOUND');
+  if (r.person_id === null && !who.admin) throw new BodyError('Only an admin can delete a weigh-in nobody has claimed', 'FORBIDDEN');
   if (!mayChange(r, who)) throw new BodyError('That weigh-in is someone else’s', 'FORBIDDEN');
   getDb().prepare('DELETE FROM weigh_ins WHERE id = ?').run(id);
   emitBody();

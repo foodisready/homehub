@@ -448,6 +448,7 @@ class SpeakersFoundTest(unittest.TestCase):
     def test_wave_sensors_are_not_taken_for_speakers(self):
         from homehub_voice.speakers import maybe_speaker
         self.assertFalse(maybe_speaker('homehub-wave-1a2b3c._esphomelib._tcp.local.'))
+        self.assertFalse(maybe_speaker('homehub-ble-relay-2c2f48._esphomelib._tcp.local.'))
         self.assertTrue(maybe_speaker('homehub-voice-0adaaf._esphomelib._tcp.local.'))
         self.assertTrue(maybe_speaker('ava-pixel._esphomelib._tcp.local.'))
 

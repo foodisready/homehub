@@ -112,6 +112,19 @@ describe('the bathroom scale', () => {
     assert.equal(overview.people.find((p) => p.id === dad.id)!.latest.guessed, true);
   });
 
+  it('lets only an admin delete a weigh-in nobody has claimed, and lets a wrong claim be taken back', async () => {
+    const dad = await addPerson('dad', dadProfile);
+    await addPerson('mum', mumProfile);
+    const w = await (await weigh(90, { at: minutesAgo(30) })).json() as { id: number; personId: number | null };
+    assert.equal(w.personId, null);
+    // A member can't delete it: it may be someone's real weigh-in.
+    assert.equal((await call('dad', 'DELETE', `/api/body/weigh-ins/${w.id}`)).status, 403);
+    // Claimed by mistake, then given back.
+    assert.equal((await call('dad', 'PATCH', `/api/body/weigh-ins/${w.id}`, { personId: dad.id })).status, 200);
+    assert.equal((await call('dad', 'PATCH', `/api/body/weigh-ins/${w.id}`, { personId: null })).status, 200);
+    assert.equal((await call('mum', 'DELETE', `/api/body/weigh-ins/${w.id}`)).status, 204);
+  });
+
   it('keeps a weigh-in sent twice once', async () => {
     await addPerson('dad', dadProfile);
     const a = await weigh(65.85);
@@ -178,6 +191,43 @@ describe('the bathroom scale', () => {
     const shown = list.find((r) => r.id === relay.id)!;
     assert.equal(shown.connected, true);
     assert.ok(shown.scaleSeenAt);
+  });
+
+  it('sets up a relay found on the network with a key HomeHub makes, which only the bridge sees', async () => {
+    const mac = 'a0b1c2d3e4f5';
+    await call('bridge', 'POST', '/internal/voice/scales/found', { relays: [
+      { mac: 'A0:B1:C2:D3:E4:F5', device: 'homehub-ble-relay-d3e4f5', address: '192.168.86.70', provisionable: true },
+      { mac: '112233445566', device: 'homehub-ble-relay-445566', provisionable: false },
+      { mac: 'nonsense', device: 'x y' },
+    ] });
+    const found = await (await call('mum', 'GET', '/api/ble-relays/found')).json() as { mac: string; device: string }[];
+    assert.deepEqual(found.map((f) => f.mac), [mac, '112233445566']);
+    assert.equal((await call('dad', 'POST', '/api/ble-relays/adopt', { mac, name: 'Bathroom' })).status, 403);
+    // One set up before can't take a key: it's reset first.
+    assert.equal((await call('mum', 'POST', '/api/ble-relays/adopt', { mac: '112233445566', name: 'Hall' })).status, 409);
+    assert.equal((await call('mum', 'POST', '/api/ble-relays/adopt', { mac: 'ffffffffffff', name: 'Hall' })).status, 404);
+    const res = await call('mum', 'POST', '/api/ble-relays/adopt', { mac, name: 'Bathroom' });
+    assert.equal(res.status, 201);
+    const relay = await res.json() as { id: number; host: string; settingUp: boolean; key?: string };
+    assert.equal(relay.host, 'homehub-ble-relay-d3e4f5.local');
+    assert.equal(relay.settingUp, true);
+    assert.equal(relay.key, undefined);
+    // Added: no longer "found".
+    assert.deepEqual((await (await call('mum', 'GET', '/api/ble-relays/found')).json() as { mac: string }[]).map((f) => f.mac), ['112233445566']);
+    // The bridge gets the key to give it, and asks again soon.
+    const cfg = await (await call('bridge', 'GET', '/internal/voice/scales')).json() as { relays: { id: number; key: string; setKey?: boolean }[]; pollSeconds: number };
+    const given = cfg.relays.find((r) => r.id === relay.id)!;
+    assert.match(given.key, /^[A-Za-z0-9+/]{43}=$/);
+    assert.notEqual(given.key, KEY);
+    assert.equal(given.setKey, true);
+    assert.equal(cfg.pollSeconds, 5);
+    // Given: set up.
+    await call('bridge', 'POST', '/internal/voice/scales/status', { relays: [{ id: relay.id, connected: true, keySet: true }] });
+    const after = await (await call('bridge', 'GET', '/internal/voice/scales')).json() as { relays: { id: number; setKey?: boolean }[]; pollSeconds: number };
+    assert.equal(after.relays.find((r) => r.id === relay.id)!.setKey, undefined);
+    assert.equal(after.pollSeconds, 60);
+    const shown = (await (await call('mum', 'GET', '/api/ble-relays')).json() as { id: number; settingUp: boolean }[]).find((r) => r.id === relay.id)!;
+    assert.equal(shown.settingUp, false);
   });
 
   it('answers “how much do I weigh?” in Chat for the asker, and on a speaker only right after a weigh-in', async () => {

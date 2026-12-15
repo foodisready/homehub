@@ -61,6 +61,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' ||
       url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/socket.io/') ||
+      url.pathname.startsWith('/relay/') ||   // relay firmware: fetched once to install, not worth keeping
       url.origin !== self.location.origin) {
     return;
   }

@@ -197,5 +197,113 @@ class ScalesTest(unittest.TestCase):
         self.assertEqual(posted[1], ('status', [{'id': 1, 'connected': False}]))
 
 
+class KeyClient:
+    """A relay's API as seen by RelayLink: what key it has, and whether it still takes one."""
+
+    def __init__(self, relay_state: dict, psk: str) -> None:
+        self.r, self.psk = relay_state, psk
+
+    async def connect(self, on_stop=None, login=False):
+        have = self.r['key']
+        zero = self.psk == ZERO
+        if (have is None and not zero) or (have is not None and self.psk != have):
+            raise InvalidEncryptionKeyAPIError('bad key')
+        self.r['connects'].append('zero' if zero else 'key')
+        if on_stop and not zero:
+            self.r['on_stop'] = on_stop
+
+    async def device_info(self):
+        return type('Info', (), {'api_encryption_provisionable': self.r['key'] is None, 'bluetooth_proxy_feature_flags': 63})()
+
+    async def noise_encryption_set_key(self, key: bytes):
+        if not self.r['window_open']:
+            return False
+        self.r['key'] = key.decode()
+        return True
+
+    def subscribe_bluetooth_le_raw_advertisements(self, cb):
+        return lambda: None
+
+    async def disconnect(self):
+        pass
+
+
+class HandshakeAPIError(Exception):
+    pass
+
+
+class InvalidEncryptionKeyAPIError(HandshakeAPIError):
+    pass
+
+
+ZERO = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+KEY = 'vR8nNq2lqbH0Z1n8ZcLrX9mH3S2v8b0QkqkJbq2H3pQ='
+
+
+class GiveKeyTest(unittest.TestCase):
+    def session(self, relay_state):
+        relay = sc.Relay(1, 'Bathroom', 'homehub-ble-relay-d3e4f5.local', KEY, set_key=True)
+        link = sc.RelayLink(relay, lambda: sc.Settings(), None, asyncio.Event(), lambda r: KeyClient(relay_state, r.key))
+
+        async def go():
+            real_sleep = asyncio.sleep
+
+            async def quick(_s):
+                await real_sleep(0)
+            sc.asyncio.sleep = quick
+            try:
+                task = asyncio.ensure_future(link._session())
+                for _ in range(20):
+                    await real_sleep(0)
+                if 'on_stop' in relay_state:
+                    await relay_state['on_stop'](False)
+                try:
+                    await task
+                except ConnectionError:
+                    pass
+            finally:
+                sc.asyncio.sleep = real_sleep
+        asyncio.run(go())
+        return link
+
+    def test_a_new_relay_is_given_its_key_then_connected_with_it(self):
+        r = {'key': None, 'window_open': True, 'connects': []}
+        link = self.session(r)
+        self.assertEqual(r['key'], KEY)
+        self.assertEqual(r['connects'], ['zero', 'key'])
+        self.assertTrue(link.state.key_set)
+        self.assertEqual(link.state.report(1).get('keySet'), True)
+
+    def test_a_relay_given_its_key_before_just_connects(self):
+        r = {'key': KEY, 'window_open': True, 'connects': []}
+        link = self.session(r)
+        self.assertEqual(r['connects'], ['key'])
+        self.assertTrue(link.state.key_set)
+
+    def test_after_15_minutes_it_asks_to_be_plugged_in_again(self):
+        r = {'key': None, 'window_open': False, 'connects': []}
+        with self.assertRaises(sc.SetupProblem) as e:
+            self.session(r)
+        self.assertIn('15 minutes', str(e.exception))
+        self.assertIsNone(r['key'])
+
+    def test_one_with_another_key_is_reset_first(self):
+        r = {'key': ZERO[:-2] + 'B=', 'window_open': True, 'connects': []}
+        with self.assertRaises(sc.SetupProblem) as e:
+            self.session(r)
+        self.assertIn('5 times', str(e.exception))
+
+
+class FoundTest(unittest.TestCase):
+    def test_only_homehub_relays_are_found_and_whether_they_take_a_key(self):
+        name = 'homehub-ble-relay-d3e4f5._esphomelib._tcp.local.'
+        txt = {b'project_name': b'homehub.ble_relay', b'mac': b'a0b1c2d3e4f5', b'api_provisioning': b'zero-psk'}
+        self.assertEqual(sc.found_relay(name, txt, ['192.168.86.70']),
+                         {'mac': 'a0b1c2d3e4f5', 'device': 'homehub-ble-relay-d3e4f5', 'address': '192.168.86.70', 'provisionable': True})
+        del txt[b'api_provisioning']
+        self.assertFalse(sc.found_relay(name, txt, [])['provisionable'])
+        self.assertIsNone(sc.found_relay('kitchen-voice._esphomelib._tcp.local.', {b'mac': b'a0b1c2d3e4f5'}, []))
+
+
 if __name__ == '__main__':
     unittest.main()

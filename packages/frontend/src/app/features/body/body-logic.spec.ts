@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  againstText, whenInSentence, axisFor, byDay, changeText, chartPoints, cmFromFeetInches, dayText, feetInches, heightText, inRange, inUnit,
-  MEASURES, measureChange, measureText, rangeBar, readingAgo, weightText, whenText, type Reading,
+  againstText, claimGap, whenInSentence, axisFor, byDay, changeText, chartPoints, cmFromFeetInches, dayText, feetInches, heightText, inRange, inUnit,
+  MEASURES, measureChange, measureText, rangeBar, readingAgo, weightText, whenText, type Person, type Reading,
 } from './body-logic.ts';
 
 const reading = (at: string, weightKg: number, bodyFatPct: number | null = 20): Reading => ({
@@ -134,5 +134,22 @@ describe('history', () => {
     ], now);
     assert.deepEqual(g.map((d) => [d.day, d.readings.length]), [['Today', 1], ['Yesterday', 2]]);
     assert.equal(g[1].readings[0].weightKg, 66.3);
+  });
+});
+
+describe('claiming a weigh-in', () => {
+  const person = (latest: Reading | null) => ({ latest } as Person);
+  const now = Date.parse('2026-12-15T12:00:00Z');
+  it('asks only when the weight is further from their last than the scale would match', () => {
+    const last = reading('2026-12-14T12:00:00Z', 65.85);
+    assert.equal(claimGap(66.9, person(last), now), null, '1 kg: close enough');
+    const gap = claimGap(80, person(last), now)!;
+    assert.equal(changeText(gap.deltaKg, 'lb'), '31.2 lb more');
+    assert.equal(gap.last, last);
+    assert.equal(claimGap(110, person(reading('2026-12-14T12:00:00Z', 108)), now), null, '2 kg of 108 is under 3%');
+  });
+  it('doesn’t ask with nothing recent to compare', () => {
+    assert.equal(claimGap(80, person(null), now), null);
+    assert.equal(claimGap(80, person(reading('2026-08-01T12:00:00Z', 65.85)), now), null);
   });
 });

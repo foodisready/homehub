@@ -916,7 +916,15 @@ Move slowly, and only as far as is comfortable; stop if anything hurts or you fe
 
 ### Set up the scale
 
-The scale's Bluetooth is weak, so a small **Bluetooth relay** near it passes each weigh-in to HomeHub over Wi-Fi: a Seeed XIAO ESP32-C3 or ESP32-S3 (about $5–10) plugged into a USB charger within a few metres of the scale. Its firmware is ESPHome's Bluetooth proxy (in the HomeHub business repo, `scale-relay/`). Once it's on your Wi-Fi, an admin adds it on **Sensors → Bluetooth relays** with its address (such as `homehub-ble-relay-2c2f48.local`) and its API key (`api_key` in its `secrets.yaml`). The voice bridge reads the scale through it, with voice on or off; the card shows whether it's connected and when the scale was last heard.
+The scale's Bluetooth is weak, so a small **Bluetooth relay** near it passes each weigh-in to HomeHub over Wi-Fi: a small ESP32 board, such as a Seeed XIAO ESP32-C3 or ESP32-S3 (about $5–10), plugged into a USB charger within a few metres of the scale. An admin sets it up from **Sensors → Bluetooth relays → Set up a Bluetooth relay**:
+
+1. **Install HomeHub's relay firmware.** Plug the board into a computer with a USB cable that carries data, select **Install**, pick the board, and choose your Wi-Fi when it asks. This needs Chrome or Edge on a computer, on HomeHub's `https://` address, such as the Tailscale one ([Remote Access](REMOTE_ACCESS.md)); the page says so otherwise.
+2. **Plug it in near the scale** with any USB charger.
+3. **Add it.** Within a minute or two it shows on the page as **New relay found**. Give it a name, such as Bathroom, and select **Add** within 15 minutes of plugging it in. HomeHub makes a key of its own for it, so it only talks to your HomeHub, and there's nothing to type. If 15 minutes have passed, the card says so: unplug it and plug it back in, and HomeHub sets it up.
+
+A relay set up before, by another HomeHub or by hand, shows as found but can't be added. Reset it by unplugging it and plugging it back in 5 times, a few seconds apart; that also forgets its Wi-Fi, so install the firmware again (step 1). Your own ESPHome relay can be added with its address and API key instead, under **Add your own ESPHome relay with its key**.
+
+The voice bridge reads the scale through the relay, with voice on or off; the card shows whether it's connected and when the scale was last heard.
 
 Then each person sets up their profile on **Body**: name, birthday, sex, height, and pounds or kilograms. Body fat is worked out from these, so they need to be right. Admins can add a profile for a child without an account. **Athlete** is for people who train hard most days: it uses the scale's athlete curve, which reads less fat for the same weight.
 
@@ -926,7 +934,7 @@ While HomeHub reads the scale, weigh-ins don't go to the Renpho app: each weigh-
 
 ### Whose weigh-in
 
-Each weigh-in goes to the person whose last weight it's within 2 kg (4.4 lb) of. When it's close to two people's, or to nobody's (a visitor, or the first weigh-in after adding a second person), it waits at the top of **Body**: "Someone weighed 145.2 lb last night at 10:51 pm. Who was it?" Tap the person (**Me** for you), or **Not us** to delete it. A weigh-in on the wrong person is taken off with **⋯ → Not me** in their weigh-ins, and asked about again. With only one profile, every weigh-in near their weight is theirs.
+Each weigh-in goes to the person whose last weight it's within 2 kg (4.4 lb) of. When it's close to two people's, or to nobody's (a visitor, or the first weigh-in after adding a second person), it waits at the top of **Body**: "Someone weighed 145.2 lb last night at 10:51 pm. Who was it?" Tap the person (**Me** for you); you can only pick yourself or a child without an account, never another family member's profile. If the weight is far from that person's last one (more than 2 kg or 3%), HomeHub asks once more: "80 kg is 14.2 kg more than your last weigh-in. Was it really you?" Tapped the wrong name? **Undo** shows for 10 seconds; after that, **⋯ → Not me** in your weigh-ins puts it back to be asked about again. Only an admin can delete a weigh-in nobody has claimed (**Not us**), as it may be someone's real one waiting for them; unclaimed weigh-ins leave the list on their own after 30 days. With only one profile, every weigh-in near their weight is theirs.
 
 Each person sees their own weigh-ins and those of children without an account; admins see everyone's.
 

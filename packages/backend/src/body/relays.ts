@@ -1,4 +1,6 @@
+import { randomBytes } from 'crypto';
 import { getDb } from '../db';
+import { emitBody } from '../socket';
 import { getHomeSettings } from '../home/home-settings';
 import { householdUnit, lastWeightKg } from './body';
 
@@ -7,9 +9,13 @@ import { householdUnit, lastWeightKg } from './body';
  * can't hear, such as the bathroom scale downstairs. The voice bridge connects to each, with its API key,
  * and reads the scale through it (voice-bridge homehub_voice/scale.py). Whether it's connected is what
  * the bridge last said, kept in memory: a restart shows "waiting" until it checks in again.
+ *
+ * Relays running HomeHub's own firmware (firmware/ble-relay) are found on the network by the bridge and set up
+ * with a tap: HomeHub makes a random key and the bridge gives it to the relay, which takes one only in the
+ * 15 minutes after it powers up, and from then on talks only to this HomeHub. Nobody sees or types the key.
  */
 
-export interface RelayRow { id: number; name: string; host: string; api_key: string; created_at: string }
+export interface RelayRow { id: number; name: string; host: string; api_key: string; created_at: string; mac: string | null; key_set: number }
 
 interface RelayStatus { connected: boolean; error: string | null; reportedAt: string; scaleSeenAt: string | null }
 const status = new Map<number, RelayStatus>();
@@ -24,7 +30,7 @@ export function relayView(r: RelayRow) {
   const s = status.get(r.id);
   const last = getDb().prepare('SELECT at FROM weigh_ins WHERE relay_id = ? ORDER BY at DESC LIMIT 1').get(r.id) as { at: string } | undefined;
   return {
-    id: r.id, name: r.name, host: r.host, hasKey: !!r.api_key,
+    id: r.id, name: r.name, host: r.host, hasKey: !!r.api_key, settingUp: !r.key_set, keyByHomeHub: r.mac !== null,
     connected: s ? s.connected : null, error: s?.error ?? null, reportedAt: s?.reportedAt ?? null,
     scaleSeenAt: s?.scaleSeenAt ?? null, lastWeighInAt: last?.at ?? null,
   };
@@ -37,10 +43,18 @@ export const forgetStatus = (id: number) => status.delete(id);
 export function noteRelayStatus(items: unknown): void {
   if (!Array.isArray(items)) return;
   const now = new Date().toISOString();
+  let changed = false;
   for (const it of items) {
     if (!it || typeof it !== 'object') continue;
-    const { id, connected, error, scaleSeenAt } = it as Record<string, unknown>;
-    if (!Number.isInteger(id) || !relayRow(id as number)) continue;
+    const { id, connected, error, scaleSeenAt, keySet } = it as Record<string, unknown>;
+    const row = Number.isInteger(id) ? relayRow(id as number) : undefined;
+    if (!row) continue;
+    if (keySet === true && !row.key_set) {
+      getDb().prepare('UPDATE ble_relays SET key_set = 1 WHERE id = ?').run(row.id);
+      changed = true;
+    }
+    const before = status.get(row.id);
+    if (!before || before.connected !== (connected === true)) changed = true;
     const seen = typeof scaleSeenAt === 'string' && !Number.isNaN(Date.parse(scaleSeenAt)) ? new Date(scaleSeenAt).toISOString() : null;
     status.set(id as number, {
       connected: connected === true,
@@ -49,6 +63,74 @@ export function noteRelayStatus(items: unknown): void {
       scaleSeenAt: seen ?? status.get(id as number)?.scaleSeenAt ?? null,
     });
   }
+  if (changed) emitBody();
+}
+
+// ── Found on the network ──────────────────────────────────────────────────────
+
+/** A relay with HomeHub's firmware the bridge heard announce itself. */
+export interface FoundRelay {
+  mac: string;
+  /** Its name on the network, homehub-ble-relay-2c2f48: reached as <name>.local. */
+  device: string;
+  address: string | null;
+  /** False: it already has a key (set up by another HomeHub, or before a reset). */
+  provisionable: boolean | null;
+}
+let found: FoundRelay[] = [];
+let foundAt = 0;
+/** What the bridge found goes stale if it stops saying (stopped, or older than this). */
+const FOUND_STALE_MS = 3 * 60_000;
+
+const MAC = /^[0-9a-f]{12}$/;
+const DEVICE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/** From the bridge: every HomeHub relay announced on the network now. Replaces the last list. */
+export function noteFoundRelays(items: unknown): void {
+  if (!Array.isArray(items)) return;
+  const before = JSON.stringify(found);
+  found = items.flatMap((it) => {
+    if (!it || typeof it !== 'object') return [];
+    const { mac, device, address, provisionable } = it as Record<string, unknown>;
+    const m = typeof mac === 'string' ? mac.toLowerCase().replace(/[^0-9a-f]/g, '') : '';
+    const d = typeof device === 'string' ? device.toLowerCase() : '';
+    if (!MAC.test(m) || !DEVICE.test(d)) return [];
+    return [{ mac: m, device: d, address: typeof address === 'string' && /^[0-9.]{7,15}$/.test(address) ? address : null,
+      provisionable: typeof provisionable === 'boolean' ? provisionable : null }];
+  }).slice(0, 20);
+  foundAt = Date.now();
+  if (JSON.stringify(found) !== before) emitBody();
+}
+
+/** Relays found on the network that aren't added yet, for "Found: … Add" on the Sensors page. */
+export function foundRelays(): FoundRelay[] {
+  if (Date.now() - foundAt > FOUND_STALE_MS) return [];
+  const rows = relayRows();
+  return found.filter((f) => !rows.some((r) => r.mac === f.mac || r.host.toLowerCase() === `${f.device}.local`));
+}
+
+export class RelaySetupError extends Error {
+  constructor(message: string, readonly code: 'NOT_FOUND' | 'HAS_KEY' | 'VALIDATION_ERROR') { super(message); }
+}
+
+/**
+ * Adds a relay found on the network, with a new random key for the bridge to give it. One that already has a
+ * key can't take another: it's reset first (plugged in and out 5 times).
+ */
+export function adoptRelay(mac: unknown, name: unknown): RelayRow {
+  const m = typeof mac === 'string' ? mac.toLowerCase() : '';
+  const n = typeof name === 'string' ? name.trim() : '';
+  if (!n || n.length > 60) throw new RelaySetupError('A name of up to 60 characters is required', 'VALIDATION_ERROR');
+  const f = foundRelays().find((x) => x.mac === m);
+  if (!f) throw new RelaySetupError('That relay isn’t on the network now: check it’s plugged in', 'NOT_FOUND');
+  if (f.provisionable === false) {
+    throw new RelaySetupError('This relay was set up before, by another HomeHub or by hand. Reset it: unplug it and plug it back in 5 times, a few seconds apart, then set it up again from this page.', 'HAS_KEY');
+  }
+  const key = randomBytes(32).toString('base64');
+  const { lastInsertRowid } = getDb().prepare('INSERT INTO ble_relays (name, host, api_key, mac, key_set) VALUES (?, ?, ?, ?, 0)')
+    .run(n, `${f.device}.local`, key, f.mac);
+  emitBody();
+  return relayRow(Number(lastInsertRowid))!;
 }
 
 /** The home's offset from UTC now, in minutes (−300 in New York in winter). */
@@ -64,7 +146,9 @@ export function utcOffsetMinutes(now = new Date()): number {
 /** What the bridge needs to read the scale: the relays and their keys, and what to tell the scale. */
 export function scaleConfig() {
   return {
-    relays: relayRows().map((r) => ({ id: r.id, name: r.name, host: r.host, key: r.api_key })),
+    relays: relayRows().map((r) => ({ id: r.id, name: r.name, host: r.host, key: r.api_key, ...(r.key_set ? {} : { setKey: true }) })),
+    /** Seconds until the bridge asks again: soon while a key is waiting to be given. */
+    pollSeconds: relayRows().some((r) => !r.key_set) ? 5 : 60,
     unit: householdUnit(),
     utcOffsetMinutes: utcOffsetMinutes(),
     lastWeightKg: lastWeightKg(),

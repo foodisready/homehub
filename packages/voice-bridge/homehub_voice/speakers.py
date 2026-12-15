@@ -28,9 +28,9 @@ ESPHOME_SERVICE = '_esphomelib._tcp.local.'
 
 def maybe_speaker(name: str) -> bool:
     """Whether an ESPHome device announced on the network may be a speaker. HomeHub's wave sensors
-    (homehub-wave-xxxxxx) are ESPHome too, but have nothing to listen with: one was asked for its encryption
-    key as though it were a speaker (2026-12-08)."""
-    return not name.lower().startswith('homehub-wave')
+    (homehub-wave-xxxxxx) and Bluetooth relays (homehub-ble-relay-xxxxxx, scale.py) are ESPHome too, but have
+    nothing to listen with: a wave sensor was asked for its encryption key as though it were a speaker (2026-12-08)."""
+    return not name.lower().startswith(('homehub-wave', 'homehub-ble-relay'))
 # How long an "on or off?" question waits for its answer, from when it was asked.
 FOLLOW_UP_S = 15.0
 # Speakers that wake within this long of each other heard the same person say the wake word.

@@ -335,3 +335,20 @@ export function measureChange(key: MeasureKey, now: Reading, then: Reading, unit
     default: return pointsText(d);
   }
 }
+
+/** How far a weight may be from someone's last before HomeHub asks "is it really yours?": as the server matches. */
+const CLAIM_KG = 2;
+const CLAIM_SHARE = 0.03;
+const CLAIM_DAYS = 90;
+
+/**
+ * Before a weigh-in is given to someone: its gap from their last weigh-in when that's more than the scale would
+ * ever match to them (2 kg or 3%), so a wrong tap gets a second look. Null when it's close, or there's nothing
+ * recent to compare.
+ */
+export function claimGap(weightKg: number, person: Person, now = Date.now()): { deltaKg: number; last: Reading } | null {
+  const last = person.latest;
+  if (!last || now - Date.parse(last.at) > CLAIM_DAYS * DAY_MS) return null;
+  const deltaKg = weightKg - last.weightKg;
+  return Math.abs(deltaKg) > Math.max(CLAIM_KG, CLAIM_SHARE * last.weightKg) ? { deltaKg, last } : null;
+}

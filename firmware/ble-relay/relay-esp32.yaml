@@ -1,0 +1,8 @@
+# HomeHub Bluetooth relay for ESP32 boards (see relay.yaml).
+packages:
+  relay: !include relay.yaml
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf

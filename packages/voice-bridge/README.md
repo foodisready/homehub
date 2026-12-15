@@ -147,8 +147,12 @@ It turns its microphone up until even a quiet room is as loud as speech, so loud
 ## Bathroom scale
 
 The bridge also reads a Renpho ES-CS20M (Elis 1) bathroom scale, through a Bluetooth relay near it: an ESPHome
-Bluetooth proxy (a XIAO ESP32-C3 running `homehub-business/scale-relay`). Add the relay on HomeHub's Sensors page
-with its address and API encryption key; the bridge fetches the list every minute, whether voice is on or not.
+Bluetooth proxy running HomeHub's relay firmware (`firmware/ble-relay`), installed from HomeHub's Sensors page. The
+bridge watches the network for relays with that firmware (mDNS, project `homehub.ble_relay`) and tells HomeHub; when
+an admin selects **Add**, HomeHub makes a random key and the bridge gives it to the relay over a zero-key encrypted
+connection (ESPHome's provisioning, open for 15 minutes after the relay powers up), then connects with it. A relay
+with its own firmware can be added with its address and API encryption key instead. The bridge fetches the list
+every minute (every 5 s while a key is waiting to be given), whether voice is on or not.
 
 When someone steps on, the scale wakes and advertises; the bridge connects to it through the relay, sets its clock,
 gives it a guest profile, sets its display unit (lb or kg, from HomeHub's temperature unit), and waits for the final
