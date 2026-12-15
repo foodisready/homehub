@@ -15,7 +15,7 @@ import { householdUnit, lastWeightKg } from './body';
  * 15 minutes after it powers up, and from then on talks only to this HomeHub. Nobody sees or types the key.
  */
 
-export interface RelayRow { id: number; name: string; host: string; api_key: string; created_at: string; mac: string | null; key_set: number }
+export interface RelayRow { id: number; name: string; host: string; api_key: string; created_at: string; mac: string | null; key_set: number; found_address: string | null }
 
 interface RelayStatus { connected: boolean; error: string | null; reportedAt: string; scaleSeenAt: string | null }
 const status = new Map<number, RelayStatus>();
@@ -100,6 +100,11 @@ export function noteFoundRelays(items: unknown): void {
     return [{ mac: m, device: d, address: typeof address === 'string' && /^[0-9.]{7,15}$/.test(address) ? address : null,
       provisionable: typeof provisionable === 'boolean' ? provisionable : null }];
   }).slice(0, 20);
+  // Two announcements claiming one hardware address or one name: at least one is pretending. Neither is offered.
+  const count = (key: (f: FoundRelay) => string) => found.reduce((m, f) => m.set(key(f), (m.get(key(f)) ?? 0) + 1), new Map<string, number>());
+  const macs = count((f) => f.mac);
+  const devices = count((f) => f.device);
+  found = found.filter((f) => macs.get(f.mac) === 1 && devices.get(f.device) === 1);
   foundAt = Date.now();
   if (JSON.stringify(found) !== before) emitBody();
 }
@@ -152,8 +157,9 @@ export function adoptRelay(mac: unknown, name: unknown, mine?: unknown): RelayRo
     throw new RelaySetupError('This relay was set up before, by another HomeHub or by hand. Reset it: unplug it and plug it back in 5 times, a few seconds apart, then set it up again from this page.', 'HAS_KEY');
   }
   const key = randomBytes(32).toString('base64');
-  const { lastInsertRowid } = getDb().prepare('INSERT INTO ble_relays (name, host, api_key, mac, key_set) VALUES (?, ?, ?, ?, 0)')
-    .run(n, `${f.device}.local`, key, f.mac);
+  if (!f.address) throw new RelaySetupError('HomeHub can’t see this relay’s address yet: try again in a minute', 'NOT_FOUND');
+  const { lastInsertRowid } = getDb().prepare('INSERT INTO ble_relays (name, host, api_key, mac, key_set, found_address) VALUES (?, ?, ?, ?, 0, ?)')
+    .run(n, `${f.device}.local`, key, f.mac, f.address);
   emitBody();
   return relayRow(Number(lastInsertRowid))!;
 }
@@ -171,9 +177,10 @@ export function utcOffsetMinutes(now = new Date()): number {
 /** What the bridge needs to read the scale: the relays and their keys, and what to tell the scale. */
 export function scaleConfig() {
   return {
-    // A key to give goes only to the relay found at that address with that hardware address (the bridge checks).
+    // A key to give goes only to the address the relay was at when the admin added it, and only if what answers
+    // there has its hardware address (the bridge checks).
     relays: relayRows().map((r) => ({ id: r.id, name: r.name, host: r.host, key: r.api_key,
-      ...(r.key_set ? {} : { setKey: true, mac: r.mac, address: found.find((f) => f.mac === r.mac)?.address ?? null }) })),
+      ...(r.key_set ? {} : { setKey: true, mac: r.mac, address: r.found_address }) })),
     /** Seconds until the bridge asks again: soon while a key is waiting to be given. */
     pollSeconds: relayRows().some((r) => !r.key_set) ? 5 : 60,
     unit: householdUnit(),

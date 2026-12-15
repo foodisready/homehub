@@ -205,8 +205,8 @@ describe('the bathroom scale', () => {
     await call('bridge', 'POST', '/internal/voice/scales/found', { relays: [
       { mac: 'A0:B1:C2:D3:E4:F5', device: 'homehub-ble-relay-d3e4f5', address: '192.168.86.70', provisionable: true },
       { mac: '112233445566', device: 'homehub-ble-relay-445566', provisionable: false },
-      // Named like one relay, with another's hardware address: not shown.
-      { mac: '998877665544', device: 'homehub-ble-relay-d3e4f5', provisionable: true },
+      // A name that doesn't end with its hardware address: not shown.
+      { mac: '998877665544', device: 'homehub-ble-relay-aabbcc', provisionable: true },
       { mac: 'nonsense', device: 'x y' },
     ] });
     const found = await (await call('mum', 'GET', '/api/ble-relays/found')).json() as { mac: string; device: string; installedHere: boolean }[];
@@ -229,13 +229,19 @@ describe('the bathroom scale', () => {
     assert.equal(relay.host, 'homehub-ble-relay-d3e4f5.local');
     assert.equal(relay.settingUp, true);
     assert.equal(relay.key, undefined);
+    // Two devices claiming one hardware address: neither is offered.
+    await call('bridge', 'POST', '/internal/voice/scales/found', { relays: [
+      { mac: '445566778899', device: 'homehub-ble-relay-778899', address: '192.168.86.80', provisionable: true },
+      { mac: '445566778899', device: 'homehub-ble-relay-778899', address: '192.168.86.81', provisionable: true },
+      { mac: '112233445566', device: 'homehub-ble-relay-445566', provisionable: false },
+    ] });
     // Added: no longer "found".
     assert.deepEqual((await (await call('mum', 'GET', '/api/ble-relays/found')).json() as { mac: string }[]).map((f) => f.mac), ['112233445566']);
     // The bridge gets the key to give it, and asks again soon.
     const cfg = await (await call('bridge', 'GET', '/internal/voice/scales')).json() as
       { relays: { id: number; key: string; setKey?: boolean; mac?: string; address?: string }[]; pollSeconds: number };
     const given = cfg.relays.find((r) => r.id === relay.id)!;
-    // Only to that relay: at the address it was found at, with its hardware address.
+    // Only to that relay: at the address it was at when added (not wherever an announcement says now).
     assert.equal(given.mac, mac);
     assert.equal(given.address, '192.168.86.70');
     assert.match(given.key, /^[A-Za-z0-9+/]{43}=$/);

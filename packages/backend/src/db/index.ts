@@ -1016,4 +1016,6 @@ function migrate(db: Database.Database): void {
   // key HomeHub made hasn't reached the relay yet (the bridge gives it over, body/relays.ts).
   try { db.exec('ALTER TABLE ble_relays ADD COLUMN mac TEXT'); } catch {}
   try { db.exec('ALTER TABLE ble_relays ADD COLUMN key_set INTEGER NOT NULL DEFAULT 1'); } catch {}
+  // Where it was when the admin added it: its key is given there and nowhere else.
+  try { db.exec('ALTER TABLE ble_relays ADD COLUMN found_address TEXT'); } catch {}
 }
