@@ -264,6 +264,55 @@ export function byDay(readings: readonly Reading[], now = new Date()): { day: st
   return out;
 }
 
+/** One week of weigh-ins (Monday to Sunday), newest first, with its averages for the collapsed row. */
+export interface WeekGroup {
+  /** The Monday, as yyyy-mm-dd: stays the same as weigh-ins come and go, for which weeks are open. */
+  key: string;
+  /** "This week", "Last week", "Dec 1 – 7", "Nov 24 – Dec 1", "Dec 29, 2025 – Jan 4, 2026". */
+  label: string;
+  readings: Reading[];
+  days: { day: string; readings: Reading[] }[];
+  avgKg: number;
+  /** Averaged over the weigh-ins that have it (barefoot ones); null when none do. */
+  avgFatPct: number | null;
+}
+
+const mondayOf = (d: Date): Date => { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function weekLabel(monday: Date, now: Date): string {
+  const weeks = Math.round((mondayOf(now).getTime() - monday.getTime()) / (7 * DAY_MS));
+  if (weeks === 0) return 'This week';
+  if (weeks === 1) return 'Last week';
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+  const yearOf = (d: Date) => (d.getFullYear() !== now.getFullYear() || monday.getFullYear() !== sunday.getFullYear() ? `, ${d.getFullYear()}` : '');
+  if (monday.getFullYear() !== sunday.getFullYear()) {
+    return `${MONTHS[monday.getMonth()]} ${monday.getDate()}${yearOf(monday)} – ${MONTHS[sunday.getMonth()]} ${sunday.getDate()}${yearOf(sunday)}`;
+  }
+  const end = sunday.getMonth() === monday.getMonth() ? `${sunday.getDate()}` : `${MONTHS[sunday.getMonth()]} ${sunday.getDate()}`;
+  return `${MONTHS[monday.getMonth()]} ${monday.getDate()} – ${end}${yearOf(sunday)}`;
+}
+
+/** Weigh-ins by week, newest week first: a few months of daily weigh-ins as a dozen rows, not ninety. */
+export function byWeek(readings: readonly Reading[], now = new Date()): WeekGroup[] {
+  const weeks = new Map<string, { monday: Date; readings: Reading[] }>();
+  for (const r of [...readings].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
+    const monday = mondayOf(new Date(r.at));
+    const key = isoDay(monday);
+    const w = weeks.get(key);
+    if (w) w.readings.push(r);
+    else weeks.set(key, { monday, readings: [r] });
+  }
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  return [...weeks.entries()].map(([key, w]) => {
+    const fats = w.readings.map((r) => r.metrics?.bodyFatPct).filter((x): x is number => x != null);
+    return {
+      key, label: weekLabel(w.monday, now), readings: w.readings, days: byDay(w.readings, now),
+      avgKg: mean(w.readings.map((r) => r.weightKg)), avgFatPct: fats.length ? mean(fats) : null,
+    };
+  });
+}
+
 /** How solid a measure is: what the scale measures, plain arithmetic, a worked-out estimate, or a rough one. */
 export type Solidity = 'Measured' | 'Formula' | 'Estimate' | 'Rough';
 

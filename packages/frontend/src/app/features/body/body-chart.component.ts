@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import {
   CHART_RANGES, axisFor, chartPoints, dayText, inRange, inUnit, pathOf, weightText,
   type ChartPoint, type ChartRange, type Reading, type Unit,
@@ -40,6 +40,9 @@ const RANGE_KEY = 'homehub.body.range';
     .last { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
     .pick line { stroke: var(--text-muted); stroke-width: 0.8; stroke-dasharray: 2 2; }
     .pick circle { fill: var(--text); stroke: var(--accent); stroke-width: 2; }
+    .chosen line { stroke: var(--accent); stroke-width: 1; opacity: 0.7; }
+    .chosen circle { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
+    svg.tappable { cursor: pointer; }
     .tip { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.8rem; color: var(--text-muted); min-height: 1.3rem; margin-top: 0.3rem; font-variant-numeric: tabular-nums; }
     .tip strong { color: var(--text); font-weight: 600; }
     .few { font-size: 0.85rem; color: var(--text-muted); padding: 1.6rem 0.5rem; text-align: center; }
@@ -60,7 +63,7 @@ const RANGE_KEY = 'homehub.body.range';
       <p class="few">{{ shown().length ? 'One weigh-in so far in this range. The line starts with the next.' : 'No weigh-ins in this range.' }}</p>
     } @else {
       <svg [attr.viewBox]="'0 0 ' + width + ' ' + height" role="img" [attr.aria-label]="label()"
-           (pointermove)="hover($event)" (pointerdown)="hover($event)" (pointerleave)="picked.set(null)">
+           class="tappable" (pointermove)="hover($event)" (pointerdown)="hover($event)" (pointerleave)="picked.set(null)" (click)="choose($event)">
         <defs>
           <linearGradient id="bodyFill" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0" style="stop-color: var(--accent); stop-opacity: 0.22" />
@@ -91,6 +94,12 @@ const RANGE_KEY = 'homehub.body.range';
             @for (p of weightPoints(); track p.at) { <circle class="dot" [attr.cx]="p.x" [attr.cy]="p.y" r="1.8" /> }
           }
           @if (lastPoint(); as p) { <circle class="last" [attr.cx]="p.x" [attr.cy]="p.y" r="4" /> }
+          @if (chosenPoint(); as p) {
+            <g class="chosen">
+              <line [attr.x1]="p.x" [attr.x2]="p.x" y1="0" [attr.y2]="plotH" />
+              <circle [attr.cx]="p.x" [attr.cy]="p.y" r="5" />
+            </g>
+          }
           @if (picked(); as p) {
             <g class="pick">
               <line [attr.x1]="p.x" [attr.x2]="p.x" y1="0" [attr.y2]="plotH" />
@@ -105,7 +114,7 @@ const RANGE_KEY = 'homehub.body.range';
           <span><strong>{{ weight(p.value) }}</strong>@if (fatAt(p.at); as f) { · {{ f }}% fat }</span>
         } @else {
           <span>{{ first() }} – now</span>
-          <span>Touch the line for a day</span>
+          <span>Tap the line to see that day</span>
         }
       </div>
     }
@@ -114,6 +123,10 @@ const RANGE_KEY = 'homehub.body.range';
 export class BodyChartComponent {
   readonly readings = input.required<Reading[]>();
   readonly unit = input.required<Unit>();
+  /** The weigh-in the page is showing, if not the latest: marked on the line. */
+  readonly selectedAt = input<string | null>(null);
+  /** A tap on the line: the weigh-in nearest it, by id, for the page to show. */
+  readonly chosen = output<number>();
 
   readonly ranges = CHART_RANGES;
   readonly width = W;
@@ -162,6 +175,7 @@ export class BodyChartComponent {
     return pathOf(chartPoints(this.shown(), (r) => r.metrics?.bodyFatPct ?? null, fa, from, to, this.plotW, this.plotH));
   });
   readonly lastPoint = computed(() => this.weightPoints().at(-1) ?? null);
+  readonly chosenPoint = computed(() => { const at = this.selectedAt(); return at ? this.weightPoints().find((p) => p.at === at) ?? null : null; });
 
   /** Dates under the plot: the start, the middle and the end. */
   readonly xLabels = computed(() => {
@@ -205,13 +219,22 @@ export class BodyChartComponent {
   }
 
   /** The weigh-in nearest the finger or pointer. */
-  hover(e: PointerEvent): void {
+  hover(e: PointerEvent): void { this.picked.set(this.nearest(e)); }
+
+  /** A tap or click: the whole page shows that weigh-in. */
+  choose(e: MouseEvent): void {
+    const p = this.nearest(e);
+    const r = p && this.shown().find((x) => x.at === p.at);
+    if (r) this.chosen.emit(r.id);
+  }
+
+  private nearest(e: MouseEvent): ChartPoint | null {
     const svg = e.currentTarget as SVGSVGElement;
     const box = svg.getBoundingClientRect();
     const x = ((e.clientX - box.left) / box.width) * W - PAD.left;
     let best: ChartPoint | null = null;
     for (const p of this.weightPoints()) if (!best || Math.abs(p.x - x) < Math.abs(best.x - x)) best = p;
-    this.picked.set(best);
+    return best;
   }
 
   private savedRange(): ChartRange {

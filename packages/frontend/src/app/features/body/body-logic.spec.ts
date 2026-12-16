@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  againstText, claimGap, whenInSentence, axisFor, byDay, changeText, chartPoints, cmFromFeetInches, dayText, feetInches, heightText, inRange, inUnit,
+  againstText, byWeek, claimGap, whenInSentence, axisFor, byDay, changeText, chartPoints, cmFromFeetInches, dayText, feetInches, heightText, inRange, inUnit,
   MEASURES, measureChange, measureText, rangeBar, readingAgo, weightText, whenText, type Person, type Reading,
 } from './body-logic.ts';
 
@@ -134,6 +134,30 @@ describe('history', () => {
     ], now);
     assert.deepEqual(g.map((d) => [d.day, d.readings.length]), [['Today', 1], ['Yesterday', 2]]);
     assert.equal(g[1].readings[0].weightKg, 66.3);
+  });
+
+  it('groups weigh-ins by week, Monday to Sunday, with averages', () => {
+    const now = new Date(2026, 11, 16, 9); // a Wednesday
+    const at = (m: number, d: number, h = 7) => new Date(2026, m, d, h).toISOString();
+    const w = byWeek([
+      reading(at(11, 16), 64), reading(at(11, 14), 65, null), reading(at(11, 13), 66, 19), reading(at(11, 7), 66, 20),
+      reading(at(11, 1), 67), reading(at(10, 30), 67), reading(at(10, 27), 68),
+    ], now);
+    assert.deepEqual(w.map((x) => [x.label, x.readings.length]), [
+      ['This week', 2], ['Last week', 2], ['Nov 30 – Dec 6', 2], ['Nov 23 – 29', 1],
+    ]);
+    assert.equal(w[0].key, '2026-12-14');
+    assert.equal(w[0].avgKg, 64.5);
+    assert.equal(w[0].avgFatPct, 20, 'the weigh-in in shoes has no body fat, so it is left out of the average');
+    assert.equal(w[1].avgFatPct, 19.5);
+    assert.deepEqual(w[0].days.map((d) => d.day), ['Today', 'Mon, Dec 14']);
+  });
+
+  it('names weeks across a month or a year', () => {
+    const now = new Date(2026, 11, 16);
+    assert.equal(byWeek([reading(new Date(2026, 9, 1, 7).toISOString(), 66)], now)[0].label, 'Sep 28 – Oct 4');
+    assert.equal(byWeek([reading(new Date(2025, 11, 31, 7).toISOString(), 66)], now)[0].label, 'Dec 29, 2025 – Jan 4, 2026');
+    assert.equal(byWeek([reading(new Date(2025, 5, 4, 7).toISOString(), 66)], now)[0].label, 'Jun 2 – 8, 2025');
   });
 });
 

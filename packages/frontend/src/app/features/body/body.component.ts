@@ -6,11 +6,11 @@ import { SocketService } from '../../core/socket/socket.service';
 import { BodyChartComponent } from './body-chart.component';
 import { BodyMeasuresComponent } from './body-measures.component';
 import { BodyProfileSheetComponent } from './body-profile-sheet.component';
-import { byDay, changeText, claimGap, clockText, readingAgo, weightText, whenInSentence, whenText, type BodyState, type Person, type Reading, type Unit } from './body-logic';
+import { byWeek, changeText, claimGap, clockText, readingAgo, weightText, whenInSentence, whenText, type BodyState, type Person, type Reading, type Unit } from './body-logic';
 
 const PERSON_KEY = 'homehub.body.person';
-/** History rows shown before "Show all". */
-const HISTORY_FIRST = 12;
+/** Weeks of weigh-ins listed before "Show earlier weeks". */
+const WEEKS_FIRST = 8;
 /** How long "Undo" stays after a weigh-in is claimed. */
 const UNDO_MS = 10_000;
 
@@ -67,10 +67,28 @@ const UNDO_MS = 10_000;
     .move span { font-size: 0.72rem; color: var(--text-muted); }
     .first { color: var(--text-muted); font-size: 0.92rem; line-height: 1.5; margin: 0.5rem auto 0; max-width: 30rem; }
 
-    .hist { list-style: none; margin: 0; padding: 0; }
+    .viewing { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin: -0.35rem -0.25rem 0.9rem; padding: 0.3rem 0.3rem 0.3rem 0.8rem;
+      border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, var(--bg)); font-size: 0.85rem; font-weight: 600; text-align: left; }
+    .viewing button { flex: none; min-height: 36px; padding: 0 0.9rem; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 650; font-size: 0.82rem; }
+    .tap-hint { font-size: 0.8rem; color: var(--text-muted); margin: -0.35rem 0 0.5rem; }
+
+    .weeks { list-style: none; margin: 0; padding: 0; }
+    .wk + .wk { border-top: 1px solid var(--border); }
+    .wk-head { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 1rem; align-items: center; gap: 0.6rem; min-height: 56px;
+      padding: 0.35rem 0; background: none; border-radius: 0; color: var(--text); text-align: left; }
+    .wk-head .wl { font-weight: 650; font-size: 0.95rem; }
+    .wk-head .wl small, .wk-head .wa small { display: block; font-weight: 400; color: var(--text-muted); font-size: 0.78rem; margin-top: 0.1rem; }
+    .wk-head .wa { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .wk-head .chev { width: 1rem; height: 1rem; fill: none; stroke: var(--text-muted); stroke-width: 2; transition: transform 0.15s; }
+    .wk-head[aria-expanded="true"] .chev { transform: rotate(180deg); }
+    .hist { list-style: none; margin: 0 0 0.4rem; padding: 0 0 0 0.6rem; border-left: 2px solid var(--border); }
     .h + .h { border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent); }
     .h.newday + .h.newday, .h + .h.newday { border-top-color: var(--border); }
-    .h-row { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; min-height: 52px; }
+    .h-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.25rem; min-height: 52px; }
+    .pick { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); align-items: center; gap: 0.5rem; min-height: 48px; padding: 0.2rem 0.5rem;
+      margin-left: -0.5rem; background: none; border-radius: 10px; color: var(--text); text-align: left; font-size: 0.95rem; }
+    .pick:hover { background: var(--bg); }
+    .pick[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
     .h-row .t { color: var(--text-muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; line-height: 1.3; }
     .h-row .t b { display: block; color: var(--text); font-weight: 600; font-size: 0.85rem; }
     .h-row .wt { font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -165,16 +183,20 @@ const UNDO_MS = 10_000;
             </div>
           </div>
         } @else if (person(); as p) {
-          @let latest = p.latest;
-          <section class="card hero" aria-label="Latest weigh-in">
+          @let latest = shown();
+          @let past = !!viewing();
+          <section class="card hero" id="body-hero" [attr.aria-label]="past ? 'Earlier weigh-in' : 'Latest weigh-in'">
             @if (latest) {
+              @if (past) {
+                <div class="viewing" role="status"><span>Showing an earlier weigh-in</span><button type="button" (click)="view(null)">Back to latest</button></div>
+              }
               <div class="w">{{ num(latest.weightKg, p.unit) }}<small>{{ p.unit }}</small></div>
               <div class="when">{{ when(latest.at) }}</div>
               @if (latest.guessed) { <div class="guess">Matched to {{ p.name }} by weight</div> }
               @if (week() || month()) {
                 <div class="moves">
-                  @if (week(); as w) { <div class="move"><b>{{ change(latest, w, p.unit) }}</b><span>{{ moveWord(latest, w, p.unit, 'a week ago') }}</span></div> }
-                  @if (month(); as m) { <div class="move"><b>{{ change(latest, m, p.unit) }}</b><span>{{ moveWord(latest, m, p.unit, 'a month ago') }}</span></div> }
+                  @if (week(); as w) { <div class="move"><b>{{ change(latest, w, p.unit) }}</b><span>{{ moveWord(latest, w, p.unit, past ? 'a week before' : 'a week ago') }}</span></div> }
+                  @if (month(); as m) { <div class="move"><b>{{ change(latest, m, p.unit) }}</b><span>{{ moveWord(latest, m, p.unit, past ? 'a month before' : 'a month ago') }}</span></div> }
                 </div>
               }
             } @else {
@@ -187,41 +209,60 @@ const UNDO_MS = 10_000;
           @if (readings().length) {
             <section class="card" aria-label="Weight over time">
               <h2>Weight over time</h2>
-              <app-body-chart [readings]="readings()" [unit]="p.unit" />
+              <app-body-chart [readings]="readings()" [unit]="p.unit" [selectedAt]="viewing()?.at ?? null" (chosen)="view($event, 'nearest')" />
             </section>
           }
 
           @if (latest) {
-            <app-body-measures [person]="p" [latest]="latest" [monthAgo]="month()" />
+            <app-body-measures [person]="p" [latest]="latest" [monthAgo]="month()" [before]="past" />
           }
 
           @if (readings().length) {
             <section class="card" aria-label="Weigh-ins">
               <h2>Weigh-ins</h2>
-              <ul class="hist">
-                @for (g of history(); track g.day) {
-                  @for (r of g.readings; track r.id; let first = $first) {
-                    <li class="h" [class.newday]="first">
-                      <div class="h-row">
-                        <span class="t">@if (first) {<b>{{ g.day }}</b>}{{ clock(r.at) }}</span>
-                        <span class="wt">{{ weight(r.weightKg, p.unit) }}@if (r.metrics?.bodyFatPct != null) {<small>{{ r.metrics!.bodyFatPct!.toFixed(1) }}% fat</small>}</span>
-                        @if (p.canEdit) {
-                          <button type="button" class="more-btn" [attr.aria-expanded]="acting() === r.id" [attr.aria-label]="'Options for ' + weight(r.weightKg, p.unit) + ', ' + g.day + ' ' + clock(r.at)"
-                                  (click)="acting.set(acting() === r.id ? null : r.id)">⋯</button>
+              @if (readings().length > 1) { <p class="tap-hint">Tap a weigh-in to see its measures above.</p> }
+              <ul class="weeks">
+                @for (w of weeks(); track w.key) {
+                  @let isOpen = weekOpen(w.key);
+                  <li class="wk">
+                    <button type="button" class="wk-head" [attr.aria-expanded]="isOpen" (click)="toggleWeek(w.key)"
+                            [attr.aria-label]="w.label + ': ' + count(w.readings.length) + ', ' + (w.readings.length > 1 ? 'average ' : '') + weight(w.avgKg, p.unit)">
+                      <span class="wl">{{ w.label }}<small>{{ count(w.readings.length) }}</small></span>
+                      <span class="wa">{{ weight(w.avgKg, p.unit) }}<small>{{ w.readings.length > 1 ? 'average' : '' }}@if (w.avgFatPct != null) {{{ w.readings.length > 1 ? ' · ' : '' }}{{ w.avgFatPct.toFixed(1) }}% fat}</small></span>
+                      <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                    </button>
+                    @if (isOpen) {
+                      <ul class="hist">
+                        @for (g of w.days; track g.day) {
+                          @for (r of g.readings; track r.id; let first = $first) {
+                            <li class="h" [class.newday]="first">
+                              <div class="h-row">
+                                <button type="button" class="pick" [attr.aria-pressed]="shownId() === r.id" (click)="view(r.id, 'start')"
+                                        [attr.aria-label]="'Show ' + weight(r.weightKg, p.unit) + ', ' + g.day + ' ' + clock(r.at)">
+                                  <span class="t">@if (first) {<b>{{ g.day }}</b>}{{ clock(r.at) }}</span>
+                                  <span class="wt">{{ weight(r.weightKg, p.unit) }}@if (r.metrics?.bodyFatPct != null) {<small>{{ r.metrics!.bodyFatPct!.toFixed(1) }}% fat</small>}</span>
+                                </button>
+                                @if (p.canEdit) {
+                                  <button type="button" class="more-btn" [attr.aria-expanded]="acting() === r.id" [attr.aria-label]="'Options for ' + weight(r.weightKg, p.unit) + ', ' + g.day + ' ' + clock(r.at)"
+                                          (click)="acting.set(acting() === r.id ? null : r.id)">⋯</button>
+                                }
+                              </div>
+                              @if (acting() === r.id) {
+                                <div class="acts">
+                                  <button type="button" (click)="notMe(r)">Not {{ p.id === state()!.me.personId ? 'me' : p.name }}</button>
+                                  <button type="button" class="del" (click)="remove(r)">Delete</button>
+                                </div>
+                              }
+                            </li>
+                          }
                         }
-                      </div>
-                      @if (acting() === r.id) {
-                        <div class="acts">
-                          <button type="button" (click)="notMe(r)">Not {{ p.id === state()!.me.personId ? 'me' : p.name }}</button>
-                          <button type="button" class="del" (click)="remove(r)">Delete</button>
-                        </div>
-                      }
-                    </li>
-                  }
+                      </ul>
+                    }
+                  </li>
                 }
               </ul>
-              @if (!showAll() && readings().length > historyFirst) {
-                <button type="button" class="show-all" (click)="showAll.set(true)">Show all {{ readings().length }} weigh-ins</button>
+              @if (!showAll() && allWeeks().length > weeksFirst) {
+                <button type="button" class="show-all" (click)="showAll.set(true)">Show {{ allWeeks().length - weeksFirst }} earlier {{ allWeeks().length - weeksFirst === 1 ? 'week' : 'weeks' }}</button>
               }
             </section>
           }
@@ -257,13 +298,17 @@ export class BodyComponent implements OnInit, OnDestroy {
   private socket = inject(SocketService);
   readonly auth = inject(AuthService);
 
-  readonly historyFirst = HISTORY_FIRST;
+  readonly weeksFirst = WEEKS_FIRST;
 
   readonly state = signal<BodyState | null>(null);
   readonly selectedId = signal<number | null>(this.savedPerson());
   readonly readings = signal<Reading[]>([]);
   readonly acting = signal<number | null>(null);
   readonly showAll = signal(false);
+  /** The weigh-in picked to look at (from the list or the chart); null shows the latest. */
+  readonly viewingId = signal<number | null>(null);
+  /** Weeks opened or closed by hand; the others follow the default (the newest week open). */
+  readonly weekToggles = signal<ReadonlyMap<string, boolean>>(new Map());
   readonly sheet = signal<{ person: Person | null; forSelf: boolean } | null>(null);
   /** A weigh-in far from the chosen person's last, waiting for "yes, it was". */
   readonly checking = signal<{ reading: Reading; person: Person; last: Reading; gap: string; whose: string; mine: boolean } | null>(null);
@@ -283,12 +328,24 @@ export class BodyComponent implements OnInit, OnDestroy {
     if (!s) return [];
     return s.people.filter((p) => p.canEdit).sort((a, b) => (b.id === s.me.personId ? 1 : 0) - (a.id === s.me.personId ? 1 : 0));
   });
-  readonly week = computed(() => readingAgo(this.readings(), 7));
-  readonly month = computed(() => readingAgo(this.readings(), 30));
-  readonly history = computed(() => {
-    const rs = this.readings();
-    return byDay(this.showAll() ? rs : rs.slice(-HISTORY_FIRST));
+  /** The picked weigh-in, while it's still there (deleted or given away, the page goes back to the latest). */
+  readonly viewing = computed(() => {
+    const id = this.viewingId();
+    const r = id == null ? undefined : this.readings().find((x) => x.id === id);
+    return r && r.id !== this.readings().at(-1)?.id ? r : null;
   });
+  /** What the top of the page shows: the picked weigh-in, or the latest. */
+  readonly shown = computed(() => this.viewing() ?? this.person()?.latest ?? null);
+  readonly shownId = computed(() => this.viewing()?.id ?? this.readings().at(-1)?.id ?? null);
+  /** Week and month changes are counted back from the weigh-in shown, not from today. */
+  private readonly upToShown = computed(() => {
+    const v = this.viewing();
+    return v ? this.readings().filter((r) => Date.parse(r.at) <= Date.parse(v.at)) : this.readings();
+  });
+  readonly week = computed(() => readingAgo(this.upToShown(), 7));
+  readonly month = computed(() => readingAgo(this.upToShown(), 30));
+  readonly allWeeks = computed(() => byWeek(this.readings()));
+  readonly weeks = computed(() => (this.showAll() ? this.allWeeks() : this.allWeeks().slice(0, WEEKS_FIRST)));
 
   ngOnInit(): void {
     this.load();
@@ -321,11 +378,35 @@ export class BodyComponent implements OnInit, OnDestroy {
     this.readings.set([]);
     this.acting.set(null);
     this.showAll.set(false);
+    this.viewingId.set(null);
+    this.weekToggles.set(new Map());
     try { localStorage.setItem(PERSON_KEY, String(id)); } catch { /* private mode */ }
     this.loadReadings();
   }
 
   add(forSelf: boolean): void { this.sheet.set({ person: null, forSelf }); }
+
+  /** Shows a weigh-in at the top of the page (null, or the same one again: back to the latest), and scrolls up to it. */
+  view(id: number | null, scroll: ScrollLogicalPosition = 'start'): void {
+    const back = id == null || id === this.viewing()?.id;
+    this.viewingId.set(back ? null : id);
+    this.acting.set(null);
+    if (!back) {
+      const w = this.allWeeks().find((x) => x.readings.some((r) => r.id === id));
+      if (w && !this.weekOpen(w.key)) this.toggleWeek(w.key);
+    }
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById('body-hero')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: scroll });
+  }
+
+  weekOpen(key: string): boolean {
+    return this.weekToggles().get(key) ?? key === this.allWeeks()[0]?.key;
+  }
+  toggleWeek(key: string): void {
+    const m = new Map(this.weekToggles());
+    m.set(key, !this.weekOpen(key));
+    this.weekToggles.set(m);
+  }
   edit(p: Person): void { this.sheet.set({ person: p, forSelf: false }); }
 
   /** Gives a waiting weigh-in to someone; one far from their last weight gets a second look first. */
@@ -376,6 +457,7 @@ export class BodyComponent implements OnInit, OnDestroy {
   }
 
   // Template helpers.
+  count(n: number): string { return `${n} weigh-in${n === 1 ? '' : 's'}`; }
   weight(kg: number, unit: Unit): string { return weightText(kg, unit); }
   num(kg: number, unit: Unit): string { return weightText(kg, unit).split(' ')[0]; }
   when(at: string): string { return whenText(at); }

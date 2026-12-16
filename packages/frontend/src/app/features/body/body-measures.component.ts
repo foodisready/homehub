@@ -4,6 +4,8 @@ import {
   type MeasureKey, type Person, type Range, type Reading, type Unit,
 } from './body-logic';
 
+const ALL_KEY = 'homehub.body.allMeasures';
+
 interface Tile { key: MeasureKey; label: string; range?: keyof Person['ranges'] }
 const TILES: Tile[] = [
   { key: 'bodyFatPct', label: 'Body fat', range: 'bodyFatPct' },
@@ -53,6 +55,13 @@ const TILES: Tile[] = [
     .badge.Rough { background: color-mix(in srgb, #f59e0b 20%, transparent); color: #fcd34d; }
     .about { font-size: 0.84rem; color: var(--text-muted); line-height: 1.45; margin: -0.1rem 0 0.7rem; }
     .about b { color: var(--text); font-weight: 600; }
+    .fold { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0; min-height: 44px;
+      background: none; border-radius: 0; color: var(--text); text-align: left; }
+    .fold h2 { margin: 0; }
+    .fold .sub { display: block; font-size: 0.85rem; color: var(--text-muted); margin-top: 0.2rem; }
+    .fold .chev { flex: none; width: 1rem; height: 1rem; fill: none; stroke: var(--text-muted); stroke-width: 2; transition: transform 0.15s; }
+    .fold[aria-expanded="true"] .chev { transform: rotate(180deg); }
+    .fold[aria-expanded="true"] { margin-bottom: 0.5rem; }
     .fine { font-size: 0.78rem; color: var(--text-muted); line-height: 1.5; margin: 0.8rem 0 0; }
 
   `],
@@ -60,7 +69,7 @@ const TILES: Tile[] = [
     @let p = person();
     @if (latest().metrics; as mt) {
       @if (mt.bodyFatPct == null) {
-        <p class="note">The last weigh-in has weight only: the scale needs bare, dry feet on its metal pads to measure body fat.</p>
+        <p class="note">{{ before() ? 'This' : 'The last' }} weigh-in has weight only: the scale needs bare, dry feet on its metal pads to measure body fat.</p>
       }
       <div class="tiles">
         @for (t of tiles; track t.key) {
@@ -85,8 +94,12 @@ const TILES: Tile[] = [
     }
 
     <section class="card" aria-label="All measures">
-      <h2>All 13 measures</h2>
-      <ul class="measures">
+      <button type="button" class="fold" [attr.aria-expanded]="allOpen()" aria-controls="body-all-measures" (click)="toggleAll()">
+        <span><h2>All 13 measures</h2>@if (!allOpen()) {<span class="sub">Fat-free weight, protein, bone, resting calories, metabolic age and more</span>}</span>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+      @if (allOpen()) {
+      <ul class="measures" id="body-all-measures">
         @for (m of measures; track m.key) {
           <li>
             <button type="button" class="m" [attr.aria-expanded]="open() === m.key" (click)="open.set(open() === m.key ? null : m.key)">
@@ -100,6 +113,7 @@ const TILES: Tile[] = [
       </ul>
       <p class="fine">Worked out from {{ p.name }}’s profile: {{ p.sex === 'female' ? 'female' : 'male' }}, {{ p.age }}, {{ height(p) }}{{ p.athlete ? ', athlete' : '' }}.
         Only weight is measured directly. The rest are estimates that won’t match the Renpho app exactly; they’re best for seeing how things move over weeks.</p>
+      }
     </section>
   `,
 })
@@ -108,10 +122,20 @@ export class BodyMeasuresComponent {
   readonly latest = input.required<Reading>();
   /** The weigh-in about a month before, for how each tile moved. */
   readonly monthAgo = input<Reading | null>(null);
+  /** Showing an earlier weigh-in: "than a month before" it, not "ago". */
+  readonly before = input(false);
 
   readonly tiles = TILES;
   readonly measures = MEASURES;
   readonly open = signal<MeasureKey | null>(null);
+  /** The list of all 13, folded until opened; remembered on this device. */
+  readonly allOpen = signal(this.saved());
+
+  toggleAll(): void {
+    this.allOpen.set(!this.allOpen());
+    try { localStorage.setItem(ALL_KEY, this.allOpen() ? '1' : '0'); } catch { /* private mode */ }
+  }
+  private saved(): boolean { try { return localStorage.getItem(ALL_KEY) === '1'; } catch { return false; } }
 
   measure(key: MeasureKey, r: Reading, unit: Unit): string { return measureText(key, r, unit); }
   tileChange(key: MeasureKey, now: Reading, then: Reading, unit: Unit): string | null { return measureChange(key, now, then, unit); }
@@ -122,6 +146,6 @@ export class BodyMeasuresComponent {
   }
   words(where: 'below' | 'within' | 'above'): string { return RANGE_WORDS[where]; }
   short(where: 'below' | 'within' | 'above'): string { return where === 'within' ? 'In range' : where === 'below' ? 'Below range' : 'Above range'; }
-  against(change: string): string { return againstText(change, 'a month ago'); }
+  against(change: string): string { return againstText(change, this.before() ? 'a month before' : 'a month ago'); }
   height(p: Person): string { return heightText(p.heightCm, p.unit); }
 }
