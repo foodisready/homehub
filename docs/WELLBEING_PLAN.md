@@ -128,6 +128,10 @@ There is **one question a day per person.** It is never a form, and it can alway
 | Strength | "Any strength exercise yesterday?" | Yes / No |
 | Vegetables | "How many vegetable or fruit servings yesterday?" | 0–8 |
 | Sleep | "How did you sleep?" | 😴 Well / OK / Badly |
+| Sugary drinks | "Any soda, juice or sweet coffee yesterday?" | None / 1 / 2+ |
+| Fibre | "Beans, lentils, oats or berries yesterday?" | Foods, or "Not really" |
+| Alcohol | "Any drinks with alcohol yesterday?" | None / 1 / 2+ (adults only, asked at most weekly, never judged) |
+| Stress | "How stressed this week, 1 to 5?" | 1–5 (weekly) |
 | Energy | "Energy today, 1 to 5?" | 1–5 |
 
 What's learned is used: a person who always answers "Eggs" is offered eggs first, and HomeHub notices patterns ("You get protein at breakfast most days; dinner is where it dips").
@@ -185,6 +189,10 @@ A person picks one at a time, or HomeHub suggests one from what their ring is mi
 | A vegetable with every dinner | The vegetables question | veg, lose |
 | Sit-to-stand, 3 × 10, three days a week | "Did your sit-to-stands?" | steady, recomp |
 | In bed by 10:30 | The sleep question | energy |
+| No sugary drinks | The sugary drinks question | lose_slowly, energy |
+| Beans, lentils or oats every day | The fibre question | lose_slowly, veg |
+| Alcohol-free weekdays | The alcohol question | lose_slowly (adults) |
+| One interval walk a week (1 minute brisk, 2 easy, × 6) | "Did your interval walk?" | lose_slowly, recomp |
 
 On the Body chart, the experiment's 14 days show as a shaded band with its name, so every later look at the chart shows what was tried, and when.
 
@@ -281,6 +289,17 @@ Chat's Claude gets read-only `get_my_wellbeing`: the asker's own goal, targets, 
 | 4 | My plan, the Sunday story, kitchen ideas, list and dinner leaning, `get_my_wellbeing` | Medium |
 
 Each release updates USER_GUIDE (and rebuilds the guide sections), API_SPEC and ARCHITECTURE. Every new line goes in the message catalog in all four languages.
+
+## Lowering visceral fat (reference, 2026-12-16)
+
+The user shared a guide on lowering visceral fat. How it fits:
+
+- **It's a `lose_slowly` focus, judged by the waist.** The scale's visceral fat number is HomeHub's own rough estimate (from fat mass for height, age and sex; a foot-to-foot scale can't see around the organs). So progress is shown by the waist checkpoint and the four-week averages, never by one visceral fat reading.
+- **A modest deficit, as behaviours, not calories.** 250–400 kcal a day below maintenance is about 0.25–0.4 kg a week, inside the plan's guardrail (no faster than about 0.5–1% of body weight a week). HomeHub doesn't count calories. The deficit comes from the questions and experiments above: sugary drinks, fibre, alcohol and walking.
+- **Higher protein while losing.** The guide says 0.7–1.0 g per lb (1.5–2.2 g/kg). Research supports 1.6–2.2 g/kg to keep muscle in a deficit, so `lose_slowly` could move from 1.2–1.6 to 1.6–2.0 g/kg. This is proposed, not yet changed. The protein-limit question still comes first.
+- **Strength 2–4 days, cardio 150+ minutes, intervals 1–2 times a week.** This matches the targets, with an interval experiment added. Intervals help, but no more than the same amount of steady exercise: total movement is what counts, and there's no spot reduction.
+- **Sleep 7–9 hours and stress.** There's already a sleep target. The weekly stress question is added for the Sunday story to set beside the trend, never as a score.
+- **Not for everyone.** For someone whose visceral fat and waist are already in the healthy range, or whose goal is `recomp` (same weight, more muscle), a deficit works against the goal. HomeHub suggests this focus only with `lose_slowly`, or when the waist-to-height ratio is 0.5 or more.
 
 ## Open questions
 
