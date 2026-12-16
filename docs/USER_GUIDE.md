@@ -938,7 +938,22 @@ Each weigh-in goes to the person whose last weight it's within 2 kg (4.4 lb) of.
 
 Each person sees their own weigh-ins and those of children without an account; admins see everyone's.
 
-**Looking back.** The top of **Body** shows the latest weigh-in, four key measures and a chart. Tap any weigh-in in the list, or a point on the chart, and the whole top of the page shows that weigh-in instead. Its weight, its measures and how they moved in the week and month before it, with **Showing an earlier weigh-in** and **Back to latest** above it. Tap it again, or **Back to latest**, to return. The weigh-ins are listed by week, newest first, each with its number of weigh-ins and its average weight and body fat; tap a week to open it. This week is open to start with, and the 8 latest weeks show before **Show earlier weeks**. **All 13 measures** is folded under the four key ones; tap it to open the full list, and it stays open on that phone or tablet.
+**Looking back.** The top of **Body** shows the latest weigh-in, four key measures and a chart. Tap any weigh-in in the list, or a point on the chart, and the whole top of the page shows that weigh-in instead. You'll see its weight, its measures, and how they moved in the week and month before it, with **Showing an earlier weigh-in** and **Back to latest** above it. Tap it again, or **Back to latest**, to return.
+
+The list stays short however long you've weighed in. The last 8 weeks are one row each, then the last 12 months, then one row per year. Each row shows how many weigh-ins it has, and its average weight and body fat. Tap a row to open it:
+- a week opens to its weigh-ins, day by day;
+- a month opens to one row per day;
+- a year opens to its months.
+
+This week starts open. **All 13 measures** is folded under the four key ones; tap it to open the full list, and it stays open on that phone or tablet.
+
+**Weighing in morning and evening.** Evening weight is usually 1–3 lb (0.5–1.5 kg) above morning weight, from the day's food and water. So when you weigh in at both times:
+- "than a week ago" and "than a month ago" compare morning with morning, and evening with evening.
+- The chart draws your mornings, since a line through both zigzags every day.
+- Averages are of the mornings only, and are labelled "morning average".
+- A month's days show a **Morning** and an **Evening** column.
+
+Chat's answers, and Claude's, compare the same way.
 
 ### The 13 measures
 

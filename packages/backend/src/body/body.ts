@@ -52,6 +52,15 @@ export function homeToday(now = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: getHomeSettings().timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 
+/**
+ * A morning weigh-in (3 am to noon, home time). Evenings run 1–3 lb heavier with the day's food and water, so
+ * a change is worked out morning to morning when there's one near.
+ */
+export function isMorning(at: string): boolean {
+  const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: getHomeSettings().timezone, hour: 'numeric', hourCycle: 'h23' }).format(new Date(at)));
+  return h >= 3 && h < 12;
+}
+
 /** The household's unit for weight: pounds where temperatures are in °F. */
 export const householdUnit = (): Unit => (getHomeSettings().temperatureUnit === 'F' ? 'lb' : 'kg');
 
@@ -314,8 +323,14 @@ export function latestOf(p: PersonRow): { person: PersonRow; reading: Reading; b
   const rows = getDb().prepare('SELECT * FROM weigh_ins WHERE person_id = ? ORDER BY at DESC, id DESC LIMIT 1').all(p.id) as WeighInRow[];
   if (!rows.length) return null;
   const today = homeToday();
-  const weekAgo = new Date(Date.parse(rows[0].at) - 6 * 86_400_000).toISOString();
-  const before = getDb().prepare('SELECT * FROM weigh_ins WHERE person_id = ? AND at <= ? ORDER BY at DESC, id DESC LIMIT 1')
+  const t = Date.parse(rows[0].at);
+  const weekAgo = new Date(t - 6 * 86_400_000).toISOString();
+  // A week before, morning with morning (or evening with evening) when one is within a day and a half of it.
+  const near = getDb().prepare('SELECT * FROM weigh_ins WHERE person_id = ? AND at BETWEEN ? AND ? ORDER BY at DESC, id DESC')
+    .all(p.id, new Date(t - 8.5 * 86_400_000).toISOString(), new Date(t - 5.5 * 86_400_000).toISOString()) as WeighInRow[];
+  const alike = near.filter((r) => isMorning(r.at) === isMorning(rows[0].at))
+    .sort((a, b) => Math.abs(Date.parse(a.at) - (t - 7 * 86_400_000)) - Math.abs(Date.parse(b.at) - (t - 7 * 86_400_000)))[0];
+  const before = alike ?? getDb().prepare('SELECT * FROM weigh_ins WHERE person_id = ? AND at <= ? ORDER BY at DESC, id DESC LIMIT 1')
     .get(p.id, weekAgo) as WeighInRow | undefined;
   return { person: p, reading: toReading(rows[0], p, today), before: before ? toReading(before, p, today) : null };
 }

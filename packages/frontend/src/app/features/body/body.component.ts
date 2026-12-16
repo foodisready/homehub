@@ -1,16 +1,15 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { SocketService } from '../../core/socket/socket.service';
 import { BodyChartComponent } from './body-chart.component';
 import { BodyMeasuresComponent } from './body-measures.component';
 import { BodyProfileSheetComponent } from './body-profile-sheet.component';
-import { byWeek, changeText, claimGap, clockText, readingAgo, weightText, whenInSentence, whenText, type BodyState, type Person, type Reading, type Unit } from './body-logic';
+import { historyGroups, changeText, dayInMonthText, isMorning, claimGap, clockText, readingAgo, weightText, whenInSentence, whenText, type BodyState, type HistoryGroup, type Person, type Reading, type Unit } from './body-logic';
 
 const PERSON_KEY = 'homehub.body.person';
-/** Weeks of weigh-ins listed before "Show earlier weeks". */
-const WEEKS_FIRST = 8;
 /** How long "Undo" stays after a weigh-in is claimed. */
 const UNDO_MS = 10_000;
 
@@ -23,7 +22,7 @@ const UNDO_MS = 10_000;
 @Component({
   selector: 'app-body',
   standalone: true,
-  imports: [RouterLink, BodyChartComponent, BodyMeasuresComponent, BodyProfileSheetComponent],
+  imports: [NgTemplateOutlet, RouterLink, BodyChartComponent, BodyMeasuresComponent, BodyProfileSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 6rem; }
@@ -81,6 +80,26 @@ const UNDO_MS = 10_000;
     .wk-head .wa { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
     .wk-head .chev { width: 1rem; height: 1rem; fill: none; stroke: var(--text-muted); stroke-width: 2; transition: transform 0.15s; }
     .wk-head[aria-expanded="true"] .chev { transform: rotate(180deg); }
+    .wk-in { list-style: none; margin: 0 0 0.4rem; padding: 0 0 0 0.6rem; border-left: 2px solid var(--border); }
+    .wk-in .wk + .wk { border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent); }
+    .wk-in .wk-head { min-height: 50px; }
+    .wk-in .wk-head .wl { font-size: 0.9rem; }
+    .dr { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; align-items: center; gap: 0.4rem; min-height: 52px; padding: 0.2rem 0; }
+    .dr.two { grid-template-columns: 3.6rem minmax(0, 1fr) minmax(0, 1fr) auto; }
+    .dr.cols { min-height: 0; padding: 0.3rem 0 0.1rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); font-weight: 600; }
+    .dr.cols span:empty { visibility: hidden; }
+    .dr .more-gap { width: 44px; }
+    .dr + .dr, .dr-acts + .dr { border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent); }
+    .dr .dl { font-size: 0.85rem; font-weight: 600; }
+    .dr .chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .dr .chips button { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 40px; padding: 0 0.65rem; border-radius: 999px; line-height: 1; white-space: nowrap;
+      background: var(--bg); border: 1px solid transparent; color: var(--text); font-weight: 650; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+    .dr .chips button small { color: var(--text-muted); font-weight: 400; font-size: 0.75rem; }
+    .dr .chips button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+    .dr-acts { padding: 0 0 0.6rem; }
+    .dr-acts div { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; padding-top: 0.4rem; font-size: 0.85rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .dr-acts button { min-height: 40px; padding: 0 1rem; border-radius: 999px; background: transparent; border: 1px solid var(--border); color: var(--text); font-weight: 600; font-size: 0.85rem; }
+    .dr-acts button.del { color: #f87171; }
     .hist { list-style: none; margin: 0 0 0.4rem; padding: 0 0 0 0.6rem; border-left: 2px solid var(--border); }
     .h + .h { border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent); }
     .h.newday + .h.newday, .h + .h.newday { border-top-color: var(--border); }
@@ -222,28 +241,73 @@ const UNDO_MS = 10_000;
               <h2>Weigh-ins</h2>
               @if (readings().length > 1) { <p class="tap-hint">Tap a weigh-in to see its measures above.</p> }
               <ul class="weeks">
-                @for (w of weeks(); track w.key) {
-                  @let isOpen = weekOpen(w.key);
-                  <li class="wk">
-                    <button type="button" class="wk-head" [attr.aria-expanded]="isOpen" (click)="toggleWeek(w.key)"
-                            [attr.aria-label]="w.label + ': ' + count(w.readings.length) + ', ' + (w.readings.length > 1 ? 'average ' : '') + weight(w.avgKg, p.unit)">
-                      <span class="wl">{{ w.label }}<small>{{ count(w.readings.length) }}</small></span>
-                      <span class="wa">{{ weight(w.avgKg, p.unit) }}<small>{{ w.readings.length > 1 ? 'average' : '' }}@if (w.avgFatPct != null) {{{ w.readings.length > 1 ? ' · ' : '' }}{{ w.avgFatPct.toFixed(1) }}% fat}</small></span>
-                      <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-                    </button>
-                    @if (isOpen) {
+                @for (g of groups(); track g.key) {
+                  <ng-container [ngTemplateOutlet]="groupTpl" [ngTemplateOutletContext]="{ $implicit: g, p: p }" />
+                }
+              </ul>
+
+              <ng-template #chip let-r let-d="d" let-p="p" let-time="time">
+                <button type="button" [attr.aria-pressed]="shownId() === r.id" (click)="view(r.id, 'start')"
+                        [attr.aria-label]="'Show ' + weight(r.weightKg, p.unit) + ', ' + d.day + ' ' + clock(r.at)">{{ num(r.weightKg, p.unit) }}@if (time) {<small>{{ clock(r.at) }}</small>}</button>
+              </ng-template>
+
+              <ng-template #groupTpl let-g let-p="p">
+                @let isOpen = groupOpen(g.key);
+                <li class="wk">
+                  <button type="button" class="wk-head" [attr.aria-expanded]="isOpen" (click)="toggleGroup(g.key)" [attr.aria-label]="groupLabel(g, p.unit)">
+                    <span class="wl">{{ g.label }}<small>{{ count(g.readings.length) }}</small></span>
+                    <span class="wa">{{ weight(g.avgKg, p.unit) }}<small>{{ avgWord(g) }}@if (g.avgFatPct != null) {{{ avgWord(g) ? ' · ' : '' }}{{ g.avgFatPct.toFixed(1) }}% fat}</small></span>
+                    <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                  </button>
+                  @if (isOpen) {
+                    @if (g.kind === 'year') {
+                      <ul class="wk-in">
+                        @for (m of g.months; track m.key) {
+                          <ng-container [ngTemplateOutlet]="groupTpl" [ngTemplateOutletContext]="{ $implicit: m, p: p }" />
+                        }
+                      </ul>
+                    } @else if (g.kind === 'month') {
+                      @let two = bothTimes(g);
                       <ul class="hist">
-                        @for (g of w.days; track g.day) {
-                          @for (r of g.readings; track r.id; let first = $first) {
+                        @if (two) { <li class="dr two cols" aria-hidden="true"><span></span><span>Morning</span><span>Evening</span><span class="more-gap"></span></li> }
+                        @for (d of g.days; track d.day) {
+                          <li class="dr" [class.two]="two">
+                            <span class="dl">{{ dayInMonth(d.readings[0].at) }}</span>
+                            @if (two) {
+                              <span class="chips">@for (r of part(d.readings, true); track r.id) { <ng-container [ngTemplateOutlet]="chip" [ngTemplateOutletContext]="{ $implicit: r, d: d, p: p, time: false }" /> }</span>
+                              <span class="chips">@for (r of part(d.readings, false); track r.id) { <ng-container [ngTemplateOutlet]="chip" [ngTemplateOutletContext]="{ $implicit: r, d: d, p: p, time: false }" /> }</span>
+                            } @else {
+                              <span class="chips">@for (r of d.readings.slice().reverse(); track r.id) { <ng-container [ngTemplateOutlet]="chip" [ngTemplateOutletContext]="{ $implicit: r, d: d, p: p, time: true }" /> }</span>
+                            }
+                            @if (p.canEdit) {
+                              <button type="button" class="more-btn" [attr.aria-expanded]="actingDay() === g.key + d.day" [attr.aria-label]="'Options for ' + d.day"
+                                      (click)="actingDay.set(actingDay() === g.key + d.day ? null : g.key + d.day)">⋯</button>
+                            } @else { <span class="more-gap"></span> }
+                          </li>
+                          @if (actingDay() === g.key + d.day) {
+                            <li class="dr-acts">
+                              @for (r of d.readings.slice().reverse(); track r.id) {
+                                <div><span>{{ clock(r.at) }} · {{ weight(r.weightKg, p.unit) }}</span>
+                                  <button type="button" (click)="notMe(r)">Not {{ p.id === state()!.me.personId ? 'me' : p.name }}</button>
+                                  <button type="button" class="del" (click)="remove(r)">Delete</button></div>
+                              }
+                            </li>
+                          }
+                        }
+                      </ul>
+                    } @else {
+                      <ul class="hist">
+                        @for (d of g.days; track d.day) {
+                          @for (r of d.readings; track r.id; let first = $first) {
                             <li class="h" [class.newday]="first">
                               <div class="h-row">
                                 <button type="button" class="pick" [attr.aria-pressed]="shownId() === r.id" (click)="view(r.id, 'start')"
-                                        [attr.aria-label]="'Show ' + weight(r.weightKg, p.unit) + ', ' + g.day + ' ' + clock(r.at)">
-                                  <span class="t">@if (first) {<b>{{ g.day }}</b>}{{ clock(r.at) }}</span>
+                                        [attr.aria-label]="'Show ' + weight(r.weightKg, p.unit) + ', ' + d.day + ' ' + clock(r.at)">
+                                  <span class="t">@if (first) {<b>{{ d.day }}</b>}{{ clock(r.at) }}</span>
                                   <span class="wt">{{ weight(r.weightKg, p.unit) }}@if (r.metrics?.bodyFatPct != null) {<small>{{ r.metrics!.bodyFatPct!.toFixed(1) }}% fat</small>}</span>
                                 </button>
                                 @if (p.canEdit) {
-                                  <button type="button" class="more-btn" [attr.aria-expanded]="acting() === r.id" [attr.aria-label]="'Options for ' + weight(r.weightKg, p.unit) + ', ' + g.day + ' ' + clock(r.at)"
+                                  <button type="button" class="more-btn" [attr.aria-expanded]="acting() === r.id" [attr.aria-label]="'Options for ' + weight(r.weightKg, p.unit) + ', ' + d.day + ' ' + clock(r.at)"
                                           (click)="acting.set(acting() === r.id ? null : r.id)">⋯</button>
                                 }
                               </div>
@@ -258,12 +322,9 @@ const UNDO_MS = 10_000;
                         }
                       </ul>
                     }
-                  </li>
-                }
-              </ul>
-              @if (!showAll() && allWeeks().length > weeksFirst) {
-                <button type="button" class="show-all" (click)="showAll.set(true)">Show {{ allWeeks().length - weeksFirst }} earlier {{ allWeeks().length - weeksFirst === 1 ? 'week' : 'weeks' }}</button>
-              }
+                  }
+                </li>
+              </ng-template>
             </section>
           }
         }
@@ -298,17 +359,17 @@ export class BodyComponent implements OnInit, OnDestroy {
   private socket = inject(SocketService);
   readonly auth = inject(AuthService);
 
-  readonly weeksFirst = WEEKS_FIRST;
 
   readonly state = signal<BodyState | null>(null);
   readonly selectedId = signal<number | null>(this.savedPerson());
   readonly readings = signal<Reading[]>([]);
   readonly acting = signal<number | null>(null);
-  readonly showAll = signal(false);
+  /** The day whose weigh-ins' options are open, in a month's rows. */
+  readonly actingDay = signal<string | null>(null);
   /** The weigh-in picked to look at (from the list or the chart); null shows the latest. */
   readonly viewingId = signal<number | null>(null);
-  /** Weeks opened or closed by hand; the others follow the default (the newest week open). */
-  readonly weekToggles = signal<ReadonlyMap<string, boolean>>(new Map());
+  /** Rows opened or closed by hand; the others follow the default (only the newest open). */
+  readonly groupToggles = signal<ReadonlyMap<string, boolean>>(new Map());
   readonly sheet = signal<{ person: Person | null; forSelf: boolean } | null>(null);
   /** A weigh-in far from the chosen person's last, waiting for "yes, it was". */
   readonly checking = signal<{ reading: Reading; person: Person; last: Reading; gap: string; whose: string; mine: boolean } | null>(null);
@@ -344,8 +405,7 @@ export class BodyComponent implements OnInit, OnDestroy {
   });
   readonly week = computed(() => readingAgo(this.upToShown(), 7));
   readonly month = computed(() => readingAgo(this.upToShown(), 30));
-  readonly allWeeks = computed(() => byWeek(this.readings()));
-  readonly weeks = computed(() => (this.showAll() ? this.allWeeks() : this.allWeeks().slice(0, WEEKS_FIRST)));
+  readonly groups = computed(() => historyGroups(this.readings()));
 
   ngOnInit(): void {
     this.load();
@@ -377,9 +437,9 @@ export class BodyComponent implements OnInit, OnDestroy {
     this.selectedId.set(id);
     this.readings.set([]);
     this.acting.set(null);
-    this.showAll.set(false);
+    this.actingDay.set(null);
     this.viewingId.set(null);
-    this.weekToggles.set(new Map());
+    this.groupToggles.set(new Map());
     try { localStorage.setItem(PERSON_KEY, String(id)); } catch { /* private mode */ }
     this.loadReadings();
   }
@@ -391,21 +451,24 @@ export class BodyComponent implements OnInit, OnDestroy {
     const back = id == null || id === this.viewing()?.id;
     this.viewingId.set(back ? null : id);
     this.acting.set(null);
+    this.actingDay.set(null);
     if (!back) {
-      const w = this.allWeeks().find((x) => x.readings.some((r) => r.id === id));
-      if (w && !this.weekOpen(w.key)) this.toggleWeek(w.key);
+      // Open the rows it's folded in (a year and its month), so it shows highlighted in the list.
+      const has = (g: HistoryGroup) => g.readings.some((r) => r.id === id);
+      const g = this.groups().find(has);
+      for (const k of [g?.key, g?.months.find(has)?.key]) if (k && !this.groupOpen(k)) this.toggleGroup(k);
     }
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     document.getElementById('body-hero')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: scroll });
   }
 
-  weekOpen(key: string): boolean {
-    return this.weekToggles().get(key) ?? key === this.allWeeks()[0]?.key;
+  groupOpen(key: string): boolean {
+    return this.groupToggles().get(key) ?? key === this.groups()[0]?.key;
   }
-  toggleWeek(key: string): void {
-    const m = new Map(this.weekToggles());
-    m.set(key, !this.weekOpen(key));
-    this.weekToggles.set(m);
+  toggleGroup(key: string): void {
+    const m = new Map(this.groupToggles());
+    m.set(key, !this.groupOpen(key));
+    this.groupToggles.set(m);
   }
   edit(p: Person): void { this.sheet.set({ person: p, forSelf: false }); }
 
@@ -447,16 +510,29 @@ export class BodyComponent implements OnInit, OnDestroy {
 
   notMe(r: Reading): void {
     this.acting.set(null);
+    this.actingDay.set(null);
     this.http.patch(`/api/body/weigh-ins/${r.id}`, { personId: null }).subscribe(() => this.load());
   }
 
   remove(r: Reading): void {
     if (!confirm(`Delete the ${this.weight(r.weightKg, this.person()!.unit)} weigh-in from ${whenText(r.at)}?`)) return;
     this.acting.set(null);
+    this.actingDay.set(null);
     this.http.delete(`/api/body/weigh-ins/${r.id}`).subscribe(() => this.load());
   }
 
   // Template helpers.
+  /** Under a row's weight: "average", "morning average", or nothing for a single weigh-in. */
+  avgWord(g: HistoryGroup): string { return g.readings.length < 2 ? '' : g.morningAverage ? 'morning average' : 'average'; }
+  groupLabel(g: HistoryGroup, unit: Unit): string {
+    const fat = g.avgFatPct != null ? `, ${g.avgFatPct.toFixed(1)}% body fat` : '';
+    return `${g.label}: ${this.count(g.readings.length)}, ${this.avgWord(g) || 'weight'} ${this.weight(g.avgKg, unit)}${fat}`;
+  }
+  /** A month with mornings and evenings both: its days show them in two columns. */
+  bothTimes(g: HistoryGroup): boolean { const m = g.readings.filter((r) => isMorning(r.at)).length; return m > 0 && m < g.readings.length; }
+  /** A day's mornings or evenings, earliest first. */
+  part(rs: Reading[], morning: boolean): Reading[] { return rs.filter((r) => isMorning(r.at) === morning).reverse(); }
+  dayInMonth(at: string): string { return dayInMonthText(at); }
   count(n: number): string { return `${n} weigh-in${n === 1 ? '' : 's'}`; }
   weight(kg: number, unit: Unit): string { return weightText(kg, unit); }
   num(kg: number, unit: Unit): string { return weightText(kg, unit).split(' ')[0]; }

@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import {
-  CHART_RANGES, axisFor, chartPoints, dayText, inRange, inUnit, pathOf, weightText,
+  CHART_RANGES, axisFor, chartPoints, chartReadings, dayText, inRange, inUnit, pathOf, weightText,
   type ChartPoint, type ChartRange, type Reading, type Unit,
 } from './body-logic';
 
@@ -113,7 +113,7 @@ const RANGE_KEY = 'homehub.body.range';
           <span>{{ day(p.at) }}</span>
           <span><strong>{{ weight(p.value) }}</strong>@if (fatAt(p.at); as f) { · {{ f }}% fat }</span>
         } @else {
-          <span>{{ first() }} – now</span>
+          <span>{{ first() }} – now{{ morningsOnly() ? ', mornings' : '' }}</span>
           <span>Tap the line to see that day</span>
         }
       </div>
@@ -139,10 +139,13 @@ export class BodyChartComponent {
   readonly showFat = signal(false);
   readonly picked = signal<ChartPoint | null>(null);
 
-  readonly shown = computed(() => {
+  private readonly drawn = computed(() => {
     const days = CHART_RANGES.find((r) => r.key === this.range())!.days;
-    return inRange(this.readings(), days);
+    return chartReadings(inRange(this.readings(), days));
   });
+  readonly shown = computed(() => this.drawn().readings);
+  /** Weighing in mornings and evenings: the line is the mornings. */
+  readonly morningsOnly = computed(() => this.drawn().morningsOnly);
   private readonly span = computed(() => {
     const rs = this.shown();
     const days = CHART_RANGES.find((r) => r.key === this.range())!.days;

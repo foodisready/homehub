@@ -300,6 +300,27 @@ describe('the bathroom scale', () => {
     assert.match(runBodyQuestion('how much do I weigh', 'voice')!.response, /can’t tell who’s asking/);
   });
 
+  it('compares morning with morning, and evening with evening, a week before', async () => {
+    const { runBodyQuestion } = await import('./question');
+    const { runBodyTool } = await import('./tool');
+    const { isMorning } = await import('./body');
+    await addPerson('dad', { ...dadProfile, unit: 'kg' });
+    const t = Date.now();
+    const iso = (ms: number) => new Date(ms).toISOString();
+    // A weigh-in at the other time of day, closer to a week back, and one like now's, a little further.
+    let other = 0;
+    for (let h = 9; h <= 15 && !other; h++) if (isMorning(iso(t - 7 * 86_400_000 + h * 3600_000)) !== isMorning(iso(t))) other = t - 7 * 86_400_000 + h * 3600_000;
+    assert.ok(other, 'an hour at the other time of day');
+    await weigh(66.4, { at: iso(t - 7.8 * 86_400_000) });
+    await weigh(67.4, { at: iso(other) });
+    await weigh(65.75, { resistance: 466 });
+    assert.match(runBodyQuestion('how much do I weigh?', `user:${dadId}`)!.response, /0\.6 kg less than a week before/,
+      'not 1.6 kg less, against the evening (or morning) one');
+    const tool = runBodyTool({}, `user:${dadId}`) as { measures: { weightKg: { weekBefore?: { value: number } } }; weeklyAveragesAreMornings: boolean };
+    assert.equal(tool.measures.weightKg.weekBefore?.value, 66.4);
+    assert.equal(typeof tool.weeklyAveragesAreMornings, 'boolean');
+  });
+
   it('gives Claude the asker’s own weigh-ins, and nobody else’s', async () => {
     const { runBodyTool } = await import('./tool');
     const { runBodyQuestion } = await import('./question');

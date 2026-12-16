@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  againstText, byWeek, claimGap, whenInSentence, axisFor, byDay, changeText, chartPoints, cmFromFeetInches, dayText, feetInches, heightText, inRange, inUnit,
+  againstText, historyGroups, isMorning, claimGap, whenInSentence, axisFor, byDay, changeText, chartPoints, cmFromFeetInches, dayText, feetInches, heightText, inRange, inUnit,
   MEASURES, measureChange, measureText, rangeBar, readingAgo, weightText, whenText, type Person, type Reading,
 } from './body-logic.ts';
 
@@ -136,28 +136,81 @@ describe('history', () => {
     assert.equal(g[1].readings[0].weightKg, 66.3);
   });
 
-  it('groups weigh-ins by week, Monday to Sunday, with averages', () => {
+  const at = (y: number, m: number, d: number, h = 7) => new Date(y, m, d, h).toISOString();
+
+  it('folds the last 8 weeks by week, with averages', () => {
     const now = new Date(2026, 11, 16, 9); // a Wednesday
-    const at = (m: number, d: number, h = 7) => new Date(2026, m, d, h).toISOString();
-    const w = byWeek([
-      reading(at(11, 16), 64), reading(at(11, 14), 65, null), reading(at(11, 13), 66, 19), reading(at(11, 7), 66, 20),
-      reading(at(11, 1), 67), reading(at(10, 30), 67), reading(at(10, 27), 68),
+    const w = historyGroups([
+      reading(at(2026, 11, 16), 64), reading(at(2026, 11, 14), 65, null), reading(at(2026, 11, 13), 66, 19), reading(at(2026, 11, 7), 66, 20),
+      reading(at(2026, 11, 1), 67), reading(at(2026, 10, 30), 67), reading(at(2026, 10, 27), 68),
     ], now);
-    assert.deepEqual(w.map((x) => [x.label, x.readings.length]), [
-      ['This week', 2], ['Last week', 2], ['Nov 30 – Dec 6', 2], ['Nov 23 – 29', 1],
+    assert.deepEqual(w.map((x) => [x.kind, x.label, x.readings.length]), [
+      ['week', 'This week', 2], ['week', 'Last week', 2], ['week', 'Nov 30 – Dec 6', 2], ['week', 'Nov 23 – 29', 1],
     ]);
-    assert.equal(w[0].key, '2026-12-14');
+    assert.equal(w[0].key, 'w:2026-12-14');
     assert.equal(w[0].avgKg, 64.5);
     assert.equal(w[0].avgFatPct, 20, 'the weigh-in in shoes has no body fat, so it is left out of the average');
     assert.equal(w[1].avgFatPct, 19.5);
     assert.deepEqual(w[0].days.map((d) => d.day), ['Today', 'Mon, Dec 14']);
   });
 
+  it('folds older ones by month for a year, then by year', () => {
+    const now = new Date(2026, 11, 16, 9);
+    const rs = [];
+    // Twice a day, every day, for two and a half years.
+    for (let t = new Date(2024, 6, 1); t <= now; t.setDate(t.getDate() + 1)) {
+      rs.push(reading(at(t.getFullYear(), t.getMonth(), t.getDate(), 7), 66), reading(at(t.getFullYear(), t.getMonth(), t.getDate(), 21), 67));
+    }
+    const g = historyGroups(rs.filter((r) => Date.parse(r.at) <= now.getTime()), now);
+    assert.deepEqual(g.map((x) => x.label), [
+      'This week', 'Last week', 'Nov 30 – Dec 6', 'Nov 23 – 29', 'Nov 16 – 22', 'Nov 9 – 15', 'Nov 2 – 8', 'Oct 26 – Nov 1',
+      'Oct 1 – 25', 'September', 'August', 'July', 'June', 'May', 'April', 'March', 'February', 'January',
+      '2025', '2024',
+    ]);
+    assert.equal(g.length, 20, 'two and a half years, twice a day: 20 rows');
+    const oct = g[8];
+    assert.equal(oct.kind, 'month');
+    assert.equal(oct.days.length, 25, 'one row per day');
+    assert.equal(oct.days[0].readings.length, 2);
+    const y2025 = g[18];
+    assert.equal(y2025.kind, 'year');
+    assert.equal(y2025.months.length, 12);
+    assert.equal(y2025.months[0].label, 'December');
+    assert.equal(y2025.months[0].key, 'y:2025:m:12');
+    assert.equal(y2025.days.length, 0);
+  });
+
+  it('averages only the mornings when there are evenings too', () => {
+    const now = new Date(2026, 11, 16, 22);
+    const [w] = historyGroups([reading(at(2026, 11, 16, 7), 66, 19), reading(at(2026, 11, 16, 21), 67.5, 18), reading(at(2026, 11, 15, 7), 66.4, 19.4)], now);
+    assert.equal(w.morningAverage, true);
+    assert.equal(w.avgKg, 66.2);
+    assert.equal(w.avgFatPct, 19.2);
+    const [e] = historyGroups([reading(at(2026, 11, 16, 21), 67.5), reading(at(2026, 11, 15, 20), 67.1)], now);
+    assert.equal(e.morningAverage, false, 'evenings only: their own average');
+  });
+
+  it('names a year the 12 months cut into by the months it keeps', () => {
+    const now = new Date(2027, 3, 10);
+    const g = historyGroups([reading(at(2026, 1, 3), 66), reading(at(2026, 0, 3), 66)], now);
+    assert.deepEqual(g.map((x) => x.label), ['Jan – Apr 2026']);
+    assert.deepEqual(g[0].months.map((m) => m.label), ['February', 'January']);
+  });
+
   it('names weeks across a month or a year', () => {
-    const now = new Date(2026, 11, 16);
-    assert.equal(byWeek([reading(new Date(2026, 9, 1, 7).toISOString(), 66)], now)[0].label, 'Sep 28 – Oct 4');
-    assert.equal(byWeek([reading(new Date(2025, 11, 31, 7).toISOString(), 66)], now)[0].label, 'Dec 29, 2025 – Jan 4, 2026');
-    assert.equal(byWeek([reading(new Date(2025, 5, 4, 7).toISOString(), 66)], now)[0].label, 'Jun 2 – 8, 2025');
+    assert.equal(historyGroups([reading(at(2026, 11, 31), 66)], new Date(2027, 0, 20))[0].label, 'Dec 28, 2026 – Jan 3, 2027');
+  });
+});
+
+describe('a week or a month before', () => {
+  it('compares morning with morning when there is one near', () => {
+    const at = (d: number, h: number) => new Date(2026, 11, d, h).toISOString();
+    const rs = [reading(at(8, 7), 66), reading(at(9, 21), 67.6), reading(at(10, 7), 66.1), reading(at(16, 7), 65.8)];
+    assert.equal(readingAgo(rs, 7)?.at, at(8, 7), 'Dec 9 evening is closer to a week, but Dec 8 morning is like for like');
+    assert.equal(isMorning(at(16, 7)), true);
+    assert.equal(isMorning(at(16, 21)), false);
+    const evenings = [reading(at(9, 21), 67.6), reading(at(16, 7), 65.8)];
+    assert.equal(readingAgo(evenings, 7)?.at, at(9, 21), 'no morning near: the evening is still better than nothing');
   });
 });
 

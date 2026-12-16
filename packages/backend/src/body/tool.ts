@@ -5,7 +5,7 @@
  * signed-in person's; from a speaker, whoever weighed in during the last 15 minutes.
  */
 import { getDb } from '../db';
-import { homeToday, latestOf, personRowById, type PersonRow } from './body';
+import { homeToday, isMorning, latestOf, personRowById, type PersonRow } from './body';
 import { ageOn, metricsOf, rangesFor, type Metrics, type Profile } from './composition';
 
 export const BODY_TOOL = {
@@ -84,7 +84,13 @@ export function runBodyTool(args: Record<string, unknown>, who: string): unknown
   for (const key of KEYS) {
     const last = asOf(points, now, key);
     if (!last) continue;
-    const then = (ms: number) => { const p = asOf(points, ms, key); return p && p !== last ? { at: p.at, value: p.values[key] } : undefined; };
+    // Before: morning with morning (or evening with evening) when one is within a day and a half.
+    const then = (ms: number) => {
+      const alike = points.filter((p) => p !== last && p.values[key] != null && isMorning(p.at) === isMorning(last.at) && Math.abs(Date.parse(p.at) - ms) <= 1.5 * DAY)
+        .sort((a, b) => Math.abs(Date.parse(a.at) - ms) - Math.abs(Date.parse(b.at) - ms))[0];
+      const p = alike ?? asOf(points, ms, key);
+      return p && p !== last ? { at: p.at, value: p.values[key] } : undefined;
+    };
     const first = points.find((p) => p.values[key] != null);
     measures[key] = {
       now: last.values[key], at: last.at,
@@ -100,7 +106,14 @@ export function runBodyTool(args: Record<string, unknown>, who: string): unknown
     const ago = Math.floor((now - Date.parse(p.at)) / (7 * DAY));
     if (ago * 7 < days) weeks.set(ago, [...(weeks.get(ago) ?? []), p]);
   }
-  const avg = (ps: Point[], k: Key) => { const v = ps.map((p) => p.values[k]).filter((x): x is number => x != null); return v.length ? r1(v.reduce((a, b) => a + b, 0) / v.length) : undefined; };
+  // Mornings and evenings both: weekly averages are of the mornings, the steadier ones.
+  const mornings = points.filter((p) => isMorning(p.at)).length;
+  const morningAverages = mornings > 0 && mornings < points.length;
+  const avg = (all: Point[], k: Key) => {
+    const ps = morningAverages && all.some((p) => isMorning(p.at)) ? all.filter((p) => isMorning(p.at)) : all;
+    const v = ps.map((p) => p.values[k]).filter((x): x is number => x != null);
+    return v.length ? r1(v.reduce((a, b) => a + b, 0) / v.length) : undefined;
+  };
   const weekly = [...weeks.entries()].sort((a, b) => b[0] - a[0]).map(([ago, ps]) => ({
     weekEnding: new Date(now - ago * 7 * DAY).toISOString().slice(0, 10), weighIns: ps.length,
     weightKg: avg(ps, 'weightKg'), bodyFatPct: avg(ps, 'bodyFatPct'), muscleKg: avg(ps, 'muscleKg'), waterPct: avg(ps, 'waterPct'), visceralFat: avg(ps, 'visceralFat'),
@@ -115,9 +128,11 @@ export function runBodyTool(args: Record<string, unknown>, who: string): unknown
     measures,
     healthyRanges: rangesFor(person.sex, age),
     weekly,
+    weeklyAveragesAreMornings: morningAverages,
     note: 'Times are UTC: say dates in the home’s time zone. Weights and masses are kg: give them in unitTheyUse unless asked. '
       + 'bmr is kcal a day; visceralFat is a 1–30 rating, 1–12 usual. Everything after weight is worked out from weight and the '
       + 'resistance through bare feet (a weigh-in in shoes has weight and BMI only): good for trends over weeks, not exact, and a '
-      + 'day’s change is mostly water. Not medical advice.',
+      + 'day’s change is mostly water. Evenings run 0.5–1.5 kg above mornings with food and water: compare morning with morning; '
+      + 'when weeklyAveragesAreMornings, the weekly averages are of the morning weigh-ins only. Not medical advice.',
   };
 }

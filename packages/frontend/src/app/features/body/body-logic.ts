@@ -149,23 +149,46 @@ export function whenInSentence(at: string, now = new Date()): string {
   return `${d} at ${time}`;
 }
 
+/** A morning weigh-in (3 am to noon on this device's clock). Evenings run 1–3 lb heavier with the day's food and water. */
+export function isMorning(at: string): boolean {
+  const h = new Date(at).getHours();
+  return h >= 3 && h < 12;
+}
+
+/**
+ * What the chart draws: with mornings and evenings both, the mornings alone, as a line through both zigzags
+ * 1–3 lb every day and hides the trend.
+ */
+export function chartReadings(readings: Reading[]): { readings: Reading[]; morningsOnly: boolean } {
+  const mornings = readings.filter((r) => isMorning(r.at));
+  return mornings.length >= 2 && mornings.length < readings.length ? { readings: mornings, morningsOnly: true } : { readings, morningsOnly: false };
+}
+
+/** A day inside a month's rows, where the month is already said: "Sat 29". */
+export function dayInMonthText(at: string): string {
+  const d = new Date(at);
+  return `${DAYS[d.getDay()]} ${d.getDate()}`;
+}
+
 /**
  * The reading about `days` before the latest one, to say how things have moved: the closest one to that day,
- * at least half that long before. Null when the history doesn't go back far enough.
+ * at least half that long before. Morning is compared with morning and evening with evening when there's one
+ * near enough (within a quarter of the span, at least a day and a half), so a morning isn't set against
+ * last week's evening. Null when the history doesn't go back far enough.
  */
 export function readingAgo(readings: readonly Reading[], days: number): Reading | null {
   if (readings.length < 2) return null;
   const latest = readings[readings.length - 1];
   const t = Date.parse(latest.at);
   const target = t - days * DAY_MS;
-  let best: Reading | null = null;
-  for (const r of readings) {
-    const rt = Date.parse(r.at);
-    if (t - rt < days * DAY_MS * 0.5) continue;
-    if (!best || Math.abs(rt - target) < Math.abs(Date.parse(best.at) - target)) best = r;
-  }
   // Much further back than asked (a 7-day change from a reading 3 months old) says little.
-  if (best && t - Date.parse(best.at) > days * DAY_MS * 2.5) return null;
+  const candidates = readings.filter((r) => { const back = t - Date.parse(r.at); return back >= days * DAY_MS * 0.5 && back <= days * DAY_MS * 2.5; });
+  const slack = Math.max(1.5, days * 0.25) * DAY_MS;
+  const alike = candidates.filter((r) => isMorning(r.at) === isMorning(latest.at) && Math.abs(Date.parse(r.at) - target) <= slack);
+  let best: Reading | null = null;
+  for (const r of alike.length ? alike : candidates) {
+    if (!best || Math.abs(Date.parse(r.at) - target) < Math.abs(Date.parse(best.at) - target)) best = r;
+  }
   return best;
 }
 
@@ -264,18 +287,32 @@ export function byDay(readings: readonly Reading[], now = new Date()): { day: st
   return out;
 }
 
-/** One week of weigh-ins (Monday to Sunday), newest first, with its averages for the collapsed row. */
-export interface WeekGroup {
-  /** The Monday, as yyyy-mm-dd: stays the same as weigh-ins come and go, for which weeks are open. */
+/**
+ * The weigh-in list, folded: the last 8 weeks one row each, then the last 12 months one row each, then a row
+ * per year (opening to its months). Each opens one level: a week to its weigh-ins by day, a month to a row per
+ * day. Newest first.
+ */
+export interface HistoryGroup {
+  kind: 'week' | 'month' | 'year';
+  /** Stays the same as weigh-ins come and go, for which rows are open: w:2026-12-14, m:2026-10, y:2025. */
   key: string;
-  /** "This week", "Last week", "Dec 1 – 7", "Nov 24 – Dec 1", "Dec 29, 2025 – Jan 4, 2026". */
+  /** "This week", "Last week", "Dec 1 – 7", "October", "Oct 1 – 18", "December 2025", "2025", "Jan – Mar 2026". */
   label: string;
   readings: Reading[];
+  /** A week's or a month's weigh-ins by day, newest first; empty for a year. */
   days: { day: string; readings: Reading[] }[];
+  /** A year's months; empty otherwise. */
+  months: HistoryGroup[];
   avgKg: number;
-  /** Averaged over the weigh-ins that have it (barefoot ones); null when none do. */
+  /** Over the weigh-ins that have it (barefoot ones); null when none do. */
   avgFatPct: number | null;
+  /** Mornings and evenings both: the averages are of the mornings only, which are steadier. */
+  morningAverage: boolean;
 }
+
+export const HISTORY_WEEKS = 8;
+const HISTORY_MONTHS = 12;
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const mondayOf = (d: Date): Date => { const m = new Date(d.getFullYear(), d.getMonth(), d.getDate()); m.setDate(m.getDate() - ((m.getDay() + 6) % 7)); return m; };
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -293,24 +330,67 @@ function weekLabel(monday: Date, now: Date): string {
   return `${MONTHS[monday.getMonth()]} ${monday.getDate()} – ${end}${yearOf(sunday)}`;
 }
 
-/** Weigh-ins by week, newest week first: a few months of daily weigh-ins as a dozen rows, not ninety. */
-export function byWeek(readings: readonly Reading[], now = new Date()): WeekGroup[] {
-  const weeks = new Map<string, { monday: Date; readings: Reading[] }>();
-  for (const r of [...readings].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))) {
-    const monday = mondayOf(new Date(r.at));
-    const key = isoDay(monday);
-    const w = weeks.get(key);
-    if (w) w.readings.push(r);
-    else weeks.set(key, { monday, readings: [r] });
-  }
+function groupOf(kind: HistoryGroup['kind'], key: string, label: string, readings: Reading[], now: Date, months: HistoryGroup[] = []): HistoryGroup {
+  const mornings = readings.filter((r) => isMorning(r.at));
+  const morningAverage = mornings.length > 0 && mornings.length < readings.length;
+  const use = morningAverage ? mornings : readings;
   const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
-  return [...weeks.entries()].map(([key, w]) => {
-    const fats = w.readings.map((r) => r.metrics?.bodyFatPct).filter((x): x is number => x != null);
-    return {
-      key, label: weekLabel(w.monday, now), readings: w.readings, days: byDay(w.readings, now),
-      avgKg: mean(w.readings.map((r) => r.weightKg)), avgFatPct: fats.length ? mean(fats) : null,
-    };
-  });
+  const fats = use.map((r) => r.metrics?.bodyFatPct).filter((x): x is number => x != null);
+  return {
+    kind, key, label, readings, days: kind === 'year' ? [] : byDay(readings, now), months,
+    avgKg: mean(use.map((r) => r.weightKg)), avgFatPct: fats.length ? mean(fats) : null, morningAverage,
+  };
+}
+
+export function historyGroups(readings: readonly Reading[], now = new Date()): HistoryGroup[] {
+  const weeksFrom = mondayOf(now);
+  weeksFrom.setDate(weeksFrom.getDate() - (HISTORY_WEEKS - 1) * 7);
+  const monthsFrom = new Date(now.getFullYear(), now.getMonth() - (HISTORY_MONTHS - 1), 1);
+  // Months before the weeks start: the one the weeks cut into is only its first days ("Oct 1 – 18").
+  const cutDay = new Date(weeksFrom.getFullYear(), weeksFrom.getMonth(), weeksFrom.getDate() - 1);
+  const cut = weeksFrom.getDate() !== 1 ? { y: cutDay.getFullYear(), m: cutDay.getMonth(), last: cutDay.getDate() } : null;
+  const monthLabel = (y: number, m: number, inYear: boolean) => {
+    if (cut && cut.y === y && cut.m === m) return `${MONTHS[m]} 1 – ${cut.last}${y !== now.getFullYear() ? `, ${y}` : ''}`;
+    return inYear || y === now.getFullYear() ? FULL_MONTHS[m] : `${FULL_MONTHS[m]} ${y}`;
+  };
+
+  const out: HistoryGroup[] = [];
+  const sorted = [...readings].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  let i = 0;
+  const take = (keyOf: (d: Date) => string | null) => {
+    const k = keyOf(new Date(sorted[i].at));
+    const rs: Reading[] = [];
+    while (i < sorted.length && keyOf(new Date(sorted[i].at)) === k) rs.push(sorted[i++]);
+    return rs;
+  };
+  while (i < sorted.length) {
+    const d = new Date(sorted[i].at);
+    if (d >= weeksFrom) {
+      const monday = mondayOf(d);
+      const rs = take((x) => (x >= weeksFrom ? isoDay(mondayOf(x)) : null));
+      out.push(groupOf('week', `w:${isoDay(monday)}`, weekLabel(monday, now), rs, now));
+    } else if (d >= monthsFrom) {
+      const y = d.getFullYear(), m = d.getMonth();
+      const rs = take((x) => (x >= monthsFrom && x < weeksFrom ? `${x.getFullYear()}-${x.getMonth()}` : null));
+      out.push(groupOf('month', `m:${y}-${String(m + 1).padStart(2, '0')}`, monthLabel(y, m, false), rs, now));
+    } else {
+      const y = d.getFullYear();
+      const rs = take((x) => (x < monthsFrom ? String(x.getFullYear()) : null));
+      const months: HistoryGroup[] = [];
+      for (let j = 0; j < rs.length;) {
+        const m = new Date(rs[j].at).getMonth();
+        const ms: Reading[] = [];
+        while (j < rs.length && new Date(rs[j].at).getMonth() === m) ms.push(rs[j++]);
+        months.push(groupOf('month', `y:${y}:m:${String(m + 1).padStart(2, '0')}`, monthLabel(y, m, true), ms, now));
+      }
+      // A year the last 12 months cut into is only its first months: "Jan – Mar 2026".
+      const label = monthsFrom.getFullYear() === y && monthsFrom.getMonth() > 0
+        ? (monthsFrom.getMonth() === 1 ? `Jan ${y}` : `Jan – ${MONTHS[monthsFrom.getMonth() - 1]} ${y}`)
+        : String(y);
+      out.push(groupOf('year', `y:${y}`, label, rs, now, months));
+    }
+  }
+  return out;
 }
 
 /** How solid a measure is: what the scale measures, plain arithmetic, a worked-out estimate, or a rough one. */
