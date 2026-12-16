@@ -60,6 +60,9 @@ export const BACKUP_TABLES = [
   'ble_relays',
   'body_people',
   'weigh_ins',
+  // Each person's well-being goal, its history, and what their targets are worked out from (body/wellbeing.ts).
+  'wellbeing_profiles',
+  'wellbeing_goals',
 ] as const;
 type TableName = typeof BACKUP_TABLES[number];
 
@@ -68,6 +71,7 @@ const JSON_COLUMNS: Partial<Record<TableName, string[]>> = {
   devices: ['driver_config'],
   sensors: ['config'],
   household_recipes: ['names', 'card'],
+  wellbeing_profiles: ['overrides'],
 };
 
 /** Columns holding a picture or other bytes: base64 text in the file. */
@@ -116,7 +120,7 @@ function filePath(name: string): string {
   return path.join(backupDir(), name);
 }
 
-const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' ? 'floor_id' : (table === 'wave_gestures' || table === 'wave_gesture_devices') ? 'sensor_id' : table === 'shopping_product_names' ? 'name_key' : 'id');
+const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' ? 'floor_id' : (table === 'wave_gestures' || table === 'wave_gesture_devices') ? 'sensor_id' : table === 'shopping_product_names' ? 'name_key' : table === 'wellbeing_profiles' ? 'person_id' : 'id');
 /** The order rows are written in; a floor's pins, a wave sensor's gestures and a product's names have no id of their own. */
 const orderOf = (table: string) => (table === 'floor_pins' ? 'floor_id, room' : table === 'wave_gestures' ? 'sensor_id, gesture' : table === 'wave_gesture_devices' ? 'sensor_id, gesture, device_id' : pkOf(table));
 

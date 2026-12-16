@@ -1,6 +1,6 @@
 # Well-being: goals, one question a day, and experiments
 
-Status: plan, written 2026-12-16. Nothing is built.
+Status: plan, written 2026-12-16. Part 1 (goals and targets) built 2026-12-16; parts 2–4 not yet.
 
 HomeHub already knows a lot about each person who weighs in:
 - their age, sex and height;
@@ -48,48 +48,55 @@ Other guardrails:
 
 These are chosen on the Body page, in the person's language:
 
-| Goal | Said as | Main targets |
-| :-- | :-- | :-- |
-| `recomp` | "Stay about the same weight, get stronger" | Protein, strength days, walking |
-| `lose_slowly` | "Lose a little, slowly" | Protein, vegetables, walking, a gentle pace |
-| `steady` | "Stay steady on my feet" | Protein, chair stand, balance, tai chi or walking |
-| `energy` | "More energy" | Water, sleep, walking, regular meals |
-| `veg` | "Eat more vegetables and fruit" | Servings a day |
-| `gain` | "Put on a little weight" | Protein, regular meals, strength days |
+| Goal | Said as | Main targets | Ages |
+| :-- | :-- | :-- | :-- |
+| `recomp` | "Get stronger, same weight" | Protein, strength, movement | 18+ |
+| `lose_slowly` | "Lose a little, slowly" | Protein, fruit and veg, movement | 18+ |
+| `gain` | "Put on a little weight" | Protein, strength | 18+ |
+| `steady` | "Stay steady on my feet" | Protein, strength, balance, movement | 18+ |
+| `active` | "Move more every day" | Movement, strength, water | 6+ |
+| `energy` | "More energy" | Water, sleep, movement | 6+ |
+| `veg` | "More vegetables and fruit" | Fruit and veg, water | 6+ |
 
 Each person has one goal at a time, changeable any time. Changing it keeps the history.
 
 ### Targets
 
-Targets are worked out from the goal and the latest morning weight, and rounded so they're easy to remember. Each one has a "Why this number?" line and an override.
+Targets are worked out (`body/targets.ts`) from the goal, the person's age and their mean morning weight over the last 14 days (any weigh-in then if there were no mornings, else the last within 90 days), and rounded so they're easy to remember. Each has a "Why this number?" line. Protein and water have a "My doctor gave me a different number" override.
 
 | Target | Rule | Source |
 | :-- | :-- | :-- |
-| Protein | Adults 1.2–1.6 g per kg (recomp, lose, gain); 1.0–1.2 g/kg (energy, veg); 65+: at least 1.2 g/kg. Shown as a range and split across meals (about 25–30 g each). | General sports-nutrition guidance; the protein guidance for older adults (PROT-AGE) |
-| Water | About 30–35 ml per kg a day from drinks, shown as 250 ml glasses ("8 glasses"); more on exercise days | General adequate-intake guidance |
-| Movement | 150 minutes a week of moderate movement (walking and tai chi count) | Public-health activity guidance |
-| Strength | 2 days a week; for `steady`, also balance practice 3 days a week | Same |
+| Protein | g per kg by goal: recomp and gain 1.4–1.6, lose_slowly 1.2–1.6, steady 1.2–1.5, active 1.2–1.4, energy and veg 1.0–1.2; from 65, at least 1.2. Above a BMI of 30, from the weight at a BMI of 25. Rounded to 5 g, and split over three meals. Adults only. | Sports-nutrition guidance; PROT-AGE for older adults |
+| Water | 30–35 ml per kg from drinks, in 250 ml glasses, capped at 4 L; 8–10 glasses before any weigh-in. Children: 5 (6–8), 7–8 (9–13), 8–11 (14–17). | Dietary reference intakes |
+| Movement | Adults: 150 minutes a week (150–300 for lose_slowly and active). Children: 60 minutes a day. | Activity guidelines |
+| Strength | Adults: 2 days a week (2–3 for recomp and gain). Children: 3 days a week. | Same |
+| Balance | 3 days a week, for `steady` and from 65 | Same |
 | Fruit and vegetables | 5 servings a day | Same |
-| Sleep | 7–9 hours | Same |
-| Children | 60 minutes of movement a day, fruit and vegetables, and water; no protein or weight number | Same |
+| Sleep | 9–12 hours (6–12), 8–10 (13–17), 7–9 (adults), 7–8 (65+) | AASM / National Sleep Foundation |
 
-Units follow the person's unit (lb or kg). Protein is always shown in grams.
+A doctor's limit on protein or fluids (asked once, when the first goal is picked) shows no number of HomeHub's for it, only the person's own. Units follow the person's unit (lb or kg). Protein is always in grams.
 
-### Data
+### Data (as built)
 
 ```sql
-CREATE TABLE wellbeing_goals (
-  person_id   INTEGER NOT NULL REFERENCES body_people(id) ON DELETE CASCADE,
-  goal        TEXT NOT NULL,           -- recomp | lose_slowly | steady | energy | veg | gain
-  started     TEXT NOT NULL,           -- day
-  ended       TEXT,                    -- day; null = current
-  overrides   TEXT,                    -- JSON { proteinG?: [lo, hi], waterGlasses?: n, ... } ("my doctor said")
-  protein_limited INTEGER NOT NULL DEFAULT 0,  -- "a doctor asked me to limit protein"
-  notes       TEXT,                    -- the person's own health notes
-  notes_to_claude INTEGER NOT NULL DEFAULT 0,  -- opt-in
+CREATE TABLE wellbeing_profiles (            -- one per person, made on first change
+  person_id          INTEGER PRIMARY KEY REFERENCES body_people(id) ON DELETE CASCADE,
+  protein_limited    INTEGER NOT NULL DEFAULT 0,
+  fluids_limited     INTEGER NOT NULL DEFAULT 0,
+  asked_limits       INTEGER NOT NULL DEFAULT 0,
+  overrides          TEXT,                    -- JSON { protein?: 120, water?: 6, ... }
   shared_with_admins INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE wellbeing_goals (               -- history; ended null = current
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  person_id INTEGER NOT NULL REFERENCES body_people(id) ON DELETE CASCADE,
+  goal      TEXT NOT NULL,
+  started   TEXT NOT NULL,
+  ended     TEXT
+);
 ```
+
+The person's own health notes, and the opt-in for sending them to Claude, come with part 4, where they're used.
 
 A person without a HomeHub login, such as a child or a grandparent who only uses the speaker, is set up by an admin. Their answers come by speaker or from whoever holds the tablet.
 

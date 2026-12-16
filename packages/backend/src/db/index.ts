@@ -1011,6 +1011,27 @@ function migrate(db: Database.Database): void {
       relay_id    INTEGER REFERENCES ble_relays(id) ON DELETE SET NULL
     );
     CREATE INDEX IF NOT EXISTS weigh_ins_person_at ON weigh_ins(person_id, at);
+    -- Well-being (body/wellbeing.ts, docs/WELLBEING_PLAN.md): what HomeHub knows to work out each person's
+    -- targets. protein_limited / fluids_limited: a doctor asked them to limit it (no number is shown until they
+    -- enter theirs); asked_limits: that question was answered. overrides: JSON { protein?: 120, water?: 6, ... },
+    -- numbers they entered ("my doctor gave me a different number"). shared_with_admins: admins may see the goal.
+    CREATE TABLE IF NOT EXISTS wellbeing_profiles (
+      person_id          INTEGER PRIMARY KEY REFERENCES body_people(id) ON DELETE CASCADE,
+      protein_limited    INTEGER NOT NULL DEFAULT 0,
+      fluids_limited     INTEGER NOT NULL DEFAULT 0,
+      asked_limits       INTEGER NOT NULL DEFAULT 0,
+      overrides          TEXT,
+      shared_with_admins INTEGER NOT NULL DEFAULT 0
+    );
+    -- Each person's goals over time: ended null is the current one. Days are the home's (YYYY-MM-DD).
+    CREATE TABLE IF NOT EXISTS wellbeing_goals (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id   INTEGER NOT NULL REFERENCES body_people(id) ON DELETE CASCADE,
+      goal        TEXT    NOT NULL,
+      started     TEXT    NOT NULL,
+      ended       TEXT
+    );
+    CREATE INDEX IF NOT EXISTS wellbeing_goals_person ON wellbeing_goals(person_id, ended);
   `);
   // A relay HomeHub found on the network and set up itself: mac from its announcement; key_set 0 while the
   // key HomeHub made hasn't reached the relay yet (the bridge gives it over, body/relays.ts).

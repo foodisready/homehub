@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { SocketService } from '../../core/socket/socket.service';
 import { BodyChartComponent } from './body-chart.component';
+import { BodyGoalComponent } from './body-goal.component';
 import { BodyHistoryComponent } from './body-history.component';
 import { BodyMeasuresComponent } from './body-measures.component';
 import { BodyProfileSheetComponent } from './body-profile-sheet.component';
@@ -21,7 +22,7 @@ const UNDO_MS = 10_000;
 @Component({
   selector: 'app-body',
   standalone: true,
-  imports: [RouterLink, BodyChartComponent, BodyHistoryComponent, BodyMeasuresComponent, BodyProfileSheetComponent],
+  imports: [RouterLink, BodyChartComponent, BodyGoalComponent, BodyHistoryComponent, BodyMeasuresComponent, BodyProfileSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 6rem; }
@@ -175,6 +176,8 @@ const UNDO_MS = 10_000;
                 The first time, HomeHub asks here who it was; after that it knows by weight.</p>
             }
           </section>
+
+          <app-body-goal [person]="p" [mine]="p.id === s.me.personId" />
 
           @if (readings().length) {
             <section class="card" aria-label="Weight over time">

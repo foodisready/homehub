@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import {
   BodyError, addPerson, assignWeighIn, bodyOverview, personFor, readings, removePerson, removeWeighIn, updatePerson, type Who,
 } from '../body/body';
+import { updateWellbeing, wellbeingFor } from '../body/wellbeing';
 
 /** The Body page (body/body.ts): who steps on the bathroom scale, their weigh-ins and measures. Signed in. */
 export const bodyRouter = Router();
@@ -45,6 +46,12 @@ bodyRouter.patch('/people/:id', (req, res) => send(res, () => updatePerson(idOf(
 
 // DELETE /api/body/people/:id
 bodyRouter.delete('/people/:id', (req, res) => send(res, () => { removePerson(idOf(req), who(req)); }));
+
+// GET /api/body/people/:id/wellbeing — their goal and targets (theirs, or shared with admins)
+bodyRouter.get('/people/:id/wellbeing', (req, res) => send(res, () => wellbeingFor(idOf(req), who(req))));
+
+// PATCH /api/body/people/:id/wellbeing — { goal?, limits?: { protein, fluids }, overrides?, sharedWithAdmins? }
+bodyRouter.patch('/people/:id/wellbeing', (req, res) => send(res, () => updateWellbeing(idOf(req), req.body ?? {}, who(req))));
 
 // PATCH /api/body/weigh-ins/:id — { personId: number | null }
 bodyRouter.patch('/weigh-ins/:id', (req, res) => {

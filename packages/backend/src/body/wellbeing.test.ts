@@ -1,0 +1,202 @@
+/**
+ * Well-being goals and targets (body/targets.ts, body/wellbeing.ts): the numbers, who may see and change a goal,
+ * and the guardrails (no weight-based goals under 18, a doctor's limit hides the number). Temp SQLite DB; modules
+ * load in before(), after DB_PATH is set.
+ */
+import { describe, it, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs';
+import http from 'node:http';
+import express from 'express';
+import { goalsFor, targetsFor, type TargetInput } from './targets';
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'homehub-wellbeing-test-'));
+
+const input = (over: Partial<TargetInput> = {}): TargetInput => ({
+  goal: 'recomp', age: 40, heightCm: 167.6, weightKg: 64.7, limits: { protein: false, fluids: false }, overrides: {}, ...over,
+});
+const find = (over: Partial<TargetInput>, key: string) => targetsFor(input(over)).find((t) => t.key === key);
+
+describe('well-being targets', () => {
+  it('works protein out per kg, rounded to 5 g, and spread over three meals', () => {
+    const p = find({}, 'protein')!;
+    // 64.7 kg × 1.4–1.6 g = 90.6–103.5 g.
+    assert.deepEqual([p.lo, p.hi, p.unit, p.per], [90, 105, 'g', 'day']);
+    assert.deepEqual(p.perMeal, [30, 35]);
+    assert.equal(p.main, true);
+    assert.deepEqual(p.basis, { kind: 'per-kg', perKg: [1.4, 1.6], weightKg: 64.7, adjusted: false, older: false });
+  });
+
+  it('puts the goal’s own targets first, in its order, then the rest', () => {
+    assert.deepEqual(targetsFor(input()).map((t) => `${t.key}${t.main ? '*' : ''}`),
+      ['protein*', 'strength*', 'movement*', 'water', 'veg', 'sleep']);
+    assert.deepEqual(targetsFor(input({ goal: 'energy' })).filter((t) => t.main).map((t) => t.key), ['water', 'sleep', 'movement']);
+  });
+
+  it('raises protein to at least 1.2 g/kg from 65, and adds balance practice', () => {
+    const p = find({ goal: 'energy', age: 70 }, 'protein')!;
+    assert.deepEqual(p.basis.kind === 'per-kg' && p.basis.perKg, [1.2, 1.4]);
+    assert.equal(p.basis.kind === 'per-kg' && p.basis.older, true);
+    assert.ok(find({ goal: 'energy', age: 70 }, 'balance'));
+    assert.equal(find({ goal: 'energy', age: 40 }, 'balance'), undefined);
+    assert.deepEqual([find({ age: 70 }, 'sleep')!.lo, find({ age: 70 }, 'sleep')!.hi], [7, 8]);
+  });
+
+  it('uses the weight at a BMI of 25 for protein above a BMI of 30', () => {
+    const p = find({ goal: 'lose_slowly', weightKg: 100, heightCm: 170 }, 'protein')!;
+    // 25 × 1.7² = 72.25 kg; × 1.2–1.6 = 86.7–115.6 g.
+    assert.deepEqual([p.lo, p.hi], [85, 115]);
+    assert.equal(p.basis.kind === 'per-kg' && p.basis.adjusted, true);
+    assert.equal(p.basis.kind === 'per-kg' && p.basis.weightKg, 72.3);
+  });
+
+  it('gives water in glasses from weight, capped, with a general number before any weigh-in', () => {
+    assert.deepEqual([find({}, 'water')!.lo, find({}, 'water')!.hi], [8, 9]);
+    assert.deepEqual([find({ weightKg: 180, heightCm: 190 }, 'water')!.hi], [16]);
+    const none = find({ weightKg: null }, 'water')!;
+    assert.deepEqual([none.lo, none.hi, none.basis.kind], [8, 10, 'guide']);
+    assert.deepEqual(find({ weightKg: null }, 'protein')!.basis, { kind: 'need-weigh-in' });
+  });
+
+  it('hides the number a doctor limits, and shows the number the person entered', () => {
+    const limited = input({ limits: { protein: true, fluids: true } });
+    const t = targetsFor(limited);
+    assert.deepEqual(t.find((x) => x.key === 'protein')!.basis, { kind: 'ask-doctor' });
+    assert.equal(t.find((x) => x.key === 'protein')!.lo, null);
+    assert.deepEqual(t.find((x) => x.key === 'water')!.basis, { kind: 'ask-doctor' });
+    const own = find({ limits: { protein: true, fluids: false }, overrides: { protein: 60 } }, 'protein')!;
+    assert.deepEqual([own.lo, own.hi, own.basis.kind, own.perMeal], [60, null, 'own', [20, 20]]);
+  });
+
+  it('gives children no protein or weight number, and their own movement, water and sleep', () => {
+    assert.deepEqual(goalsFor(12), ['active', 'energy', 'veg']);
+    assert.deepEqual(goalsFor(5), []);
+    assert.equal(goalsFor(18).length, 7);
+    const kid = targetsFor(input({ goal: 'active', age: 12 }));
+    assert.equal(kid.find((t) => t.key === 'protein'), undefined);
+    const move = kid.find((t) => t.key === 'movement')!;
+    assert.deepEqual([move.lo, move.unit, move.per], [60, 'min', 'day']);
+    assert.deepEqual([kid.find((t) => t.key === 'water')!.lo, kid.find((t) => t.key === 'water')!.hi], [7, 8]);
+    assert.deepEqual(kid.find((t) => t.key === 'water')!.basis, { kind: 'guide', guide: 'children' });
+    assert.deepEqual([kid.find((t) => t.key === 'sleep')!.lo, kid.find((t) => t.key === 'sleep')!.hi], [9, 12]);
+  });
+});
+
+let server: http.Server;
+let base: string;
+let db: import('better-sqlite3').Database;
+let users: Record<string, { sub: number; role: string }>;
+const call = (who: string, method: string, url: string, body?: object) => fetch(`${base}${url}`, {
+  method, headers: { 'Content-Type': 'application/json', 'X-Test-User': who }, body: body ? JSON.stringify(body) : undefined,
+});
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const j = async (r: Response): Promise<any> => r.json();
+const daysAgo = (d: number, hourUtc = 13) => { const t = new Date(Date.now() - d * 86_400_000); t.setUTCHours(hourUtc, 0, 0, 0); return t.toISOString(); };
+
+describe('well-being goals', () => {
+  let dadPerson: number, kidPerson: number;
+
+  before(async () => {
+    process.env.DB_PATH = path.join(TMP, 'db.sqlite');
+    process.env.TIMEZONE = 'America/New_York';
+    const { getDb } = await import('../db');
+    const auth = await import('../auth/auth.service');
+    const { bodyRouter } = await import('../routes/body');
+    db = getDb();
+    const mum = (await auth.createUser('mum', 'pass-word-1', 'admin')).id;
+    const dad = (await auth.createUser('dad', 'pass-word-2', 'member')).id;
+    users = { mum: { sub: mum, role: 'admin' }, dad: { sub: dad, role: 'member' } };
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      const u = users[String(req.headers['x-test-user'])];
+      req.user = { sub: u.sub, name: String(req.headers['x-test-user']), role: u.role } as typeof req.user;
+      next();
+    });
+    app.use('/api/body', bodyRouter);
+    await new Promise<void>((resolve) => { server = app.listen(0, '127.0.0.1', () => resolve()); });
+    base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  });
+
+  beforeEach(() => {
+    db.prepare('DELETE FROM body_people').run();
+    const add = db.prepare("INSERT INTO body_people (name, user_id, sex, birth_date, height_cm, unit) VALUES (?, ?, 'male', ?, 170, 'lb')");
+    dadPerson = Number(add.run('Dad', users.dad.sub, '1975-05-01').lastInsertRowid);
+    kidPerson = Number(add.run('Kid', null, '2014-05-01').lastInsertRowid);
+  });
+
+  after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    db.close();
+    fs.rmSync(TMP, { recursive: true, force: true });
+  });
+
+  it('lets a person set their own goal, worked out from their recent morning weight', async () => {
+    const w = db.prepare('INSERT INTO weigh_ins (at, person_id, weight_kg) VALUES (?, ?, ?)');
+    w.run(daysAgo(3), dadPerson, 70);    // 8 am in New York: a morning
+    w.run(daysAgo(2), dadPerson, 72);
+    w.run(daysAgo(2, 2), dadPerson, 80); // 9 pm the evening before: not counted while there are mornings
+    w.run(daysAgo(40), dadPerson, 90);   // too long ago
+    let res = await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'recomp', limits: { protein: false, fluids: false } });
+    assert.equal(res.status, 200, await res.clone().text());
+    const w1 = await j(res);
+    assert.equal(w1.goal.goal, 'recomp');
+    assert.equal(w1.limits.asked, true);
+    const protein = w1.targets.find((t: { key: string }) => t.key === 'protein');
+    assert.equal(protein.basis.weightKg, 71);
+    assert.deepEqual([protein.lo, protein.hi], [100, 115]);
+
+    res = await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { overrides: { protein: 80 } });
+    assert.equal((await j(res)).targets.find((t: { key: string }) => t.key === 'protein').lo, 80);
+    res = await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { overrides: { protein: null } });
+    assert.equal((await j(res)).targets.find((t: { key: string }) => t.key === 'protein').basis.kind, 'per-kg');
+    res = await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { overrides: { protein: 9000 } });
+    assert.equal(res.status, 400);
+  });
+
+  it('keeps a person’s goal from admins unless they share it, and admins never change it', async () => {
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'steady' });
+    assert.equal((await call('mum', 'GET', `/api/body/people/${dadPerson}/wellbeing`)).status, 404);
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { sharedWithAdmins: true });
+    const seen = await call('mum', 'GET', `/api/body/people/${dadPerson}/wellbeing`);
+    assert.equal(seen.status, 200);
+    const body = await j(seen);
+    assert.equal(body.canEdit, false);
+    assert.equal(body.limits, undefined, 'a shared goal doesn’t show the doctor answers');
+    assert.equal((await call('mum', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'energy' })).status, 403);
+  });
+
+  it('lets admins look after someone without an account, with goals for their age', async () => {
+    assert.equal((await call('dad', 'GET', `/api/body/people/${kidPerson}/wellbeing`)).status, 404);
+    let res = await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { goal: 'lose_slowly' });
+    assert.equal(res.status, 400);
+    assert.match((await j(res)).error, /for adults/);
+    res = await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { goal: 'active' });
+    const w = await j(res);
+    assert.deepEqual(w.choices, ['active', 'energy', 'veg']);
+    assert.equal(w.targets.some((t: { key: string }) => t.key === 'protein'), false);
+    assert.equal((await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { sharedWithAdmins: true })).status, 400);
+  });
+
+  it('keeps earlier goals, except one changed the day it was picked', async () => {
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'recomp' });
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'energy' });
+    let w = await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing`));
+    assert.deepEqual([w.goal.goal, w.past.length], ['energy', 0]);
+    db.prepare('UPDATE wellbeing_goals SET started = ? WHERE person_id = ?').run('2026-11-01', dadPerson);
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: null });
+    w = await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing`));
+    assert.equal(w.goal, null);
+    assert.deepEqual(w.past.map((g: { goal: string; started: string }) => [g.goal, g.started]), [['energy', '2026-11-01']]);
+    assert.deepEqual(w.targets, []);
+  });
+
+  it('goes when the person does', async () => {
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'recomp', limits: { protein: true, fluids: false } });
+    db.prepare('DELETE FROM body_people WHERE id = ?').run(dadPerson);
+    assert.equal((db.prepare('SELECT COUNT(*) AS n FROM wellbeing_goals').get() as { n: number }).n, 0);
+    assert.equal((db.prepare('SELECT COUNT(*) AS n FROM wellbeing_profiles').get() as { n: number }).n, 0);
+  });
+});
