@@ -39,6 +39,9 @@ export interface Wellbeing {
   hasAccount: boolean;
 }
 
+/** Targets a doctor's limit or the person's own number can change: only for whoever can change the goal. */
+const PRIVATE_TARGETS: TargetKey[] = ['protein', 'water'];
+
 /** Recent weight for targets: the mornings of the last 14 days, else any weigh-in then, else the last in 90 days. */
 const RECENT_DAYS = 14;
 const STALE_DAYS = 90;
@@ -84,10 +87,11 @@ export function wellbeingFor(personId: number, who: Who, today = homeToday()): W
     personId, canEdit: edit, age, choices: goalsFor(age), hasAccount: p.user_id !== null,
     goal: current ? { goal: current.goal, started: current.started } : null,
     past: goals.filter((g) => g.ended !== null).map((g) => ({ goal: g.goal, started: g.started, ended: g.ended as string })),
-    // A shared goal shows admins no target that would give away a doctor's limit or the person's own number.
+    // A shared goal never shows admins protein or water, the targets a doctor's limit or the person's own number
+    // can change, so neither their numbers nor their absence gives those answers away.
     targets: (current && goalsFor(age).includes(current.goal)
       ? targetsFor({ goal: current.goal, age, heightCm: p.height_cm, weightKg: recentWeightKg(personId), limits, overrides })
-      : []).filter((t) => edit || (t.basis.kind !== 'ask-doctor' && t.basis.kind !== 'own')),
+      : []).filter((t) => edit || !PRIVATE_TARGETS.includes(t.key)),
     ...(edit ? {
       limits: { ...limits, asked: !!prof?.asked_limits },
       overrides,

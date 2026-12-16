@@ -165,6 +165,7 @@ describe('well-being goals', () => {
     const body = await j(seen);
     assert.equal(body.canEdit, false);
     assert.equal(body.limits, undefined, 'a shared goal doesn’t show the doctor answers');
+    assert.ok(!body.targets.some((t: { key: string }) => t.key === 'protein' || t.key === 'water'), 'protein and water are never shown, limited or not');
     await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { limits: { protein: true, fluids: false }, overrides: { water: 6 } });
     const keys = (await j(await call('mum', 'GET', `/api/body/people/${dadPerson}/wellbeing`))).targets.map((t: { key: string }) => t.key);
     assert.ok(!keys.includes('protein') && !keys.includes('water'), 'nor targets that give them away');
