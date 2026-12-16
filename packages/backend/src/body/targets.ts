@@ -3,7 +3,8 @@
  * Pure: no database. Every target says what it came from (`basis`), so the app can show "Why this number?".
  *
  * Sources, kept general on purpose (education, not treatment):
- * - Protein: about 1.2–1.6 g per kg for adults building or keeping muscle (sports-nutrition position stands);
+ * - Protein: about 1.2–1.6 g per kg for adults building or keeping muscle, 1.6–2.0 while losing weight (sports-nutrition
+ *   position stands);
  *   at least 1.0–1.2 g/kg from 65 (the PROT-AGE group's advice for older adults). Above a BMI of 30 it's worked
  *   out from the weight at a BMI of 25, so it isn't inflated by fat mass.
  * - Water from drinks: about 30–35 ml per kg for adults; for children, by age (US dietary reference intakes).
@@ -13,13 +14,15 @@
  * - Fruit and vegetables: 5 servings a day. Sleep: by age (AASM / National Sleep Foundation).
  */
 
+import { ADULT_AGE } from './composition';
+
 export const GOALS = ['recomp', 'lose_slowly', 'gain', 'steady', 'active', 'energy', 'veg'] as const;
 export type Goal = typeof GOALS[number];
 export type TargetKey = 'protein' | 'water' | 'movement' | 'strength' | 'balance' | 'veg' | 'sleep';
 
 /** Goals start at this age; weight-based goals (and any protein number) at ADULT. */
 export const MIN_AGE = 6;
-export const ADULT = 18;
+export const ADULT = ADULT_AGE;
 const OLDER = 65;
 
 interface GoalDef { adultsOnly: boolean; main: TargetKey[] }
@@ -163,7 +166,8 @@ function target(key: TargetKey, input: TargetInput, child: boolean, older: boole
 /** Grams of protein per kg a day, by goal (adults; raised to at least 1.2 from 65). */
 const PROTEIN_PER_KG: Record<Goal, [number, number]> = {
   recomp: [1.4, 1.6],
-  lose_slowly: [1.2, 1.6],
+  // Losing weight, more protein keeps the muscle: 1.6–2.2 g/kg is what studies of a calorie deficit support.
+  lose_slowly: [1.6, 2.0],
   gain: [1.4, 1.6],
   steady: [1.2, 1.5],
   active: [1.2, 1.4],

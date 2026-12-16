@@ -67,4 +67,11 @@ describe('body composition from a weigh-in', () => {
     assert.equal(ageOn('1980-12-14', '2026-12-14'), 46);
     assert.equal(ageOn('2000-02-29', '2026-02-28'), 25);
   });
+  it('works nothing out under 18: the formulas are for adults', () => {
+    const m = metricsOf(40, 520, { sex: 'female', age: 12, heightCm: 150, athlete: false });
+    assert.equal(m.bodyFatPct, null);
+    assert.equal(m.muscleKg, null);
+    assert.equal(m.bmi, 17.8);
+    assert.notEqual(metricsOf(40, 520, { sex: 'female', age: 18, heightCm: 150, athlete: false }).bodyFatPct, null);
+  });
 });

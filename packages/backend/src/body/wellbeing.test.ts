@@ -46,8 +46,8 @@ describe('well-being targets', () => {
 
   it('uses the weight at a BMI of 25 for protein above a BMI of 30', () => {
     const p = find({ goal: 'lose_slowly', weightKg: 100, heightCm: 170 }, 'protein')!;
-    // 25 × 1.7² = 72.25 kg; × 1.2–1.6 = 86.7–115.6 g.
-    assert.deepEqual([p.lo, p.hi], [85, 115]);
+    // 25 × 1.7² = 72.25 kg; × 1.6–2.0 = 115.6–144.5 g.
+    assert.deepEqual([p.lo, p.hi], [115, 145]);
     assert.equal(p.basis.kind === 'per-kg' && p.basis.adjusted, true);
     assert.equal(p.basis.kind === 'per-kg' && p.basis.weightKg, 72.3);
   });

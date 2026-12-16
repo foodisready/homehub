@@ -71,12 +71,17 @@ export function bodyFatPct(weightKg: number, resistance: number, p: Profile): nu
 }
 
 /** All 13 (with weight, which the reading has). Without resistance (shoes on) only BMI can be worked out. */
+/** Body composition is worked out from this age; younger, a weigh-in has weight and BMI only. */
+export const ADULT_AGE = 18;
+
 export function metricsOf(weightKg: number, resistance: number | null, p: Profile): Metrics {
   const bmi = bmiOf(weightKg, p.heightCm);
   const none: Metrics = {
     bmi, bodyFatPct: null, fatFreeKg: null, waterPct: null, skeletalMusclePct: null, muscleKg: null, boneKg: null,
     proteinPct: null, subcutaneousFatPct: null, visceralFat: null, bmr: null, metabolicAge: null,
   };
+  // The formulas are fitted to adults: under 18 they'd be wrong, and children aren't shown body fat (docs/WELLBEING_PLAN.md).
+  if (p.age < ADULT_AGE) return none;
   if (!resistance || resistance <= 0 || weightKg <= 0) return none;
 
   const male = p.sex === 'male';

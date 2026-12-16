@@ -66,7 +66,7 @@ Targets are worked out (`body/targets.ts`) from the goal, the person's age and t
 
 | Target | Rule | Source |
 | :-- | :-- | :-- |
-| Protein | g per kg by goal: recomp and gain 1.4–1.6, lose_slowly 1.2–1.6, steady 1.2–1.5, active 1.2–1.4, energy and veg 1.0–1.2; from 65, at least 1.2. Above a BMI of 30, from the weight at a BMI of 25. Rounded to 5 g, and split over three meals. Adults only. | Sports-nutrition guidance; PROT-AGE for older adults |
+| Protein | g per kg by goal: recomp and gain 1.4–1.6, lose_slowly 1.6–2.0, steady 1.2–1.5, active 1.2–1.4, energy and veg 1.0–1.2; from 65, at least 1.2. Above a BMI of 30, from the weight at a BMI of 25. Rounded to 5 g, and split over three meals. Adults only. | Sports-nutrition guidance; PROT-AGE for older adults |
 | Water | 30–35 ml per kg from drinks, in 250 ml glasses, capped at 4 L; 8–10 glasses before any weigh-in. Children: 5 (6–8), 7–8 (9–13), 8–11 (14–17). | Dietary reference intakes |
 | Movement | Adults: 150 minutes a week (150–300 for lose_slowly and active). Children: 60 minutes a day. | Activity guidelines |
 | Strength | Adults: 2 days a week (2–3 for recomp and gain). Children: 3 days a week. | Same |
@@ -296,7 +296,7 @@ The user shared a guide on lowering visceral fat. How it fits:
 
 - **It's a `lose_slowly` focus, judged by the waist.** The scale's visceral fat number is HomeHub's own rough estimate (from fat mass for height, age and sex; a foot-to-foot scale can't see around the organs). So progress is shown by the waist checkpoint and the four-week averages, never by one visceral fat reading.
 - **A modest deficit, as behaviours, not calories.** 250–400 kcal a day below maintenance is about 0.25–0.4 kg a week, inside the plan's guardrail (no faster than about 0.5–1% of body weight a week). HomeHub doesn't count calories. The deficit comes from the questions and experiments above: sugary drinks, fibre, alcohol and walking.
-- **Higher protein while losing.** The guide says 0.7–1.0 g per lb (1.5–2.2 g/kg). Research supports 1.6–2.2 g/kg to keep muscle in a deficit, so `lose_slowly` could move from 1.2–1.6 to 1.6–2.0 g/kg. This is proposed, not yet changed. The protein-limit question still comes first.
+- **Higher protein while losing.** The guide says 0.7–1.0 g per lb (1.5–2.2 g/kg). Research supports 1.6–2.2 g/kg to keep muscle in a deficit, so `lose_slowly` moved from 1.2–1.6 to 1.6–2.0 g/kg (2026-12-16, with the user's yes). The protein-limit question still comes first.
 - **Strength 2–4 days, cardio 150+ minutes, intervals 1–2 times a week.** This matches the targets, with an interval experiment added. Intervals help, but no more than the same amount of steady exercise: total movement is what counts, and there's no spot reduction.
 - **Sleep 7–9 hours and stress.** There's already a sleep target. The weekly stress question is added for the Sunday story to set beside the trend, never as a score.
 - **Not for everyone.** For someone whose visceral fat and waist are already in the healthy range, or whose goal is `recomp` (same weight, more muscle), a deficit works against the goal. HomeHub suggests this focus only with `lose_slowly`, or when the waist-to-height ratio is 0.5 or more.

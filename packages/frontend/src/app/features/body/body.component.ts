@@ -186,8 +186,14 @@ const UNDO_MS = 10_000;
             </section>
           }
 
-          @if (latest) {
+          @if (latest && p.age >= 18) {
             <app-body-measures [person]="p" [latest]="latest" [monthAgo]="month()" [before]="past" />
+          } @else if (latest) {
+            <section class="card hint">
+              <span aria-hidden="true">🌱</span>
+              <span><b>Weight only, under 18.</b> Body fat, muscle and the other measures are worked out with formulas made for adults,
+                so HomeHub doesn’t show them for children. Children’s doctors look at height and weight by age instead.</span>
+            </section>
           }
 
           @if (readings().length) {
