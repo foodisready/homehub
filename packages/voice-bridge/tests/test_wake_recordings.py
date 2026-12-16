@@ -97,7 +97,12 @@ class StoreTest(unittest.TestCase):
     def test_only_its_own_clips_are_read_or_deleted_and_the_zip_has_them_all(self):
         s = self.store.begin('Kitchen', '老友記', 'Jeff', 10)
         a = self.store.keep(s, tone(1, True), 'wake')
-        self.store.keep(s, tone(1, True), 'wake')
+        b = self.store.keep(s, tone(1, True), 'wake')
+        self.assertNotEqual(a, b, 'two clips, two files, even in the same millisecond')
+        with mock.patch('time.time', return_value=1_800_000_000.123):
+            c, d = self.store.keep(s, tone(1, True), 'wake'), self.store.keep(s, tone(1, True), 'wake')
+        self.assertEqual(d.name, c.stem + '-2.wav')
+        self.assertTrue(self.store.delete(f'老友記/{c.name}') and self.store.delete(f'老友記/{d.name}'))
         file = f'老友記/{a.name}'
         self.assertIsNone(self.store.read('../index.jsonl'))
         self.assertFalse(self.store.delete('../index.jsonl'))

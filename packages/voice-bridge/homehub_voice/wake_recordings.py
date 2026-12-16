@@ -155,11 +155,16 @@ class WakeRecordings:
             return None
         now = time.time()
         stamp = time.strftime('%Y%m%d-%H%M%S', time.localtime(now)) + f'-{int(now * 1000) % 1000:03d}'
-        name = f'{_slug(s.who) if s.who else "someone"}-{stamp}.wav'
+        base = f'{_slug(s.who) if s.who else "someone"}-{stamp}'
         sub = _slug(s.wake)
         try:
             with self.lock:
                 (self.folder / sub).mkdir(parents=True, exist_ok=True)
+                # Two clips in the same millisecond (2026-12-16, a test on a fast computer): the second gets -2, not the first's file.
+                n, name = 1, f'{base}.wav'
+                while (self.folder / sub / name).exists():
+                    n += 1
+                    name = f'{base}-{n}.wav'
                 path = self.folder / sub / name
                 with wave.open(str(path), 'wb') as w:
                     w.setnchannels(1)
