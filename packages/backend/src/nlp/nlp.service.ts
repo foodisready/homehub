@@ -62,6 +62,7 @@ import { warmupDone, warmupStarted, warmupStep } from './warmup';
 import { cronProblem } from '../routes/cron-check';
 import { PLAN_DECLINED, runSetupTool, setPlan, SETUP_TOOL_NAMES, SETUP_TOOLS, takePlan } from './setup-tools';
 import { HISTORY_TOOL, runHistoryTool } from './history-tool';
+import { BODY_TOOL, runBodyTool } from '../body/tool';
 import { commandsAnswer, commandsQuestion } from './command-list';
 import { answerHelp, claudeHint, helpExtras, helpInstructions, helpQuestion, plainAnswer, type HelpAsked, type HelpExtras } from './help';
 
@@ -814,8 +815,9 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   const moved = runMovementCommand(text);
   if (moved) return { response: moved.response, actions: [], lang: moved.lang };
   // "How much do I weigh?", 我而家幾重？: the asker's latest weigh-in on the bathroom scale (body/question.ts).
-  const weighed = runBodyQuestion(text, who);
-  if (weighed) return { response: weighed.response, actions: [], lang: weighed.lang };
+  // With Claude, "how am I doing?" goes to it, to answer from every weigh-in.
+  const weighed = runBodyQuestion(text, who, null, !!claudeInUse());
+  if (weighed) return { response: weighed.response, actions: weighed.actions, lang: weighed.lang };
   // "Add milk and eggs to the shopping list", 加牛奶落購物清單, "what's on the shopping list?": the household's list.
   // With Claude, what the rules aren't sure of goes to it: a price question about a thing they can't name.
   const shopping = runShoppingCommand(text, who, undefined, !!claudeInUse());
@@ -1109,6 +1111,7 @@ Replies may be read aloud: answer in one or two short sentences of plain text, w
 The home's time zone is ${tz}, and it's now ${now} there (${today}). Say times in the home's time zone, the way people say them ("5:02 PM").
 Switching a device asks the person first: call set_power_state for what they most likely mean, and HomeHub asks them "Should I turn on …?" itself. Setting a thermostat's temperature works the same way, with set_thermostat. Don't offer to switch something in your own words, and never say something was switched.
 Earlier answers in this conversation came from HomeHub's own records and tools, even where the tool calls aren't shown: they're right. Never say an earlier answer wasn't checked or verified, nor take it back, unless the person says it's wrong; if asked again, look it up again.
+For anything about the person's own weight or body (body fat, muscle, BMI, trends, another unit), use get_body_measurements: HomeHub has their bathroom scale's weigh-ins. Asked how they're doing or progressing, you may use up to five sentences: how weight, body fat and muscle moved over the weeks (weekly averages, not one day), where each stands against its healthy range, and one encouraging, practical note. Be kind and plain; you're not a doctor, and say so only if they ask about health risks.
 HomeHub learns names: when someone says yes to its question, it remembers the words they used for next time, and an admin can add nicknames on a device's page. Never say HomeHub can't remember a name.`;
 }
 
@@ -1130,6 +1133,8 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
   const ctx: ToolContext = { who, admin };
   const execute = async (name: string, args: Record<string, unknown>): Promise<unknown> => {
     if (name === HISTORY_TOOL.function.name) return runHistoryTool(args);
+    // The asker's own weigh-ins, read only (body/tool.ts).
+    if (name === BODY_TOOL.function.name) return runBodyTool(args, who);
     if (SETUP_TOOL_NAMES.has(name)) {
       if (asked) return { error: 'HomeHub is already asking the user about one change. Wait for their answer.' };
       const r = runSetupTool(name, args, ctx);
@@ -1191,7 +1196,7 @@ async function byClaudeChat(text: string, history: ChatMessage[], who: string, l
   };
   try {
     const r = await chatWithClaude(text, history, {
-      apiKey: key, system: buildSystemPrompt() + claudeStyle() + extra, tools: [...TOOLS, ...SETUP_TOOLS, HISTORY_TOOL, SHOPPING_TOOL], execute, stop: () => asked !== null,
+      apiKey: key, system: buildSystemPrompt() + claudeStyle() + extra, tools: [...TOOLS, ...SETUP_TOOLS, HISTORY_TOOL, SHOPPING_TOOL, BODY_TOOL], execute, stop: () => asked !== null,
     });
     recordClaudeUse(r.inputTokens, r.outputTokens);
     if (asked) return asked;

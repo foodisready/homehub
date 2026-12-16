@@ -273,10 +273,56 @@ describe('the bathroom scale', () => {
     assert.equal(runBodyQuestion('how much do I weigh?', `user:${dadId}`)!.response,
       'You weighed 65.8 kg today. Body fat 19.1%. That’s 0.6 kg less than a week before.');
     assert.equal(runBodyQuestion('我而家幾重？', `user:${dadId}`)!.response, '你今日磅咗65.8公斤。體脂19.1%。比一個星期前輕咗0.6公斤。');
+    // "Show all measurements": the same sentences, and every measure as a table in Chat.
+    for (const q of ['Show all measurements', 'show my body composition', '我嘅身體數據', '显示所有数据', 'xem tất cả chỉ số']) {
+      assert.equal(readBodyQuestion(q)?.all, true, q);
+    }
+    for (const q of ['show energy measurements', 'room measurements for the kitchen']) assert.equal(readBodyQuestion(q), null, q);
+    const all = runBodyQuestion('Show all measurements', `user:${dadId}`)!;
+    assert.equal(all.response, 'You weighed 65.8 kg today. Body fat 19.1%. That’s 0.6 kg less than a week before.');
+    const table = all.actions[0].result as { title: string; columns: string[]; rows: string[][]; note: string };
+    assert.equal(all.actions[0].tool, 'show_table');
+    assert.deepEqual(table.columns, ['Measure', 'Value']);
+    assert.equal(table.rows.length, 13);
+    assert.deepEqual(table.rows[0], ['Weight', '65.8 kg']);
+    assert.deepEqual(table.rows[2], ['Body fat', '19.1%']);
+    assert.match(table.rows.find((r) => r[0] === 'Resting calories')![1], /^\d,\d{3} kcal$/);
+    assert.match(table.rows.find((r) => r[0] === 'Metabolic age')![1], /^\d+ years$/);
+    assert.equal(runBodyQuestion('我嘅身體數據', `user:${dadId}`)!.actions.length, 1);
+    assert.equal(runBodyQuestion('how much do I weigh?', `user:${dadId}`)!.actions.length, 0);
+    // A unit asked for: "in metrics" is metric.
+    assert.match(runBodyQuestion("Show today's weight in pounds", `user:${dadId}`)!.response, /^You weighed 145 lb today\./);
+    assert.match(runBodyQuestion("Show today's weight in metrics", `user:${dadId}`)!.response, /^You weighed 65\.8 kg today\./);
+    assert.match(runBodyQuestion('what is my weight in lbs', `user:${dadId}`)!.response, /lb less than a week before/);
     // A speaker names whose weigh-in it was; long after, it can't tell who's asking.
     assert.match(runBodyQuestion('how much do I weigh', 'voice')!.response, /^Dad weighed 65\.8 kg today\./);
     db.prepare('UPDATE weigh_ins SET at = ? WHERE person_id = ?').run(new Date(Date.now() - 3600_000).toISOString(), dad.id);
     assert.match(runBodyQuestion('how much do I weigh', 'voice')!.response, /can’t tell who’s asking/);
+  });
+
+  it('gives Claude the asker’s own weigh-ins, and nobody else’s', async () => {
+    const { runBodyTool } = await import('./tool');
+    const { runBodyQuestion } = await import('./question');
+    await addPerson('dad', { ...dadProfile, unit: 'kg' });
+    await weigh(66.4, { at: new Date(Date.now() - 7 * 86_400_000).toISOString() });
+    await weigh(65.75, { resistance: 466 });
+    type M = { now: number; weekBefore?: { value: number } };
+    const mine = runBodyTool({}, `user:${dadId}`) as { name: string; weighIns: number; measures: Record<string, M>; weekly: { weightKg: number }[] };
+    assert.equal(mine.name, 'Dad', JSON.stringify(mine));
+    assert.equal(mine.weighIns, 2);
+    assert.equal(mine.measures.weightKg.now, 65.8);
+    assert.equal(mine.measures.weightKg.weekBefore?.value, 66.4, 'a week before, for the trend');
+    assert.equal(mine.measures.bodyFatPct.now, 19.1);
+    assert.equal(mine.measures.bodyFatPct.weekBefore?.value, 19.5);
+    assert.equal(typeof mine.measures.muscleKg.now, 'number');
+    assert.equal(mine.weekly.length, 2);
+    // "How am I doing?" goes to Claude when it's in use; the rules still answer it without.
+    assert.equal(runBodyQuestion('how am I doing with my body fat?', `user:${dadId}`, null, true), null);
+    assert.equal(runBodyQuestion('我嘅體重有冇進步？', `user:${dadId}`, null, true), null);
+    assert.ok(runBodyQuestion('how am I doing with my body fat?', `user:${dadId}`));
+    assert.ok(runBodyQuestion("what's my body fat", `user:${dadId}`, null, true), 'a plain question: still the rules, at once');
+    assert.match((runBodyTool({}, 'user:99999') as { error: string }).error, /no body profile/);
+    assert.match((runBodyTool({}, 'chat') as { error: string }).error, /can’t tell who/);
   });
 
   it('refuses a weight that can’t be real', async () => {

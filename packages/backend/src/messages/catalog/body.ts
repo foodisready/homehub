@@ -1,5 +1,6 @@
 /**
- * The bathroom scale (body/question.ts): "how much do I weigh?", 我而家幾重？, 我现在多重？, "tôi nặng bao nhiêu?".
+ * The bathroom scale (body/question.ts): "how much do I weigh?", 我而家幾重？, 我现在多重？, "tôi nặng bao nhiêu?",
+ * "show all my measurements", "today's weight in kg".
  */
 import type { Entry } from './entry';
 
@@ -45,4 +46,28 @@ export const body = {
     zh: '我不知道是谁在问。可以先站上秤，或者看“身体”页。',
     vi: 'Tôi không biết ai đang hỏi. Hãy bước lên cân trước, hoặc xem trang Cơ thể.',
   },
+  // "Show all my measurements": a table in Chat of the 13 measures the Body page shows (body/question.ts).
+  'body.table.measure': { en: 'Measure', yue: '項目', zh: '项目', vi: 'Chỉ số' },
+  'body.table.value': { en: 'Value', yue: '數值', zh: '数值', vi: 'Giá trị' },
+  'body.table.note': {
+    en: 'Worked out from your weight and the scale’s reading through your feet: good for trends, not exact.',
+    yue: '由體重同磅經腳底量到嘅數計出嚟：睇走勢就啱，唔係好準。',
+    zh: '由体重和秤经脚底测到的数据算出：适合看趋势，并不精确。',
+    vi: 'Tính từ cân nặng và số đo qua bàn chân: dùng để xem xu hướng, không chính xác tuyệt đối.',
+  },
+  'body.kcal': { en: '{n} kcal', yue: '{n}千卡', zh: '{n}千卡', vi: '{n} kcal', params: ['n'] },
+  'body.years': { en: '{n} years', yue: '{n}歲', zh: '{n}岁', vi: '{n} tuổi', params: ['n'] },
+  'body.measure.weight': { en: 'Weight', yue: '體重', zh: '体重', vi: 'Cân nặng' },
+  'body.measure.bmi': { en: 'BMI', yue: 'BMI', zh: 'BMI', vi: 'BMI' },
+  'body.measure.body_fat': { en: 'Body fat', yue: '體脂', zh: '体脂', vi: 'Mỡ cơ thể' },
+  'body.measure.fat_free': { en: 'Fat-free weight', yue: '去脂體重', zh: '去脂体重', vi: 'Khối lượng không mỡ' },
+  'body.measure.muscle': { en: 'Muscle mass', yue: '肌肉量', zh: '肌肉量', vi: 'Khối lượng cơ' },
+  'body.measure.skeletal_muscle': { en: 'Skeletal muscle', yue: '骨骼肌', zh: '骨骼肌', vi: 'Cơ xương' },
+  'body.measure.water': { en: 'Body water', yue: '身體水分', zh: '身体水分', vi: 'Nước trong cơ thể' },
+  'body.measure.protein': { en: 'Protein', yue: '蛋白質', zh: '蛋白质', vi: 'Protein' },
+  'body.measure.bone': { en: 'Bone mass', yue: '骨量', zh: '骨量', vi: 'Khối lượng xương' },
+  'body.measure.bmr': { en: 'Resting calories', yue: '基礎代謝', zh: '基础代谢', vi: 'Calo lúc nghỉ' },
+  'body.measure.metabolic_age': { en: 'Metabolic age', yue: '代謝年齡', zh: '代谢年龄', vi: 'Tuổi trao đổi chất' },
+  'body.measure.subcutaneous_fat': { en: 'Fat under the skin', yue: '皮下脂肪', zh: '皮下脂肪', vi: 'Mỡ dưới da' },
+  'body.measure.visceral_fat': { en: 'Visceral fat', yue: '內臟脂肪', zh: '内脏脂肪', vi: 'Mỡ nội tạng' },
 } as const satisfies Record<string, Entry>;

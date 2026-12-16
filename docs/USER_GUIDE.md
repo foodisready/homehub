@@ -949,7 +949,7 @@ The scale measures two things: your **weight**, and how easily a tiny current pa
 
 Renpho keeps its own formulas secret, so the numbers can differ a little from its app. They're worked out the same way every time, so the trend is what to watch. Body fat, body water and BMI show a healthy range for your age and sex (body fat from Gallagher et al., 2000).
 
-Ask Chat "how much do I weigh?", "what's my body fat?", 我而家幾重？, 我现在多重？ or "tôi nặng bao nhiêu?", and it answers with your latest weigh-in, body fat, and the change in a week. A voice speaker doesn't know who's asking, so it answers only in the 15 minutes after a weigh-in, naming whose it was.
+Ask Chat "how much do I weigh?", "what's my body fat?", 我而家幾重？, 我现在多重？ or "tôi nặng bao nhiêu?", and it answers with your latest weigh-in, body fat, and the change in a week. A voice speaker doesn't know who's asking, so it answers only in the 15 minutes after a weigh-in, naming whose it was. Ask "show all my measurements" (我嘅身體數據, 我的身体数据, "tất cả chỉ số") for all 13 measures as a table, and add "in kg" or "in pounds" for the other unit. With Claude Haiku chosen (see [AI for Chat and voice](#ai-for-chat-and-voice)), ask anything else about your own weigh-ins in your own words, such as "how am I doing with my body fat?", "am I losing weight this month?", "summarize my progress" or "what's my muscle mass in kg?". Claude reads every weigh-in you've had (only yours) and says how weight, body fat, muscle and the rest have moved over the weeks, using weekly averages so one heavy morning doesn't count as a trend, and where each stands against its healthy range.
 
 ## Shopping list
 
