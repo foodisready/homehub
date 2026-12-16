@@ -1032,6 +1032,15 @@ function migrate(db: Database.Database): void {
       ended       TEXT
     );
     CREATE INDEX IF NOT EXISTS wellbeing_goals_person ON wellbeing_goals(person_id, ended);
+    -- A goal belongs to the account the profile is linked to. When the link changes (an admin relinks or
+    -- unlinks it, or the account is deleted), the goal, the doctor answers and the person's own numbers go,
+    -- so nobody else (an admin who'd then look after the profile) reads them.
+    CREATE TRIGGER IF NOT EXISTS wellbeing_owner_changed AFTER UPDATE OF user_id ON body_people
+      WHEN OLD.user_id IS NOT NEW.user_id
+    BEGIN
+      DELETE FROM wellbeing_goals WHERE person_id = NEW.id;
+      DELETE FROM wellbeing_profiles WHERE person_id = NEW.id;
+    END;
   `);
   // A relay HomeHub found on the network and set up itself: mac from its announcement; key_set 0 while the
   // key HomeHub made hasn't reached the relay yet (the bridge gives it over, body/relays.ts).

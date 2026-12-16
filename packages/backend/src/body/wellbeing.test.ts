@@ -165,6 +165,10 @@ describe('well-being goals', () => {
     const body = await j(seen);
     assert.equal(body.canEdit, false);
     assert.equal(body.limits, undefined, 'a shared goal doesn’t show the doctor answers');
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { limits: { protein: true, fluids: false }, overrides: { water: 6 } });
+    const keys = (await j(await call('mum', 'GET', `/api/body/people/${dadPerson}/wellbeing`))).targets.map((t: { key: string }) => t.key);
+    assert.ok(!keys.includes('protein') && !keys.includes('water'), 'nor targets that give them away');
+    assert.ok(keys.includes('strength'));
     assert.equal((await call('mum', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'energy' })).status, 403);
   });
 
@@ -191,6 +195,15 @@ describe('well-being goals', () => {
     assert.equal(w.goal, null);
     assert.deepEqual(w.past.map((g: { goal: string; started: string }) => [g.goal, g.started]), [['energy', '2026-11-01']]);
     assert.deepEqual(w.targets, []);
+  });
+
+  it('goes when the profile is linked to another account, or none, so an admin can’t read it', async () => {
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'recomp', limits: { protein: true, fluids: false } });
+    db.prepare('UPDATE body_people SET name = ? WHERE id = ?').run('Daddy', dadPerson);
+    assert.equal((db.prepare('SELECT COUNT(*) AS n FROM wellbeing_goals').get() as { n: number }).n, 1, 'other changes keep it');
+    assert.equal((await call('mum', 'PATCH', `/api/body/people/${dadPerson}`, { userId: null })).status, 200);
+    const w = await j(await call('mum', 'GET', `/api/body/people/${dadPerson}/wellbeing`));
+    assert.deepEqual([w.goal, w.limits.protein, w.limits.asked], [null, false, false]);
   });
 
   it('goes when the person does', async () => {

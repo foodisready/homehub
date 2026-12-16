@@ -84,9 +84,10 @@ export function wellbeingFor(personId: number, who: Who, today = homeToday()): W
     personId, canEdit: edit, age, choices: goalsFor(age), hasAccount: p.user_id !== null,
     goal: current ? { goal: current.goal, started: current.started } : null,
     past: goals.filter((g) => g.ended !== null).map((g) => ({ goal: g.goal, started: g.started, ended: g.ended as string })),
-    targets: current && goalsFor(age).includes(current.goal)
+    // A shared goal shows admins no target that would give away a doctor's limit or the person's own number.
+    targets: (current && goalsFor(age).includes(current.goal)
       ? targetsFor({ goal: current.goal, age, heightCm: p.height_cm, weightKg: recentWeightKg(personId), limits, overrides })
-      : [],
+      : []).filter((t) => edit || (t.basis.kind !== 'ask-doctor' && t.basis.kind !== 'own')),
     ...(edit ? {
       limits: { ...limits, asked: !!prof?.asked_limits },
       overrides,
