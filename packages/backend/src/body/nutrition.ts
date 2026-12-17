@@ -1,0 +1,27 @@
+/**
+ * Foods the daily question offers (docs/WELLBEING_PLAN.md, part 2), each standing for a typical serving, so a
+ * tap counts toward a meal's protein without anyone weighing or counting. The grams are rough on purpose and the
+ * app says "about". Labels are in the message catalog (wellbeing.food.<key>), in all four languages.
+ *
+ * Protein per serving, from USDA FoodData Central and Vietnamese and Chinese food tables, rounded:
+ * 2 eggs 12 g; Greek yogurt ¾ cup 15 g; firm tofu 100 g 10 g; a cup of milk or soy milk 8 g; fish or seafood
+ * 100 g 20 g; chicken 100 g 25 g; pork or beef 100 g 22 g; beans or lentils ½ cup 7 g; cheese 30 g 7 g; nuts or
+ * seeds ¼ cup 7 g; a protein shake 20 g; chả lụa 2 slices (60 g) 8 g.
+ */
+
+export const PROTEIN_FOODS = ['egg', 'yogurt', 'tofu', 'milk', 'fish', 'chicken', 'meat', 'beans', 'cheese', 'nuts', 'shake', 'cha_lua'] as const;
+/** For "beans, lentils, oats or berries?": fibre, which counts for having any. */
+export const FIBRE_FOODS = ['beans', 'oats', 'berries', 'grains', 'nuts'] as const;
+
+export type FoodKey = typeof PROTEIN_FOODS[number] | typeof FIBRE_FOODS[number];
+
+/** Grams of protein in one serving. */
+export const PROTEIN_G: Record<typeof PROTEIN_FOODS[number], number> = {
+  egg: 12, yogurt: 15, tofu: 10, milk: 8, fish: 20, chicken: 25, meat: 22, beans: 7, cheese: 7, nuts: 7, shake: 20, cha_lua: 8,
+};
+
+/** About how much protein these foods add up to, rounded to 5 g. */
+export function proteinGrams(foods: readonly string[]): number {
+  const g = foods.reduce((sum, f) => sum + (PROTEIN_G[f as keyof typeof PROTEIN_G] ?? 0), 0);
+  return Math.round(g / 5) * 5;
+}

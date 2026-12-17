@@ -2,13 +2,13 @@ import { Router, Request, Response } from 'express';
 import {
   BodyError, addPerson, assignWeighIn, bodyOverview, personFor, readings, removePerson, removeWeighIn, updatePerson, type Who,
 } from '../body/body';
-import { updateWellbeing, wellbeingFor } from '../body/wellbeing';
+import { answerWellbeing, updateWellbeing, wellbeingFor } from '../body/wellbeing';
 
 /** The Body page (body/body.ts): who steps on the bathroom scale, their weigh-ins and measures. Signed in. */
 export const bodyRouter = Router();
 
 const who = (req: Request): Who => ({ userId: Number(req.user!.sub), admin: req.user!.role === 'admin' });
-const STATUS = { VALIDATION_ERROR: 400, FORBIDDEN: 403, NOT_FOUND: 404 } as const;
+const STATUS = { VALIDATION_ERROR: 400, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409 } as const;
 
 function send(res: Response, run: () => unknown, ok = 200) {
   try {
@@ -52,6 +52,13 @@ bodyRouter.get('/people/:id/wellbeing', (req, res) => send(res, () => wellbeingF
 
 // PATCH /api/body/people/:id/wellbeing — { goal?, limits?: { protein, fluids }, overrides?, sharedWithAdmins? }
 bodyRouter.patch('/people/:id/wellbeing', (req, res) => send(res, () => updateWellbeing(idOf(req), req.body ?? {}, who(req))));
+
+// POST /api/body/people/:id/wellbeing/answers — { questionId, answer, via? }: today's question answered
+// (or { answer: { skipped: true } } for "Not today"). Answers the well-being again, with the next question.
+bodyRouter.post('/people/:id/wellbeing/answers', (req, res) => send(res, () => {
+  const b = req.body ?? {};
+  return answerWellbeing(idOf(req), b.questionId, b.answer, b.via === 'push' ? 'push' : 'app', who(req));
+}));
 
 // PATCH /api/body/weigh-ins/:id — { personId: number | null }
 bodyRouter.patch('/weigh-ins/:id', (req, res) => {

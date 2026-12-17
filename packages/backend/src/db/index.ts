@@ -1032,6 +1032,21 @@ function migrate(db: Database.Database): void {
       ended       TEXT
     );
     CREATE INDEX IF NOT EXISTS wellbeing_goals_person ON wellbeing_goals(person_id, ended);
+    -- One question a day (body/daily.ts): each answer, on the day it was asked (asked_day) and about (day: the
+    -- day before for "yesterday?" questions). answer: JSON { foods: [...] } | { none } | { n } | { minutes } |
+    -- { yes } | { sleep } | { skipped } ("Not today"). via: app | push | speaker. Answering again replaces it.
+    CREATE TABLE IF NOT EXISTS wellbeing_answers (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id   INTEGER NOT NULL REFERENCES body_people(id) ON DELETE CASCADE,
+      asked_day   TEXT    NOT NULL,
+      day         TEXT    NOT NULL,
+      topic       TEXT    NOT NULL,
+      question_id TEXT    NOT NULL,
+      answer      TEXT    NOT NULL,
+      via         TEXT    NOT NULL,
+      at          TEXT    NOT NULL,
+      UNIQUE (person_id, asked_day, question_id)
+    );
     -- A goal belongs to the account the profile is linked to. When the link changes (an admin relinks or
     -- unlinks it, or the account is deleted), the goal, the doctor answers and the person's own numbers go,
     -- so nobody else (an admin who'd then look after the profile) reads them.
@@ -1042,6 +1057,17 @@ function migrate(db: Database.Database): void {
       DELETE FROM wellbeing_profiles WHERE person_id = NEW.id;
     END;
   `);
+  // The answers go too when a profile changes hands (the trigger above was made before they existed).
+  db.exec(`DROP TRIGGER IF EXISTS wellbeing_owner_changed_answers;
+    CREATE TRIGGER wellbeing_owner_changed_answers AFTER UPDATE OF user_id ON body_people
+      WHEN OLD.user_id IS NOT NEW.user_id
+    BEGIN
+      DELETE FROM wellbeing_answers WHERE person_id = NEW.id;
+    END;`);
+  // ask_push: a push to their phone after a morning weigh-in, asking today's question (on unless turned off);
+  // pushed_day: the day it last did, so it's once a day.
+  try { db.exec('ALTER TABLE wellbeing_profiles ADD COLUMN ask_push INTEGER NOT NULL DEFAULT 1'); } catch {}
+  try { db.exec('ALTER TABLE wellbeing_profiles ADD COLUMN pushed_day TEXT'); } catch {}
   // A relay HomeHub found on the network and set up itself: mac from its announcement; key_set 0 while the
   // key HomeHub made hasn't reached the relay yet (the bridge gives it over, body/relays.ts).
   try { db.exec('ALTER TABLE ble_relays ADD COLUMN mac TEXT'); } catch {}

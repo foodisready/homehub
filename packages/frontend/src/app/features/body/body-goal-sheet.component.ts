@@ -67,8 +67,10 @@ import { GOAL_TEXT, type Goal, type Wellbeing } from './wellbeing-logic';
           </fieldset>
 
           @if (mine() && wellbeing().hasAccount) {
+            <label class="check"><input type="checkbox" name="push" [(ngModel)]="push" />
+              <span>Ask me today’s question after I weigh in<small>A notification on your phone after a morning weigh-in, once a day. Never with your weight.</small></span></label>
             <label class="check"><input type="checkbox" name="shared" [(ngModel)]="shared" />
-              <span>Let admins see my goal<small>Only you see it otherwise. Admins can’t change it.</small></span></label>
+              <span>Let admins see my goal<small>Only you see it otherwise. Admins can’t change it, and never see your answers.</small></span></label>
           }
 
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
@@ -102,6 +104,7 @@ export class BodyGoalSheetComponent implements OnInit {
   protein = false;
   fluids = false;
   shared = false;
+  push = true;
 
   ngOnInit(): void {
     const w = this.wellbeing();
@@ -109,12 +112,13 @@ export class BodyGoalSheetComponent implements OnInit {
     this.protein = !!w.limits?.protein;
     this.fluids = !!w.limits?.fluids;
     this.shared = !!w.sharedWithAdmins;
+    this.push = w.askPush ?? true;
   }
 
   save(): void {
     if (!this.goal) return this.error.set('Pick a goal.');
     const body: Record<string, unknown> = { goal: this.goal, limits: { protein: this.protein, fluids: this.fluids } };
-    if (this.mine() && this.wellbeing().hasAccount) body['sharedWithAdmins'] = this.shared;
+    if (this.mine() && this.wellbeing().hasAccount) { body['sharedWithAdmins'] = this.shared; body['askPush'] = this.push; }
     this.send(body);
   }
 

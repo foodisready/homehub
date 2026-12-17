@@ -32,7 +32,7 @@ export interface Person {
 export interface Who { userId: number; admin: boolean }
 
 export class BodyError extends Error {
-  constructor(message: string, readonly code: 'VALIDATION_ERROR' | 'FORBIDDEN' | 'NOT_FOUND' = 'VALIDATION_ERROR') { super(message); }
+  constructor(message: string, readonly code: 'VALIDATION_ERROR' | 'FORBIDDEN' | 'NOT_FOUND' | 'CONFLICT' = 'VALIDATION_ERROR') { super(message); }
 }
 
 /** A weigh-in this close to someone's last one (or 3% of it, if more) can be theirs. */

@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { BodyGoalSheetComponent } from './body-goal-sheet.component';
+import { BodyQuestionComponent } from './body-question.component';
+import { BodyRingComponent } from './body-ring.component';
 import { weightText, type Person } from './body-logic';
 import { GOAL_TEXT, TARGET_TITLE, sinceText, targetText, unitWord, whyText, type Goal, type Target, type TargetKey, type Wellbeing } from './wellbeing-logic';
 
@@ -15,7 +17,7 @@ const LATER_KEY = 'homehub.body.goalLater.';
 @Component({
   selector: 'app-body-goal',
   standalone: true,
-  imports: [FormsModule, BodyGoalSheetComponent],
+  imports: [FormsModule, BodyGoalSheetComponent, BodyQuestionComponent, BodyRingComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .card { padding: 1.05rem 1.15rem; margin-bottom: 0.9rem; border-radius: 14px; }
@@ -52,6 +54,7 @@ const LATER_KEY = 'homehub.body.goalLater.';
   template: `
     @if (w(); as w) {
       @if (w.goal; as g) {
+        @if (w.today; as t) { <app-body-question [person]="person()" [today]="t" (answered)="update($event)" /> }
         <section class="card" aria-label="Goal">
           <div class="top">
             <h2>Goal</h2>
@@ -67,6 +70,7 @@ const LATER_KEY = 'homehub.body.goalLater.';
               </div>
             }
           </div>
+          @if (w.week; as wk) { <app-body-ring [week]="wk" /> }
           @if (also().length) {
             <details>
               <summary>Also good for you</summary>
@@ -104,7 +108,7 @@ const LATER_KEY = 'homehub.body.goalLater.';
             </ul>
             @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           </details>
-          <p class="fine">{{ since(g.started) }} · General guidance, not medical advice.</p>
+          <p class="fine">{{ since(g.started) }} · Food grams are estimates · General guidance, not medical advice.</p>
         </section>
       } @else if (w.canEdit && w.choices.length) {
         @if (later()) {
@@ -162,6 +166,8 @@ export class BodyGoalComponent {
       });
     });
   }
+
+  update(w: Wellbeing): void { this.w.set(w); }
 
   open(goal: Goal | null): void {
     const w = this.w();

@@ -1,6 +1,6 @@
 # Well-being: goals, one question a day, and experiments
 
-Status: plan, written 2026-12-16. Part 1 (goals and targets) built 2026-12-16; parts 2–4 not yet.
+Status: plan, written 2026-12-16. Part 1 (goals and targets) built 2026-12-16; part 2 in the app and by push (release 2a) built 2026-12-16; the speaker (2b) and parts 3–4 not yet.
 
 HomeHub already knows a lot about each person who weighs in:
 - their age, sex and height;
@@ -114,16 +114,25 @@ There is **one question a day per person.** It is never a form, and it can alway
 ```
 
 **When it's asked:**
-- **After the morning weigh-in:** a push notification ("Weighed in: 64.6 kg. One question?"). Tapping opens the card, since iPhones don't show buttons on web notifications.
-- **On the speaker:** if someone says 早晨 or "good morning" within 15 minutes of weighing in, the speaker may ask instead: 「今朝飲咗幾多杯水？」 ("How many glasses of water this morning?") "Ba," "three," 三杯 and 三 are all answers.
-- **Otherwise:** the card waits at the top of the Body page until noon, then gives up for the day.
+- **In the app:** the card waits at the top of the person's Body page all day. After an answer, "One more?" offers the next one (up to 3 a day), never more unasked.
+- **After the morning weigh-in:** a push notification to that person's own phone ("Good morning! One question for today?"), never with the weight in it. Tapping opens the card, since iPhones don't show buttons on web notifications. Only when the weigh-in was matched to one person, once a day, and only for people who turned it on.
+- **On the speaker (release 2b):** after a morning weigh-in, or straight after that person's tai chi time, by the rules below.
+
+**On the speaker, the person always knows it's for them** (agreed 2026-12-16):
+- **Only when HomeHub knows who's there:** a morning weigh-in matched to one person (never a guessed or unsure one), or the end of a tai chi time set for that person. Never from a "good morning" alone or someone walking by.
+- **Name first, in their language:** 「阿嫲，琴日飲咗幾多杯水呀？」, "Bà ơi, hôm qua bà uống mấy ly nước?", "Alex, how many glasses of water yesterday?"
+- **Nothing private aloud:** never a weight, a target, a goal or a doctor's limit. Only the neutral question, and replies like "Thanks, noted." A person's ring is said aloud only to them, after their own weigh-in.
+- **Easy to undo:** 「唔係我」, "không phải tôi" or "not me" drops it; an answer saved for the wrong person is fixed on their Body page.
+- **At most once a day per person,** asked again once 5 minutes later if unanswered, then not that day.
+- **Opt-in:** only people with a goal and "Ask me on the speaker" on; for someone without an account, an admin turns it on.
+- Voice can't prove who answered. That's accepted because answers are small things like glasses of water, and is why nothing private is said.
 
 **Which question** is picked by rules, by rotation and by what the person's goal still lacks this week:
 
 | Topic | Examples (also in Cantonese, Mandarin and Vietnamese) | Answer |
 | :-- | :-- | :-- |
 | Protein | "Protein at breakfast?", "Protein with dinner last night?" | Foods (each counts toward the gram total: below) or "Not really" |
-| Water | "Glasses of water so far today?" | 0–12 |
+| Water | "How many glasses of water yesterday?" (a whole day, to compare with the target) | 0–12 |
 | Movement | "Did you walk or do tai chi yesterday? How long?" | Minutes; tai chi times already logged are filled in |
 | Strength | "Any strength exercise yesterday?" | Yes / No |
 | Vegetables | "How many vegetable or fruit servings yesterday?" | 0–8 |
@@ -136,7 +145,7 @@ There is **one question a day per person.** It is never a form, and it can alway
 
 What's learned is used: a person who always answers "Eggs" is offered eggs first, and HomeHub notices patterns ("You get protein at breakfast most days; dinner is where it dips").
 
-**Grams without counting.** Each food answer stands for a typical serving from a short built-in table (`family/nutrition.ts`): for example, 2 eggs 12 g, Greek yogurt 15 g, firm tofu 100 g 10 g, fish 100 g 20 g, chicken 100 g 25 g, milk 1 cup 8 g, beans ½ cup 7 g. It also includes Vietnamese and Cantonese staples (chả lụa, đậu hũ, 豆腐, 魚片…). The grams are an estimate, and the card says so: "about 25 g".
+**Grams without counting.** Each food answer stands for a typical serving from a short built-in table (`body/nutrition.ts`): for example, 2 eggs 12 g, Greek yogurt 15 g, firm tofu 100 g 10 g, fish 100 g 20 g, chicken 100 g 25 g, milk 1 cup 8 g, beans ½ cup 7 g. It also includes Vietnamese and Cantonese staples (chả lụa, đậu hũ, 豆腐, 魚片…). The grams are an estimate, and the card says so: "about 25 g".
 
 ### The weekly ring
 
@@ -157,16 +166,19 @@ This replaces streaks. A missed day never resets anything.
 ### Data
 
 ```sql
-CREATE TABLE wellbeing_answers (
+CREATE TABLE wellbeing_answers (         -- as built (release 2a)
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   person_id   INTEGER NOT NULL REFERENCES body_people(id) ON DELETE CASCADE,
-  day         TEXT NOT NULL,           -- the day the answer is about
-  topic       TEXT NOT NULL,           -- protein | water | movement | strength | veg | sleep | energy
-  question_id TEXT NOT NULL,           -- message catalog id
-  answer      TEXT NOT NULL,           -- JSON: { foods: ['egg'] } | { n: 3 } | { minutes: 30 } | { skipped: true }
-  via         TEXT NOT NULL,           -- app | speaker | push
-  at          TEXT NOT NULL
+  asked_day   TEXT NOT NULL,           -- the day it was asked
+  day         TEXT NOT NULL,           -- the day the answer is about (the day before for "yesterday?")
+  topic       TEXT NOT NULL,           -- protein | water | movement | strength | balance | veg | sleep | sugary | fibre | alcohol | stress | energy
+  question_id TEXT NOT NULL,           -- body/daily.ts QUESTIONS; words are wellbeing.q.<id>
+  answer      TEXT NOT NULL,           -- JSON: { foods: ['egg'] } | { none } | { n: 3 } | { minutes: 30 } | { yes } | { sleep } | { skipped: true }
+  via         TEXT NOT NULL,           -- app | push | speaker
+  at          TEXT NOT NULL,
+  UNIQUE (person_id, asked_day, question_id)
 );
+-- wellbeing_profiles gains ask_push (default on) and pushed_day (once a day).
 ```
 
 Questions, choices and replies go in `messages/catalog/wellbeing.ts`, in English, Cantonese, Mandarin and Vietnamese. Spoken answers are read by rules (`nlp`), with numbers in all four languages already handled. The answer replay covers them.
@@ -284,7 +296,8 @@ Chat's Claude gets read-only `get_my_wellbeing`: the asker's own goal, targets, 
 | Release | What | Size |
 | :-- | :-- | :-- |
 | 1 | Goals, targets with "Why this number?", overrides, the protein-limit question, the under-18 rules, settings for privacy and Claude | Medium |
-| 2 | The daily question (app, push and speaker), the nutrition table, the weekly ring, the family ring on This week (the wall card only with an explicit yes) | Large |
+| 2a | The daily question in the app and by push after a weigh-in, the protein food table, the weekly ring | Large |
+| 2b | The question on the speaker (a new kind of question for the bridge: numbers and foods, in four languages), the family ring on This week once the first family goal is picked (the wall card only with an explicit yes) | Medium |
 | 3 | Experiments with chart bands and before/after cards, checkpoints, the 12-week season card | Large |
 | 4 | My plan, the Sunday story, kitchen ideas, list and dinner leaning, `get_my_wellbeing` | Medium |
 
@@ -304,6 +317,6 @@ The user shared a guide on lowering visceral fat. How it fits:
 ## Open questions
 
 1. **Does it come with HomeHub or with the plan?** Goals, questions, the ring, experiments and checkpoints cost nothing to run, so they fit in HomeHub itself. My plan and the Sunday story use Claude, so they'd use the household's own Claude key or the $2.88 plan's relay, like Chat does today.
-2. **Speaker questions:** is the speaker near enough to the scale's room for the 早晨 ("good morning") moment to work, or should speaker questions wait for a speaker downstairs?
+2. **Speaker questions:** answered 2026-12-16: a speaker can hear the scale's room. Speaker questions follow the rules in part 2.
 3. **The first family goal:** walking minutes together, or dinners with a vegetable?
-4. **Grandparents:** would they rather answer by speaker only, in Cantonese or Vietnamese, with an admin setting up their goal?
+4. **Grandparents:** not decided (2026-12-16). Options: the speaker after a weigh-in or after their tai chi time (recommended), the wall card (needs a yes), or someone answering for them in the app.

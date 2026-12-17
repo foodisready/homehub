@@ -1,5 +1,9 @@
 import { getDb } from '../db';
+import { logger } from '../logger';
+import { say } from '../messages/say';
+import { sendPushToUsers } from '../push/push.service';
 import { emitBody } from '../socket';
+import { recordAnswer, ringFor, todayFor, pickQuestion, type DailyContext, type Ring, type Today, type Via } from './daily';
 import { ageOn } from './composition';
 import { BodyError, homeToday, isMorning, type PersonRow, type Who } from './body';
 import {
@@ -17,7 +21,7 @@ import {
 
 interface ProfileRow {
   person_id: number; protein_limited: number; fluids_limited: number; asked_limits: number;
-  overrides: string | null; shared_with_admins: number;
+  overrides: string | null; shared_with_admins: number; ask_push: number; pushed_day: string | null;
 }
 interface GoalRow { id: number; person_id: number; goal: Goal; started: string; ended: string | null }
 
@@ -35,8 +39,14 @@ export interface Wellbeing {
   limits?: Limits & { asked: boolean };
   overrides?: Overrides;
   sharedWithAdmins?: boolean;
+  /** A push to their phone after a morning weigh-in, with today's question. */
+  askPush?: boolean;
   /** Whether "share with admins" applies (the person has an account of their own). */
   hasAccount: boolean;
+  /** Today's question and what's been answered (docs/WELLBEING_PLAN.md part 2): only for whoever can change the goal. */
+  today?: Today;
+  /** This week's ring, Monday to Sunday: the same. */
+  week?: Ring;
 }
 
 /** Targets a doctor's limit or the person's own number can change: only for whoever can change the goal. */
@@ -83,21 +93,80 @@ export function wellbeingFor(personId: number, who: Who, today = homeToday()): W
   const limits = { protein: !!prof?.protein_limited, fluids: !!prof?.fluids_limited };
   const overrides = overridesOf(prof);
   const edit = canEditGoal(p, who);
+  const valid = current && goalsFor(age).includes(current.goal) ? current.goal : null;
+  const all = valid ? targetsFor({ goal: valid, age, heightCm: p.height_cm, weightKg: recentWeightKg(personId), limits, overrides }) : [];
+  const ctx: DailyContext | null = edit && valid ? { personId, age, goal: valid, targets: all, today } : null;
   return {
     personId, canEdit: edit, age, choices: goalsFor(age), hasAccount: p.user_id !== null,
     goal: current ? { goal: current.goal, started: current.started } : null,
     past: goals.filter((g) => g.ended !== null).map((g) => ({ goal: g.goal, started: g.started, ended: g.ended as string })),
     // A shared goal never shows admins protein or water, the targets a doctor's limit or the person's own number
     // can change, so neither their numbers nor their absence gives those answers away.
-    targets: (current && goalsFor(age).includes(current.goal)
-      ? targetsFor({ goal: current.goal, age, heightCm: p.height_cm, weightKg: recentWeightKg(personId), limits, overrides })
-      : []).filter((t) => edit || !PRIVATE_TARGETS.includes(t.key)),
+    targets: all.filter((t) => edit || !PRIVATE_TARGETS.includes(t.key)),
     ...(edit ? {
       limits: { ...limits, asked: !!prof?.asked_limits },
       overrides,
       sharedWithAdmins: !!prof?.shared_with_admins,
+      askPush: prof ? !!prof.ask_push : true,
     } : {}),
+    // Answers are the person's own: never shown to an admin through a shared goal.
+    ...(ctx ? { today: todayFor(ctx), week: ringFor(ctx) } : {}),
   };
+}
+
+/** What today's question is worked out from, for whoever may answer it; null with no goal. */
+function dailyContext(personId: number, who: Who | null, today: string): DailyContext | null {
+  const p = personRow(personId);
+  if (!p) return null;
+  if (who && !canEditGoal(p, who)) return null;
+  const prof = profileRow(personId);
+  const current = getDb().prepare('SELECT goal FROM wellbeing_goals WHERE person_id = ? AND ended IS NULL').get(personId) as { goal: Goal } | undefined;
+  const age = ageOn(p.birth_date, today);
+  if (!current || !goalsFor(age).includes(current.goal)) return null;
+  const limits = { protein: !!prof?.protein_limited, fluids: !!prof?.fluids_limited };
+  const targets = targetsFor({ goal: current.goal, age, heightCm: p.height_cm, weightKg: recentWeightKg(personId), limits, overrides: overridesOf(prof) });
+  return { personId, age, goal: current.goal, targets, today };
+}
+
+/** Answers today's question (or "Not today"), and gives the well-being back with the next one. */
+export function answerWellbeing(personId: number, questionId: unknown, answer: unknown, via: Via, who: Who, today = homeToday()): Wellbeing {
+  const p = personRow(personId);
+  if (!p || !canSeeGoal(p, who, profileRow(personId))) throw new BodyError('Person not found', 'NOT_FOUND');
+  if (!canEditGoal(p, who)) throw new BodyError('Only they can answer their own questions', 'FORBIDDEN');
+  const ctx = dailyContext(personId, who, today);
+  if (!ctx) throw new BodyError('Pick a goal first', 'CONFLICT');
+  recordAnswer(ctx, questionId, answer, via);
+  emitBody();
+  return wellbeingFor(personId, who, today);
+}
+
+/** How recent a weigh-in is still worth a push for (one the relay sends late isn't). */
+const PUSH_RECENT_MS = 30 * 60_000;
+
+/**
+ * After a morning weigh-in: a push to that person's own phone asking today's question, once a day. Only for a
+ * weigh-in matched to one person who has an account, a goal, a question waiting and the push on. Never with the
+ * weight, the goal or a target in it: a lock screen can be seen by others.
+ */
+export function askAfterWeighIn(weighInId: number, now = Date.now()): boolean {
+  const w = getDb().prepare('SELECT person_id, at FROM weigh_ins WHERE id = ?').get(weighInId) as { person_id: number | null; at: string } | undefined;
+  if (!w || w.person_id === null || !isMorning(w.at) || now - Date.parse(w.at) > PUSH_RECENT_MS) return false;
+  const personId = w.person_id;
+  const p = personRow(personId);
+  if (!p || p.user_id === null) return false;
+  const today = homeToday(new Date(now));
+  const prof = profileRow(personId);
+  if (prof && (!prof.ask_push || prof.pushed_day === today)) return false;
+  const ctx = dailyContext(personId, null, today);
+  if (!ctx || !pickQuestion(ctx)) return false;
+  // Already answered in the app today: no push.
+  const answered = getDb().prepare('SELECT 1 FROM wellbeing_answers WHERE person_id = ? AND asked_day = ? LIMIT 1').get(personId, today);
+  if (answered) return false;
+  getDb().prepare('INSERT OR IGNORE INTO wellbeing_profiles (person_id) VALUES (?)').run(personId);
+  getDb().prepare('UPDATE wellbeing_profiles SET pushed_day = ? WHERE person_id = ?').run(today, personId);
+  sendPushToUsers([p.user_id], say('wellbeing.push.title', 'en'), say('wellbeing.push.body', 'en'), { url: `/body?person=${personId}&ask=1` });
+  logger.info({ personId }, 'Well-being: asked today\'s question by push after a weigh-in');
+  return true;
 }
 
 export interface WellbeingInput {
@@ -108,6 +177,8 @@ export interface WellbeingInput {
   /** { protein: 120 } sets one; { protein: null } goes back to HomeHub's. */
   overrides?: unknown;
   sharedWithAdmins?: unknown;
+  /** The push after a morning weigh-in, on or off. */
+  askPush?: unknown;
 }
 
 export function updateWellbeing(personId: number, input: WellbeingInput, who: Who, today = homeToday()): Wellbeing {
@@ -156,6 +227,13 @@ export function updateWellbeing(personId: number, input: WellbeingInput, who: Wh
     shared = input.sharedWithAdmins;
   }
 
+  let askPush: boolean | undefined;
+  if (input.askPush !== undefined) {
+    if (typeof input.askPush !== 'boolean') throw new BodyError('askPush must be true or false');
+    if (p.user_id === null) throw new BodyError('Only someone with an account gets pushes');
+    askPush = input.askPush;
+  }
+
   db.transaction(() => {
     db.prepare('INSERT OR IGNORE INTO wellbeing_profiles (person_id) VALUES (?)').run(personId);
     if (limits) {
@@ -166,6 +244,7 @@ export function updateWellbeing(personId: number, input: WellbeingInput, who: Wh
       db.prepare('UPDATE wellbeing_profiles SET overrides = ? WHERE person_id = ?')
         .run(Object.keys(overrides).length ? JSON.stringify(overrides) : null, personId);
     }
+    if (askPush !== undefined) db.prepare('UPDATE wellbeing_profiles SET ask_push = ? WHERE person_id = ?').run(askPush ? 1 : 0, personId);
     if (shared !== undefined) db.prepare('UPDATE wellbeing_profiles SET shared_with_admins = ? WHERE person_id = ?').run(shared ? 1 : 0, personId);
     if (goal !== undefined) {
       const current = db.prepare('SELECT * FROM wellbeing_goals WHERE person_id = ? AND ended IS NULL').get(personId) as GoalRow | undefined;

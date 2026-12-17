@@ -1,0 +1,113 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import type { Person } from './body-logic';
+import { answerFor, gramsText, type Question, type Today, type Wellbeing } from './wellbeing-logic';
+
+/**
+ * Today's question on the Body page (docs/WELLBEING_PLAN.md, part 2): one tap to answer, foods tapped then Done,
+ * "Not today" to stop. After an answer it shows what HomeHub made of it, and "One more?" for the next (three a day
+ * at most). Never a form: one question at a time.
+ */
+@Component({
+  selector: 'app-body-question',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    .card { padding: 1rem 1.15rem; margin-bottom: 0.9rem; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0; font-weight: 600; }
+    .skip { min-height: 36px; padding: 0 0.6rem; background: none; color: var(--text-muted); font-size: 0.82rem; font-weight: 600; }
+    .q { margin: 0.35rem 0 0.75rem; font-size: 1.12rem; font-weight: 700; line-height: 1.35; }
+    .opts { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .opts button { min-height: 48px; min-width: 48px; padding: 0.35rem 0.85rem; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-weight: 650; font-size: 0.92rem; }
+    .opts button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .opts small { font-weight: 500; opacity: 0.75; margin-left: 0.25rem; }
+    .num button { min-width: 48px; padding: 0 0.5rem; font-variant-numeric: tabular-nums; }
+    .foot { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.75rem; flex-wrap: wrap; }
+    .done { min-height: 44px; padding: 0 1.2rem; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; }
+    .done:disabled { opacity: 0.45; }
+    .sum { font-size: 0.86rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .said { margin: 0.35rem 0 0; font-size: 0.98rem; line-height: 1.45; }
+    .said b { font-weight: 700; }
+    .more { margin-top: 0.7rem; min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--accent); font-weight: 650; }
+    .err { color: var(--red); font-size: 0.85rem; margin: 0.5rem 0 0; }
+  `],
+  template: `
+    @if (q(); as q) {
+      <section class="card" aria-label="Today's question">
+        <div class="top"><h2>Today’s question</h2><button type="button" class="skip" (click)="skip(q)" [disabled]="busy()">Not today</button></div>
+        <p class="q">{{ q.text }}</p>
+        @if (q.kind === 'foods') {
+          <div class="opts" role="group" [attr.aria-label]="q.text">
+            @for (c of q.choices; track c.key) {
+              <button type="button" [attr.aria-pressed]="picked().has(c.key)" (click)="toggle(c.key)">{{ c.label }}</button>
+            }
+          </div>
+          <div class="foot">
+            <button type="button" class="done" [disabled]="!picked().size || busy()" (click)="send(q, { foods: [...picked()] })">Done</button>
+            <button type="button" class="skip" [disabled]="busy()" (click)="send(q, { none: true })">Not really</button>
+            <span class="sum" aria-live="polite">{{ grams() }}</span>
+          </div>
+        } @else {
+          <div class="opts" [class.num]="q.kind === 'count' || q.kind === 'minutes'" role="group" [attr.aria-label]="q.text">
+            @for (c of q.choices; track c.key) {
+              <button type="button" [disabled]="busy()" (click)="send(q, answer(q, c.key))">{{ c.label }}@if (q.kind === 'minutes' && c.key !== '0') {<small>min</small>}</button>
+            }
+          </div>
+        }
+        @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+      </section>
+    } @else if (last(); as a) {
+      <section class="card" aria-label="Today's question">
+        <h2>Today’s question</h2>
+        <p class="said" aria-live="polite"><b>{{ a.answer }}.</b> {{ a.reply }}</p>
+        @if (today().question) { <button type="button" class="more" (click)="more.set(true)">One more?</button> }
+      </section>
+    }
+  `,
+})
+export class BodyQuestionComponent {
+  private http = inject(HttpClient);
+
+  readonly person = input.required<Person>();
+  readonly today = input.required<Today>();
+  readonly answered = output<Wellbeing>();
+
+  readonly picked = signal<ReadonlySet<string>>(new Set());
+  readonly busy = signal(false);
+  readonly error = signal('');
+  /** "One more?" was tapped: the next question shows instead of the last answer. */
+  readonly more = signal(false);
+
+  /** The question to show: the first of the day, or the next once "One more?" is tapped. */
+  readonly q = computed(() => {
+    const t = this.today();
+    return t.question && (!t.answered.length || this.more()) ? t.question : null;
+  });
+  readonly last = computed(() => this.today().answered.at(-1) ?? null);
+  readonly grams = computed(() => {
+    const q = this.q();
+    return q?.topic === 'protein' ? gramsText(q.choices, this.picked()) : '';
+  });
+
+  toggle(key: string): void {
+    const next = new Set(this.picked());
+    if (next.has(key)) next.delete(key); else next.add(key);
+    this.picked.set(next);
+  }
+
+  answer(q: Question, key: string) { return answerFor(q.kind, key); }
+
+  skip(q: Question): void { this.send(q, { skipped: true }); }
+
+  send(q: Question, answer: Record<string, unknown>): void {
+    this.busy.set(true);
+    this.error.set('');
+    const via = new URLSearchParams(location.search).has('ask') ? 'push' : 'app';
+    this.http.post<Wellbeing>(`/api/body/people/${this.person().id}/wellbeing/answers`, { questionId: q.id, answer, via }).subscribe({
+      next: (w) => { this.busy.set(false); this.picked.set(new Set()); this.more.set(false); this.answered.emit(w); },
+      error: (e) => { this.busy.set(false); this.error.set(e.error?.error ?? 'That didn’t save. Try again.'); },
+    });
+  }
+}

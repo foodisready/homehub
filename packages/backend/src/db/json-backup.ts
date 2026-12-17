@@ -63,6 +63,7 @@ export const BACKUP_TABLES = [
   // Each person's well-being goal, its history, and what their targets are worked out from (body/wellbeing.ts).
   'wellbeing_profiles',
   'wellbeing_goals',
+  'wellbeing_answers',
 ] as const;
 type TableName = typeof BACKUP_TABLES[number];
 
@@ -72,6 +73,7 @@ const JSON_COLUMNS: Partial<Record<TableName, string[]>> = {
   sensors: ['config'],
   household_recipes: ['names', 'card'],
   wellbeing_profiles: ['overrides'],
+  wellbeing_answers: ['answer'],
 };
 
 /** Columns holding a picture or other bytes: base64 text in the file. */

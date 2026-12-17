@@ -275,6 +275,9 @@ export class BodyComponent implements OnInit, OnDestroy {
   readonly month = computed(() => readingAgo(this.upToShown(), 30));
 
   ngOnInit(): void {
+    // From the push after a weigh-in (/body?person=3&ask=1): that person's page, with today's question.
+    const asked = Number(new URLSearchParams(location.search).get('person'));
+    if (Number.isInteger(asked) && asked > 0) this.selectedId.set(asked);
     this.load();
     this.off = this.socket.onBodyChanged(() => this.load());
   }

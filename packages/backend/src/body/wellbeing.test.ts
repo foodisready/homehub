@@ -213,4 +213,90 @@ describe('well-being goals', () => {
     assert.equal((db.prepare('SELECT COUNT(*) AS n FROM wellbeing_goals').get() as { n: number }).n, 0);
     assert.equal((db.prepare('SELECT COUNT(*) AS n FROM wellbeing_profiles').get() as { n: number }).n, 0);
   });
+  it('asks one question a day from the goal, takes a tap, offers one more, and fills the week’s ring', async () => {
+    db.prepare('INSERT INTO weigh_ins (at, person_id, weight_kg) VALUES (?, ?, ?)').run(daysAgo(1), dadPerson, 70);
+    let w = await j(await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'recomp', limits: { protein: false, fluids: false } }));
+    const first = w.today.question;
+    assert.ok(['protein', 'strength', 'movement'].includes(first.topic), `the goal’s own topics first, not ${first.topic}`);
+    assert.deepEqual(w.today.answered, []);
+    assert.deepEqual(w.week.rows, []);
+    // The protein question's foods, each with its grams; answered with two.
+    const protein = async () => {
+      for (let i = 0; i < 3 && w.today.question?.topic !== 'protein'; i++) {
+        const q = w.today.question;
+        const answer = q.kind === 'yesno' ? { yes: true } : q.kind === 'minutes' ? { minutes: 45 } : { n: 3 };
+        w = await j(await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: q.id, answer }));
+      }
+    };
+    await protein();
+    if (w.today.question?.topic === 'protein') {
+      const q = w.today.question;
+      assert.equal(q.choices.find((c: { key: string }) => c.key === 'egg').grams, 12);
+      const res = await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: q.id, answer: { foods: ['egg', 'chicken'] } });
+      assert.equal(res.status, 200, await res.clone().text());
+      w = await j(res);
+      const a = w.today.answered.find((x: { topic: string }) => x.topic === 'protein');
+      assert.equal(a.answer, 'Eggs, Chicken');
+      assert.match(a.reply, /^About 35 g of protein\. That’s on target/);
+    }
+    assert.ok(w.today.answered.length >= 1 && w.today.answered.length <= 3);
+    assert.equal(w.week.days.filter((d: { answered: boolean | null }) => d.answered).length, 1);
+    assert.ok(w.week.rows.length >= 1);
+    // Three a day at most.
+    while (w.today.question) {
+      const q = w.today.question;
+      const answer = q.kind === 'foods' ? { none: true } : q.kind === 'yesno' ? { yes: false } : q.kind === 'minutes' ? { minutes: 0 }
+        : q.kind === 'sleep' ? { sleep: 'ok' } : q.kind === 'scale' ? { n: 3 } : { n: 0 };
+      w = await j(await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: q.id, answer }));
+    }
+    assert.equal(w.today.answered.length, 3);
+    // An answer can be changed; a question not asked can't be answered.
+    const again = w.today.answered[0];
+    assert.equal((await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: 'alcohol', answer: { n: 0 } })).status, 409);
+    assert.equal((await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: again.questionId, answer: { bogus: 1 } })).status, 400);
+  });
+
+  it('stops for the day at “Not today”, and never asks protein or water a doctor limits', async () => {
+    let w = await j(await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'veg', limits: { protein: true, fluids: true } }));
+    const seen = new Set<string>();
+    for (let day = 0; day < 6; day++) {
+      db.prepare('DELETE FROM wellbeing_answers').run();
+      w = await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing`));
+      if (w.today.question) seen.add(w.today.question.topic);
+    }
+    assert.ok(!seen.has('protein') && !seen.has('water'), [...seen].join());
+    const q = w.today.question;
+    w = await j(await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: q.id, answer: { skipped: true } }));
+    assert.deepEqual([w.today.question, w.today.skipped, w.today.answered.length], [null, true, 0]);
+  });
+
+  it('keeps answers the person’s own: not for an admin through a shared goal, and gone when the profile changes hands', async () => {
+    let w = await j(await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'energy', sharedWithAdmins: true }));
+    w = await j(await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: w.today.question.id, answer: { skipped: true } }));
+    const seen = await j(await call('mum', 'GET', `/api/body/people/${dadPerson}/wellbeing`));
+    assert.deepEqual([seen.today, seen.week, seen.askPush], [undefined, undefined, undefined]);
+    assert.equal((await call('mum', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: 'energy', answer: { n: 3 } })).status, 403);
+    assert.equal((db.prepare('SELECT COUNT(*) AS n FROM wellbeing_answers').get() as { n: number }).n, 1);
+    await call('mum', 'PATCH', `/api/body/people/${dadPerson}`, { userId: null });
+    assert.equal((db.prepare('SELECT COUNT(*) AS n FROM wellbeing_answers').get() as { n: number }).n, 0);
+  });
+
+  it('asks by push after a fresh morning weigh-in, once a day, only with an account, a goal and the push on', async () => {
+    const { askAfterWeighIn } = await import('./wellbeing');
+    const weigh = (personId: number, at: string) => Number(db.prepare('INSERT INTO weigh_ins (at, person_id, weight_kg) VALUES (?, ?, ?)').run(at, personId, 70).lastInsertRowid);
+    // 8 am in New York today.
+    const now = Date.parse(daysAgo(0));
+    const at = new Date(now - 60_000).toISOString();
+    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), false, 'no goal yet');
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'energy' });
+    assert.equal(askAfterWeighIn(weigh(dadPerson, new Date(now - 3_600_000).toISOString()), now), false, 'a weigh-in sent late');
+    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), true);
+    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), false, 'once a day');
+    db.prepare('UPDATE wellbeing_profiles SET pushed_day = NULL').run();
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { askPush: false });
+    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), false, 'turned off');
+    await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { goal: 'active' });
+    assert.equal(askAfterWeighIn(weigh(kidPerson, at), now), false, 'no account, no phone');
+    assert.equal((await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { askPush: true })).status, 400);
+  });
 });

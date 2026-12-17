@@ -36,8 +36,65 @@ export interface Wellbeing {
   limits?: { protein: boolean; fluids: boolean; asked: boolean };
   overrides?: Partial<Record<TargetKey, number>>;
   sharedWithAdmins?: boolean;
+  askPush?: boolean;
   hasAccount: boolean;
+  today?: Today;
+  week?: Ring;
 }
+
+// ── One question a day, and the weekly ring (docs/WELLBEING_PLAN.md, part 2; backend body/daily.ts) ──
+
+export type Topic = 'protein' | 'water' | 'movement' | 'strength' | 'balance' | 'veg' | 'sleep' | 'sugary' | 'fibre' | 'alcohol' | 'stress' | 'energy';
+export type AnswerKind = 'foods' | 'count' | 'minutes' | 'yesno' | 'sleep' | 'amount' | 'scale';
+export interface Choice { key: string; label: string; grams?: number }
+export interface Question { id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number }
+export interface Answered { questionId: string; topic: Topic; text: string; answer: string; reply: string }
+export interface Today { question: Question | null; answered: Answered[]; skipped: boolean }
+export interface RingRow {
+  topic: Topic;
+  marks: (boolean | null)[];
+  met: number;
+  asked: number;
+  total?: { n: number; of: number | null; unit: 'min' | 'days' };
+  average?: number;
+}
+export interface Ring { from: string; to: string; days: { day: string; answered: boolean | null }[]; rows: RingRow[] }
+
+export const TOPIC_TITLE: Record<Topic, string> = {
+  protein: 'Protein at a meal', water: 'Water', movement: 'Moving', strength: 'Strength', balance: 'Balance', veg: 'Fruit & veg',
+  sleep: 'Slept well', sugary: 'No sugary drinks', fibre: 'Fibre', alcohol: 'No alcohol', stress: 'Stress', energy: 'Energy',
+};
+
+/** The body of an answer to send for a tap: { yes: true }, { n: 3 }, { minutes: 45 }, { sleep: 'well' }. */
+export function answerFor(kind: AnswerKind, key: string): Record<string, unknown> {
+  switch (kind) {
+    case 'yesno': return { yes: key === 'yes' };
+    case 'sleep': return { sleep: key };
+    case 'minutes': return { minutes: Number(key) };
+    default: return { n: Number(key) };
+  }
+}
+
+/** "About 35 g" for the foods picked so far, rounded to 5 as the backend does. */
+export function gramsText(choices: Choice[], picked: ReadonlySet<string>): string {
+  const g = choices.filter((c) => picked.has(c.key)).reduce((s, c) => s + (c.grams ?? 0), 0);
+  return g ? `about ${Math.round(g / 5) * 5} g` : '';
+}
+
+/** A ring row's words: "112 of 150 min", "2 of 2 days ✓", "3 of 4", "3.5 of 5". */
+export function ringText(r: RingRow): string {
+  if (r.total) {
+    const unit = r.total.unit === 'min' ? ' min' : r.total.of === 1 ? ' day' : ' days';
+    if (r.total.of == null) return `${r.total.n}${unit}`;
+    return `${r.total.n} of ${r.total.of}${unit}${r.total.n >= r.total.of ? ' ✓' : ''}`;
+  }
+  if (r.average != null) return `${r.average} of 5`;
+  if (r.marks.every((m) => m === null)) return `${r.asked} ${r.asked === 1 ? 'answer' : 'answers'}`;
+  return `${r.met} of ${r.asked}`;
+}
+
+/** Monday to Sunday as letters. */
+export const WEEK_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 export const GOAL_TEXT: Record<Goal, { icon: string; label: string; about: string }> = {
   recomp: { icon: '💪', label: 'Get stronger, same weight', about: 'Keep your weight about where it is while building muscle.' },

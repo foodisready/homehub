@@ -57,6 +57,7 @@ import { inLanguage } from '../nlp/native-commands';
 import { runMovementCommand } from '../family/movement/session';
 import { BodyError, recordWeighIn } from '../body/body';
 import { runBodyQuestion } from '../body/question';
+import { askAfterWeighIn } from '../body/wellbeing';
 import { noteFoundRelays, noteRelayStatus, scaleConfig } from '../body/relays';
 
 export const internalRouter = Router();
@@ -115,7 +116,12 @@ internalRouter.post('/voice/scales/found', (req: Request, res: Response) => {
 internalRouter.post('/voice/weigh-ins', (req: Request, res: Response) => {
   try {
     const out = recordWeighIn(req.body ?? {});
-    if (!out.duplicate) logger.info({ personId: out.personId }, 'Weigh-in from the scale');
+    if (!out.duplicate) {
+      logger.info({ personId: out.personId }, 'Weigh-in from the scale');
+      // Today's well-being question, by push to their phone (body/wellbeing.ts): never the weigh-in's failure.
+      try { askAfterWeighIn(out.id); }
+      catch (err) { logger.warn({ err }, 'Well-being push after a weigh-in failed'); }
+    }
     res.status(out.duplicate ? 200 : 201).json({ id: out.id, personId: out.personId });
   } catch (err) {
     if (err instanceof BodyError) return res.status(400).json({ error: err.message, code: err.code });

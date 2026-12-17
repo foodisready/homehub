@@ -55,6 +55,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Whose weigh-in](#whose-weigh-in)
   - [The 13 measures](#the-13-measures)
   - [A goal and your targets](#a-goal-and-your-targets)
+  - [Today's question and this week](#todays-question-and-this-week)
 - [Shopping list](#shopping-list)
   - [Done shopping](#done-shopping)
   - [Spending](#spending)
@@ -985,6 +986,19 @@ HomeHub first asks once whether a doctor has asked you to limit protein or fluid
 - **Changing your goal:** tap **Change** at any time, or **No goal** to stop. Earlier goals are kept, and a goal changed on the day it was picked isn't.
 
 The targets are general guidance, not medical advice.
+
+### Today's question and this week
+
+With a goal, the top of your Body page asks one small question a day, picked from what your goal is about: "Protein at breakfast today?", "How many glasses of water yesterday?", "Any strength exercise yesterday?", "How did you sleep?". Answer with a tap. For foods, tap each one you had (eggs, yogurt, tofu, chả lụa…) and then **Done**: HomeHub adds up about how much protein that was and says whether it reaches your meal target. **Not really** is an answer too.
+
+- **One more?** After an answer, tap it for another question, up to three a day. **Not today** stops the questions until tomorrow.
+- **The same question twice:** never two days running. Questions about alcohol and stress come at most once a week, and only for adults.
+- **A doctor's limit:** if a doctor limits your protein or fluids, HomeHub doesn't ask about them.
+- **This week:** the goal card shows a ring of the days you answered, Monday to Sunday, and each thing you were asked about with a dot for each answer (filled when it reached your target): **Protein at a meal 2 of 4**, **Moving 95 of 150 min**, **Strength 1 of 3 days**. A day without an answer stays grey. Nothing resets, and there are no streaks to break.
+- **After you weigh in:** with your Body profile linked to your account, your phone gets a notification after a morning weigh-in, once a day: "Good morning! One question for today?". Tapping it opens the question. It never shows your weight. Turn it off under **Change** with **Ask me today's question after I weigh in**.
+- **Private:** your answers are yours. Admins never see them, even when you share your goal. Admins answer for people without an account.
+
+Food grams are estimates of a typical serving: for example, 2 eggs about 12 g, chicken about 25 g, tofu about 10 g.
 
 ## Shopping list
 

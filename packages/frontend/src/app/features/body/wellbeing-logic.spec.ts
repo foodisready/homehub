@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { sinceText, targetText, whyText, type Target } from './wellbeing-logic.ts';
+import { answerFor, gramsText, ringText, sinceText, targetText, whyText, type RingRow, type Target } from './wellbeing-logic.ts';
 
 const t = (over: Partial<Target>): Target => ({
   key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35],
@@ -38,5 +38,30 @@ describe('well-being targets in words', () => {
   it('says since when', () => {
     assert.equal(sinceText('2026-12-16', new Date('2026-12-20T12:00:00')), 'Since Dec 16');
     assert.equal(sinceText('2025-11-02', new Date('2026-12-20T12:00:00')), 'Since Nov 2, 2025');
+  });
+});
+
+describe('the daily question and the weekly ring in words', () => {
+  const row = (over: Partial<RingRow>): RingRow => ({ topic: 'protein', marks: [true, false, true], met: 2, asked: 3, ...over });
+
+  it('turns a tap into the answer to send', () => {
+    assert.deepEqual(answerFor('yesno', 'no'), { yes: false });
+    assert.deepEqual(answerFor('minutes', '45'), { minutes: 45 });
+    assert.deepEqual(answerFor('sleep', 'well'), { sleep: 'well' });
+    assert.deepEqual(answerFor('count', '6'), { n: 6 });
+  });
+
+  it('adds up the protein of the foods tapped, about, to 5 g', () => {
+    const foods = [{ key: 'egg', label: 'Eggs', grams: 12 }, { key: 'chicken', label: 'Chicken', grams: 25 }];
+    assert.equal(gramsText(foods, new Set(['egg', 'chicken'])), 'about 35 g');
+    assert.equal(gramsText(foods, new Set()), '');
+  });
+
+  it('says each ring row: met of asked, minutes or days of the week’s target, an average', () => {
+    assert.equal(ringText(row({})), '2 of 3');
+    assert.equal(ringText(row({ topic: 'movement', total: { n: 112, of: 150, unit: 'min' } })), '112 of 150 min');
+    assert.equal(ringText(row({ topic: 'strength', total: { n: 2, of: 2, unit: 'days' } })), '2 of 2 days ✓');
+    assert.equal(ringText(row({ topic: 'energy', marks: [null, null], average: 3.5 })), '3.5 of 5');
+    assert.equal(ringText(row({ topic: 'water', marks: [null], met: 0, asked: 1 })), '1 answer');
   });
 });
