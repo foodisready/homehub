@@ -58,6 +58,8 @@ describe('spoken answers', () => {
     assert.deepEqual(answer('protein_dinner', 'eggs', 'en'), { foods: ['egg'] });
     assert.deepEqual(answer('protein_dinner', '冇乜', 'yue'), { none: true });
     assert.deepEqual(answer('fibre', '燕麥同藍莓', 'yue'), { foods: ['oats', 'berries'] });
+    assert.deepEqual(answer('protein_breakfast', '麥皮同牛奶', 'yue'), { foods: ['milk', 'oats'] });
+    assert.deepEqual(answer('protein_breakfast', 'oatmeal with chia seeds', 'en'), { foods: ['nuts', 'oats'] });
     assert.equal(read('protein_dinner', '開廚房燈', 'yue'), null);
   });
 

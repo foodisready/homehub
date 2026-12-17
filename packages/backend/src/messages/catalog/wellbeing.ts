@@ -103,7 +103,7 @@ export const wellbeing = {
   'wellbeing.food.nuts': { en: 'Nuts or seeds', yue: '果仁', zh: '坚果', vi: 'Các loại hạt' },
   'wellbeing.food.shake': { en: 'Protein shake', yue: '蛋白粉飲品', zh: '蛋白粉饮品', vi: 'Sữa protein' },
   'wellbeing.food.cha_lua': { en: 'Chả lụa', yue: '越南扎肉', zh: '越南扎肉', vi: 'Chả lụa' },
-  'wellbeing.food.oats': { en: 'Oats', yue: '燕麥', zh: '燕麦', vi: 'Yến mạch' },
+  'wellbeing.food.oats': { en: 'Oats or oatmeal', yue: '燕麥', zh: '燕麦', vi: 'Yến mạch' },
   'wellbeing.food.berries': { en: 'Berries', yue: '莓', zh: '莓果', vi: 'Quả mọng' },
   'wellbeing.food.grains': { en: 'Whole grains', yue: '全穀物', zh: '全谷物', vi: 'Ngũ cốc nguyên hạt' },
 

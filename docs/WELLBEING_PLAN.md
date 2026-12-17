@@ -145,7 +145,7 @@ There is **one question a day per person.** It is never a form, and it can alway
 
 What's learned is used: a person who always answers "Eggs" is offered eggs first, and HomeHub notices patterns ("You get protein at breakfast most days; dinner is where it dips").
 
-**Grams without counting.** Each food answer stands for a typical serving from a short built-in table (`body/nutrition.ts`): for example, 2 eggs 12 g, Greek yogurt 15 g, firm tofu 100 g 10 g, fish 100 g 20 g, chicken 100 g 25 g, milk 1 cup 8 g, beans ½ cup 7 g. It also includes Vietnamese and Cantonese staples (chả lụa, đậu hũ, 豆腐, 魚片…). The grams are an estimate, and the card says so: "about 25 g".
+**Grams without counting.** Each food answer stands for a typical serving from a short built-in table (`body/nutrition.ts`): for example, 2 eggs 12 g, Greek yogurt 15 g, firm tofu 100 g 10 g, fish 100 g 20 g, chicken 100 g 25 g, milk 1 cup 8 g, beans ½ cup 7 g, oats ½ cup dry 5 g, nuts or seeds (chia, sunflower) 7 g. It also includes Vietnamese and Cantonese staples (chả lụa, đậu hũ, 豆腐, 魚片…). The grams are an estimate, and the card says so: "about 25 g".
 
 ### The weekly ring
 

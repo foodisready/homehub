@@ -188,7 +188,7 @@ const FOOD_WORDS: [string, RegExp][] = [
   ['meat', /豬|猪|牛肉|肉|thịt|heo|(?:^|\s)bò(?:\s|$)|\b(?:pork|beef|meat|steak|lamb)\b/i],
   ['cheese', /芝士|奶酪|起司|phô mai|pho mai|\bcheese\b/i],
   ['nuts', /果仁|坚果|堅果|花生|杏仁|核桃|(?:các loại )?hạt|đậu phộng|\b(?:nuts?|peanuts?|almonds?|seeds?|walnuts?)\b/i],
-  ['oats', /燕麥|燕麦|yến mạch|yen mach|\boats?(?:meal)?\b/i],
+  ['oats', /燕麥|燕麦|麥皮|麦片|yến mạch|yen mach|\boats?(?:meal)?\b|\bporridge\b/i],
   ['berries', /莓|藍莓|蓝莓|士多啤梨|dâu|việt quất|\b(?:berries|blueberries|strawberries|raspberries)\b/i],
   ['grains', /全麥|全麦|糙米|全穀|全谷|紅米|gạo lứt|ngũ cốc|\b(?:whole ?grains?|brown rice|whole wheat|wholemeal)\b/i],
   ['beans', /豆|đậu|\b(?:beans?|lentils?|chickpeas?)\b/i],
