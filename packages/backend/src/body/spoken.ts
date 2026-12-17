@@ -206,7 +206,7 @@ const FOOD_WORDS: [string, RegExp][] = [
   ['fish', /魚|鱼|海鮮|海鲜|蝦|虾|蟹|(?:^|\s)cá(?:\s|$)|tôm|hải sản|\b(?:fish|seafood|shrimp|prawns?|salmon|tuna)\b/i],
   ['chicken', /雞|鸡|(?:^|\s)gà(?:\s|$)|\bchicken\b/i],
   ['cha_lua', /扎肉|chả lụa|giò lụa|cha lua|gio lua/i],
-  ['meat', /豬|猪|牛肉|肉|thịt|heo|(?:^|\s)bò(?:\s|$)|\b(?:pork|beef|meat|steak|lamb)\b/i],
+  ['meat', /豬|猪|牛肉|肉|thịt|heo|(?:^|\s)bò(?:\s|$)|鴨|鸭|vịt|\b(?:pork|beef|meat|steak|lamb|duck)\b/i],
   ['cheese', /芝士|奶酪|起司|phô mai|pho mai|\bcheese\b/i],
   ['nuts', /果仁|坚果|堅果|花生|杏仁|核桃|(?:các loại )?hạt|đậu phộng|\b(?:nuts?|peanuts?|almonds?|seeds?|walnuts?)\b/i],
   ['oats', /燕麥|燕麦|麥皮|麦片|yến mạch|yen mach|\boats?(?:meal)?\b|\bporridge\b/i],

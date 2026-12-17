@@ -140,8 +140,10 @@ There is **one question a day per person.** It is never a form, and it can alway
 | Sugary drinks | "Any soda, juice or sweet coffee yesterday?" | None / 1 / 2+ |
 | Fibre | "Beans, lentils, oats or berries yesterday?" | Foods, or "Not really" |
 | Alcohol | "Any drinks with alcohol yesterday?" | None / 1 / 2+ (adults only, asked at most weekly, never judged) |
-| Stress | "How stressed this week, 1 to 5?" | 1–5 (weekly) |
-| Energy | "Energy today, 1 to 5?" | 1–5 |
+| Stress | "How stressed this week, 1 to 5?" | 1 None, 2 A little, 3 Some, 4 A lot, 5 Too much (weekly; words v0.9.9) |
+| Energy | "Energy today, 1 to 5?" | 1 Very low, 2 Low, 3 OK, 4 Good, 5 Great |
+
+Answering right matters more than answering fast (v0.9.9): each food's button shows one serving, How much? gives A little (½) / Normal / A lot (1½) with their grams, the running total sits beside the meal's aim, and hints use the family's own food (choy sum, congee, milk tea, cà phê sữa đá). A mixed dish counts by what's in it. Fill in a day is grouped (Meals, Drinks, Moving, Sleep and energy) with "3 of 9" on each day.
 
 What's learned is used: a person who always answers "Eggs" is offered eggs first, and HomeHub notices patterns ("You get protein at breakfast most days; dinner is where it dips").
 

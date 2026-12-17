@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import { HttpClient } from '@angular/common/http';
 import type { Person } from './body-logic';
 import { FoodSizesComponent } from './body-food-sizes.component';
-import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, withHours, type Answered, type Question, type Size, type Today, type Wellbeing } from './wellbeing-logic';
+import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, type Answered, type Question, type Size, type Today, type Wellbeing } from './wellbeing-logic';
 
 /**
  * Today's question on the Body page (docs/WELLBEING_PLAN.md, part 2): one tap to answer, foods tapped then Done,
@@ -115,7 +115,7 @@ export class BodyQuestionComponent {
   readonly last = computed(() => this.today().answered.at(-1) ?? null);
   readonly grams = computed(() => {
     const q = this.q();
-    return q?.topic === 'protein' ? gramsText(q.choices, this.picked(), this.sizes()) : '';
+    return q?.topic === 'protein' ? mealText(gramsText(q.choices, this.picked(), this.sizes()), q.aim) : '';
   });
 
   toggle(key: string): void {

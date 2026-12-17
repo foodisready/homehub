@@ -56,7 +56,8 @@ export const VOICE_LANG_NAME: Record<VoiceLang, string> = { en: 'English', yue: 
 export type Topic = 'protein' | 'water' | 'movement' | 'strength' | 'balance' | 'veg' | 'sleep' | 'sugary' | 'fibre' | 'alcohol' | 'stress' | 'energy';
 export type AnswerKind = 'foods' | 'count' | 'minutes' | 'yesno' | 'sleep' | 'amount' | 'scale';
 export interface Choice { key: string; label: string; serving?: string; grams?: number }
-export interface Question { id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number; hint?: string }
+/** `aim`: protein at a meal, the person's own aim for one meal in grams. */
+export interface Question { id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number; hint?: string; aim?: [number, number] }
 /** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), to add hours to. */
 export interface Answered { questionId: string; topic: Topic; text: string; answer: string; value: Record<string, unknown>; reply: string }
 export interface Today { question: Question | null; answered: Answered[]; skipped: boolean }
@@ -99,6 +100,11 @@ export type Size = 'small' | 'large';
 const SIZE_TIMES: Record<Size, number> = { small: 0.5, large: 1.5 };
 export const SIZES: { key: Size | 'normal'; label: string }[] = [{ key: 'small', label: 'A little' }, { key: 'normal', label: 'Normal' }, { key: 'large', label: 'A lot' }];
 
+/** A food's grams of protein at a size: meat 22 → 11, 22, 33. */
+export function sizeGrams(grams: number, size: Size | 'normal'): number {
+  return Math.round(grams * (size === 'normal' ? 1 : SIZE_TIMES[size]));
+}
+
 /** The answer for the foods picked: { foods }, with `sizes` for those that weren't one serving. */
 export function foodsAnswer(picked: ReadonlySet<string>, sizes: Partial<Record<string, Size>>): Record<string, unknown> {
   const kept = Object.fromEntries(Object.entries(sizes).filter(([f]) => picked.has(f)));
@@ -125,7 +131,25 @@ export function ringText(r: RingRow): string {
 
 /** A day to fill in by hand (GET /api/body/people/:id/wellbeing/days/:day). */
 export interface FillItem extends Question { answer: Record<string, unknown> | null; answerText: string }
-export interface FillDay { day: string; days: string[]; items: FillItem[] }
+export interface FillDay { day: string; days: string[]; counts?: { day: string; answered: number; of: number }[]; items: FillItem[] }
+
+/** Fill in a day's rows under headings, in this order; each keeps the goal's own order within it. */
+const FILL_GROUPS: { title: string; topics: Topic[] }[] = [
+  { title: 'Meals', topics: ['protein', 'veg', 'fibre'] },
+  { title: 'Drinks', topics: ['water', 'sugary', 'alcohol'] },
+  { title: 'Moving', topics: ['movement', 'strength', 'balance'] },
+  { title: 'Sleep and energy', topics: ['sleep', 'energy', 'stress'] },
+];
+export function fillGroups<T extends { topic: Topic }>(items: T[]): { title: string; items: T[] }[] {
+  return FILL_GROUPS.map((g) => ({ title: g.title, items: items.filter((i) => g.topics.includes(i.topic)) })).filter((g) => g.items.length);
+}
+
+/** The running total beside the meal's aim: "about 25 g · your aim 30–35 g", or the aim alone before anything's picked. */
+export function mealText(grams: string, aim?: [number, number]): string {
+  const a = aim ? (aim[0] === aim[1] ? `${aim[0]} g` : `${aim[0]}–${aim[1]} g`) : '';
+  if (!grams) return a ? `Your aim for a meal: ${a}` : '';
+  return a ? `${grams} · your aim ${a}` : grams;
+}
 
 /** The days that can be filled in, from this week's ring: today and the two before that are in it. */
 export function fillableInWeek(r: Ring): string[] {

@@ -286,10 +286,14 @@ describe('well-being goals', () => {
     const ids = day.items.map((i: { id: string }) => i.id);
     assert.ok(ids.includes('protein_dinner') && ids.includes('strength') && !ids.includes('stress'), ids.join());
     assert.equal(day.items.find((i: { id: string }) => i.id === 'protein_dinner').text, 'Protein at dinner?');
-    assert.match(day.items.find((i: { id: string }) => i.id === 'protein_dinner').hint, /^A serving: 2 eggs/);
+    assert.match(day.items.find((i: { id: string }) => i.id === 'protein_dinner').hint, /^Tap what was in it, then how much\. A mixed dish/);
+    // The person's own aim for a meal, beside the running total; each day's tab says how much is filled in.
+    assert.deepEqual(day.items.find((i: { id: string }) => i.id === 'protein_dinner').aim, w.targets.find((t: { key: string }) => t.key === 'protein').perMeal);
+    assert.deepEqual(day.counts.map((c: { day: string; answered: number }) => [c.day, c.answered]), [[today, 0], [yesterday, 0], [back(2), 0]]);
+    assert.equal(day.counts[0].of, day.items.length);
     // Each food says what one serving of it is, as its grams count it.
     assert.deepEqual(day.items.find((i: { id: string }) => i.id === 'protein_dinner').choices.find((c: { key: string }) => c.key === 'fish'),
-      { key: 'fish', label: 'Fish or seafood', serving: 'palm-sized piece', grams: 20 });
+      { key: 'fish', label: 'Fish, shrimp or seafood', serving: 'palm-sized piece', grams: 20 });
     if (ids.includes('water')) assert.match(day.items.find((i: { id: string }) => i.id === 'water').hint, /8 oz \(250 ml\)/);
     assert.equal(day.items[0].topic === 'protein' || day.items[0].topic === 'strength' || day.items[0].topic === 'movement', true, 'the goal’s own first');
     // Only those three days, only the person, only its questions, only answers that fit.
@@ -303,14 +307,15 @@ describe('well-being goals', () => {
     r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/protein_dinner`, { answer: { foods: ['fish', 'tofu'] } }));
     r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/strength`, { answer: { yes: true } }));
     const dinner = r.day.items.find((i: { id: string }) => i.id === 'protein_dinner');
-    assert.deepEqual([dinner.answer, dinner.answerText], [{ foods: ['fish', 'tofu'] }, 'Fish or seafood, Tofu']);
+    assert.deepEqual([dinner.answer, dinner.answerText], [{ foods: ['fish', 'tofu'] }, 'Fish, shrimp or seafood, Tofu · about 30 g']);
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM wellbeing_answers WHERE question_id = 'protein_dinner'").get() as { n: number }).n, 1);
     // A portion when it wasn't one serving: congee with a little pork.
     const bad = (answer: object) => call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/protein_lunch`, { answer });
     assert.equal((await bad({ foods: ['meat'], sizes: { meat: 'huge' } })).status, 400);
     assert.equal((await bad({ foods: ['meat'], sizes: { egg: 'small' } })).status, 400);
     const lunch = (await j(await bad({ foods: ['meat', 'egg'], sizes: { meat: 'small' } }))).day.items.find((i: { id: string }) => i.id === 'protein_lunch');
-    assert.deepEqual([lunch.answer, lunch.answerText], [{ foods: ['meat', 'egg'], sizes: { meat: 'small' } }, 'Pork or beef (a little), Eggs']);
+    assert.deepEqual([lunch.answer, lunch.answerText], [{ foods: ['meat', 'egg'], sizes: { meat: 'small' } }, 'Meat: pork, beef, lamb, duck (a little), Eggs · about 25 g']);
+    assert.equal((await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}`))).counts[1].answered, 3);
     // Sleep, with hours if known (to the half hour), and a line on what one counts as.
     assert.ok(ids.includes('sleep'), ids.join());
     assert.match(day.items.find((i: { id: string }) => i.id === 'sleep').hint, /^Well: you woke up rested/);
@@ -344,6 +349,12 @@ describe('well-being goals', () => {
     // Cleared.
     r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/strength`, { answer: null }));
     assert.equal(r.day.items.find((i: { id: string }) => i.id === 'strength').answer, null);
+  });
+
+  it('puts every point of energy and stress in words', async () => {
+    const { choicesFor, questionById } = await import('./daily');
+    assert.deepEqual(choicesFor(questionById('energy')!, 1, '2026-12-17', 'en').map((c) => c.label), ['1 · Very low', '2 · Low', '3 · OK', '4 · Good', '5 · Great']);
+    assert.deepEqual(choicesFor(questionById('stress')!, 1, '2026-12-17', 'en').map((c) => c.label), ['1 · None', '2 · A little', '3 · Some', '4 · A lot', '5 · Too much']);
   });
 
   it('counts a little as half a serving and a lot as one and a half', async () => {

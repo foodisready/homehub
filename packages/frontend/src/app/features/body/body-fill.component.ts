@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { CloseXComponent } from '../../shared/close-x.component';
 import type { Person } from './body-logic';
 import { FoodSizesComponent } from './body-food-sizes.component';
-import { SLEEP_HOURS, answerFor, choiceOf, foodsAnswer, fillDayName, gramsText, withHours, type FillDay, type FillItem, type Size, type Wellbeing } from './wellbeing-logic';
+import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, fillGroups, foodsAnswer, gramsText, mealText, withHours, type FillDay, type FillItem, type Size, type Wellbeing } from './wellbeing-logic';
 
 /**
  * Filling in a day by hand (docs/WELLBEING_PLAN.md, part 2): today, yesterday or the day before, with the same small
@@ -20,6 +20,8 @@ import { SLEEP_HOURS, answerFor, choiceOf, foodsAnswer, fillDayName, gramsText, 
     .lead { color: var(--text-muted); font-size: 0.86rem; margin: 0.1rem 0 0.8rem; line-height: 1.45; }
     .tabs { display: flex; gap: 0.4rem; margin-bottom: 0.8rem; }
     .tabs button { flex: 1; min-height: 40px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--text); font-weight: 650; font-size: 0.86rem; }
+    .tabs small { display: block; font-size: 0.7rem; font-weight: 500; opacity: 0.8; font-variant-numeric: tabular-nums; }
+    h3 { margin: 0.9rem 0 0.15rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 650; }
     .tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
     ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     li { border-top: 1px solid var(--border); }
@@ -52,11 +54,13 @@ import { SLEEP_HOURS, answerFor, choiceOf, foodsAnswer, fillDayName, gramsText, 
         @if (data(); as d) {
           <div class="tabs" role="group" aria-label="Day">
             @for (day of d.days; track day) {
-              <button type="button" [attr.aria-pressed]="day === d.day" (click)="load(day)">{{ name(day, d.days) }}</button>
+              <button type="button" [attr.aria-pressed]="day === d.day" (click)="load(day)">{{ name(day, d.days) }}@if (count(d, day); as c) {<small>{{ c.answered }} of {{ c.of }}</small>}</button>
             }
           </div>
+          @for (g of groups(d.items); track g.title) {
+          <h3>{{ g.title }}</h3>
           <ul>
-            @for (it of d.items; track it.id) {
+            @for (it of g.items; track it.id) {
               <li>
                 <button type="button" class="row" [attr.aria-expanded]="openId() === it.id" (click)="toggleOpen(it)">
                   <span>{{ it.text }}</span>
@@ -98,6 +102,7 @@ import { SLEEP_HOURS, answerFor, choiceOf, foodsAnswer, fillDayName, gramsText, 
               </li>
             }
           </ul>
+          }
         } @else if (!error()) {
           <p class="lead">Loading…</p>
         }
@@ -150,7 +155,9 @@ export class BodyFillComponent implements OnInit {
     this.picked.set(next);
   }
 
-  grams(it: FillItem): string { return gramsText(it.choices, this.picked(), this.sizes()); }
+  grams(it: FillItem): string { return mealText(gramsText(it.choices, this.picked(), this.sizes()), it.aim); }
+  readonly groups = fillGroups<FillItem>;
+  count(d: FillDay, day: string) { return d.counts?.find((c) => c.day === day); }
   foods() { return foodsAnswer(this.picked(), this.sizes()); }
   chosen(it: FillItem): string | null { return choiceOf(it.answer); }
   /** A tap's answer; a sleep answer keeps the hours already given. */

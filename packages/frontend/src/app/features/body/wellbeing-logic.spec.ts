@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
+import { SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
 
 const t = (over: Partial<Target>): Target => ({
   key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35],
@@ -101,9 +101,26 @@ describe('food sizes', () => {
     assert.equal(gramsText(choices, new Set(['meat']), { meat: 'small' }), 'about 10 g');
     assert.equal(gramsText(choices, new Set(['meat', 'egg']), { meat: 'large' }), 'about 45 g');
   });
+  it('gives each size its grams, for the buttons', () => {
+    assert.deepEqual((['small', 'normal', 'large'] as const).map((z) => sizeGrams(20, z)), [10, 20, 30]);
+    assert.deepEqual((['small', 'normal', 'large'] as const).map((z) => sizeGrams(25, z)), [13, 25, 38]);
+  });
   it('sends sizes only for foods still picked', () => {
     assert.deepEqual(foodsAnswer(new Set(['meat']), {}), { foods: ['meat'] });
     assert.deepEqual(foodsAnswer(new Set(['meat']), { meat: 'small', egg: 'large' }), { foods: ['meat'], sizes: { meat: 'small' } });
     assert.deepEqual(foodsAnswer(new Set(['meat']), { egg: 'large' }), { foods: ['meat'] });
+  });
+});
+
+describe('Fill in a day, grouped', () => {
+  it('puts rows under Meals, Drinks, Moving, and Sleep and energy, leaving out empty ones', () => {
+    const items = (['water', 'protein', 'sleep', 'veg', 'protein'] as const).map((topic, i) => ({ topic, i }));
+    assert.deepEqual(fillGroups(items).map((g) => [g.title, g.items.map((x) => x.i)]), [['Meals', [1, 3, 4]], ['Drinks', [0]], ['Sleep and energy', [2]]]);
+  });
+  it('sets the meal’s total beside its aim', () => {
+    assert.equal(mealText('about 25 g', [30, 35]), 'about 25 g · your aim 30–35 g');
+    assert.equal(mealText('', [30, 35]), 'Your aim for a meal: 30–35 g');
+    assert.equal(mealText('about 25 g'), 'about 25 g');
+    assert.equal(mealText('', [30, 30]), 'Your aim for a meal: 30 g');
   });
 });

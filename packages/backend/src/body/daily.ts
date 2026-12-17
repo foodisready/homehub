@@ -87,6 +87,8 @@ export interface QuestionView {
   max?: number;
   /** What one counts as: "A glass is 8 oz (250 ml)…". */
   hint?: string;
+  /** Protein at a meal: the person's own aim for one meal, in grams, to set the running total beside. */
+  aim?: [number, number];
 }
 /** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), so the app can add to it (hours to a sleep answer). */
 export interface AnsweredView { questionId: string; topic: Topic; text: string; answer: string; value: Answer; reply: string }
@@ -239,22 +241,26 @@ export function choicesFor(q: QuestionDef, personId: number, today: string, lang
     case 'yesno': return [{ key: 'yes', label: say('wellbeing.a.yes', lang) }, { key: 'no', label: say('wellbeing.a.no', lang) }];
     case 'sleep': return (['well', 'ok', 'badly'] as const).map((k) => ({ key: k, label: say(`wellbeing.a.${k}`, lang) }));
     case 'amount': return [{ key: '0', label: say('wellbeing.a.none', lang) }, { key: '1', label: '1' }, { key: '2', label: '2+' }];
-    case 'scale': return [1, 2, 3, 4, 5].map((n) => ({
-      key: String(n), label: n === 1 ? `1 · ${say('wellbeing.a.low', lang)}` : n === 5 ? `5 · ${say('wellbeing.a.high', lang)}` : String(n),
-    }));
+    // Each point in words, so it's clear which end is good: energy 5 is great, stress 5 is a lot.
+    case 'scale': return [1, 2, 3, 4, 5].map((n) => ({ key: String(n), label: `${n} · ${say(`wellbeing.scale.${q.topic}.${SCALE_WORDS[n]}` as MessageId, lang)}` }));
     case 'minutes': return [0, 10, 20, 30, 45, 60, 90].map((n) => ({ key: String(n), label: n === 90 ? '90+' : String(n) }));
     case 'count': return Array.from({ length: (q.max ?? 8) + 1 }, (_, n) => ({ key: String(n), label: n === q.max ? `${n}+` : String(n) }));
   }
 }
 
+/** The points of a 1-to-5 answer, as their messages name them (wellbeing.scale.energy.four). */
+const SCALE_WORDS = ['', 'one', 'two', 'three', 'four', 'five'];
+
 /** Topics whose answer needs saying what one counts as (a serving, a glass, a drink). */
 const HINTED: readonly Topic[] = ['protein', 'water', 'veg', 'movement', 'strength', 'balance', 'sleep', 'sugary', 'alcohol'];
 
-export function questionView(q: QuestionDef, personId: number, today: string, lang: Lang = 'en'): QuestionView {
+export function questionView(q: QuestionDef, ctx: DailyContext, lang: Lang = 'en'): QuestionView {
+  const aim = q.topic === 'protein' ? target(ctx, 'protein')?.perMeal : undefined;
   return {
     id: q.id, topic: q.topic, kind: q.kind, text: say(`wellbeing.q.${q.id}` as MessageId, lang),
-    choices: choicesFor(q, personId, today, lang), ...(q.max ? { max: q.max } : {}),
+    choices: choicesFor(q, ctx.personId, ctx.today, lang), ...(q.max ? { max: q.max } : {}),
     ...(HINTED.includes(q.topic) ? { hint: say(`wellbeing.hint.${q.topic}` as MessageId, lang) } : {}),
+    ...(aim ? { aim } : {}),
   };
 }
 
@@ -269,6 +275,7 @@ export function answerText(q: QuestionDef, a: Answer, lang: Lang = 'en'): string
   if ('yes' in a) return say(a.yes ? 'wellbeing.a.yes' : 'wellbeing.a.no', lang);
   if ('sleep' in a) return say(`wellbeing.a.${a.sleep}`, lang) + (a.hours != null ? ` · ${a.hours} h` : '');
   if (q.kind === 'amount') return a.n === 0 ? say('wellbeing.a.none', lang) : a.n >= 2 ? '2+' : '1';
+  if (q.kind === 'scale') return `${a.n} · ${say(`wellbeing.scale.${q.topic}.${SCALE_WORDS[a.n]}` as MessageId, lang)}`;
   return String(a.n);
 }
 
@@ -366,7 +373,7 @@ export function todayFor(ctx: DailyContext, lang: Lang = 'en'): Today {
     answered.push({ questionId: q.id, topic: q.topic, text: say(`wellbeing.q.${q.id}` as MessageId, lang), answer: answerText(q, a, lang), value: a, reply: replyFor(q, a, ctx, ring, lang) });
   }
   const next = pickQuestion(ctx, rows);
-  return { question: next ? questionView(next, ctx.personId, ctx.today, lang) : null, answered, skipped };
+  return { question: next ? questionView(next, ctx, lang) : null, answered, skipped };
 }
 
 // ── Answering ────────────────────────────────────────────────────
@@ -450,7 +457,7 @@ export const FILL_DAYS = 3;
 const FILL_IDS = ['protein_breakfast', 'protein_lunch', 'protein_dinner', 'water', 'movement', 'strength', 'balance', 'veg', 'sleep', 'fibre', 'sugary', 'alcohol', 'energy'];
 
 export interface FillItem extends QuestionView { answer: Answer | null; answerText: string }
-export interface FillDay { day: string; days: string[]; items: FillItem[] }
+export interface FillDay { day: string; days: string[]; counts: { day: string; answered: number; of: number }[]; items: FillItem[] }
 
 export const fillableDays = (ctx: DailyContext): string[] => Array.from({ length: FILL_DAYS }, (_, i) => addDays(ctx.today, -i));
 /** A question about a day is stored as if asked when it would have been: "water yesterday" the day after. */
@@ -478,11 +485,20 @@ export function fillDayFor(ctx: DailyContext, dayIn: unknown, lang: Lang = 'en')
     const a = r ? parse(r.answer) : null;
     const answer = a && !('skipped' in a) ? a : null;
     return {
-      ...questionView(q, ctx.personId, ctx.today, lang), text: say(`wellbeing.fill.${q.id}` as MessageId, lang),
-      answer, answerText: answer ? answerText(q, answer, lang) : '',
+      ...questionView(q, ctx, lang), text: say(`wellbeing.fill.${q.id}` as MessageId, lang),
+      // A meal with its grams: "Eggs, Fish or seafood (a little) · about 20 g".
+      answer, answerText: !answer ? '' : answerText(q, answer, lang)
+        + (q.topic === 'protein' && 'foods' in answer ? ` · ${say('wellbeing.r.protein_short', lang, { g: proteinGrams(answer.foods, answer.sizes) })}` : ''),
     };
   });
-  return { day, days: fillableDays(ctx), items };
+  // How much of each day is filled in, for its tab: "6 of 11".
+  const ids = new Set(items.map((i) => i.id));
+  const filled = getDb().prepare('SELECT day, question_id, answer FROM wellbeing_answers WHERE person_id = ? AND day >= ?')
+    .all(ctx.personId, addDays(ctx.today, -(FILL_DAYS - 1))) as { day: string; question_id: string; answer: string }[];
+  const counts = fillableDays(ctx).map((d) => ({
+    day: d, answered: filled.filter((r) => r.day === d && ids.has(r.question_id) && !('skipped' in (parse(r.answer) ?? { skipped: true }))).length, of: items.length,
+  }));
+  return { day, days: fillableDays(ctx), counts, items };
 }
 
 /** Fills in (or changes) one answer about a day; null clears it. Today's question, if it was this one, keeps how it came. */

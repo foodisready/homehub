@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { SIZES, type Choice, type Size } from './wellbeing-logic';
+import { SIZES, sizeGrams, type Choice, type Size } from './wellbeing-logic';
 
 /**
  * How much of each protein food picked: a little, the usual serving, or a lot (½, 1 or 1½ servings). Under the food
@@ -15,9 +15,10 @@ import { SIZES, type Choice, type Size } from './wellbeing-logic';
     .line { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.2rem 0; }
     .name { font-size: 0.88rem; font-weight: 600; }
     .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; flex-shrink: 0; }
-    .seg button { min-height: 40px; padding: 0 0.7rem; background: var(--bg); color: var(--text); border: 0; font-size: 0.82rem; font-weight: 650; }
+    .seg button { min-height: 44px; padding: 0.2rem 0.65rem; line-height: 1.15; background: var(--bg); color: var(--text); border: 0; font-size: 0.82rem; font-weight: 650; }
     .seg button + button { border-left: 1px solid var(--border); }
     .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+    .seg small { display: block; font-size: 0.72rem; font-weight: 500; opacity: 0.8; font-variant-numeric: tabular-nums; }
   `],
   template: `
     @if (lines().length) {
@@ -27,7 +28,7 @@ import { SIZES, type Choice, type Size } from './wellbeing-logic';
           <span class="name">{{ c.label }}</span>
           <span class="seg" role="group" [attr.aria-label]="'How much ' + c.label">
             @for (s of sizes; track s.key) {
-              <button type="button" [attr.aria-pressed]="(chosen()[c.key] ?? 'normal') === s.key" (click)="set(c.key, s.key)">{{ s.label }}</button>
+              <button type="button" [attr.aria-pressed]="(chosen()[c.key] ?? 'normal') === s.key" (click)="set(c.key, s.key)">{{ s.label }}@if (c.grams) {<small>{{ grams(c, s.key) }} g</small>}</button>
             }
           </span>
         </div>
@@ -43,6 +44,8 @@ export class FoodSizesComponent {
 
   readonly sizes = SIZES;
   readonly lines = computed(() => this.choices().filter((c) => this.picked().has(c.key)));
+
+  grams(c: Choice, size: Size | 'normal'): number { return sizeGrams(c.grams ?? 0, size); }
 
   set(key: string, size: Size | 'normal'): void {
     const next = { ...this.chosen() };
