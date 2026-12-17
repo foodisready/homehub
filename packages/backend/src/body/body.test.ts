@@ -311,7 +311,11 @@ describe('the bathroom scale', () => {
     let other = 0;
     for (let h = 9; h <= 15 && !other; h++) if (isMorning(iso(t - 7 * 86_400_000 + h * 3600_000)) !== isMorning(iso(t))) other = t - 7 * 86_400_000 + h * 3600_000;
     assert.ok(other, 'an hour at the other time of day');
-    await weigh(66.4, { at: iso(t - 7.8 * 86_400_000) });
+    // And one at the same time of day as now, further from a week back (7.8 days alone was a morning at 10 PM).
+    let same = 0;
+    for (let h = 18; h <= 30 && !same; h++) if (isMorning(iso(t - 7 * 86_400_000 - h * 3600_000)) === isMorning(iso(t))) same = t - 7 * 86_400_000 - h * 3600_000;
+    assert.ok(same, 'an hour at the same time of day');
+    await weigh(66.4, { at: iso(same) });
     await weigh(67.4, { at: iso(other) });
     await weigh(65.75, { resistance: 466 });
     assert.match(runBodyQuestion('how much do I weigh?', `user:${dadId}`)!.response, /0\.6 kg less than a week before/,

@@ -3,8 +3,11 @@ import { logger } from '../logger';
 import type { MessageId } from '../messages/catalog';
 import { say } from '../messages/say';
 import { isActiveServer } from '../system/role';
-import { getVoiceSettings, type VoiceLanguage } from '../system/voice-bridge';
+import { getVoiceSettings, lastBridgeReport, speakerChoices, type VoiceLanguage } from '../system/voice-bridge';
 import { announce } from '../family/reminders';
+import { sayOnSpeakerKey } from '../family/page';
+import { castSpeakers } from '../cast/speakers';
+import { speakerRows } from '../nlp/music';
 import { emitBody } from '../socket';
 import { recordAnswer, replyFor, ringFor, questionById, type DailyContext, type QuestionDef } from './daily';
 import { readSpoken } from './spoken';
@@ -27,35 +30,71 @@ const TICK_MS = 30_000;
 
 interface AskRow { id: number; person_id: number; day: string; question_id: string; lang: string; speaker: string; first_at: string; last_at: string; asks: number; answered_at: string | null; closed_at: string | null }
 
-export interface SpeakerChoice { speaker: string; lang: VoiceLanguage }
-
 /** "阿嫲，琴日飲咗幾多杯水？", "Bà ơi, hôm qua uống mấy ly nước?", "Alex, how many glasses of water yesterday?" */
 export function namedQuestion(name: string, q: QuestionDef, lang: VoiceLanguage): string {
   return say('wellbeing.ask.named', lang, { name, question: say(`wellbeing.q.${q.id}` as MessageId, lang) });
 }
 
-/** The speaker and language a person chose, if voice control is on and has that language. */
+/** A speaker by its key, as pages name them (family/page-speakers.ts): voice:<name>, cast:<Cast id> or sonos:<device id>. */
+export interface SpeakerChoice { speaker: string; lang: VoiceLanguage }
+
+/** A speaker to choose for the question: a HomeHub Voice asks and listens; Google and Sonos speakers only ask. */
+export interface SpeakerOption { key: string; label: string; kind: 'voice' | 'cast' | 'sonos'; listens: boolean }
+
+/** A key saved before keys had kinds (v0.9.0) was a voice speaker's name. */
+export const speakerKey = (saved: string): string => (/^(?:voice|cast|sonos):/.test(saved) ? saved : `voice:${saved}`);
+
+/** The speakers there are to choose from now, each by its room where it has one: voice speakers first. */
+export function speakerOptions(now = Date.now()): SpeakerOption[] {
+  const out: SpeakerOption[] = [];
+  const r = lastBridgeReport();
+  if (r && now - r.at <= 5 * 60_000 && getVoiceSettings().enabled) {
+    const rooms = speakerChoices();
+    for (const v of r.speakers.filter((x) => x.announce !== false)) {
+      const room = rooms[v.name]?.room;
+      out.push({ key: `voice:${v.name}`, label: room ? `${room} · HomeHub Voice` : v.name, kind: 'voice', listens: true });
+    }
+  }
+  for (const c of castSpeakers(now)) out.push({ key: `cast:${c.id}`, label: `${c.name} · Google`, kind: 'cast', listens: false });
+  for (const s of speakerRows()) out.push({ key: `sonos:${s.id}`, label: `${s.room ?? s.alias} · Sonos`, kind: 'sonos', listens: false });
+  return out;
+}
+
+/** The speaker and language a person chose, if voice control is on and has that language (its voices say it). */
 export function speakerFor(personId: number): SpeakerChoice | null {
   const r = getDb().prepare('SELECT ask_speaker, speaker_lang FROM wellbeing_profiles WHERE person_id = ?').get(personId) as
     { ask_speaker: string | null; speaker_lang: string | null } | undefined;
   if (!r?.ask_speaker || !r.speaker_lang) return null;
   const voice = getVoiceSettings();
   const lang = r.speaker_lang as VoiceLanguage;
-  return voice.enabled && voice.languages.includes(lang) ? { speaker: r.ask_speaker, lang } : null;
+  return voice.enabled && voice.languages.includes(lang) ? { speaker: speakerKey(r.ask_speaker), lang } : null;
 }
 
-/** Asks on the person's speaker. False if it didn't (asked there today already, or no speaker). */
-export function askOnSpeaker(ctx: DailyContext, name: string, q: QuestionDef, now = Date.now()): boolean {
+/**
+ * Asks on the person's speaker, once a day: 'listens' on a HomeHub Voice, which waits for the spoken answer;
+ * 'aloud' on a Google or Sonos speaker, which can only say it (the answer is tapped in the app); null if it didn't.
+ */
+export function askOnSpeaker(ctx: DailyContext, name: string, q: QuestionDef, now = Date.now()): 'listens' | 'aloud' | null {
   const choice = speakerFor(ctx.personId);
-  if (!choice) return false;
+  if (!choice) return null;
   const db = getDb();
-  if (db.prepare('SELECT 1 FROM wellbeing_asks WHERE person_id = ? AND day = ?').get(ctx.personId, ctx.today)) return false;
+  if (db.prepare('SELECT 1 FROM wellbeing_asks WHERE person_id = ? AND day = ?').get(ctx.personId, ctx.today)) return null;
   const at = new Date(now).toISOString();
-  const id = Number(db.prepare('INSERT INTO wellbeing_asks (person_id, day, question_id, lang, speaker, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(ctx.personId, ctx.today, q.id, choice.lang, choice.speaker, at, at).lastInsertRowid);
-  announce(namedQuestion(name, q, choice.lang), choice.lang, null, now, id, 'wellbeing', [choice.speaker]);
-  logger.info({ personId: ctx.personId, question: q.id, speaker: choice.speaker }, 'Well-being: asked today\'s question on a speaker');
-  return true;
+  const text = namedQuestion(name, q, choice.lang);
+  if (choice.speaker.startsWith('voice:')) {
+    const voiceName = choice.speaker.slice('voice:'.length);
+    const id = Number(db.prepare('INSERT INTO wellbeing_asks (person_id, day, question_id, lang, speaker, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(ctx.personId, ctx.today, q.id, choice.lang, voiceName, at, at).lastInsertRowid);
+    announce(text, choice.lang, null, now, id, 'wellbeing', [voiceName]);
+    logger.info({ personId: ctx.personId, question: q.id, speaker: voiceName }, 'Well-being: asked today\'s question on a speaker');
+    return 'listens';
+  }
+  if (!sayOnSpeakerKey(choice.speaker, text, choice.lang)) return null;
+  // Said, and closed at once: nothing listens for an answer there. Kept so it's once a day.
+  db.prepare('INSERT INTO wellbeing_asks (person_id, day, question_id, lang, speaker, first_at, last_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(ctx.personId, ctx.today, q.id, choice.lang, choice.speaker, at, at, at);
+  logger.info({ personId: ctx.personId, question: q.id, speaker: choice.speaker }, 'Well-being: said today\'s question aloud');
+  return 'aloud';
 }
 
 const close = (id: number, now: number) => getDb().prepare('UPDATE wellbeing_asks SET closed_at = ? WHERE id = ?').run(new Date(now).toISOString(), id);

@@ -427,6 +427,27 @@ function deliver(text: string, lang: Lang, sonos: Speaker[], voice: string[] | n
   return [...new Set(where)];
 }
 
+/**
+ * Says the words on one speaker by its key, as Settings → Voice control → Speakers for pages names them:
+ * `sonos:<device id>` or `cast:<Cast id>` (a voice speaker's are said through the bridge, by its own caller).
+ * In the background; false when there's no such speaker now.
+ */
+export function sayOnSpeakerKey(key: string, text: string, lang: Lang): boolean {
+  if (key.startsWith('sonos:')) {
+    const s = speakerRows().find((x) => `sonos:${x.id}` === key);
+    if (!s) return false;
+    sayOnSonos([s], text, lang);
+    return true;
+  }
+  if (key.startsWith('cast:')) {
+    const c = castForPage().find((x) => `cast:${x.id}` === key);
+    if (!c) return false;
+    sayOnGoogle([c], text, lang);
+    return true;
+  }
+  return false;
+}
+
 /** A page or a reply, done; null when the message isn't one. `who` as in Chat ("user:3", "siri:3", "voice"). */
 /** heard: the language the voice speaker heard, which decides between Cantonese and Mandarin (heard.ts). */
 export async function runPageCommand(text: string, who: string, heard?: Lang | null): Promise<PageAnswer | null> {

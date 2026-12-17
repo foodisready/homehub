@@ -4,8 +4,9 @@ import { say } from '../messages/say';
 import { sendPushToUsers } from '../push/push.service';
 import { emitBody } from '../socket';
 import { recordAnswer, ringFor, todayFor, pickQuestion, type DailyContext, type Ring, type Today, type Via } from './daily';
-import { askOnSpeaker } from './speaker-ask';
-import { lastBridgeReport, getVoiceSettings, type VoiceLanguage } from '../system/voice-bridge';
+import { SPEAKER_KEY } from '../family/page-speakers';
+import { askOnSpeaker, speakerKey, speakerOptions, type SpeakerOption } from './speaker-ask';
+import { getVoiceSettings, type VoiceLanguage } from '../system/voice-bridge';
 import { ageOn } from './composition';
 import { BodyError, homeToday, isMorning, type PersonRow, type Who } from './body';
 import {
@@ -46,8 +47,8 @@ export interface Wellbeing {
   askPush?: boolean;
   /** The voice speaker that asks today's question after a morning weigh-in, and in which language. */
   askSpeaker?: { speaker: string; lang: VoiceLanguage } | null;
-  /** For choosing it: the speakers that can say things now, and voice control's languages (empty when it's off). */
-  speakerChoices?: string[];
+  /** For choosing it: the speakers there are now (voice:, cast: or sonos: keys), and voice control's languages. */
+  speakerChoices?: SpeakerOption[];
   voiceLanguages?: VoiceLanguage[];
   /** Whether "share with admins" applies (the person has an account of their own). */
   hasAccount: boolean;
@@ -116,20 +117,13 @@ export function wellbeingFor(personId: number, who: Who, today = homeToday()): W
       overrides,
       sharedWithAdmins: !!prof?.shared_with_admins,
       askPush: prof ? !!prof.ask_push : true,
-      askSpeaker: prof?.ask_speaker && prof.speaker_lang ? { speaker: prof.ask_speaker, lang: prof.speaker_lang as VoiceLanguage } : null,
-      speakerChoices: speakerNames(),
+      askSpeaker: prof?.ask_speaker && prof.speaker_lang ? { speaker: speakerKey(prof.ask_speaker), lang: prof.speaker_lang as VoiceLanguage } : null,
+      speakerChoices: speakerOptions(),
       voiceLanguages: getVoiceSettings().enabled ? getVoiceSettings().languages : [],
     } : {}),
     // Answers are the person's own: never shown to an admin through a shared goal.
     ...(ctx ? { today: todayFor(ctx), week: ringFor(ctx) } : {}),
   };
-}
-
-/** The voice speakers the bridge said, in the last 5 minutes, can say things. */
-function speakerNames(): string[] {
-  const r = lastBridgeReport();
-  if (!r || Date.now() - r.at > 5 * 60_000) return [];
-  return r.speakers.filter((x) => x.announce !== false).map((x) => x.name);
 }
 
 /** What today's question is worked out from, for whoever may answer it; null with no goal. */
@@ -184,8 +178,11 @@ export function askAfterWeighIn(weighInId: number, now = Date.now()): 'speaker' 
   if (!ctx || !q) return null;
   // Already answered in the app today: nothing more unasked.
   if (getDb().prepare('SELECT 1 FROM wellbeing_answers WHERE person_id = ? AND asked_day = ? LIMIT 1').get(personId, today)) return null;
-  if (askOnSpeaker(ctx, p.name, q, now)) return 'speaker';
+  // A HomeHub Voice listens for the answer: nothing more. A Google or Sonos speaker only says it: the phone too, to tap.
+  const spoke = askOnSpeaker(ctx, p.name, q, now);
+  if (spoke === 'listens') return 'speaker';
   const prof = profileRow(personId);
+  if (spoke === 'aloud' && (p.user_id === null || (prof && (!prof.ask_push || prof.pushed_day === today)))) return 'speaker';
   if (p.user_id === null || (prof && (!prof.ask_push || prof.pushed_day === today))) return null;
   getDb().prepare('INSERT OR IGNORE INTO wellbeing_profiles (person_id) VALUES (?)').run(personId);
   getDb().prepare('UPDATE wellbeing_profiles SET pushed_day = ? WHERE person_id = ?').run(today, personId);
@@ -266,11 +263,11 @@ export function updateWellbeing(personId: number, input: WellbeingInput, who: Wh
     const a = input.askSpeaker as Record<string, unknown> | null;
     if (a !== null) {
       const langs = getVoiceSettings().languages;
-      if (!a || typeof a !== 'object' || typeof a.speaker !== 'string' || !a.speaker.trim() || a.speaker.length > 60) {
+      if (!a || typeof a !== 'object' || typeof a.speaker !== 'string' || !SPEAKER_KEY.test(speakerKey(a.speaker.trim()))) {
         throw new BodyError('askSpeaker needs a speaker');
       }
       if (!langs.includes(a.lang as VoiceLanguage)) throw new BodyError('Choose one of voice control’s languages');
-      askSpeaker = { speaker: a.speaker.trim(), lang: a.lang as VoiceLanguage };
+      askSpeaker = { speaker: speakerKey(a.speaker.trim()), lang: a.lang as VoiceLanguage };
     } else askSpeaker = null;
   }
 

@@ -315,7 +315,7 @@ describe('well-being goals', () => {
     assert.equal((await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { askSpeaker: { speaker: 'Bathroom', lang: 'yue' } })).status, 400);
     setVoiceSettings({ enabled: true, languages: ['en', 'yue'] });
     const w = await j(await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { askSpeaker: { speaker: 'Bathroom', lang: 'yue' } }));
-    assert.deepEqual(w.askSpeaker, { speaker: 'Bathroom', lang: 'yue' });
+    assert.deepEqual(w.askSpeaker, { speaker: 'voice:Bathroom', lang: 'yue' }, 'a name from before keys had kinds is a voice speaker');
     assert.deepEqual(w.voiceLanguages, ['en', 'yue']);
 
     assert.equal(askAfterWeighIn(weigh(kidPerson, at), now), 'speaker');
@@ -354,6 +354,21 @@ describe('well-being goals', () => {
     askAgain(() => 'Kid', now + 12 * 60_000);
     assert.equal(said().length, before + 1, 'then not again');
     assert.deepEqual(openWellbeingAsks(now + 12 * 60_000), []);
+    setVoiceSettings({ enabled: false, languages: ['en'] });
+  });
+  it('takes a Google or Sonos speaker, which only says it: the phone still asks, for the answer to be tapped', async () => {
+    const { askAfterWeighIn } = await import('./wellbeing');
+    const { setVoiceSettings } = await import('../system/voice-bridge');
+    setVoiceSettings({ enabled: true, languages: ['en', 'vi'] });
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'energy' });
+    assert.equal((await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { askSpeaker: { speaker: 'nest:1', lang: 'vi' } })).status, 400);
+    const w = await j(await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { askSpeaker: { speaker: 'cast:abc123', lang: 'vi' } }));
+    assert.deepEqual(w.askSpeaker, { speaker: 'cast:abc123', lang: 'vi' });
+    assert.ok(Array.isArray(w.speakerChoices));
+    // That Google speaker isn't around now: nothing said, so the phone asks.
+    const now = Date.parse(daysAgo(0));
+    const id = Number(db.prepare('INSERT INTO weigh_ins (at, person_id, weight_kg) VALUES (?, ?, ?)').run(new Date(now - 60_000).toISOString(), dadPerson, 70).lastInsertRowid);
+    assert.equal(askAfterWeighIn(id, now), 'push');
     setVoiceSettings({ enabled: false, languages: ['en'] });
   });
 });

@@ -38,7 +38,7 @@ export interface Wellbeing {
   sharedWithAdmins?: boolean;
   askPush?: boolean;
   askSpeaker?: { speaker: string; lang: VoiceLang } | null;
-  speakerChoices?: string[];
+  speakerChoices?: SpeakerOption[];
   voiceLanguages?: VoiceLang[];
   hasAccount: boolean;
   today?: Today;
@@ -46,6 +46,8 @@ export interface Wellbeing {
 }
 
 export type VoiceLang = 'en' | 'yue' | 'zh' | 'vi';
+/** A speaker to ask on: a HomeHub Voice asks and listens; Google and Sonos only say it. key: voice:, cast: or sonos:. */
+export interface SpeakerOption { key: string; label: string; kind: 'voice' | 'cast' | 'sonos'; listens: boolean }
 /** Each language in its own words, in the docs' order: English, Cantonese, Mandarin, Vietnamese. */
 export const VOICE_LANG_NAME: Record<VoiceLang, string> = { en: 'English', yue: '廣東話', zh: '普通话', vi: 'Tiếng Việt' };
 
