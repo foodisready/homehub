@@ -27,6 +27,7 @@ import { answerFor, choiceOf, fillDayName, gramsText, type FillDay, type FillIte
     .row span:last-child { color: var(--text-muted); font-size: 0.84rem; text-align: right; }
     .row .set { color: var(--accent); font-weight: 650; }
     .open { padding: 0.1rem 0 0.8rem; }
+    .hint { margin: 0 0 0.55rem; font-size: 0.82rem; color: var(--text-muted); line-height: 1.4; }
     .opts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .opts button { min-height: 44px; min-width: 44px; padding: 0.3rem 0.8rem; border-radius: 999px; border: 1px solid var(--border);
       background: var(--bg); color: var(--text); font-weight: 650; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
@@ -59,6 +60,7 @@ import { answerFor, choiceOf, fillDayName, gramsText, type FillDay, type FillIte
                 </button>
                 @if (openId() === it.id) {
                   <div class="open">
+                    @if (it.hint) { <p class="hint">{{ it.hint }}</p> }
                     @if (it.kind === 'foods') {
                       <div class="opts" role="group" [attr.aria-label]="it.text">
                         @for (c of it.choices; track c.key) {

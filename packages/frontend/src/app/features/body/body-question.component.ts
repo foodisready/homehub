@@ -18,6 +18,8 @@ import { answerFor, gramsText, type Question, type Today, type Wellbeing } from 
     h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0; font-weight: 600; }
     .skip { min-height: 36px; padding: 0 0.6rem; background: none; color: var(--text-muted); font-size: 0.82rem; font-weight: 600; }
     .q { margin: 0.35rem 0 0.75rem; font-size: 1.12rem; font-weight: 700; line-height: 1.35; }
+    .q.with-hint { margin-bottom: 0.25rem; }
+    .hint { margin: 0 0 0.75rem; font-size: 0.84rem; color: var(--text-muted); line-height: 1.4; }
     .opts { display: flex; flex-wrap: wrap; gap: 0.45rem; }
     .opts button { min-height: 48px; min-width: 48px; padding: 0.35rem 0.85rem; border-radius: 999px; border: 1px solid var(--border);
       background: var(--bg); color: var(--text); font-weight: 650; font-size: 0.92rem; }
@@ -37,7 +39,8 @@ import { answerFor, gramsText, type Question, type Today, type Wellbeing } from 
     @if (q(); as q) {
       <section class="card" aria-label="Today's question">
         <div class="top"><h2>Today’s question</h2><button type="button" class="skip" (click)="skip(q)" [disabled]="busy()">Skip today</button></div>
-        <p class="q">{{ q.text }}</p>
+        <p class="q" [class.with-hint]="!!q.hint">{{ q.text }}</p>
+        @if (q.hint) { <p class="hint">{{ q.hint }}</p> }
         @if (q.kind === 'foods') {
           <div class="opts" role="group" [attr.aria-label]="q.text">
             @for (c of q.choices; track c.key) {

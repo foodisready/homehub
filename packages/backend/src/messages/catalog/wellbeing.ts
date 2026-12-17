@@ -79,6 +79,49 @@ export const wellbeing = {
   'wellbeing.fill.alcohol': { en: 'Any drinks with alcohol?', yue: '有冇飲酒？', zh: '有喝酒吗？', vi: 'Có uống rượu bia không?' },
   'wellbeing.fill.energy': { en: 'Energy that day, 1 to 5?', yue: '嗰日精神點？1到5。', zh: '那天精神怎么样？1到5。', vi: 'Hôm đó năng lượng thế nào, từ 1 đến 5?' },
 
+  // What one counts as, under the question (body/daily.ts questionView), by topic.
+  'wellbeing.hint.protein': {
+    en: 'A serving: 2 eggs, a palm-sized piece of meat or fish, ¾ cup of yogurt, a cup of milk, ½ cup of beans or oats (dry), or a small handful of nuts or seeds.',
+    yue: '一份即係：兩隻蛋、手掌咁大嘅肉或者魚、¾杯乳酪、一杯奶、半杯豆或者燕麥（乾），或者一小把果仁。',
+    zh: '一份是：两个鸡蛋、手掌大小的肉或鱼、¾杯酸奶、一杯奶、半杯豆类或燕麦（干），或一小把坚果。',
+    vi: 'Một phần: 2 quả trứng, miếng thịt hoặc cá cỡ lòng bàn tay, ¾ cốc sữa chua, 1 ly sữa, ½ cốc đậu hoặc yến mạch (khô), hoặc một nắm hạt nhỏ.',
+  },
+  'wellbeing.hint.water': {
+    en: 'A glass is 8 oz (250 ml): a 16.9 oz bottle is 2. Tea, coffee, milk and soup count.',
+    yue: '一杯即係250毫升（8安士）：一支500毫升嘅水係兩杯。茶、咖啡、奶同湯都計。',
+    zh: '一杯是250毫升（8盎司）：一瓶500毫升的水是两杯。茶、咖啡、奶和汤都算。',
+    vi: 'Một ly là 250 ml (8 oz): chai 500 ml là 2 ly. Trà, cà phê, sữa và canh đều tính.',
+  },
+  'wellbeing.hint.veg': {
+    en: 'A serving: a fist-sized piece of fruit, 1 cup of salad or raw leafy greens, or ½ cup of cooked vegetables or chopped fruit.',
+    yue: '一份即係：拳頭咁大嘅生果、一杯沙律或者生菜葉，或者半杯煮熟嘅蔬菜或者切好嘅生果。',
+    zh: '一份是：拳头大小的水果、一杯沙拉或生叶菜，或半杯煮熟的蔬菜或切好的水果。',
+    vi: 'Một phần: một quả cỡ nắm tay, 1 cốc salad hoặc rau lá sống, hoặc ½ cốc rau nấu chín hay trái cây cắt nhỏ.',
+  },
+  'wellbeing.hint.movement': {
+    en: 'Anything that makes you breathe a little harder: brisk walking, tai chi, cycling, dancing or sport.',
+    yue: '令你呼吸急少少嘅都計：快行、打太極、踩單車、跳舞或者運動。', zh: '让你呼吸稍快的都算：快走、打太极、骑车、跳舞或运动。',
+    vi: 'Bất cứ gì làm bạn thở nhanh hơn một chút: đi bộ nhanh, thái cực quyền, đạp xe, khiêu vũ hay thể thao.',
+  },
+  'wellbeing.hint.strength': {
+    en: 'Weights, resistance bands, push-ups, squats, or carrying heavy shopping.', yue: '舉重、拉力帶、掌上壓、深蹲，或者搬重嘢。',
+    zh: '举重、弹力带、俯卧撑、深蹲，或搬重物。', vi: 'Tạ, dây kháng lực, hít đất, squat, hoặc xách đồ nặng.',
+  },
+  'wellbeing.hint.balance': {
+    en: 'Tai chi, standing on one leg, or walking heel to toe.', yue: '打太極、單腳企，或者腳跟貼腳尖咁行。', zh: '打太极、单脚站，或脚跟贴脚尖走路。',
+    vi: 'Thái cực quyền, đứng một chân, hoặc đi gót chạm mũi.',
+  },
+  'wellbeing.hint.sugary': {
+    en: 'One is a can of soda, a glass of juice, or a sweet coffee or bubble tea.', yue: '一杯即係：一罐汽水、一杯果汁，或者一杯甜咖啡或者珍珠奶茶。',
+    zh: '一杯是：一罐汽水、一杯果汁，或一杯甜咖啡或珍珠奶茶。', vi: 'Một ly là: một lon nước ngọt, một ly nước ép, hoặc một ly cà phê ngọt hay trà sữa.',
+  },
+  'wellbeing.hint.alcohol': {
+    en: 'One drink: a 12 oz beer (355 ml), a 5 oz glass of wine (150 ml), or a 1.5 oz shot (45 ml).',
+    yue: '一杯即係：一罐啤酒（355毫升）、一杯紅酒（150毫升）或者一杯烈酒（45毫升）。',
+    zh: '一杯是：一罐啤酒（355毫升）、一杯葡萄酒（150毫升）或一小杯烈酒（45毫升）。',
+    vi: 'Một ly là: một lon bia (355 ml), một ly rượu vang (150 ml) hoặc một ly rượu mạnh (45 ml).',
+  },
+
   // Answers.
   'wellbeing.a.not_really': { en: 'Not really', yue: '冇乜', zh: '没怎么吃', vi: 'Không hẳn' },
   'wellbeing.a.yes': { en: 'Yes', yue: '有', zh: '有', vi: 'Có' },

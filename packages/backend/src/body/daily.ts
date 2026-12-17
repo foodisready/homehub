@@ -81,6 +81,8 @@ export interface QuestionView {
   /** Foods to tap (the person's usual ones first), or the answers to pick from. */
   choices: Choice[];
   max?: number;
+  /** What one counts as: "A glass is 8 oz (250 ml)…". */
+  hint?: string;
 }
 export interface AnsweredView { questionId: string; topic: Topic; text: string; answer: string; reply: string }
 export interface Today {
@@ -239,10 +241,14 @@ export function choicesFor(q: QuestionDef, personId: number, today: string, lang
   }
 }
 
+/** Topics whose answer needs saying what one counts as (a serving, a glass, a drink). */
+const HINTED: readonly Topic[] = ['protein', 'water', 'veg', 'movement', 'strength', 'balance', 'sugary', 'alcohol'];
+
 export function questionView(q: QuestionDef, personId: number, today: string, lang: Lang = 'en'): QuestionView {
   return {
     id: q.id, topic: q.topic, kind: q.kind, text: say(`wellbeing.q.${q.id}` as MessageId, lang),
     choices: choicesFor(q, personId, today, lang), ...(q.max ? { max: q.max } : {}),
+    ...(HINTED.includes(q.topic) ? { hint: say(`wellbeing.hint.${q.topic}` as MessageId, lang) } : {}),
   };
 }
 

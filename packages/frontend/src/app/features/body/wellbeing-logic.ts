@@ -56,7 +56,7 @@ export const VOICE_LANG_NAME: Record<VoiceLang, string> = { en: 'English', yue: 
 export type Topic = 'protein' | 'water' | 'movement' | 'strength' | 'balance' | 'veg' | 'sleep' | 'sugary' | 'fibre' | 'alcohol' | 'stress' | 'energy';
 export type AnswerKind = 'foods' | 'count' | 'minutes' | 'yesno' | 'sleep' | 'amount' | 'scale';
 export interface Choice { key: string; label: string; grams?: number }
-export interface Question { id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number }
+export interface Question { id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number; hint?: string }
 export interface Answered { questionId: string; topic: Topic; text: string; answer: string; reply: string }
 export interface Today { question: Question | null; answered: Answered[]; skipped: boolean }
 export interface RingRow {
@@ -203,7 +203,7 @@ export function whyText(t: Target, weight: (kg: number) => string): string {
     case 'balance':
       return 'Balance practice on 3 days a week helps prevent falls. Tai chi counts.';
     case 'veg':
-      return 'Five servings of fruit and vegetables a day. A serving is about a handful.';
+      return 'Five servings of fruit and vegetables a day. A serving is a fist-sized piece of fruit, 1 cup of salad or leafy greens, or ½ cup of cooked vegetables.';
     case 'sleep':
       return child ? 'What’s usually suggested for this age.' : 'What’s usually suggested for adults your age.';
     default:

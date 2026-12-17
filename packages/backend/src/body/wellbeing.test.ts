@@ -286,6 +286,8 @@ describe('well-being goals', () => {
     const ids = day.items.map((i: { id: string }) => i.id);
     assert.ok(ids.includes('protein_dinner') && ids.includes('strength') && !ids.includes('stress'), ids.join());
     assert.equal(day.items.find((i: { id: string }) => i.id === 'protein_dinner').text, 'Protein at dinner?');
+    assert.match(day.items.find((i: { id: string }) => i.id === 'protein_dinner').hint, /^A serving: 2 eggs/);
+    if (ids.includes('water')) assert.match(day.items.find((i: { id: string }) => i.id === 'water').hint, /8 oz \(250 ml\)/);
     assert.equal(day.items[0].topic === 'protein' || day.items[0].topic === 'strength' || day.items[0].topic === 'movement', true, 'the goal’s own first');
     // Only those three days, only the person, only its questions, only answers that fit.
     assert.equal((await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/days/${back(3)}`)).status, 400);
