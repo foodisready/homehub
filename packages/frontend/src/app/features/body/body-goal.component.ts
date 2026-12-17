@@ -128,6 +128,12 @@ const LATER_KEY = 'homehub.body.goalLater.';
         }
       }
     }
+    @if (theirs()) {
+      <section class="card" aria-label="Goal">
+        <h2>Goal</h2>
+        <p class="fine">{{ person().name }} sets their own goal when they sign in. If they share it with admins, it shows here.</p>
+      </section>
+    }
     @if (sheet(); as sh) {
       <app-body-goal-sheet [person]="person()" [wellbeing]="sh.w" [picked]="sh.goal" [mine]="mine()" (closed)="sheet.set(null)" (saved)="sheet.set(null); w.set($event)" />
     }
@@ -147,6 +153,16 @@ export class BodyGoalComponent {
   /** "Why these numbers?" is open (it opens to enter a doctor's number). */
   readonly whyOpen = signal(false);
   readonly error = signal('');
+  /** The well-being has been asked for this person (found or not). */
+  readonly loaded = signal(false);
+  /**
+   * Someone else's profile, linked to their own account, with no goal shown: it's theirs to set (and to share), so
+   * an admin gets a line saying so rather than an empty space.
+   */
+  readonly theirs = computed(() => {
+    const w = this.w();
+    return this.loaded() && !this.mine() && this.person().userId !== null && (!w || (!w.goal && !w.canEdit));
+  });
   ownValue: number | null = null;
 
   readonly text = GOAL_TEXT;
@@ -160,9 +176,10 @@ export class BodyGoalComponent {
     effect(() => {
       const p = this.person();
       this.later.set(this.readLater(p.id));
+      this.loaded.set(false);
       this.http.get<Wellbeing>(`/api/body/people/${p.id}/wellbeing`).subscribe({
-        next: (w) => { if (this.person().id === p.id) this.w.set(w); },
-        error: () => { if (this.person().id === p.id) this.w.set(null); },
+        next: (w) => { if (this.person().id === p.id) { this.w.set(w); this.loaded.set(true); } },
+        error: () => { if (this.person().id === p.id) { this.w.set(null); this.loaded.set(true); } },
       });
     });
   }
