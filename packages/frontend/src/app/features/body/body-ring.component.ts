@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { TOPIC_TITLE, WEEK_LETTERS, ringText, type Ring } from './wellbeing-logic';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { TOPIC_TITLE, WEEK_LETTERS, fillableInWeek, ringText, type Ring } from './wellbeing-logic';
 
 /**
  * This week's ring in the goal card (docs/WELLBEING_PLAN.md, part 2): a dot for each day something was answered,
  * Monday to Sunday, then each topic answered this week with its dots (filled: on target) and a count. A day with
- * no answer is grey, never red, and nothing resets.
+ * no answer is grey, never red, and nothing resets. Today and the two days before can be filled in by hand: tap
+ * their dot, or "Fill in a day".
  */
 @Component({
   selector: 'app-body-ring',
@@ -19,6 +20,8 @@ import { TOPIC_TITLE, WEEK_LETTERS, ringText, type Ring } from './wellbeing-logi
       background: var(--bg); color: var(--text-muted); border: 1px solid var(--border); }
     .day.on { background: var(--accent); border-color: var(--accent); color: #fff; }
     .day.later { opacity: 0.45; }
+    button.day { padding: 0; cursor: pointer; }
+    .fill { margin-top: 0.55rem; min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--accent); font-weight: 650; }
     ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
     li { display: grid; grid-template-columns: 1fr auto auto; gap: 0.6rem; align-items: center; font-size: 0.86rem; }
     .dots { display: flex; gap: 0.2rem; }
@@ -31,9 +34,13 @@ import { TOPIC_TITLE, WEEK_LETTERS, ringText, type Ring } from './wellbeing-logi
   template: `
     <div class="head">
       <h3>This week</h3>
-      <div class="days" role="img" [attr.aria-label]="daysLabel()">
+      <div class="days" role="group" [attr.aria-label]="daysLabel()">
         @for (d of week().days; track d.day; let i = $index) {
-          <span class="day" [class.on]="d.answered" [class.later]="d.answered === null">{{ letters[i] }}</span>
+          @if (canFill() && fillable().includes(d.day)) {
+            <button type="button" class="day" [class.on]="d.answered" [attr.aria-label]="'Fill in ' + d.day" (click)="fill.emit(d.day)">{{ letters[i] }}</button>
+          } @else {
+            <span class="day" [class.on]="d.answered" [class.later]="d.answered === null">{{ letters[i] }}</span>
+          }
         }
       </div>
     </div>
@@ -52,10 +59,16 @@ import { TOPIC_TITLE, WEEK_LETTERS, ringText, type Ring } from './wellbeing-logi
     } @else {
       <p class="none">Answer today’s question to start this week’s ring.</p>
     }
+    @if (canFill() && fillable().length) { <button type="button" class="fill" (click)="fill.emit(fillable()[0])">Fill in a day</button> }
   `,
 })
 export class BodyRingComponent {
   readonly week = input.required<Ring>();
+  /** Whoever's looking may answer (the ring only shows for them now, but say so). */
+  readonly canFill = input(true);
+  /** A day to fill in was tapped. */
+  readonly fill = output<string>();
+  readonly fillable = computed(() => fillableInWeek(this.week()));
   readonly title = TOPIC_TITLE;
   readonly letters = WEEK_LETTERS;
   readonly text = ringText;

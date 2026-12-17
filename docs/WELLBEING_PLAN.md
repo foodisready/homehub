@@ -161,6 +161,8 @@ This replaces streaks. A missed day never resets anything.
 
 - It shows on each person's Body page, and the Sunday story (part 4) sums it up.
 - Days with no answer show as grey, not red.
+- Each answer counts on the day it's about ("water yesterday" on yesterday).
+- **Filling in a day** (built 2026-12-17, after a "Not today" tapped by mistake): **Fill in a day** under the ring, or a day's dot, opens today, yesterday or the day before with the questions that go with the goal, about that day ("Protein at dinner?"). Not further back: nutrition surveys ask about the last 24 hours, and past two days it's a guess. Stored like the daily question would have stored it (`via` 'fill'), so it isn't asked again and isn't one of the day's three. No portions or calories: it stays the same small taps, not a food diary.
 - **The family ring** on the This-week card shows only the shared goals (walking minutes together, dinners with vegetables), never anyone's own numbers.
 
 ### Data
@@ -174,7 +176,7 @@ CREATE TABLE wellbeing_answers (         -- as built (release 2a)
   topic       TEXT NOT NULL,           -- protein | water | movement | strength | balance | veg | sleep | sugary | fibre | alcohol | stress | energy
   question_id TEXT NOT NULL,           -- body/daily.ts QUESTIONS; words are wellbeing.q.<id>
   answer      TEXT NOT NULL,           -- JSON: { foods: ['egg'] } | { none } | { n: 3 } | { minutes: 30 } | { yes } | { sleep } | { skipped: true }
-  via         TEXT NOT NULL,           -- app | push | speaker
+  via         TEXT NOT NULL,           -- app | push | speaker | fill (filled in by hand)
   at          TEXT NOT NULL,
   UNIQUE (person_id, asked_day, question_id)
 );

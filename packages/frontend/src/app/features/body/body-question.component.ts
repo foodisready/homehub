@@ -36,7 +36,7 @@ import { answerFor, gramsText, type Question, type Today, type Wellbeing } from 
   template: `
     @if (q(); as q) {
       <section class="card" aria-label="Today's question">
-        <div class="top"><h2>Today’s question</h2><button type="button" class="skip" (click)="skip(q)" [disabled]="busy()">Not today</button></div>
+        <div class="top"><h2>Today’s question</h2><button type="button" class="skip" (click)="skip(q)" [disabled]="busy()">Skip today</button></div>
         <p class="q">{{ q.text }}</p>
         @if (q.kind === 'foods') {
           <div class="opts" role="group" [attr.aria-label]="q.text">

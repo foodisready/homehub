@@ -54,6 +54,31 @@ export const wellbeing = {
     en: 'How’s your energy today, 1 to 5?', yue: '今日精神點？1到5。', zh: '今天精神怎么样？1到5。', vi: 'Hôm nay năng lượng thế nào, từ 1 đến 5?',
   },
 
+  // Filling in a day by hand (body/daily.ts fillDayFor): the same questions, about whichever day is open.
+  'wellbeing.fill.protein_breakfast': { en: 'Protein at breakfast?', yue: '早餐有冇食蛋白質？', zh: '早餐有吃蛋白质吗？', vi: 'Bữa sáng có ăn chất đạm không?' },
+  'wellbeing.fill.protein_lunch': { en: 'Protein at lunch?', yue: '午餐有冇食蛋白質？', zh: '午餐有吃蛋白质吗？', vi: 'Bữa trưa có ăn chất đạm không?' },
+  'wellbeing.fill.protein_dinner': { en: 'Protein at dinner?', yue: '晚餐有冇食蛋白質？', zh: '晚餐有吃蛋白质吗？', vi: 'Bữa tối có ăn chất đạm không?' },
+  'wellbeing.fill.water': { en: 'Glasses of water?', yue: '飲咗幾多杯水？', zh: '喝了几杯水？', vi: 'Uống mấy ly nước?' },
+  'wellbeing.fill.movement': {
+    en: 'Walking, tai chi or sport: how long?', yue: '行路、打太極或者運動：做咗幾耐？', zh: '走路、打太极或运动：多久？',
+    vi: 'Đi bộ, thái cực quyền hay thể thao: bao lâu?',
+  },
+  'wellbeing.fill.strength': { en: 'Any strength exercise?', yue: '有冇做肌力運動？', zh: '有做力量训练吗？', vi: 'Có tập sức mạnh không?' },
+  'wellbeing.fill.balance': {
+    en: 'Any balance practice? Tai chi counts.', yue: '有冇練平衡？打太極都計。', zh: '有练平衡吗？打太极也算。', vi: 'Có tập thăng bằng không? Thái cực quyền cũng tính.',
+  },
+  'wellbeing.fill.veg': { en: 'Servings of fruit and vegetables?', yue: '食咗幾多份蔬菜同生果？', zh: '吃了几份蔬菜和水果？', vi: 'Ăn mấy phần rau và trái cây?' },
+  'wellbeing.fill.sleep': { en: 'How did you sleep the night before?', yue: '前一晚瞓成點？', zh: '前一晚睡得怎么样？', vi: 'Đêm hôm trước ngủ thế nào?' },
+  'wellbeing.fill.sugary': {
+    en: 'Any soda, juice or sweet coffee?', yue: '有冇飲汽水、果汁或者甜咖啡？', zh: '有喝汽水、果汁或甜咖啡吗？', vi: 'Có uống nước ngọt, nước ép hay cà phê ngọt không?',
+  },
+  'wellbeing.fill.fibre': {
+    en: 'Beans, oats, berries or whole grains?', yue: '有冇食豆、燕麥、莓或者全穀物？', zh: '有吃豆类、燕麦、莓果或全谷物吗？',
+    vi: 'Có ăn đậu, yến mạch, quả mọng hay ngũ cốc nguyên hạt không?',
+  },
+  'wellbeing.fill.alcohol': { en: 'Any drinks with alcohol?', yue: '有冇飲酒？', zh: '有喝酒吗？', vi: 'Có uống rượu bia không?' },
+  'wellbeing.fill.energy': { en: 'Energy that day, 1 to 5?', yue: '嗰日精神點？1到5。', zh: '那天精神怎么样？1到5。', vi: 'Hôm đó năng lượng thế nào, từ 1 đến 5?' },
+
   // Answers.
   'wellbeing.a.not_really': { en: 'Not really', yue: '冇乜', zh: '没怎么吃', vi: 'Không hẳn' },
   'wellbeing.a.yes': { en: 'Yes', yue: '有', zh: '有', vi: 'Có' },

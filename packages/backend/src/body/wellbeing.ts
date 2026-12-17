@@ -3,7 +3,7 @@ import { logger } from '../logger';
 import { say } from '../messages/say';
 import { sendPushToUsers } from '../push/push.service';
 import { emitBody } from '../socket';
-import { recordAnswer, unskipToday, ringFor, todayFor, pickQuestion, type DailyContext, type Ring, type Today, type Via } from './daily';
+import { fillAnswer, fillDayFor, recordAnswer, unskipToday, type FillDay, ringFor, todayFor, pickQuestion, type DailyContext, type Ring, type Today, type Via } from './daily';
 import { SPEAKER_KEY } from '../family/page-speakers';
 import { askOnSpeaker, speakerKey, speakerOptions, type SpeakerOption } from './speaker-ask';
 import { getVoiceSettings, type VoiceLanguage } from '../system/voice-bridge';
@@ -150,6 +150,29 @@ export function answerWellbeing(personId: number, questionId: unknown, answer: u
   recordAnswer(ctx, questionId, answer, via);
   emitBody();
   return wellbeingFor(personId, who, today);
+}
+
+/** Whoever may answer this person's questions, with what they're worked out from; throws otherwise. */
+function answerContext(personId: number, who: Who, today: string): DailyContext {
+  const p = personRow(personId);
+  if (!p || !canSeeGoal(p, who, profileRow(personId))) throw new BodyError('Person not found', 'NOT_FOUND');
+  if (!canEditGoal(p, who)) throw new BodyError('Only they can answer their own questions', 'FORBIDDEN');
+  const ctx = dailyContext(personId, who, today);
+  if (!ctx) throw new BodyError('Pick a goal first', 'CONFLICT');
+  return ctx;
+}
+
+/** A day to fill in by hand: today or one of the two before. */
+export function fillDay(personId: number, day: unknown, who: Who, today = homeToday()): FillDay {
+  return fillDayFor(answerContext(personId, who, today), day);
+}
+
+/** Fills in one answer about a day (null clears it); gives the day and the well-being back. */
+export function fillDayAnswer(personId: number, day: unknown, questionId: unknown, answer: unknown, who: Who, today = homeToday()): { day: FillDay; wellbeing: Wellbeing } {
+  const ctx = answerContext(personId, who, today);
+  fillAnswer(ctx, day, questionId, answer);
+  emitBody();
+  return { day: fillDayFor(ctx, day), wellbeing: wellbeingFor(personId, who, today) };
 }
 
 /** "Ask me after all": takes back today's "Skip today", so today's question shows again. */

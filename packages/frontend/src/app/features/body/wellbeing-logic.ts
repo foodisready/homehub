@@ -102,6 +102,36 @@ export function ringText(r: RingRow): string {
   return `${r.met} of ${r.asked}`;
 }
 
+/** A day to fill in by hand (GET /api/body/people/:id/wellbeing/days/:day). */
+export interface FillItem extends Question { answer: Record<string, unknown> | null; answerText: string }
+export interface FillDay { day: string; days: string[]; items: FillItem[] }
+
+/** The days that can be filled in, from this week's ring: today and the two before that are in it. */
+export function fillableInWeek(r: Ring): string[] {
+  const today = [...r.days].reverse().find((d) => d.answered !== null)?.day;
+  if (!today) return [];
+  const back = (n: number) => new Date(Date.parse(`${today}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+  return [today, back(1), back(2)].filter((d) => d >= r.from);
+}
+
+/** "Today", "Yesterday", or the weekday: "Monday". `days` is today first. */
+export function fillDayName(day: string, days: string[]): string {
+  const i = days.indexOf(day);
+  if (i === 0) return 'Today';
+  if (i === 1) return 'Yesterday';
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString('en', { weekday: 'long', timeZone: 'UTC' });
+}
+
+/** The key of the choice an answer was: { n: 3 } → '3', { yes: true } → 'yes', { sleep: 'ok' } → 'ok'. */
+export function choiceOf(answer: Record<string, unknown> | null): string | null {
+  if (!answer) return null;
+  if ('yes' in answer) return answer['yes'] ? 'yes' : 'no';
+  if ('sleep' in answer) return String(answer['sleep']);
+  if ('minutes' in answer) return String(answer['minutes']);
+  if ('n' in answer) return String(answer['n']);
+  return null;
+}
+
 /** Monday to Sunday as letters. */
 export const WEEK_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 

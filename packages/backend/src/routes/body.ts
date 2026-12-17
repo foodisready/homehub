@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import {
   BodyError, addPerson, assignWeighIn, bodyOverview, personFor, readings, removePerson, removeWeighIn, updatePerson, type Who,
 } from '../body/body';
-import { answerWellbeing, unskipWellbeing, updateWellbeing, wellbeingFor } from '../body/wellbeing';
+import { answerWellbeing, fillDay, fillDayAnswer, unskipWellbeing, updateWellbeing, wellbeingFor } from '../body/wellbeing';
 
 /** The Body page (body/body.ts): who steps on the bathroom scale, their weigh-ins and measures. Signed in. */
 export const bodyRouter = Router();
@@ -62,6 +62,16 @@ bodyRouter.post('/people/:id/wellbeing/answers', (req, res) => send(res, () => {
 
 // DELETE /api/body/people/:id/wellbeing/skip — "Ask me after all": takes back today's "Skip today". Answers the well-being again.
 bodyRouter.delete('/people/:id/wellbeing/skip', (req, res) => send(res, () => unskipWellbeing(idOf(req), who(req))));
+
+// GET /api/body/people/:id/wellbeing/days/:day — a day to fill in by hand (today or the two before): its questions and answers
+bodyRouter.get('/people/:id/wellbeing/days/:day', (req, res) => send(res, () => fillDay(idOf(req), req.params.day, who(req))));
+
+// PUT /api/body/people/:id/wellbeing/days/:day/:questionId — { answer } (null clears it). Gives { day, wellbeing } back.
+bodyRouter.put('/people/:id/wellbeing/days/:day/:questionId', (req, res) => send(res, () => {
+  const b = req.body ?? {};
+  if (!('answer' in b)) throw new BodyError('answer is required (null clears it)');
+  return fillDayAnswer(idOf(req), req.params.day, req.params.questionId, b.answer, who(req));
+}));
 
 // PATCH /api/body/weigh-ins/:id — { personId: number | null }
 bodyRouter.patch('/weigh-ins/:id', (req, res) => {

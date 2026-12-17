@@ -1034,7 +1034,7 @@ function migrate(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS wellbeing_goals_person ON wellbeing_goals(person_id, ended);
     -- One question a day (body/daily.ts): each answer, on the day it was asked (asked_day) and about (day: the
     -- day before for "yesterday?" questions). answer: JSON { foods: [...] } | { none } | { n } | { minutes } |
-    -- { yes } | { sleep } | { skipped } ("Skip today"). via: app | push | speaker. Answering again replaces it.
+    -- { yes } | { sleep } | { skipped } ("Skip today"). via: app | push | speaker | fill (filled in by hand). Answering again replaces it.
     CREATE TABLE IF NOT EXISTS wellbeing_answers (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       person_id   INTEGER NOT NULL REFERENCES body_people(id) ON DELETE CASCADE,

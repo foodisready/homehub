@@ -188,7 +188,8 @@ function spread(s: string): number {
 }
 
 export function pickQuestion(ctx: DailyContext, rows = answersSince(ctx.personId, addDays(ctx.today, -6))): QuestionDef | null {
-  const todays = rows.filter((r) => r.asked_day === ctx.today);
+  // Filled in by hand isn't asked: it doesn't count towards the day's three, nor as asked the day before.
+  const todays = rows.filter((r) => r.asked_day === ctx.today && r.via !== 'fill');
   if (todays.length >= MAX_A_DAY || todays.some(isSkip)) return null;
   // "Skip today" isn't an answer: the question it was on may come again tomorrow.
   rows = rows.filter((r) => !isSkip(r));
@@ -199,7 +200,7 @@ export function pickQuestion(ctx: DailyContext, rows = answersSince(ctx.personId
   for (const q of QUESTIONS) {
     const weight = topics.get(q.topic);
     if (!weight || (q.adultsOnly && ctx.age < ADULT)) continue;
-    if (rows.some((r) => r.question_id === q.id && (r.asked_day >= yesterday || q.weekly))) continue;
+    if (rows.some((r) => r.question_id === q.id && (r.via === 'fill' ? r.asked_day === ctx.today : r.asked_day >= yesterday || q.weekly))) continue;
     if (todays.some((r) => r.topic === q.topic)) continue;
     const thisWeek = rows.filter((r) => r.topic === q.topic && r.asked_day >= monday).length;
     const score = weight * 10 - thisWeek * 4 + spread(`${ctx.personId}:${ctx.today}:${q.id}`) * 3;
@@ -296,9 +297,11 @@ const RING_ORDER: Topic[] = ['protein', 'water', 'movement', 'strength', 'balanc
 export function ringFor(ctx: DailyContext, rows = answersSince(ctx.personId, mondayOf(ctx.today))): Ring {
   const from = mondayOf(ctx.today);
   const to = addDays(from, 6);
-  const week = rows.filter((r) => r.asked_day >= from && r.asked_day <= to);
+  // By the day each answer is about ("water yesterday" counts on yesterday), so a day filled in counts where it belongs.
+  const week = rows.filter((r) => r.day >= from && r.day <= to).sort((a, b) => a.day.localeCompare(b.day) || a.at.localeCompare(b.at));
+  // A day is answered when there's an answer about it, so the day it opens to fill in shows the same.
   const days = Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((day) => ({
-    day, answered: day > ctx.today ? null : week.some((r) => r.asked_day === day && !isSkip(r)),
+    day, answered: day > ctx.today ? null : week.some((r) => r.day === day && !isSkip(r)),
   }));
   const main = new Set(ctx.targets.filter((t) => t.main).map((t) => t.key as Topic));
   const rowsOut: RingRow[] = [];
@@ -333,7 +336,7 @@ export function ringFor(ctx: DailyContext, rows = answersSince(ctx.personId, mon
 export function todayFor(ctx: DailyContext, lang: Lang = 'en'): Today {
   const rows = answersSince(ctx.personId, addDays(ctx.today, -6));
   const ring = ringFor(ctx, rows);
-  const todays = rows.filter((r) => r.asked_day === ctx.today);
+  const todays = rows.filter((r) => r.asked_day === ctx.today && r.via !== 'fill');
   const answered: AnsweredView[] = [];
   let skipped = false;
   for (const r of todays) {
@@ -374,7 +377,7 @@ export function readAnswer(q: QuestionDef, input: unknown): Answer {
   throw new BodyError('That isn’t an answer to this question');
 }
 
-export type Via = 'app' | 'push' | 'speaker';
+export type Via = 'app' | 'push' | 'speaker' | 'fill';
 
 /**
  * Saves an answer to one of today's questions (answering it again changes it). A question is answerable when it's
@@ -400,6 +403,74 @@ export function unskipToday(ctx: DailyContext): boolean {
   const del = getDb().prepare('DELETE FROM wellbeing_answers WHERE person_id = ? AND asked_day = ? AND question_id = ?');
   for (const r of rows) del.run(ctx.personId, ctx.today, r.question_id);
   return rows.length > 0;
+}
+
+// ── Filling in a day ─────────────────────────────────────────────
+
+/**
+ * Today and the two days before can be filled in by hand: the same small questions, about that day. Past two days
+ * it's guesswork (nutrition surveys ask about the last 24 hours), and a guess would make the ring look surer than it is.
+ */
+export const FILL_DAYS = 3;
+/** The questions a day is filled in with: everything but the weekly stress question. */
+const FILL_IDS = ['protein_breakfast', 'protein_lunch', 'protein_dinner', 'water', 'movement', 'strength', 'balance', 'veg', 'sleep', 'fibre', 'sugary', 'alcohol', 'energy'];
+
+export interface FillItem extends QuestionView { answer: Answer | null; answerText: string }
+export interface FillDay { day: string; days: string[]; items: FillItem[] }
+
+export const fillableDays = (ctx: DailyContext): string[] => Array.from({ length: FILL_DAYS }, (_, i) => addDays(ctx.today, -i));
+/** A question about a day is stored as if asked when it would have been: "water yesterday" the day after. */
+const askedDayFor = (q: QuestionDef, day: string) => (q.about === 'yesterday' ? addDays(day, 1) : day);
+
+function fillQuestions(ctx: DailyContext): QuestionDef[] {
+  const topics = topicsFor(ctx);
+  return FILL_IDS.flatMap((id) => {
+    const q = byId.get(id)!;
+    return topics.has(q.topic) && !(q.adultsOnly && ctx.age < ADULT) ? [q] : [];
+  }).sort((a, b) => (topics.get(b.topic) ?? 0) - (topics.get(a.topic) ?? 0));
+}
+
+function checkDay(ctx: DailyContext, day: unknown): string {
+  if (typeof day !== 'string' || !fillableDays(ctx).includes(day)) throw new BodyError('Only today and the two days before can be filled in');
+  return day;
+}
+
+/** One day to fill in: the questions that go with the goal, each with its answer so far. */
+export function fillDayFor(ctx: DailyContext, dayIn: unknown, lang: Lang = 'en'): FillDay {
+  const day = checkDay(ctx, dayIn);
+  const rows = getDb().prepare('SELECT * FROM wellbeing_answers WHERE person_id = ? AND day = ?').all(ctx.personId, day) as AnswerRow[];
+  const items = fillQuestions(ctx).map((q) => {
+    const r = rows.find((x) => x.question_id === q.id);
+    const a = r ? parse(r.answer) : null;
+    const answer = a && !('skipped' in a) ? a : null;
+    return {
+      ...questionView(q, ctx.personId, ctx.today, lang), text: say(`wellbeing.fill.${q.id}` as MessageId, lang),
+      answer, answerText: answer ? answerText(q, answer, lang) : '',
+    };
+  });
+  return { day, days: fillableDays(ctx), items };
+}
+
+/** Fills in (or changes) one answer about a day; null clears it. Today's question, if it was this one, keeps how it came. */
+export function fillAnswer(ctx: DailyContext, dayIn: unknown, questionId: unknown, input: unknown, now = new Date()): void {
+  const day = checkDay(ctx, dayIn);
+  const q = typeof questionId === 'string' ? fillQuestions(ctx).find((x) => x.id === questionId) : undefined;
+  if (!q) throw new BodyError('There’s no such question to fill in');
+  const db = getDb();
+  const asked = askedDayFor(q, day);
+  if (input === null) {
+    // Cleared. A "Skip today" stays: it isn't an answer.
+    const r = db.prepare('SELECT answer FROM wellbeing_answers WHERE person_id = ? AND asked_day = ? AND question_id = ?').get(ctx.personId, asked, q.id) as { answer: string } | undefined;
+    if (r && !(parse(r.answer) && 'skipped' in parse(r.answer)!)) {
+      db.prepare('DELETE FROM wellbeing_answers WHERE person_id = ? AND asked_day = ? AND question_id = ?').run(ctx.personId, asked, q.id);
+    }
+    return;
+  }
+  const answer = readAnswer(q, input);
+  if ('skipped' in answer) throw new BodyError('That isn’t an answer to this question');
+  db.prepare(`INSERT INTO wellbeing_answers (person_id, asked_day, day, topic, question_id, answer, via, at) VALUES (?, ?, ?, ?, ?, ?, 'fill', ?)
+    ON CONFLICT(person_id, asked_day, question_id) DO UPDATE SET answer = excluded.answer, at = excluded.at`)
+    .run(ctx.personId, asked, day, q.topic, q.id, JSON.stringify(answer), now.toISOString());
 }
 
 export const questionById = (id: string) => byId.get(id);

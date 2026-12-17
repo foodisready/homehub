@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { BodyGoalSheetComponent } from './body-goal-sheet.component';
 import { BodyQuestionComponent } from './body-question.component';
 import { BodyRingComponent } from './body-ring.component';
+import { BodyFillComponent } from './body-fill.component';
 import { weightText, type Person } from './body-logic';
 import { GOAL_TEXT, TARGET_TITLE, sinceText, targetText, unitWord, whyText, type Goal, type Target, type TargetKey, type Wellbeing } from './wellbeing-logic';
 
@@ -17,7 +18,7 @@ const LATER_KEY = 'homehub.body.goalLater.';
 @Component({
   selector: 'app-body-goal',
   standalone: true,
-  imports: [FormsModule, BodyGoalSheetComponent, BodyQuestionComponent, BodyRingComponent],
+  imports: [FormsModule, BodyGoalSheetComponent, BodyQuestionComponent, BodyRingComponent, BodyFillComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .card { padding: 1.05rem 1.15rem; margin-bottom: 0.9rem; border-radius: 14px; }
@@ -70,7 +71,7 @@ const LATER_KEY = 'homehub.body.goalLater.';
               </div>
             }
           </div>
-          @if (w.week; as wk) { <app-body-ring [week]="wk" /> }
+          @if (w.week; as wk) { <app-body-ring [week]="wk" [canFill]="w.canEdit" (fill)="filling.set($event)" /> }
           @if (also().length) {
             <details>
               <summary>Also good for you</summary>
@@ -134,6 +135,9 @@ const LATER_KEY = 'homehub.body.goalLater.';
         <p class="fine">{{ person().name }} sets their own goal when they sign in. If they share it with admins, it shows here.</p>
       </section>
     }
+    @if (filling(); as day) {
+      <app-body-fill [person]="person()" [day]="day" (closed)="filling.set(null)" (changed)="update($event)" />
+    }
     @if (sheet(); as sh) {
       <app-body-goal-sheet [person]="person()" [wellbeing]="sh.w" [picked]="sh.goal" [mine]="mine()" (closed)="sheet.set(null)" (saved)="sheet.set(null); w.set($event)" />
     }
@@ -148,6 +152,8 @@ export class BodyGoalComponent {
 
   readonly w = signal<Wellbeing | null>(null);
   readonly sheet = signal<{ w: Wellbeing; goal: Goal | null } | null>(null);
+  /** "Fill in a day" is open on this day. */
+  readonly filling = signal<string | null>(null);
   readonly editing = signal<TargetKey | null>(null);
   readonly later = signal(false);
   /** "Why these numbers?" is open (it opens to enter a doctor's number). */

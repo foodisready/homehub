@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerFor, gramsText, ringText, sinceText, targetText, whyText, type RingRow, type Target } from './wellbeing-logic.ts';
+import { answerFor, choiceOf, fillDayName, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
 
 const t = (over: Partial<Target>): Target => ({
   key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35],
@@ -63,5 +63,24 @@ describe('the daily question and the weekly ring in words', () => {
     assert.equal(ringText(row({ topic: 'strength', total: { n: 2, of: 2, unit: 'days' } })), '2 of 2 days ✓');
     assert.equal(ringText(row({ topic: 'energy', marks: [null, null], average: 3.5 })), '3.5 of 5');
     assert.equal(ringText(row({ topic: 'water', marks: [null], met: 0, asked: 1 })), '1 answer');
+  });
+});
+
+describe('filling in a day', () => {
+  const ring = (from: string, todayIndex: number): Ring => ({
+    from, to: '', rows: [],
+    days: Array.from({ length: 7 }, (_, i) => ({ day: new Date(Date.parse(`${from}T12:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10), answered: i <= todayIndex ? false : null })),
+  });
+
+  it('offers today and the two days before, within this week', () => {
+    assert.deepEqual(fillableInWeek(ring('2026-12-14', 3)), ['2026-12-17', '2026-12-16', '2026-12-15']);
+    assert.deepEqual(fillableInWeek(ring('2026-12-14', 0)), ['2026-12-14'], 'on a Monday, the days before are last week');
+  });
+
+  it('names the days and finds an answer’s choice', () => {
+    const days = ['2026-12-17', '2026-12-16', '2026-12-15'];
+    assert.deepEqual(days.map((d) => fillDayName(d, days)), ['Today', 'Yesterday', 'Tuesday']);
+    assert.deepEqual([choiceOf({ n: 3 }), choiceOf({ yes: false }), choiceOf({ sleep: 'ok' }), choiceOf({ minutes: 45 }), choiceOf({ foods: ['egg'] }), choiceOf(null)],
+      ['3', 'no', 'ok', '45', null, null]);
   });
 });

@@ -240,8 +240,10 @@ describe('well-being goals', () => {
       assert.match(a.reply, /^About 35 g of protein\. That’s on target/);
     }
     assert.ok(w.today.answered.length >= 1 && w.today.answered.length <= 3);
-    assert.equal(w.week.days.filter((d: { answered: boolean | null }) => d.answered).length, 1);
-    assert.ok(w.week.rows.length >= 1);
+    // By the day each answer is about ("water yesterday" counts on yesterday), within Monday to Sunday.
+    const about = (db.prepare('SELECT DISTINCT day FROM wellbeing_answers WHERE person_id = ? AND day >= ? ORDER BY day').all(dadPerson, w.week.from) as { day: string }[]).map((r) => r.day);
+    assert.deepEqual(w.week.days.filter((d: { answered: boolean | null }) => d.answered).map((d: { day: string }) => d.day), about);
+    assert.equal(w.week.rows.length > 0, about.length > 0);
     // Three a day at most.
     while (w.today.question) {
       const q = w.today.question;
@@ -272,6 +274,57 @@ describe('well-being goals', () => {
     assert.equal((await call('mum', 'DELETE', `/api/body/people/${dadPerson}/wellbeing/skip`)).status, 404);
     w = await j(await call('dad', 'DELETE', `/api/body/people/${dadPerson}/wellbeing/skip`));
     assert.deepEqual([w.today.question?.id, w.today.skipped], [q.id, false]);
+  });
+
+  it('fills in today and the two days before by hand, counted on that day and never asked again', async () => {
+    let w = await j(await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'recomp', limits: { protein: false, fluids: false } }));
+    const today: string = w.week.days.find((d: { answered: boolean | null }, i: number, all: { answered: boolean | null }[]) => d.answered !== null && (i === 6 || all[i + 1].answered === null)).day;
+    const back = (n: number) => new Date(Date.parse(`${today}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+    const yesterday = back(1);
+    let day = await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}`));
+    assert.deepEqual(day.days, [today, yesterday, back(2)]);
+    const ids = day.items.map((i: { id: string }) => i.id);
+    assert.ok(ids.includes('protein_dinner') && ids.includes('strength') && !ids.includes('stress'), ids.join());
+    assert.equal(day.items.find((i: { id: string }) => i.id === 'protein_dinner').text, 'Protein at dinner?');
+    assert.equal(day.items[0].topic === 'protein' || day.items[0].topic === 'strength' || day.items[0].topic === 'movement', true, 'the goal’s own first');
+    // Only those three days, only the person, only its questions, only answers that fit.
+    assert.equal((await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/days/${back(3)}`)).status, 400);
+    assert.equal((await call('mum', 'GET', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}`)).status, 404);
+    assert.equal((await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/stress`, { answer: { n: 3 } })).status, 400);
+    assert.equal((await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/strength`, { answer: { skipped: true } })).status, 400);
+    assert.equal((await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/strength`, {})).status, 400);
+    // Yesterday's dinner and strength, then a change.
+    let r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/protein_dinner`, { answer: { foods: ['egg'] } }));
+    r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/protein_dinner`, { answer: { foods: ['fish', 'tofu'] } }));
+    r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/strength`, { answer: { yes: true } }));
+    const dinner = r.day.items.find((i: { id: string }) => i.id === 'protein_dinner');
+    assert.deepEqual([dinner.answer, dinner.answerText], [{ foods: ['fish', 'tofu'] }, 'Fish or seafood, Tofu']);
+    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM wellbeing_answers WHERE question_id = 'protein_dinner'").get() as { n: number }).n, 1);
+    // Counted on yesterday (when it's this week), not as today's question, and today doesn't ask about it.
+    w = r.wellbeing;
+    assert.deepEqual(w.today.answered, []);
+    assert.ok(!['protein_dinner', 'strength'].includes(w.today.question.id), w.today.question.id);
+    if (yesterday >= w.week.from) {
+      assert.equal(w.week.days.find((d: { day: string }) => d.day === yesterday).answered, true);
+      assert.equal(w.week.days.find((d: { day: string }) => d.day === today).answered, false);
+      assert.equal(w.week.rows.find((x: { topic: string }) => x.topic === 'strength').total.n, 1);
+    }
+    // Today's lunch filled in now isn't asked about tomorrow; today's three are still three.
+    await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${today}/protein_lunch`, { answer: { foods: ['chicken'] } });
+    for (let i = 0; i < 3; i++) {
+      const q = w.today.question;
+      assert.ok(q, `question ${i + 1} of 3`);
+      const answer = q.kind === 'foods' ? { none: true } : q.kind === 'yesno' ? { yes: false } : q.kind === 'minutes' ? { minutes: 0 }
+        : q.kind === 'sleep' ? { sleep: 'ok' } : { n: 3 };
+      w = await j(await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: q.id, answer }));
+    }
+    assert.equal(w.today.question, null);
+    const { pickQuestion } = await import('./daily');
+    const ctx = { personId: dadPerson, age: 40, goal: 'recomp' as const, targets: [{ key: 'protein', main: true, basis: { kind: 'per-kg' } }] as never, today: back(-1) };
+    for (let n = 0; n < 5; n++) assert.notEqual(pickQuestion(ctx)?.id, 'protein_lunch');
+    // Cleared.
+    r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/strength`, { answer: null }));
+    assert.equal(r.day.items.find((i: { id: string }) => i.id === 'strength').answer, null);
   });
 
   it('keeps answers the person’s own: not for an admin through a shared goal, and gone when the profile changes hands', async () => {
