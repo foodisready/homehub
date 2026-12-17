@@ -169,7 +169,7 @@ internalRouter.post('/voice/asks/:id', (req: Request, res: Response) => {
   res.json({ ok: true });
 });
 
-// POST /internal/voice/wellbeing/:id  { text, lang? }: what a speaker heard while today's well-being question
+// POST /internal/voice/wellbeing/:id  { text, lang?, speaker }: only from the speaker that asked; what a speaker heard while today's well-being question
 // waited (kind 'wellbeing' in `asking`): "三杯", "trứng", "half an hour", "not me". HomeHub reads it (body/spoken.ts):
 // { say } to say back in the question's language; 422 when it isn't an answer (the bridge goes on as usual);
 // 404 when it isn't asking any more.
@@ -177,7 +177,8 @@ internalRouter.post('/voice/wellbeing/:id', (req: Request, res: Response) => {
   const text = req.body?.text;
   if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: '`text` is required', code: 'VALIDATION_ERROR' });
   const lang = ['en', 'yue', 'zh', 'vi'].includes(req.body?.lang) ? req.body.lang : null;
-  const out = answerSpoken(Number(req.params['id']), text.slice(0, 200), speakerContext, lang);
+  const speaker = typeof req.body?.speaker === 'string' ? req.body.speaker : null;
+  const out = answerSpoken(Number(req.params['id']), text.slice(0, 200), speakerContext, lang, speaker);
   if (out === 'gone') return res.status(404).json({ error: 'Not asking', code: 'NOT_FOUND' });
   if (out === null) return res.status(422).json({ error: 'Not an answer', code: 'NOT_AN_ANSWER' });
   res.json({ ok: true, say: out });

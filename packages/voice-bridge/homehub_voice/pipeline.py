@@ -828,12 +828,14 @@ def special(text: str, lang: str, homehub: Commander, t0: float, where: str, jus
         quick = (msg.say(f'voice.short.{verb}', r.lang) if r.handled and k == 'yes' and verb in ('on', 'off')
                  and r.lang in ('yue',) else None)
         return Answer(f'{text} → {k}', r.reply, r.handled, t1 - t0, r.homehub_s, lang=r.lang, short=quick)
-    # Today's well-being question: a short answer is sent to HomeHub, which reads it ("三杯", "trứng", "not me").
-    # Not an answer: it goes on as usual (a command said meanwhile still works).
-    waiting_wb = ask.wellbeing_waiting(homehub) if getattr(homehub, 'asking', None) else []
+    # Today's well-being question, heard on the speaker that asked it: a short answer is sent to HomeHub, which reads
+    # it ("三杯", "trứng", "not me"). Not an answer: it goes on as usual (a command said meanwhile still works). Never
+    # while a check-in's "are you OK?" waits: that's about someone's safety, and its answer comes first.
+    kinds = ask.kinds_waiting(homehub) if getattr(homehub, 'asking', None) else []
+    waiting_wb = ask.wellbeing_waiting(homehub, _where.get()) if getattr(homehub, 'asking', None) and ask.CHECKIN not in kinds else []
     if waiting_wb and ask.short_answer(text) and hasattr(homehub, 'answer_wellbeing'):
         t1 = time.monotonic()
-        r = ask.run_wellbeing(text, lang, homehub, waiting_wb)
+        r = ask.run_wellbeing(text, lang, homehub, waiting_wb, _where.get())
         if r:
             return Answer(f'{text} → {ask.WELLBEING}', r.reply, True, t1 - t0, r.homehub_s, lang=lang)
     # A check-in's "are you OK?" before a reminder's "done yet?": "好" answers the check-in.

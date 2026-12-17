@@ -61,21 +61,25 @@ export function askOnSpeaker(ctx: DailyContext, name: string, q: QuestionDef, no
 const close = (id: number, now: number) => getDb().prepare('UPDATE wellbeing_asks SET closed_at = ? WHERE id = ?').run(new Date(now).toISOString(), id);
 
 /** Questions waiting for a spoken answer, for the bridge's `asking`. */
-export function openWellbeingAsks(now = Date.now()): { id: number; lang: VoiceLanguage; kind: 'wellbeing' }[] {
-  const rows = getDb().prepare('SELECT id, lang FROM wellbeing_asks WHERE closed_at IS NULL AND answered_at IS NULL AND last_at >= ?')
-    .all(new Date(now - OPEN_MS).toISOString()) as { id: number; lang: string }[];
-  return rows.map((r) => ({ id: r.id, lang: r.lang as VoiceLanguage, kind: 'wellbeing' }));
+export function openWellbeingAsks(now = Date.now()): { id: number; lang: VoiceLanguage; kind: 'wellbeing'; speaker: string }[] {
+  const rows = getDb().prepare('SELECT id, lang, speaker FROM wellbeing_asks WHERE closed_at IS NULL AND answered_at IS NULL AND last_at >= ?')
+    .all(new Date(now - OPEN_MS).toISOString()) as { id: number; lang: string; speaker: string }[];
+  // The speaker that asked: only an answer heard on it is taken, so nobody in another room answers for them.
+  return rows.map((r) => ({ id: r.id, lang: r.lang as VoiceLanguage, kind: 'wellbeing', speaker: r.speaker }));
 }
 
 /**
  * What was heard while it waited. The reply to say, in the question's language, or null when it isn't an answer
  * (so the bridge takes it as a command, or says nothing). 'gone' when it isn't asking any more. heardIn: the
- * language the bridge heard it in, when it says.
+ * language the bridge heard it in, when it says. heardOn: the speaker it was heard on, which must be the one that asked.
  * `contextFor` works the person's targets out (body/wellbeing.ts), with their name.
  */
-export function answerSpoken(id: number, text: string, contextFor: (personId: number) => DailyContext | null, heardIn: VoiceLanguage | null = null, now = Date.now()): string | null | 'gone' {
+export function answerSpoken(id: number, text: string, contextFor: (personId: number) => DailyContext | null, heardIn: VoiceLanguage | null = null,
+  heardOn: string | null = null, now = Date.now()): string | null | 'gone' {
   const a = getDb().prepare('SELECT * FROM wellbeing_asks WHERE id = ?').get(id) as AskRow | undefined;
   if (!a || a.closed_at || a.answered_at || now - Date.parse(a.last_at) > OPEN_MS) return 'gone';
+  // Heard on another speaker (or one that didn't say): not theirs to answer.
+  if (heardOn !== a.speaker) return null;
   const q = questionById(a.question_id);
   const lang = a.lang as VoiceLanguage;
   if (!q) return 'gone';

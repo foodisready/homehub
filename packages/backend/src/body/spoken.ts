@@ -13,7 +13,7 @@ import type { Answer, QuestionDef } from './daily';
 
 export type Spoken = { answer: Answer } | { notMe: true };
 
-const NOT_ME = /^(?:(?:it'?s\s+)?not\s+me|wrong\s+person|i'?m\s+not\s+\w+)$|唔係我|不是我|唔係佢|không phải (?:tôi|tui|em|con|mình|bà|ông)/i;
+const NOT_ME = /^(?:(?:it'?s\s+)?not\s+me|wrong\s+person)$|唔係我|不是我|唔係佢|không phải (?:tôi|tui|em|con|mình|bà|ông)/i;
 
 // ── Numbers ──────────────────────────────────────────────────────
 

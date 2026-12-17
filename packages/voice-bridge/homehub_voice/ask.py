@@ -278,9 +278,13 @@ def run(k: str, lang: str, homehub, open_asks: list[tuple[int, str]], what: str 
 
 # ── Today's well-being question ─────────────────────────────────
 
-def wellbeing_waiting(homehub) -> list[tuple[int, str]]:
-    """(id, language) of the well-being questions waiting for an answer."""
-    return waiting(homehub, None, WELLBEING)
+def wellbeing_waiting(homehub, where: str) -> list[tuple[int, str]]:
+    """(id, language) of the well-being questions waiting for an answer on this speaker: asked on one speaker, it's
+    answered only there, so nobody in another room answers for that person."""
+    if not where:
+        return []
+    return [(a['id'], str(a.get('lang') or '')) for a in getattr(homehub, 'asking', None) or []
+            if isinstance(a, dict) and a.get('kind') == WELLBEING and isinstance(a.get('id'), int) and a.get('speaker') == where]
 
 
 def short_answer(text: str) -> bool:
@@ -294,14 +298,15 @@ def short_answer(text: str) -> bool:
     return len(t.split()) <= 8
 
 
-def run_wellbeing(text: str, lang: str, homehub, open_asks: list[tuple[int, str]]) -> AskResult | None:
-    """Sends what was heard to the waiting question; HomeHub reads it. None when it isn't an answer (or HomeHub
-    isn't asking any more), so it's taken as usual."""
+def run_wellbeing(text: str, lang: str, homehub, open_asks: list[tuple[int, str]], where: str) -> AskResult | None:
+    """Sends what was heard to the question waiting on this speaker; HomeHub reads it. None when it isn't an answer,
+    HomeHub isn't asking any more, or more than one waits here (whose would be a guess), so it's taken as usual."""
     from .homehub import HomeHubError
-    pick = next((i for i, l in open_asks if l in ('', lang)), open_asks[0][0])
+    if len(open_asks) != 1:
+        return None
     t = time.monotonic()
     try:
-        say = homehub.answer_wellbeing(pick, text, lang)
+        say = homehub.answer_wellbeing(open_asks[0][0], text, lang, where)
     except HomeHubError:
         return None
     return AskResult(say, time.monotonic() - t) if say else None

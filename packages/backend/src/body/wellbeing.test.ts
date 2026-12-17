@@ -327,22 +327,24 @@ describe('well-being goals', () => {
     const [open] = openWellbeingAsks(now);
     assert.equal(open.kind, 'wellbeing');
 
-    // Not an answer: left for the bridge to take as a command. Then the answer, in Cantonese.
-    assert.equal(answerSpoken(open.id, '開廚房燈', speakerContext, null, now), null);
+    // Heard on another speaker, or not an answer: left for the bridge to take as a command. Then the answer, in Cantonese.
+    assert.equal(answerSpoken(open.id, '三杯', speakerContext, null, 'Kitchen', now), null, 'another room can’t answer');
+    assert.equal(answerSpoken(open.id, '三杯', speakerContext, null, null, now), null);
+    assert.equal(answerSpoken(open.id, '開廚房燈', speakerContext, null, 'Bathroom', now), null);
     const ask = db.prepare('SELECT question_id FROM wellbeing_asks WHERE id = ?').get(open.id) as { question_id: string };
     const words: Record<string, string> = { water: '六杯', veg: '五份', movement: '半個鐘', strength: '有', sleep: '瞓得好好', energy: '四', fibre: '燕麥', sugary: '冇' };
-    const reply = answerSpoken(open.id, words[ask.question_id], speakerContext, null, now);
+    const reply = answerSpoken(open.id, words[ask.question_id], speakerContext, null, 'Bathroom', now);
     assert.equal(reply, '多謝，記低咗。', `${ask.question_id}: only thanks aloud`);
     const row = db.prepare('SELECT via FROM wellbeing_answers WHERE person_id = ? AND question_id = ?').get(kidPerson, ask.question_id) as { via: string };
     assert.equal(row.via, 'speaker');
-    assert.equal(answerSpoken(open.id, words[ask.question_id], speakerContext, null, now), 'gone');
+    assert.equal(answerSpoken(open.id, words[ask.question_id], speakerContext, null, 'Bathroom', now), 'gone');
 
     // "Not me" drops it; no answer asks once more after 5 minutes, then stops.
     db.prepare('DELETE FROM wellbeing_answers').run();
     db.prepare('DELETE FROM wellbeing_asks').run();
     askAfterWeighIn(weigh(kidPerson, at), now);
     const [again] = openWellbeingAsks(now);
-    assert.equal(answerSpoken(again.id, '唔係我', speakerContext, null, now), '唔好意思，搞錯咗。');
+    assert.equal(answerSpoken(again.id, '唔係我', speakerContext, null, 'Bathroom', now), '唔好意思，搞錯咗。');
     assert.deepEqual(openWellbeingAsks(now), []);
     db.prepare('DELETE FROM wellbeing_asks').run();
     askAfterWeighIn(weigh(kidPerson, at), now);

@@ -360,19 +360,19 @@ class WellbeingHub(Hub):
     """HomeHub asking today's well-being question (id 7): it reads the answer, and says thanks or that it isn't one."""
 
     def __init__(self, accept=('三杯', 'ba ly', 'six', '唔係我')):
-        super().__init__(asking=[{'id': 7, 'lang': 'yue', 'kind': 'wellbeing'}])
+        super().__init__(asking=[{'id': 7, 'lang': 'yue', 'kind': 'wellbeing', 'speaker': 'Bathroom'}])
         self.accept_words, self.heard = accept, []
 
-    def answer_wellbeing(self, ask_id, text, lang):
-        self.heard.append((ask_id, text, lang))
+    def answer_wellbeing(self, ask_id, text, lang, speaker):
+        self.heard.append((ask_id, text, lang, speaker))
         return '多謝，記低咗。' if text.strip(' 。.') in self.accept_words else None
 
 
 class WellbeingTest(unittest.TestCase):
     def test_answer_straight_after_the_question(self):
         hub = WellbeingHub()
-        a = answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '三杯'), asked='ask:7', prefer='yue')
-        self.assertEqual(hub.heard[0], (7, '三杯', 'yue'))
+        a = answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '三杯'), asked='ask:7', prefer='yue', where='Bathroom')
+        self.assertEqual(hub.heard[0], (7, '三杯', 'yue', 'Bathroom'))
         self.assertEqual((a.reply, a.handled), ('多謝，記低咗。', True))
         self.assertEqual(hub.sent, [], 'not sent as a command')
 
@@ -389,9 +389,22 @@ class WellbeingTest(unittest.TestCase):
 
     def test_talk_straight_after_gets_no_reply(self):
         hub = WellbeingHub()
-        a = answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '今日好熱呀'), asked='ask:7', prefer='yue')
+        a = answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '今日好熱呀'), asked='ask:7', prefer='yue', where='Bathroom')
         self.assertFalse(a.handled)
         self.assertTrue(a.quiet, 'like a reminder: the room talking, not an answer')
+
+    def test_only_on_the_speaker_that_asked(self):
+        hub = WellbeingHub()
+        answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '三杯'), where='Kitchen')
+        answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '三杯'))
+        self.assertEqual(hub.heard, [], 'another room, or a speaker that didn’t say, can’t answer for them')
+
+    def test_a_check_in_comes_first(self):
+        hub = WellbeingHub()
+        hub.asking.append({'id': 9, 'lang': 'yue', 'kind': 'checkin'})
+        answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '冇事'), asked='ask:9', prefer='yue', where='Bathroom')
+        self.assertEqual(hub.heard, [])
+        self.assertEqual(hub.answers, [(9, 'yes', 'checkin')])
 
     def test_short_answer(self):
         for t in ['三杯', 'ba ly', 'eggs and chicken', 'an hour and a half', '雞蛋同豆腐']:
