@@ -5,7 +5,7 @@ import { answerFor, gramsText, type Question, type Today, type Wellbeing } from 
 
 /**
  * Today's question on the Body page (docs/WELLBEING_PLAN.md, part 2): one tap to answer, foods tapped then Done,
- * "Not today" to stop. After an answer it shows what HomeHub made of it, and "One more?" for the next (three a day
+ * "Skip today" to stop. After an answer it shows what HomeHub made of it, and "One more?" for the next (three a day
  * at most). Never a form: one question at a time.
  */
 @Component({
@@ -63,6 +63,14 @@ import { answerFor, gramsText, type Question, type Today, type Wellbeing } from 
         <h2>Today’s question</h2>
         <p class="said" aria-live="polite"><b>{{ a.answer }}.</b> {{ a.reply }}</p>
         @if (today().question) { <button type="button" class="more" (click)="more.set(true)">One more?</button> }
+        @if (today().skipped) { <button type="button" class="more" [disabled]="busy()" (click)="unskip()">Ask me after all</button> }
+      </section>
+    } @else if (today().skipped) {
+      <section class="card" aria-label="Today's question">
+        <h2>Today’s question</h2>
+        <p class="said">Skipped for today.</p>
+        <button type="button" class="more" [disabled]="busy()" (click)="unskip()">Ask me after all</button>
+        @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
       </section>
     }
   `,
@@ -100,6 +108,16 @@ export class BodyQuestionComponent {
   answer(q: Question, key: string) { return answerFor(q.kind, key); }
 
   skip(q: Question): void { this.send(q, { skipped: true }); }
+
+  /** Takes back "Skip today". */
+  unskip(): void {
+    this.busy.set(true);
+    this.error.set('');
+    this.http.delete<Wellbeing>(`/api/body/people/${this.person().id}/wellbeing/skip`).subscribe({
+      next: (w) => { this.busy.set(false); this.more.set(true); this.answered.emit(w); },
+      error: (e) => { this.busy.set(false); this.error.set(e.error?.error ?? 'That didn’t work. Try again.'); },
+    });
+  }
 
   send(q: Question, answer: Record<string, unknown>): void {
     this.busy.set(true);

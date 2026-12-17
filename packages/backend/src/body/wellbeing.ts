@@ -3,7 +3,7 @@ import { logger } from '../logger';
 import { say } from '../messages/say';
 import { sendPushToUsers } from '../push/push.service';
 import { emitBody } from '../socket';
-import { recordAnswer, ringFor, todayFor, pickQuestion, type DailyContext, type Ring, type Today, type Via } from './daily';
+import { recordAnswer, unskipToday, ringFor, todayFor, pickQuestion, type DailyContext, type Ring, type Today, type Via } from './daily';
 import { SPEAKER_KEY } from '../family/page-speakers';
 import { askOnSpeaker, speakerKey, speakerOptions, type SpeakerOption } from './speaker-ask';
 import { getVoiceSettings, type VoiceLanguage } from '../system/voice-bridge';
@@ -140,7 +140,7 @@ function dailyContext(personId: number, who: Who | null, today: string): DailyCo
   return { personId, age, goal: current.goal, targets, today };
 }
 
-/** Answers today's question (or "Not today"), and gives the well-being back with the next one. */
+/** Answers today's question (or "Skip today"), and gives the well-being back with the next one. */
 export function answerWellbeing(personId: number, questionId: unknown, answer: unknown, via: Via, who: Who, today = homeToday()): Wellbeing {
   const p = personRow(personId);
   if (!p || !canSeeGoal(p, who, profileRow(personId))) throw new BodyError('Person not found', 'NOT_FOUND');
@@ -149,6 +149,17 @@ export function answerWellbeing(personId: number, questionId: unknown, answer: u
   if (!ctx) throw new BodyError('Pick a goal first', 'CONFLICT');
   recordAnswer(ctx, questionId, answer, via);
   emitBody();
+  return wellbeingFor(personId, who, today);
+}
+
+/** "Ask me after all": takes back today's "Skip today", so today's question shows again. */
+export function unskipWellbeing(personId: number, who: Who, today = homeToday()): Wellbeing {
+  const p = personRow(personId);
+  if (!p || !canSeeGoal(p, who, profileRow(personId))) throw new BodyError('Person not found', 'NOT_FOUND');
+  if (!canEditGoal(p, who)) throw new BodyError('Only they can answer their own questions', 'FORBIDDEN');
+  const ctx = dailyContext(personId, who, today);
+  if (!ctx) throw new BodyError('Pick a goal first', 'CONFLICT');
+  if (unskipToday(ctx)) emitBody();
   return wellbeingFor(personId, who, today);
 }
 

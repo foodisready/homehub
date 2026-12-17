@@ -991,7 +991,7 @@ The targets are general guidance, not medical advice.
 
 With a goal, the top of your Body page asks one small question a day, picked from what your goal is about: "Protein at breakfast today?", "How many glasses of water yesterday?", "Any strength exercise yesterday?", "How did you sleep?". Answer with a tap. For foods, tap each one you had (eggs, yogurt, tofu, chả lụa…) and then **Done**: HomeHub adds up about how much protein that was and says whether it reaches your meal target. **Not really** is an answer too.
 
-- **One more?** After an answer, tap it for another question, up to three a day. **Not today** stops the questions until tomorrow.
+- **One more?** After an answer, tap it for another question, up to three a day. **Skip today** stops the questions until tomorrow. Tapped it by mistake? **Ask me after all** brings them back. Most questions are about yesterday already, such as "Protein with dinner last night?".
 - **The same question twice:** never two days running. Questions about alcohol and stress come at most once a week, and only for adults.
 - **A doctor's limit:** if a doctor limits your protein or fluids, HomeHub doesn't ask about them.
 - **This week:** the goal card shows a ring of the days you answered, Monday to Sunday, and each thing you were asked about with a dot for each answer (filled when it reached your target): **Protein at a meal 2 of 4**, **Moving 95 of 150 min**, **Strength 1 of 3 days**. A day without an answer stays grey. Nothing resets, and there are no streaks to break.

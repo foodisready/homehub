@@ -10,7 +10,7 @@ import { ADULT, type Goal, type Target, type TargetKey } from './targets';
  * One question a day, and the weekly ring (docs/WELLBEING_PLAN.md, part 2). Each person with a goal is asked one
  * small question a day, picked by rules: what their goal is about first, then whatever's been asked least this
  * week, never the same one two days running. It's answered with a tap (or, later, a word to the speaker), and
- * "One more?" offers another, up to three a day. "Not today" ends the day's questions.
+ * "One more?" offers another, up to three a day. "Skip today" ends the day's questions.
  *
  * The weekly ring counts, Monday to Sunday, how the answers went: "Protein at a meal 3 of 4", "112 of 150 min".
  * A day with no answer is just grey: nothing resets. A doctor's limit on protein or fluids means those aren't asked.
@@ -86,7 +86,7 @@ export interface AnsweredView { questionId: string; topic: Topic; text: string; 
 export interface Today {
   question: QuestionView | null;
   answered: AnsweredView[];
-  /** "Not today" was tapped. */
+  /** "Skip today" was tapped. */
   skipped: boolean;
 }
 
@@ -190,7 +190,7 @@ function spread(s: string): number {
 export function pickQuestion(ctx: DailyContext, rows = answersSince(ctx.personId, addDays(ctx.today, -6))): QuestionDef | null {
   const todays = rows.filter((r) => r.asked_day === ctx.today);
   if (todays.length >= MAX_A_DAY || todays.some(isSkip)) return null;
-  // "Not today" isn't an answer: the question it was on may come again tomorrow.
+  // "Skip today" isn't an answer: the question it was on may come again tomorrow.
   rows = rows.filter((r) => !isSkip(r));
   const topics = topicsFor(ctx);
   const yesterday = addDays(ctx.today, -1);
@@ -378,7 +378,7 @@ export type Via = 'app' | 'push' | 'speaker';
 
 /**
  * Saves an answer to one of today's questions (answering it again changes it). A question is answerable when it's
- * the one offered or one already answered today; "Not today" ({ skipped: true }) works on the offered one.
+ * the one offered or one already answered today; "Skip today" ({ skipped: true }) works on the offered one.
  */
 export function recordAnswer(ctx: DailyContext, questionId: unknown, input: unknown, via: Via, now = new Date(), askedOnSpeaker = false): void {
   const q = typeof questionId === 'string' ? byId.get(questionId) : undefined;
@@ -392,6 +392,14 @@ export function recordAnswer(ctx: DailyContext, questionId: unknown, input: unkn
   getDb().prepare(`INSERT INTO wellbeing_answers (person_id, asked_day, day, topic, question_id, answer, via, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(person_id, asked_day, question_id) DO UPDATE SET answer = excluded.answer, via = excluded.via, at = excluded.at`)
     .run(ctx.personId, ctx.today, day, q.topic, q.id, JSON.stringify(answer), via, now.toISOString());
+}
+
+/** "Ask me after all": today's "Skip today" is taken back, so the questions come again. False if there wasn't one. */
+export function unskipToday(ctx: DailyContext): boolean {
+  const rows = answersSince(ctx.personId, ctx.today).filter((r) => r.asked_day === ctx.today && isSkip(r));
+  const del = getDb().prepare('DELETE FROM wellbeing_answers WHERE person_id = ? AND asked_day = ? AND question_id = ?');
+  for (const r of rows) del.run(ctx.personId, ctx.today, r.question_id);
+  return rows.length > 0;
 }
 
 export const questionById = (id: string) => byId.get(id);

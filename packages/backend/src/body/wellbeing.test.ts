@@ -256,7 +256,7 @@ describe('well-being goals', () => {
     assert.equal((await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: again.questionId, answer: { bogus: 1 } })).status, 400);
   });
 
-  it('stops for the day at “Not today”, and never asks protein or water a doctor limits', async () => {
+  it('stops for the day at “Skip today” (until “Ask me after all”), and never asks protein or water a doctor limits', async () => {
     let w = await j(await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'veg', limits: { protein: true, fluids: true } }));
     const seen = new Set<string>();
     for (let day = 0; day < 6; day++) {
@@ -268,6 +268,10 @@ describe('well-being goals', () => {
     const q = w.today.question;
     w = await j(await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/answers`, { questionId: q.id, answer: { skipped: true } }));
     assert.deepEqual([w.today.question, w.today.skipped, w.today.answered.length], [null, true, 0]);
+    // "Ask me after all" brings it back; only they can.
+    assert.equal((await call('mum', 'DELETE', `/api/body/people/${dadPerson}/wellbeing/skip`)).status, 404);
+    w = await j(await call('dad', 'DELETE', `/api/body/people/${dadPerson}/wellbeing/skip`));
+    assert.deepEqual([w.today.question?.id, w.today.skipped], [q.id, false]);
   });
 
   it('keeps answers the person’s own: not for an admin through a shared goal, and gone when the profile changes hands', async () => {
