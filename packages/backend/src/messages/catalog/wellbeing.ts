@@ -155,6 +155,9 @@ export const wellbeing = {
   'wellbeing.food.oats': { en: 'Oats or oatmeal', yue: '燕麥', zh: '燕麦', vi: 'Yến mạch' },
   'wellbeing.food.berries': { en: 'Berries', yue: '莓', zh: '莓果', vi: 'Quả mọng' },
   'wellbeing.food.grains': { en: 'Whole grains', yue: '全穀物', zh: '全谷物', vi: 'Ngũ cốc nguyên hạt' },
+  // A food's portion when it wasn't one serving (body/daily.ts answerText): "Pork or beef (a little)".
+  'wellbeing.size.small': { en: 'a little', yue: '少少', zh: '少量', vi: 'ít' },
+  'wellbeing.size.large': { en: 'a lot', yue: '大份', zh: '大份', vi: 'nhiều' },
   // One serving of each food, on its button (body/daily.ts choicesFor): what its grams of protein are for.
   'wellbeing.serving.egg': { en: '2 eggs', yue: '兩隻', zh: '两个', vi: '2 quả' },
   'wellbeing.serving.yogurt': { en: '¾ cup', yue: '¾杯', zh: '¾杯', vi: '¾ cốc' },

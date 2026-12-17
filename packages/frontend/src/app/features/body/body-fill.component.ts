@@ -2,7 +2,8 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, sign
 import { HttpClient } from '@angular/common/http';
 import { CloseXComponent } from '../../shared/close-x.component';
 import type { Person } from './body-logic';
-import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, gramsText, withHours, type FillDay, type FillItem, type Wellbeing } from './wellbeing-logic';
+import { FoodSizesComponent } from './body-food-sizes.component';
+import { SLEEP_HOURS, answerFor, choiceOf, foodsAnswer, fillDayName, gramsText, withHours, type FillDay, type FillItem, type Size, type Wellbeing } from './wellbeing-logic';
 
 /**
  * Filling in a day by hand (docs/WELLBEING_PLAN.md, part 2): today, yesterday or the day before, with the same small
@@ -12,7 +13,7 @@ import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, gramsText, withHours, ty
 @Component({
   selector: 'app-body-fill',
   standalone: true,
-  imports: [CloseXComponent],
+  imports: [CloseXComponent, FoodSizesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .popup-card { max-width: 480px; }
@@ -70,8 +71,9 @@ import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, gramsText, withHours, ty
                           <button type="button" [attr.aria-pressed]="picked().has(c.key)" (click)="pick(c.key)">{{ c.label }}@if (c.serving) {<small class="serving">{{ c.serving }}</small>}</button>
                         }
                       </div>
+                      @if (it.topic === 'protein') { <app-food-sizes [choices]="it.choices" [picked]="picked()" [chosen]="sizes()" (changed)="sizes.set($event)" /> }
                       <div class="foot">
-                        <button type="button" class="done" [disabled]="!picked().size || busy()" (click)="save(it, { foods: [...picked()] })">Done</button>
+                        <button type="button" class="done" [disabled]="!picked().size || busy()" (click)="save(it, foods())">Done</button>
                         <button type="button" class="plain" [disabled]="busy()" (click)="save(it, { none: true })">Not really</button>
                         @if (it.topic === 'protein') { <span class="sum">{{ grams(it) }}</span> }
                       </div>
@@ -117,6 +119,7 @@ export class BodyFillComponent implements OnInit {
   readonly data = signal<FillDay | null>(null);
   readonly openId = signal<string | null>(null);
   readonly picked = signal<ReadonlySet<string>>(new Set());
+  readonly sizes = signal<Partial<Record<string, Size>>>({});
   readonly busy = signal(false);
   readonly error = signal('');
 
@@ -138,6 +141,7 @@ export class BodyFillComponent implements OnInit {
     this.openId.set(open);
     const foods = it.answer?.['foods'];
     this.picked.set(new Set(open && Array.isArray(foods) ? foods as string[] : []));
+    this.sizes.set(open ? (it.answer?.['sizes'] as Partial<Record<string, Size>> | undefined) ?? {} : {});
   }
 
   pick(key: string): void {
@@ -146,7 +150,8 @@ export class BodyFillComponent implements OnInit {
     this.picked.set(next);
   }
 
-  grams(it: FillItem): string { return gramsText(it.choices, this.picked()); }
+  grams(it: FillItem): string { return gramsText(it.choices, this.picked(), this.sizes()); }
+  foods() { return foodsAnswer(this.picked(), this.sizes()); }
   chosen(it: FillItem): string | null { return choiceOf(it.answer); }
   /** A tap's answer; a sleep answer keeps the hours already given. */
   answer(it: FillItem, key: string) {

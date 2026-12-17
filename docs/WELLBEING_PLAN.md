@@ -175,7 +175,7 @@ CREATE TABLE wellbeing_answers (         -- as built (release 2a)
   day         TEXT NOT NULL,           -- the day the answer is about (the day before for "yesterday?")
   topic       TEXT NOT NULL,           -- protein | water | movement | strength | balance | veg | sleep | sugary | fibre | alcohol | stress | energy
   question_id TEXT NOT NULL,           -- body/daily.ts QUESTIONS; words are wellbeing.q.<id>
-  answer      TEXT NOT NULL,           -- JSON: { foods: ['egg'] } | { none } | { n: 3 } | { minutes: 30 } | { yes } | { sleep, hours? } | { skipped: true }
+  answer      TEXT NOT NULL,           -- JSON: { foods: ['egg'], sizes?: { egg: 'small' | 'large' } } | { none } | { n: 3 } | { minutes: 30 } | { yes } | { sleep, hours? } | { skipped: true }
   via         TEXT NOT NULL,           -- app | push | speaker | fill (filled in by hand)
   at          TEXT NOT NULL,
   UNIQUE (person_id, asked_day, question_id)

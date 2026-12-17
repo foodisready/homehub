@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import type { Person } from './body-logic';
-import { SLEEP_HOURS, answerFor, gramsText, withHours, type Answered, type Question, type Today, type Wellbeing } from './wellbeing-logic';
+import { FoodSizesComponent } from './body-food-sizes.component';
+import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, withHours, type Answered, type Question, type Size, type Today, type Wellbeing } from './wellbeing-logic';
 
 /**
  * Today's question on the Body page (docs/WELLBEING_PLAN.md, part 2): one tap to answer, foods tapped then Done,
@@ -11,6 +12,7 @@ import { SLEEP_HOURS, answerFor, gramsText, withHours, type Answered, type Quest
 @Component({
   selector: 'app-body-question',
   standalone: true,
+  imports: [FoodSizesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .card { padding: 1rem 1.15rem; margin-bottom: 0.9rem; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); }
@@ -50,8 +52,9 @@ import { SLEEP_HOURS, answerFor, gramsText, withHours, type Answered, type Quest
               <button type="button" [attr.aria-pressed]="picked().has(c.key)" (click)="toggle(c.key)">{{ c.label }}@if (c.serving) {<small class="serving">{{ c.serving }}</small>}</button>
             }
           </div>
+          @if (q.topic === 'protein') { <app-food-sizes [choices]="q.choices" [picked]="picked()" [chosen]="sizes()" (changed)="sizes.set($event)" /> }
           <div class="foot">
-            <button type="button" class="done" [disabled]="!picked().size || busy()" (click)="send(q, { foods: [...picked()] })">Done</button>
+            <button type="button" class="done" [disabled]="!picked().size || busy()" (click)="send(q, foods())">Done</button>
             <button type="button" class="skip" [disabled]="busy()" (click)="send(q, { none: true })">Not really</button>
             <span class="sum" aria-live="polite">{{ grams() }}</span>
           </div>
@@ -98,6 +101,7 @@ export class BodyQuestionComponent {
   readonly answered = output<Wellbeing>();
 
   readonly picked = signal<ReadonlySet<string>>(new Set());
+  readonly sizes = signal<Partial<Record<string, Size>>>({});
   readonly busy = signal(false);
   readonly error = signal('');
   /** "One more?" was tapped: the next question shows instead of the last answer. */
@@ -111,7 +115,7 @@ export class BodyQuestionComponent {
   readonly last = computed(() => this.today().answered.at(-1) ?? null);
   readonly grams = computed(() => {
     const q = this.q();
-    return q?.topic === 'protein' ? gramsText(q.choices, this.picked()) : '';
+    return q?.topic === 'protein' ? gramsText(q.choices, this.picked(), this.sizes()) : '';
   });
 
   toggle(key: string): void {
@@ -121,6 +125,7 @@ export class BodyQuestionComponent {
   }
 
   answer(q: Question, key: string) { return answerFor(q.kind, key); }
+  foods() { return foodsAnswer(this.picked(), this.sizes()); }
 
   skip(q: Question): void { this.send(q, { skipped: true }); }
 
@@ -148,7 +153,7 @@ export class BodyQuestionComponent {
     this.error.set('');
     const via = new URLSearchParams(location.search).has('ask') ? 'push' : 'app';
     this.http.post<Wellbeing>(`/api/body/people/${this.person().id}/wellbeing/answers`, { questionId, answer, via }).subscribe({
-      next: (w) => { this.busy.set(false); if (fresh) { this.picked.set(new Set()); this.more.set(false); } this.answered.emit(w); },
+      next: (w) => { this.busy.set(false); if (fresh) { this.picked.set(new Set()); this.sizes.set({}); this.more.set(false); } this.answered.emit(w); },
       error: (e) => { this.busy.set(false); this.error.set(e.error?.error ?? 'That didn’t save. Try again.'); },
     });
   }

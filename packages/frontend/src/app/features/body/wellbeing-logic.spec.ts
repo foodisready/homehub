@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
+import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
 
 const t = (over: Partial<Target>): Target => ({
   key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35],
@@ -91,5 +91,19 @@ describe('sleep hours', () => {
     assert.deepEqual(withHours({ sleep: 'ok', hours: 7 }, 6), { sleep: 'ok', hours: 6 });
     assert.deepEqual(withHours({ sleep: 'ok', hours: 7 }, 7), { sleep: 'ok' });
     assert.deepEqual(SLEEP_HOURS.map((o) => o.label), ['≤4', '5', '6', '7', '8', '9', '10+']);
+  });
+});
+
+describe('food sizes', () => {
+  const choices = [{ key: 'meat', label: 'Pork or beef', grams: 22 }, { key: 'egg', label: 'Eggs', grams: 12 }];
+  it('counts a little as half and a lot as one and a half, as the backend does', () => {
+    assert.equal(gramsText(choices, new Set(['meat'])), 'about 20 g');
+    assert.equal(gramsText(choices, new Set(['meat']), { meat: 'small' }), 'about 10 g');
+    assert.equal(gramsText(choices, new Set(['meat', 'egg']), { meat: 'large' }), 'about 45 g');
+  });
+  it('sends sizes only for foods still picked', () => {
+    assert.deepEqual(foodsAnswer(new Set(['meat']), {}), { foods: ['meat'] });
+    assert.deepEqual(foodsAnswer(new Set(['meat']), { meat: 'small', egg: 'large' }), { foods: ['meat'], sizes: { meat: 'small' } });
+    assert.deepEqual(foodsAnswer(new Set(['meat']), { egg: 'large' }), { foods: ['meat'] });
   });
 });

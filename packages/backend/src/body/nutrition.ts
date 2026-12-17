@@ -20,8 +20,12 @@ export const PROTEIN_G: Record<typeof PROTEIN_FOODS[number], number> = {
   egg: 12, yogurt: 15, tofu: 10, milk: 8, fish: 20, chicken: 25, meat: 22, beans: 7, cheese: 7, nuts: 7, shake: 20, cha_lua: 8, oats: 5,
 };
 
-/** About how much protein these foods add up to, rounded to 5 g. */
-export function proteinGrams(foods: readonly string[]): number {
-  const g = foods.reduce((sum, f) => sum + (PROTEIN_G[f as keyof typeof PROTEIN_G] ?? 0), 0);
+/** A food's portion when it isn't the usual serving: a little (½) or a lot (1½). */
+export type Size = 'small' | 'large';
+export const SIZE_TIMES: Record<Size, number> = { small: 0.5, large: 1.5 };
+
+/** About how much protein these foods add up to, rounded to 5 g; `sizes` for any that weren't one serving. */
+export function proteinGrams(foods: readonly string[], sizes: Partial<Record<string, Size>> = {}): number {
+  const g = foods.reduce((sum, f) => sum + (PROTEIN_G[f as keyof typeof PROTEIN_G] ?? 0) * (SIZE_TIMES[sizes[f] as Size] ?? 1), 0);
   return Math.round(g / 5) * 5;
 }

@@ -305,6 +305,12 @@ describe('well-being goals', () => {
     const dinner = r.day.items.find((i: { id: string }) => i.id === 'protein_dinner');
     assert.deepEqual([dinner.answer, dinner.answerText], [{ foods: ['fish', 'tofu'] }, 'Fish or seafood, Tofu']);
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM wellbeing_answers WHERE question_id = 'protein_dinner'").get() as { n: number }).n, 1);
+    // A portion when it wasn't one serving: congee with a little pork.
+    const bad = (answer: object) => call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/protein_lunch`, { answer });
+    assert.equal((await bad({ foods: ['meat'], sizes: { meat: 'huge' } })).status, 400);
+    assert.equal((await bad({ foods: ['meat'], sizes: { egg: 'small' } })).status, 400);
+    const lunch = (await j(await bad({ foods: ['meat', 'egg'], sizes: { meat: 'small' } }))).day.items.find((i: { id: string }) => i.id === 'protein_lunch');
+    assert.deepEqual([lunch.answer, lunch.answerText], [{ foods: ['meat', 'egg'], sizes: { meat: 'small' } }, 'Pork or beef (a little), Eggs']);
     // Sleep, with hours if known (to the half hour), and a line on what one counts as.
     assert.ok(ids.includes('sleep'), ids.join());
     assert.match(day.items.find((i: { id: string }) => i.id === 'sleep').hint, /^Well: you woke up rested/);
@@ -338,6 +344,13 @@ describe('well-being goals', () => {
     // Cleared.
     r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/strength`, { answer: null }));
     assert.equal(r.day.items.find((i: { id: string }) => i.id === 'strength').answer, null);
+  });
+
+  it('counts a little as half a serving and a lot as one and a half', async () => {
+    const { proteinGrams } = await import('./nutrition');
+    assert.equal(proteinGrams(['meat']), 20);
+    assert.equal(proteinGrams(['meat'], { meat: 'small' }), 10);
+    assert.equal(proteinGrams(['fish', 'egg'], { fish: 'large' }), 40);
   });
 
   it('says how sleep hours compare with what’s suggested for the age, when given', async () => {

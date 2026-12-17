@@ -94,9 +94,20 @@ export function withHours(answer: Record<string, unknown>, h: number): Record<st
   return hours === h ? rest : { ...rest, hours: h };
 }
 
+/** A food's portion when it wasn't one serving, as the backend counts it (body/nutrition.ts SIZE_TIMES). */
+export type Size = 'small' | 'large';
+const SIZE_TIMES: Record<Size, number> = { small: 0.5, large: 1.5 };
+export const SIZES: { key: Size | 'normal'; label: string }[] = [{ key: 'small', label: 'A little' }, { key: 'normal', label: 'Normal' }, { key: 'large', label: 'A lot' }];
+
+/** The answer for the foods picked: { foods }, with `sizes` for those that weren't one serving. */
+export function foodsAnswer(picked: ReadonlySet<string>, sizes: Partial<Record<string, Size>>): Record<string, unknown> {
+  const kept = Object.fromEntries(Object.entries(sizes).filter(([f]) => picked.has(f)));
+  return Object.keys(kept).length ? { foods: [...picked], sizes: kept } : { foods: [...picked] };
+}
+
 /** "About 35 g" for the foods picked so far, rounded to 5 as the backend does. */
-export function gramsText(choices: Choice[], picked: ReadonlySet<string>): string {
-  const g = choices.filter((c) => picked.has(c.key)).reduce((s, c) => s + (c.grams ?? 0), 0);
+export function gramsText(choices: Choice[], picked: ReadonlySet<string>, sizes: Partial<Record<string, Size>> = {}): string {
+  const g = choices.filter((c) => picked.has(c.key)).reduce((s, c) => s + (c.grams ?? 0) * (SIZE_TIMES[sizes[c.key] as Size] ?? 1), 0);
   return g ? `about ${Math.round(g / 5) * 5} g` : '';
 }
 

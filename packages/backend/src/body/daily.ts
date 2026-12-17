@@ -3,7 +3,7 @@ import type { Lang } from '../language/lang';
 import type { MessageId } from '../messages/catalog';
 import { say } from '../messages/say';
 import { BodyError } from './body';
-import { FIBRE_FOODS, PROTEIN_FOODS, PROTEIN_G, proteinGrams, type FoodKey } from './nutrition';
+import { FIBRE_FOODS, PROTEIN_FOODS, PROTEIN_G, SIZE_TIMES, proteinGrams, type FoodKey, type Size } from './nutrition';
 import { ADULT, type Goal, type Target, type TargetKey } from './targets';
 
 /**
@@ -67,7 +67,7 @@ export const MAX_A_DAY = 3;
 const MAX_MINUTES = 600;
 
 export type Answer =
-  | { foods: string[] } | { none: true } | { n: number } | { minutes: number } | { yes: boolean }
+  | { foods: string[]; sizes?: Partial<Record<string, Size>> } | { none: true } | { n: number } | { minutes: number } | { yes: boolean }
   | { sleep: 'well' | 'ok' | 'badly'; hours?: number } | { skipped: true };
 
 /** Hours of sleep in an answer, at most (to the half hour). */
@@ -152,7 +152,7 @@ export function metOf(q: QuestionDef, a: Answer, targets: Target[]): boolean | n
     case 'protein': {
       if ('none' in a) return false;
       const per = t('protein')?.perMeal;
-      return per && 'foods' in a ? proteinGrams(a.foods) >= per[0] : null;
+      return per && 'foods' in a ? proteinGrams(a.foods, a.sizes) >= per[0] : null;
     }
     case 'fibre': return 'foods' in a && a.foods.length > 0;
     case 'water': case 'veg': {
@@ -262,7 +262,9 @@ export function questionView(q: QuestionDef, personId: number, today: string, la
 export function answerText(q: QuestionDef, a: Answer, lang: Lang = 'en'): string {
   if ('skipped' in a) return '';
   if ('none' in a) return say('wellbeing.a.not_really', lang);
-  if ('foods' in a) return a.foods.map((f) => label(`wellbeing.food.${f}`, lang)).join(', ');
+  if ('foods' in a) {
+    return a.foods.map((f) => label(`wellbeing.food.${f}`, lang) + (a.sizes?.[f] ? ` (${say(`wellbeing.size.${a.sizes[f]}` as MessageId, lang)})` : '')).join(', ');
+  }
   if ('minutes' in a) return `${a.minutes} min`;
   if ('yes' in a) return say(a.yes ? 'wellbeing.a.yes' : 'wellbeing.a.no', lang);
   if ('sleep' in a) return say(`wellbeing.a.${a.sleep}`, lang) + (a.hours != null ? ` · ${a.hours} h` : '');
@@ -282,7 +284,7 @@ export function replyFor(q: QuestionDef, a: Answer, ctx: DailyContext, ring: Rin
   const row = ring?.rows.find((r) => r.topic === q.topic);
   const parts: string[] = [];
   if (q.topic === 'protein' && 'foods' in a) {
-    parts.push(say('wellbeing.r.protein', lang, { g: proteinGrams(a.foods) }));
+    parts.push(say('wellbeing.r.protein', lang, { g: proteinGrams(a.foods, a.sizes) }));
     const per = target(ctx, 'protein')?.perMeal;
     if (met) parts.push(say('wellbeing.r.on_target', lang));
     else if (per) parts.push(say('wellbeing.r.meal_aim', lang, { lo: per[0], hi: per[1] }));
@@ -382,7 +384,15 @@ export function readAnswer(q: QuestionDef, input: unknown): Answer {
       if (!Array.isArray(foods) || !foods.length || foods.length > 8 || !foods.every((f) => (q.foods as readonly string[]).includes(f as string))) {
         throw new BodyError('foods must be one or more of the foods offered');
       }
-      return { foods: [...new Set(foods as string[])] };
+      const list = [...new Set(foods as string[])];
+      // A portion for any protein food that wasn't one serving: { meat: 'small' }. Normal isn't sent.
+      const sizes = a.sizes;
+      if (sizes == null) return { foods: list };
+      if (q.topic !== 'protein' || typeof sizes !== 'object' || Array.isArray(sizes)
+        || !Object.entries(sizes).every(([f, s]) => list.includes(f) && Object.hasOwn(SIZE_TIMES, s as string))) {
+        throw new BodyError('sizes must be small or large, for foods in the answer');
+      }
+      return Object.keys(sizes).length ? { foods: list, sizes: sizes as Record<string, Size> } : { foods: list };
     }
     case 'count': if (int(a.n, 0, q.max ?? 12)) return { n: a.n as number }; break;
     case 'minutes': if (int(a.minutes, 0, MAX_MINUTES)) return { minutes: a.minutes as number }; break;
