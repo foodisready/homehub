@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, sign
 import { HttpClient } from '@angular/common/http';
 import { CloseXComponent } from '../../shared/close-x.component';
 import type { Person } from './body-logic';
-import { answerFor, choiceOf, fillDayName, gramsText, type FillDay, type FillItem, type Wellbeing } from './wellbeing-logic';
+import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, gramsText, withHours, type FillDay, type FillItem, type Wellbeing } from './wellbeing-logic';
 
 /**
  * Filling in a day by hand (docs/WELLBEING_PLAN.md, part 2): today, yesterday or the day before, with the same small
@@ -28,9 +28,12 @@ import { answerFor, choiceOf, fillDayName, gramsText, type FillDay, type FillIte
     .row .set { color: var(--accent); font-weight: 650; }
     .open { padding: 0.1rem 0 0.8rem; }
     .hint { margin: 0 0 0.55rem; font-size: 0.82rem; color: var(--text-muted); line-height: 1.4; }
+    .hours-q { margin: 0.7rem 0 0.4rem; }
     .opts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .opts button { min-height: 44px; min-width: 44px; padding: 0.3rem 0.8rem; border-radius: 999px; border: 1px solid var(--border);
       background: var(--bg); color: var(--text); font-weight: 650; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+    .opts .serving { display: block; font-size: 0.72rem; font-weight: 500; opacity: 0.75; margin: 0.05rem 0 0; }
+    .opts:has(.serving) button { border-radius: 14px; text-align: left; padding-top: 0.4rem; padding-bottom: 0.4rem; }
     .opts button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
     .foot { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.6rem; flex-wrap: wrap; }
     .done { min-height: 40px; padding: 0 1.1rem; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; }
@@ -64,7 +67,7 @@ import { answerFor, choiceOf, fillDayName, gramsText, type FillDay, type FillIte
                     @if (it.kind === 'foods') {
                       <div class="opts" role="group" [attr.aria-label]="it.text">
                         @for (c of it.choices; track c.key) {
-                          <button type="button" [attr.aria-pressed]="picked().has(c.key)" (click)="pick(c.key)">{{ c.label }}</button>
+                          <button type="button" [attr.aria-pressed]="picked().has(c.key)" (click)="pick(c.key)">{{ c.label }}@if (c.serving) {<small class="serving">{{ c.serving }}</small>}</button>
                         }
                       </div>
                       <div class="foot">
@@ -78,6 +81,14 @@ import { answerFor, choiceOf, fillDayName, gramsText, type FillDay, type FillIte
                           <button type="button" [disabled]="busy()" [attr.aria-pressed]="chosen(it) === c.key" (click)="save(it, answer(it, c.key))">{{ c.label }}</button>
                         }
                       </div>
+                      @if (it.kind === 'sleep' && it.answer) {
+                        <p class="hint hours-q">About how many hours? If you know.</p>
+                        <div class="opts" role="group" aria-label="Hours of sleep">
+                          @for (o of hours; track o.h) {
+                            <button type="button" [disabled]="busy()" [attr.aria-pressed]="it.answer['hours'] === o.h" (click)="save(it, withHours(it.answer, o.h))">{{ o.label }}</button>
+                          }
+                        </div>
+                      }
                     }
                     @if (it.answer) { <div class="foot"><button type="button" class="plain" [disabled]="busy()" (click)="save(it, null)">Clear</button></div> }
                   </div>
@@ -137,7 +148,13 @@ export class BodyFillComponent implements OnInit {
 
   grams(it: FillItem): string { return gramsText(it.choices, this.picked()); }
   chosen(it: FillItem): string | null { return choiceOf(it.answer); }
-  answer(it: FillItem, key: string) { return answerFor(it.kind, key); }
+  /** A tap's answer; a sleep answer keeps the hours already given. */
+  answer(it: FillItem, key: string) {
+    const a = answerFor(it.kind, key);
+    return it.kind === 'sleep' && typeof it.answer?.['hours'] === 'number' ? { ...a, hours: it.answer['hours'] } : a;
+  }
+  readonly hours = SLEEP_HOURS;
+  readonly withHours = withHours;
 
   save(it: FillItem, answer: Record<string, unknown> | null): void {
     const d = this.data();
@@ -145,7 +162,7 @@ export class BodyFillComponent implements OnInit {
     this.busy.set(true);
     this.error.set('');
     this.http.put<{ day: FillDay; wellbeing: Wellbeing }>(`/api/body/people/${this.person().id}/wellbeing/days/${d.day}/${it.id}`, { answer }).subscribe({
-      next: (r) => { this.busy.set(false); this.data.set(r.day); this.openId.set(null); this.changed.emit(r.wellbeing); },
+      next: (r) => { this.busy.set(false); this.data.set(r.day); this.openId.set(it.kind === 'sleep' && answer ? it.id : null); this.changed.emit(r.wellbeing); },
       error: (e) => { this.busy.set(false); this.error.set(e.error?.error ?? 'That didn’t save. Try again.'); },
     });
   }

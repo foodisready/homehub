@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import type { Person } from './body-logic';
-import { answerFor, gramsText, type Question, type Today, type Wellbeing } from './wellbeing-logic';
+import { SLEEP_HOURS, answerFor, gramsText, withHours, type Answered, type Question, type Today, type Wellbeing } from './wellbeing-logic';
 
 /**
  * Today's question on the Body page (docs/WELLBEING_PLAN.md, part 2): one tap to answer, foods tapped then Done,
@@ -23,6 +23,8 @@ import { answerFor, gramsText, type Question, type Today, type Wellbeing } from 
     .opts { display: flex; flex-wrap: wrap; gap: 0.45rem; }
     .opts button { min-height: 48px; min-width: 48px; padding: 0.35rem 0.85rem; border-radius: 999px; border: 1px solid var(--border);
       background: var(--bg); color: var(--text); font-weight: 650; font-size: 0.92rem; }
+    .opts .serving { display: block; font-size: 0.72rem; font-weight: 500; opacity: 0.75; margin: 0.05rem 0 0; }
+    .opts:has(.serving) button { border-radius: 14px; text-align: left; padding-top: 0.4rem; padding-bottom: 0.4rem; }
     .opts button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
     .opts small { font-weight: 500; opacity: 0.75; margin-left: 0.25rem; }
     .num button { min-width: 48px; padding: 0 0.5rem; font-variant-numeric: tabular-nums; }
@@ -33,6 +35,7 @@ import { answerFor, gramsText, type Question, type Today, type Wellbeing } from 
     .said { margin: 0.35rem 0 0; font-size: 0.98rem; line-height: 1.45; }
     .said b { font-weight: 700; }
     .more { margin-top: 0.7rem; min-height: 40px; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--accent); font-weight: 650; }
+    .hours-q { margin: 0.75rem 0 0.4rem; font-size: 0.86rem; color: var(--text-muted); }
     .err { color: var(--red); font-size: 0.85rem; margin: 0.5rem 0 0; }
   `],
   template: `
@@ -44,7 +47,7 @@ import { answerFor, gramsText, type Question, type Today, type Wellbeing } from 
         @if (q.kind === 'foods') {
           <div class="opts" role="group" [attr.aria-label]="q.text">
             @for (c of q.choices; track c.key) {
-              <button type="button" [attr.aria-pressed]="picked().has(c.key)" (click)="toggle(c.key)">{{ c.label }}</button>
+              <button type="button" [attr.aria-pressed]="picked().has(c.key)" (click)="toggle(c.key)">{{ c.label }}@if (c.serving) {<small class="serving">{{ c.serving }}</small>}</button>
             }
           </div>
           <div class="foot">
@@ -65,6 +68,15 @@ import { answerFor, gramsText, type Question, type Today, type Wellbeing } from 
       <section class="card" aria-label="Today's question">
         <h2>Today’s question</h2>
         <p class="said" aria-live="polite"><b>{{ a.answer }}.</b> {{ a.reply }}</p>
+        @if (a.topic === 'sleep') {
+          <p class="hours-q">About how many hours? If you know.</p>
+          <div class="opts num" role="group" aria-label="Hours of sleep">
+            @for (o of hours; track o.h) {
+              <button type="button" [disabled]="busy()" [attr.aria-pressed]="a.value['hours'] === o.h" (click)="addHours(a, o.h)">{{ o.label }}</button>
+            }
+          </div>
+          @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+        }
         @if (today().question) { <button type="button" class="more" (click)="more.set(true)">One more?</button> }
         @if (today().skipped) { <button type="button" class="more" [disabled]="busy()" (click)="unskip()">Ask me after all</button> }
       </section>
@@ -112,6 +124,13 @@ export class BodyQuestionComponent {
 
   skip(q: Question): void { this.send(q, { skipped: true }); }
 
+  readonly hours = SLEEP_HOURS;
+
+  /** Hours added to a sleep answer just given (answering again changes it); the same again takes them off. */
+  addHours(a: Answered, h: number): void {
+    this.post(a.questionId, withHours(a.value, h), false);
+  }
+
   /** Takes back "Skip today". */
   unskip(): void {
     this.busy.set(true);
@@ -122,12 +141,14 @@ export class BodyQuestionComponent {
     });
   }
 
-  send(q: Question, answer: Record<string, unknown>): void {
+  send(q: Question, answer: Record<string, unknown>): void { this.post(q.id, answer, true); }
+
+  private post(questionId: string, answer: Record<string, unknown>, fresh: boolean): void {
     this.busy.set(true);
     this.error.set('');
     const via = new URLSearchParams(location.search).has('ask') ? 'push' : 'app';
-    this.http.post<Wellbeing>(`/api/body/people/${this.person().id}/wellbeing/answers`, { questionId: q.id, answer, via }).subscribe({
-      next: (w) => { this.busy.set(false); this.picked.set(new Set()); this.more.set(false); this.answered.emit(w); },
+    this.http.post<Wellbeing>(`/api/body/people/${this.person().id}/wellbeing/answers`, { questionId, answer, via }).subscribe({
+      next: (w) => { this.busy.set(false); if (fresh) { this.picked.set(new Set()); this.more.set(false); } this.answered.emit(w); },
       error: (e) => { this.busy.set(false); this.error.set(e.error?.error ?? 'That didn’t save. Try again.'); },
     });
   }

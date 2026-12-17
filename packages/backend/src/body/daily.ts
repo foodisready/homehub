@@ -68,11 +68,15 @@ const MAX_MINUTES = 600;
 
 export type Answer =
   | { foods: string[] } | { none: true } | { n: number } | { minutes: number } | { yes: boolean }
-  | { sleep: 'well' | 'ok' | 'badly' } | { skipped: true };
+  | { sleep: 'well' | 'ok' | 'badly'; hours?: number } | { skipped: true };
+
+/** Hours of sleep in an answer, at most (to the half hour). */
+const MAX_SLEEP_HOURS = 14;
 
 interface AnswerRow { id: number; person_id: number; asked_day: string; day: string; topic: Topic; question_id: string; answer: string; via: string; at: string }
 
-export interface Choice { key: string; label: string; grams?: number }
+/** `serving`: one serving of a food, as its grams count it ("palm-sized piece"). */
+export interface Choice { key: string; label: string; serving?: string; grams?: number }
 export interface QuestionView {
   id: string;
   topic: Topic;
@@ -84,7 +88,8 @@ export interface QuestionView {
   /** What one counts as: "A glass is 8 oz (250 ml)…". */
   hint?: string;
 }
-export interface AnsweredView { questionId: string; topic: Topic; text: string; answer: string; reply: string }
+/** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), so the app can add to it (hours to a sleep answer). */
+export interface AnsweredView { questionId: string; topic: Topic; text: string; answer: string; value: Answer; reply: string }
 export interface Today {
   question: QuestionView | null;
   answered: AnsweredView[];
@@ -228,7 +233,8 @@ function usualFirst(personId: number, foods: readonly FoodKey[], today: string):
 export function choicesFor(q: QuestionDef, personId: number, today: string, lang: Lang): Choice[] {
   switch (q.kind) {
     case 'foods': return usualFirst(personId, q.foods ?? [], today).map((f) => ({
-      key: f, label: label(`wellbeing.food.${f}`, lang), ...(q.topic === 'protein' ? { grams: PROTEIN_G[f as keyof typeof PROTEIN_G] } : {}),
+      key: f, label: label(`wellbeing.food.${f}`, lang), serving: say(`wellbeing.serving.${f}` as MessageId, lang),
+      ...(q.topic === 'protein' ? { grams: PROTEIN_G[f as keyof typeof PROTEIN_G] } : {}),
     }));
     case 'yesno': return [{ key: 'yes', label: say('wellbeing.a.yes', lang) }, { key: 'no', label: say('wellbeing.a.no', lang) }];
     case 'sleep': return (['well', 'ok', 'badly'] as const).map((k) => ({ key: k, label: say(`wellbeing.a.${k}`, lang) }));
@@ -242,7 +248,7 @@ export function choicesFor(q: QuestionDef, personId: number, today: string, lang
 }
 
 /** Topics whose answer needs saying what one counts as (a serving, a glass, a drink). */
-const HINTED: readonly Topic[] = ['protein', 'water', 'veg', 'movement', 'strength', 'balance', 'sugary', 'alcohol'];
+const HINTED: readonly Topic[] = ['protein', 'water', 'veg', 'movement', 'strength', 'balance', 'sleep', 'sugary', 'alcohol'];
 
 export function questionView(q: QuestionDef, personId: number, today: string, lang: Lang = 'en'): QuestionView {
   return {
@@ -259,7 +265,7 @@ export function answerText(q: QuestionDef, a: Answer, lang: Lang = 'en'): string
   if ('foods' in a) return a.foods.map((f) => label(`wellbeing.food.${f}`, lang)).join(', ');
   if ('minutes' in a) return `${a.minutes} min`;
   if ('yes' in a) return say(a.yes ? 'wellbeing.a.yes' : 'wellbeing.a.no', lang);
-  if ('sleep' in a) return say(`wellbeing.a.${a.sleep}`, lang);
+  if ('sleep' in a) return say(`wellbeing.a.${a.sleep}`, lang) + (a.hours != null ? ` · ${a.hours} h` : '');
   if (q.kind === 'amount') return a.n === 0 ? say('wellbeing.a.none', lang) : a.n >= 2 ? '2+' : '1';
   return String(a.n);
 }
@@ -286,6 +292,11 @@ export function replyFor(q: QuestionDef, a: Answer, ctx: DailyContext, ring: Rin
     parts.push(say('wellbeing.r.days_week', lang, { n: row.total.n, of: row.total.of }));
   } else if (q.topic === 'fibre' && met) {
     parts.push(say('wellbeing.r.fibre_good', lang));
+  } else if (q.topic === 'sleep' && 'sleep' in a && a.hours != null && target(ctx, 'sleep')?.lo != null) {
+    // Hours against what's suggested for their age (7–9 for adults, 7–8 from 65).
+    const t = target(ctx, 'sleep')!;
+    const range = { lo: t.lo!, hi: t.hi ?? t.lo! };
+    parts.push(say(a.hours >= range.lo ? 'wellbeing.r.sleep_enough' : 'wellbeing.r.sleep_aim', lang, range));
   } else if ((q.topic === 'sugary' || q.topic === 'alcohol') && met) {
     parts.push(say('wellbeing.r.none_good', lang));
   } else if (met) {
@@ -350,7 +361,7 @@ export function todayFor(ctx: DailyContext, lang: Lang = 'en'): Today {
     const a = parse(r.answer);
     if (!q || !a) continue;
     if ('skipped' in a) { skipped = true; continue; }
-    answered.push({ questionId: q.id, topic: q.topic, text: say(`wellbeing.q.${q.id}` as MessageId, lang), answer: answerText(q, a, lang), reply: replyFor(q, a, ctx, ring, lang) });
+    answered.push({ questionId: q.id, topic: q.topic, text: say(`wellbeing.q.${q.id}` as MessageId, lang), answer: answerText(q, a, lang), value: a, reply: replyFor(q, a, ctx, ring, lang) });
   }
   const next = pickQuestion(ctx, rows);
   return { question: next ? questionView(next, ctx.personId, ctx.today, lang) : null, answered, skipped };
@@ -376,7 +387,14 @@ export function readAnswer(q: QuestionDef, input: unknown): Answer {
     case 'count': if (int(a.n, 0, q.max ?? 12)) return { n: a.n as number }; break;
     case 'minutes': if (int(a.minutes, 0, MAX_MINUTES)) return { minutes: a.minutes as number }; break;
     case 'yesno': if (typeof a.yes === 'boolean') return { yes: a.yes }; break;
-    case 'sleep': if (a.sleep === 'well' || a.sleep === 'ok' || a.sleep === 'badly') return { sleep: a.sleep }; break;
+    case 'sleep': {
+      if (a.sleep !== 'well' && a.sleep !== 'ok' && a.sleep !== 'badly') break;
+      if (a.hours == null) return { sleep: a.sleep };
+      // Hours are optional, to the half hour.
+      const h = a.hours;
+      if (typeof h === 'number' && Number.isInteger(h * 2) && h >= 0 && h <= MAX_SLEEP_HOURS) return { sleep: a.sleep, hours: h };
+      throw new BodyError('hours must be 0 to 14, to the half hour');
+    }
     case 'amount': if (int(a.n, 0, 2)) return { n: a.n as number }; break;
     case 'scale': if (int(a.n, 1, 5)) return { n: a.n as number }; break;
   }

@@ -111,6 +111,12 @@ export const wellbeing = {
     en: 'Tai chi, standing on one leg, or walking heel to toe.', yue: '打太極、單腳企，或者腳跟貼腳尖咁行。', zh: '打太极、单脚站，或脚跟贴脚尖走路。',
     vi: 'Thái cực quyền, đứng một chân, hoặc đi gót chạm mũi.',
   },
+  'wellbeing.hint.sleep': {
+    en: 'Well: you woke up rested (most adults need 7–9 hours). OK: you got by, but woke once or twice or felt a bit tired. Badly: hard to fall asleep, kept waking, or under about 6 hours.',
+    yue: '好好：起身覺得精神（大部分成年人要7至9個鐘）。麻麻：都夠，但醒咗一兩次或者有啲攰。唔好：好難瞓着、成晚醒，或者唔夠6個鐘左右。',
+    zh: '很好：醒来觉得精神（大多数成年人需要7到9小时）。一般：还行，但醒了一两次或有点累。不好：很难入睡、一直醒，或者不到6小时左右。',
+    vi: 'Ngon: thức dậy thấy khỏe (đa số người lớn cần 7–9 tiếng). Tạm: đủ, nhưng thức giấc một hai lần hoặc hơi mệt. Không ngon: khó ngủ, hay thức giấc, hoặc dưới khoảng 6 tiếng.',
+  },
   'wellbeing.hint.sugary': {
     en: 'One is a can of soda, a glass of juice, or a sweet coffee or bubble tea.', yue: '一杯即係：一罐汽水、一杯果汁，或者一杯甜咖啡或者珍珠奶茶。',
     zh: '一杯是：一罐汽水、一杯果汁，或一杯甜咖啡或珍珠奶茶。', vi: 'Một ly là: một lon nước ngọt, một ly nước ép, hoặc một ly cà phê ngọt hay trà sữa.',
@@ -149,6 +155,22 @@ export const wellbeing = {
   'wellbeing.food.oats': { en: 'Oats or oatmeal', yue: '燕麥', zh: '燕麦', vi: 'Yến mạch' },
   'wellbeing.food.berries': { en: 'Berries', yue: '莓', zh: '莓果', vi: 'Quả mọng' },
   'wellbeing.food.grains': { en: 'Whole grains', yue: '全穀物', zh: '全谷物', vi: 'Ngũ cốc nguyên hạt' },
+  // One serving of each food, on its button (body/daily.ts choicesFor): what its grams of protein are for.
+  'wellbeing.serving.egg': { en: '2 eggs', yue: '兩隻', zh: '两个', vi: '2 quả' },
+  'wellbeing.serving.yogurt': { en: '¾ cup', yue: '¾杯', zh: '¾杯', vi: '¾ cốc' },
+  'wellbeing.serving.tofu': { en: '½ cup, about 100 g', yue: '半杯，約100克', zh: '半杯，约100克', vi: '½ cốc, khoảng 100 g' },
+  'wellbeing.serving.milk': { en: '1 cup, 8 oz', yue: '一杯，250毫升', zh: '一杯，250毫升', vi: '1 ly, 250 ml' },
+  'wellbeing.serving.fish': { en: 'palm-sized piece', yue: '手掌咁大一件', zh: '手掌大小一块', vi: 'miếng cỡ lòng bàn tay' },
+  'wellbeing.serving.chicken': { en: 'palm-sized piece', yue: '手掌咁大一件', zh: '手掌大小一块', vi: 'miếng cỡ lòng bàn tay' },
+  'wellbeing.serving.meat': { en: 'palm-sized piece', yue: '手掌咁大一件', zh: '手掌大小一块', vi: 'miếng cỡ lòng bàn tay' },
+  'wellbeing.serving.beans': { en: '½ cup cooked', yue: '半杯（煮熟）', zh: '半杯（煮熟）', vi: '½ cốc đã nấu' },
+  'wellbeing.serving.cheese': { en: '1 slice, 1 oz', yue: '一片', zh: '一片', vi: '1 lát' },
+  'wellbeing.serving.nuts': { en: 'small handful, 2 tbsp seeds', yue: '一小把，或者兩湯匙籽', zh: '一小把，或两汤匙籽', vi: 'một nắm nhỏ, 2 thìa hạt' },
+  'wellbeing.serving.shake': { en: '1 scoop or bottle', yue: '一匙或者一支', zh: '一勺或一瓶', vi: '1 muỗng hoặc 1 chai' },
+  'wellbeing.serving.cha_lua': { en: '2–3 slices', yue: '兩三片', zh: '两三片', vi: '2–3 lát' },
+  'wellbeing.serving.oats': { en: '½ cup dry', yue: '半杯（乾）', zh: '半杯（干）', vi: '½ cốc khô' },
+  'wellbeing.serving.berries': { en: '½ cup', yue: '半杯', zh: '半杯', vi: '½ cốc' },
+  'wellbeing.serving.grains': { en: '½ cup brown rice, or a slice of bread', yue: '半杯糙米，或者一片麥包', zh: '半杯糙米，或一片全麦面包', vi: '½ cốc gạo lứt, hoặc 1 lát bánh mì' },
 
   // On a speaker (body/speaker-ask.ts): the person's name first, so they know it's for them.
   'wellbeing.ask.named': {
@@ -176,6 +198,14 @@ export const wellbeing = {
   },
   'wellbeing.r.days_week': {
     en: '{n} of {of} days this week.', yue: '呢個星期{of}日入面做咗{n}日。', zh: '这周{of}天里做了{n}天。', vi: '{n} trên {of} ngày tuần này.', params: ['n', 'of'],
+  },
+  'wellbeing.r.sleep_enough': {
+    en: 'About what’s suggested for your age ({lo}–{hi} hours).', yue: '差唔多係你呢個年紀建議嘅（{lo}至{hi}個鐘）。',
+    zh: '差不多是你这个年龄建议的（{lo}到{hi}小时）。', vi: 'Khoảng mức gợi ý cho tuổi của bạn ({lo}–{hi} tiếng).', params: ['lo', 'hi'],
+  },
+  'wellbeing.r.sleep_aim': {
+    en: '{lo}–{hi} hours is what’s suggested for your age.', yue: '你呢個年紀建議瞓{lo}至{hi}個鐘。',
+    zh: '你这个年龄建议睡{lo}到{hi}小时。', vi: 'Tuổi của bạn nên ngủ {lo}–{hi} tiếng.', params: ['lo', 'hi'],
   },
   'wellbeing.r.none_good': { en: 'None: good for you.', yue: '冇：好嘢。', zh: '没有：很好。', vi: 'Không có: tốt lắm.' },
   'wellbeing.r.fibre_good': { en: 'Good for your gut.', yue: '對腸胃好。', zh: '对肠胃好。', vi: 'Tốt cho đường ruột.' },

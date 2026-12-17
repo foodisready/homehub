@@ -157,14 +157,15 @@ function yesNo(t: string, lang: VoiceLanguage): boolean | null {
 function sleepIn(t: string, lang: VoiceLanguage): 'well' | 'ok' | 'badly' | null {
   if (lang === 'yue' || lang === 'zh') {
     const c = t.replace(/[\s,，。.!！?？]/g, '');
-    if (c.length > 8) return null;
+    // Room for the hours too: 麻麻地，大概六個半鐘.
+    if (c.length > 12) return null;
     if (/唔好|不好|差|瞓唔着|瞓唔著|睡不着|睡不好|失眠|唔夠|不够/.test(c)) return 'badly';
     if (/麻麻|一般|還可以|还可以|普通|OK|ok|幾好|几好|都得|還行|还行/.test(c)) return 'ok';
     if (/好|甜|夠|够/.test(c)) return 'well';
     return null;
   }
   const s = (lang === 'vi' ? plainVi(t.toLowerCase()) : t.toLowerCase()).replace(/[.,!?]/g, '').trim();
-  if (s.split(/\s+/).length > 6) return null;
+  if (s.split(/\s+/).length > 9) return null;
   if (lang === 'vi') {
     if (/khong ngon|te|mat ngu|khong ngu duoc|kho ngu|kem/.test(s)) return 'badly';
     if (/tam|binh thuong|cung duoc|tam duoc/.test(s)) return 'ok';
@@ -173,6 +174,26 @@ function sleepIn(t: string, lang: VoiceLanguage): 'well' | 'ok' | 'badly' | null
   if (/\b(?:bad|badly|poorly|terrible|awful|not (?:well|good|great)|didn'?t sleep|couldn'?t sleep)\b/.test(s)) return 'badly';
   if (/\b(?:ok|okay|so so|so-so|alright|all right|fine|not bad)\b/.test(s)) return 'ok';
   return /\b(?:well|good|great|fine|really well|very well)\b/.test(s) ? 'well' : null;
+}
+
+/** Hours of sleep said with a sleep answer: "七個鐘", "六個半鐘", "bảy tiếng", "about seven hours", "8 and a half hours". */
+function sleepHoursIn(t: string, lang: VoiceLanguage): number | null {
+  const s = t.toLowerCase();
+  let n: number | null = null;
+  let half = false;
+  if (lang === 'yue' || lang === 'zh') {
+    const h = /(\d+|[一二兩两三四五六七八九十]+)(?:個|个)?(半)?(?:鐘|钟|小時|小时|鐘頭|钟头)(半)?/.exec(s.replace(/[\s,，。.!！?？]/g, ''));
+    if (h) { n = chineseNumber(h[1]); half = !!(h[2] || h[3]); }
+  } else if (lang === 'vi') {
+    const h = /(?:^|\s)(\d+|mười|một|hai|ba|bốn|năm|sáu|bảy|tám|chín) (?:tiếng|giờ)( rưỡi)?(?:\s|$|[.,!?])/.exec(s);
+    if (h) { n = /^\d+$/.test(h[1]) ? Number(h[1]) : h[1] === 'mười' ? 10 : VI_NUMBERS[h[1]] ?? null; half = !!h[2]; }
+  } else {
+    const h = /\b(\d+|[a-z]+)( and a half)? hours?( and a half)?\b/.exec(s);
+    if (h) { n = /^\d+$/.test(h[1]) ? Number(h[1]) : EN_NUMBERS[h[1]] ?? null; half = !!(h[2] || h[3]); }
+  }
+  if (n === null) return null;
+  const hours = n + (half ? 0.5 : 0);
+  return hours >= 1 && hours <= 14 ? hours : null;
 }
 
 /** Each food's words, longest first where one holds another (豆腐 before 豆, protein shake before shake). */
@@ -234,7 +255,12 @@ export function readSpoken(q: QuestionDef, text: string, lang: VoiceLanguage): S
       return n !== null && n <= 600 ? { answer: { minutes: n } } : null;
     }
     case 'yesno': { const y = yesNo(t, lang); return y === null ? null : { answer: { yes: y } }; }
-    case 'sleep': { const s = sleepIn(t, lang); return s ? { answer: { sleep: s } } : null; }
+    case 'sleep': {
+      const s = sleepIn(t, lang);
+      if (!s) return null;
+      const hours = sleepHoursIn(t, lang);
+      return { answer: hours === null ? { sleep: s } : { sleep: s, hours } };
+    }
     case 'amount': {
       if (isNone(t, lang)) return { answer: { n: 0 } };
       const n = numberIn(t, lang);

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerFor, choiceOf, fillDayName, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
+import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
 
 const t = (over: Partial<Target>): Target => ({
   key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35],
@@ -82,5 +82,14 @@ describe('filling in a day', () => {
     assert.deepEqual(days.map((d) => fillDayName(d, days)), ['Today', 'Yesterday', 'Tuesday']);
     assert.deepEqual([choiceOf({ n: 3 }), choiceOf({ yes: false }), choiceOf({ sleep: 'ok' }), choiceOf({ minutes: 45 }), choiceOf({ foods: ['egg'] }), choiceOf(null)],
       ['3', 'no', 'ok', '45', null, null]);
+  });
+});
+
+describe('sleep hours', () => {
+  it('adds hours to a sleep answer, and takes them off when tapped again', () => {
+    assert.deepEqual(withHours({ sleep: 'ok' }, 7), { sleep: 'ok', hours: 7 });
+    assert.deepEqual(withHours({ sleep: 'ok', hours: 7 }, 6), { sleep: 'ok', hours: 6 });
+    assert.deepEqual(withHours({ sleep: 'ok', hours: 7 }, 7), { sleep: 'ok' });
+    assert.deepEqual(SLEEP_HOURS.map((o) => o.label), ['≤4', '5', '6', '7', '8', '9', '10+']);
   });
 });

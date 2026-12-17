@@ -287,6 +287,9 @@ describe('well-being goals', () => {
     assert.ok(ids.includes('protein_dinner') && ids.includes('strength') && !ids.includes('stress'), ids.join());
     assert.equal(day.items.find((i: { id: string }) => i.id === 'protein_dinner').text, 'Protein at dinner?');
     assert.match(day.items.find((i: { id: string }) => i.id === 'protein_dinner').hint, /^A serving: 2 eggs/);
+    // Each food says what one serving of it is, as its grams count it.
+    assert.deepEqual(day.items.find((i: { id: string }) => i.id === 'protein_dinner').choices.find((c: { key: string }) => c.key === 'fish'),
+      { key: 'fish', label: 'Fish or seafood', serving: 'palm-sized piece', grams: 20 });
     if (ids.includes('water')) assert.match(day.items.find((i: { id: string }) => i.id === 'water').hint, /8 oz \(250 ml\)/);
     assert.equal(day.items[0].topic === 'protein' || day.items[0].topic === 'strength' || day.items[0].topic === 'movement', true, 'the goal’s own first');
     // Only those three days, only the person, only its questions, only answers that fit.
@@ -302,6 +305,14 @@ describe('well-being goals', () => {
     const dinner = r.day.items.find((i: { id: string }) => i.id === 'protein_dinner');
     assert.deepEqual([dinner.answer, dinner.answerText], [{ foods: ['fish', 'tofu'] }, 'Fish or seafood, Tofu']);
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM wellbeing_answers WHERE question_id = 'protein_dinner'").get() as { n: number }).n, 1);
+    // Sleep, with hours if known (to the half hour), and a line on what one counts as.
+    assert.ok(ids.includes('sleep'), ids.join());
+    assert.match(day.items.find((i: { id: string }) => i.id === 'sleep').hint, /^Well: you woke up rested/);
+    assert.equal((await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/sleep`, { answer: { sleep: 'ok', hours: 6.3 } })).status, 400);
+    assert.equal((await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/sleep`, { answer: { sleep: 'ok', hours: 20 } })).status, 400);
+    const slept = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/sleep`, { answer: { sleep: 'ok', hours: 6.5 } }));
+    const sl = slept.day.items.find((i: { id: string }) => i.id === 'sleep');
+    assert.deepEqual([sl.answer, sl.answerText], [{ sleep: 'ok', hours: 6.5 }, 'OK · 6.5 h']);
     // Counted on yesterday (when it's this week), not as today's question, and today doesn't ask about it.
     w = r.wellbeing;
     assert.deepEqual(w.today.answered, []);
@@ -327,6 +338,17 @@ describe('well-being goals', () => {
     // Cleared.
     r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/strength`, { answer: null }));
     assert.equal(r.day.items.find((i: { id: string }) => i.id === 'strength').answer, null);
+  });
+
+  it('says how sleep hours compare with what’s suggested for the age, when given', async () => {
+    // Imported here, after before() has pointed DB_PATH at the test database.
+    const { replyFor, questionById } = await import('./daily');
+    const q = questionById('sleep')!;
+    const ctx = (age: number) => ({ personId: 1, age, goal: 'recomp' as const, targets: targetsFor(input({ age })), today: '2026-12-17' });
+    assert.equal(replyFor(q, { sleep: 'ok' }, ctx(40), null), 'Thanks, noted.');
+    assert.equal(replyFor(q, { sleep: 'ok', hours: 7.5 }, ctx(40), null), 'About what’s suggested for your age (7–9 hours).');
+    assert.equal(replyFor(q, { sleep: 'badly', hours: 5 }, ctx(70), null), '7–8 hours is what’s suggested for your age.');
+    assert.equal(replyFor(q, { sleep: 'badly', hours: 5 }, ctx(70), null, 'en', true), 'Thanks, noted.', 'nothing about it aloud');
   });
 
   it('keeps answers the person’s own: not for an admin through a shared goal, and gone when the profile changes hands', async () => {

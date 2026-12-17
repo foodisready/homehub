@@ -73,6 +73,13 @@ describe('spoken answers', () => {
     assert.deepEqual(answer('sleep', '瞓唔着', 'yue'), { sleep: 'badly' });
     assert.deepEqual(answer('sleep', 'ngủ ngon', 'vi'), { sleep: 'well' });
     assert.deepEqual(answer('sleep', 'not great', 'en'), { sleep: 'badly' });
+    assert.deepEqual(answer('sleep', '瞓得好好，七個鐘', 'yue'), { sleep: 'well', hours: 7 });
+    assert.deepEqual(answer('sleep', '麻麻，六個半鐘', 'yue'), { sleep: 'ok', hours: 6.5 });
+    assert.deepEqual(answer('sleep', '不好，五个小时', 'zh'), { sleep: 'badly', hours: 5 });
+    assert.deepEqual(answer('sleep', '麻麻地，大概六個半鐘', 'yue'), { sleep: 'ok', hours: 6.5 });
+    assert.deepEqual(answer('sleep', 'pretty well, about eight and a half hours', 'en'), { sleep: 'well', hours: 8.5 });
+    assert.deepEqual(answer('sleep', 'ngủ ngon, bảy tiếng', 'vi'), { sleep: 'well', hours: 7 });
+    assert.deepEqual(answer('sleep', 'pretty well, about eight hours', 'en'), { sleep: 'well', hours: 8 });
     assert.deepEqual(answer('sugary', '冇', 'yue'), { n: 0 });
     assert.deepEqual(answer('sugary', '三杯', 'yue'), { n: 2 });
     assert.deepEqual(answer('energy', 'four', 'en'), { n: 4 });

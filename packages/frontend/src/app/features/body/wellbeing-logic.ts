@@ -55,9 +55,10 @@ export const VOICE_LANG_NAME: Record<VoiceLang, string> = { en: 'English', yue: 
 
 export type Topic = 'protein' | 'water' | 'movement' | 'strength' | 'balance' | 'veg' | 'sleep' | 'sugary' | 'fibre' | 'alcohol' | 'stress' | 'energy';
 export type AnswerKind = 'foods' | 'count' | 'minutes' | 'yesno' | 'sleep' | 'amount' | 'scale';
-export interface Choice { key: string; label: string; grams?: number }
+export interface Choice { key: string; label: string; serving?: string; grams?: number }
 export interface Question { id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number; hint?: string }
-export interface Answered { questionId: string; topic: Topic; text: string; answer: string; reply: string }
+/** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), to add hours to. */
+export interface Answered { questionId: string; topic: Topic; text: string; answer: string; value: Record<string, unknown>; reply: string }
 export interface Today { question: Question | null; answered: Answered[]; skipped: boolean }
 export interface RingRow {
   topic: Topic;
@@ -82,6 +83,15 @@ export function answerFor(kind: AnswerKind, key: string): Record<string, unknown
     case 'minutes': return { minutes: Number(key) };
     default: return { n: Number(key) };
   }
+}
+
+/** Hours of sleep to tap, if known: 4 or less to 10 or more. */
+export const SLEEP_HOURS: { h: number; label: string }[] = [4, 5, 6, 7, 8, 9, 10].map((h) => ({ h, label: h === 4 ? '≤4' : h === 10 ? '10+' : String(h) }));
+
+/** A sleep answer with hours added, or taken off when it's the hours it already has. */
+export function withHours(answer: Record<string, unknown>, h: number): Record<string, unknown> {
+  const { hours, ...rest } = answer;
+  return hours === h ? rest : { ...rest, hours: h };
 }
 
 /** "About 35 g" for the foods picked so far, rounded to 5 as the backend does. */

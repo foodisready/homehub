@@ -136,7 +136,7 @@ There is **one question a day per person.** It is never a form, and it can alway
 | Movement | "Did you walk or do tai chi yesterday? How long?" | Minutes; tai chi times already logged are filled in |
 | Strength | "Any strength exercise yesterday?" | Yes / No |
 | Vegetables | "How many vegetable or fruit servings yesterday?" | 0–8 |
-| Sleep | "How did you sleep?" | 😴 Well / OK / Badly |
+| Sleep | "How did you sleep?" | 😴 Well / OK / Badly, then hours if known (≤4 to 10+; v0.9.7) |
 | Sugary drinks | "Any soda, juice or sweet coffee yesterday?" | None / 1 / 2+ |
 | Fibre | "Beans, lentils, oats or berries yesterday?" | Foods, or "Not really" |
 | Alcohol | "Any drinks with alcohol yesterday?" | None / 1 / 2+ (adults only, asked at most weekly, never judged) |
@@ -175,7 +175,7 @@ CREATE TABLE wellbeing_answers (         -- as built (release 2a)
   day         TEXT NOT NULL,           -- the day the answer is about (the day before for "yesterday?")
   topic       TEXT NOT NULL,           -- protein | water | movement | strength | balance | veg | sleep | sugary | fibre | alcohol | stress | energy
   question_id TEXT NOT NULL,           -- body/daily.ts QUESTIONS; words are wellbeing.q.<id>
-  answer      TEXT NOT NULL,           -- JSON: { foods: ['egg'] } | { none } | { n: 3 } | { minutes: 30 } | { yes } | { sleep } | { skipped: true }
+  answer      TEXT NOT NULL,           -- JSON: { foods: ['egg'] } | { none } | { n: 3 } | { minutes: 30 } | { yes } | { sleep, hours? } | { skipped: true }
   via         TEXT NOT NULL,           -- app | push | speaker | fill (filled in by hand)
   at          TEXT NOT NULL,
   UNIQUE (person_id, asked_day, question_id)
