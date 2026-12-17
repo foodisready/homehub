@@ -38,6 +38,9 @@ EN_YES = re.compile(r"^(?:yes|yeah|yep|yup|sure|done|already|taken|i\s+have|i\s+
 EN_NO = re.compile(r"^(?:no|nope|not\s+yet|no\s+not\s+yet|i\s+haven'?t|i\s+forgot|later|no\s+i\s+haven'?t)$")
 
 REMINDER, CHECKIN, MOVEMENT = 'reminder', 'checkin', 'movement'
+# Today's well-being question ("阿嫲，琴日飲咗幾多杯水？"): answered with a number, foods or a few words, which
+# HomeHub reads (its body/spoken.ts), not a yes or no read here.
+WELLBEING = 'wellbeing'
 
 # "Are you OK?" — "I'm fine" / "I'm not well". A call for help (救命, help) is the SOS's, heard first.
 CHECKIN_YUE_YES = {('mou', 'si'), ('ngo', 'mou', 'si'), ('mou', 'si', 'mou', 'si'), ('hou',), ('hou', 'hou'), ('ngo', 'hou', 'hou'),
@@ -271,3 +274,34 @@ def run(k: str, lang: str, homehub, open_asks: list[tuple[int, str]], what: str 
         return None
     # From HomeHub's message catalog (messages.py): reminder.answer.yes, checkin.answer.no, movement.answer.yes…
     return AskResult(msg.say(f"{what if what in (CHECKIN, MOVEMENT) else 'reminder'}.answer.{k}", lang), time.monotonic() - t)
+
+
+# ── Today's well-being question ─────────────────────────────────
+
+def wellbeing_waiting(homehub) -> list[tuple[int, str]]:
+    """(id, language) of the well-being questions waiting for an answer."""
+    return waiting(homehub, None, WELLBEING)
+
+
+def short_answer(text: str) -> bool:
+    """Short enough to be an answer ("三杯", "ba ly", "eggs and chicken", "an hour and a half"): a longer sentence is a
+    command or talk in the room, and isn't sent to HomeHub as one."""
+    t = text.strip(' 。，.,!?！？')
+    if not t:
+        return False
+    if yue.has_chinese(t):
+        return len(t) <= 12
+    return len(t.split()) <= 8
+
+
+def run_wellbeing(text: str, lang: str, homehub, open_asks: list[tuple[int, str]]) -> AskResult | None:
+    """Sends what was heard to the waiting question; HomeHub reads it. None when it isn't an answer (or HomeHub
+    isn't asking any more), so it's taken as usual."""
+    from .homehub import HomeHubError
+    pick = next((i for i, l in open_asks if l in ('', lang)), open_asks[0][0])
+    t = time.monotonic()
+    try:
+        say = homehub.answer_wellbeing(pick, text, lang)
+    except HomeHubError:
+        return None
+    return AskResult(say, time.monotonic() - t) if say else None

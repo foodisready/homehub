@@ -1,6 +1,6 @@
 # Well-being: goals, one question a day, and experiments
 
-Status: plan, written 2026-12-16. Part 1 (goals and targets) built 2026-12-16; part 2 in the app and by push (release 2a) built 2026-12-16; the speaker (2b) and parts 3–4 not yet.
+Status: plan, written 2026-12-16. Part 1 (goals and targets) built 2026-12-16; part 2 in the app and by push (release 2a) released v0.8.0 2026-12-16; the speaker (2b) built 2026-12-16 (after a weigh-in; after tai chi not yet); the family ring and parts 3–4 not yet.
 
 HomeHub already knows a lot about each person who weighs in:
 - their age, sex and height;

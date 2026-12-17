@@ -102,6 +102,8 @@ import { shoppingRouter } from './routes/shopping';
 import { startSos } from './family/sos';
 import { startCheckins } from './family/checkin';
 import { startReminders } from './family/reminders';
+import { startWellbeingAsks } from './body/speaker-ask';
+import { personName } from './body/wellbeing';
 import { warmMovementSpeech } from './family/movement/speech';
 import { startMovementTimes } from './family/movement/times';
 import { startWeekNote } from './family/week';
@@ -271,6 +273,7 @@ httpServer.listen(PORT, async () => {
   startBackupEmails();       // weekly and after-update backup emails, when turned on
   startCheckins();           // tell the family when there's no sign of someone by their check time
   startReminders();          // spoken reminders, said by the voice bridge
+  startWellbeingAsks(personName); // today's well-being question asked again once on a speaker
   warmMovementSpeech();      // tai chi's instructions in HomeHub's voice, made ahead for the app's player
   startMovementTimes();      // tai chi times: a speaker asks if they'd like to start, and leads it on a yes
   startWeekNote();           // the weekly note to the family, when turned on: mornings, reminders, tai chi

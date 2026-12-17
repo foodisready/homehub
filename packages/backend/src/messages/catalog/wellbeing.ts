@@ -82,6 +82,13 @@ export const wellbeing = {
   'wellbeing.food.berries': { en: 'Berries', yue: '莓', zh: '莓果', vi: 'Quả mọng' },
   'wellbeing.food.grains': { en: 'Whole grains', yue: '全穀物', zh: '全谷物', vi: 'Ngũ cốc nguyên hạt' },
 
+  // On a speaker (body/speaker-ask.ts): the person's name first, so they know it's for them.
+  'wellbeing.ask.named': {
+    en: '{name}, {question}', yue: '{name}，{question}', zh: '{name}，{question}', vi: '{name} ơi, {question}',
+    params: ['name', 'question'], note: 'question: one of wellbeing.q.*',
+  },
+  'wellbeing.r.not_me': { en: 'Sorry, my mistake.', yue: '唔好意思，搞錯咗。', zh: '不好意思，弄错了。', vi: 'Xin lỗi, tôi nhầm rồi.' },
+
   // What HomeHub says back.
   'wellbeing.r.thanks': { en: 'Thanks, noted.', yue: '多謝，記低咗。', zh: '谢谢，记下了。', vi: 'Cảm ơn, đã ghi lại.' },
   'wellbeing.r.skipped': { en: 'OK, no more questions today.', yue: '好，今日唔再問。', zh: '好，今天不再问了。', vi: 'Được, hôm nay không hỏi nữa.' },

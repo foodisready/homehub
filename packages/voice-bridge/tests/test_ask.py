@@ -354,3 +354,47 @@ class MovementPipelineTest(unittest.TestCase):
         a = answer(AUDIO, True, NoWhisper(), hub, Ears('en', 'Not today'), prefer='en')
         self.assertEqual(hub.answers, [(12, 'no', 'movement')])
         self.assertEqual(a.reply, 'OK, another time.')
+
+
+class WellbeingHub(Hub):
+    """HomeHub asking today's well-being question (id 7): it reads the answer, and says thanks or that it isn't one."""
+
+    def __init__(self, accept=('三杯', 'ba ly', 'six', '唔係我')):
+        super().__init__(asking=[{'id': 7, 'lang': 'yue', 'kind': 'wellbeing'}])
+        self.accept_words, self.heard = accept, []
+
+    def answer_wellbeing(self, ask_id, text, lang):
+        self.heard.append((ask_id, text, lang))
+        return '多謝，記低咗。' if text.strip(' 。.') in self.accept_words else None
+
+
+class WellbeingTest(unittest.TestCase):
+    def test_answer_straight_after_the_question(self):
+        hub = WellbeingHub()
+        a = answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '三杯'), asked='ask:7', prefer='yue')
+        self.assertEqual(hub.heard[0], (7, '三杯', 'yue'))
+        self.assertEqual((a.reply, a.handled), ('多謝，記低咗。', True))
+        self.assertEqual(hub.sent, [], 'not sent as a command')
+
+    def test_not_an_answer_goes_on_as_a_command(self):
+        hub = WellbeingHub()
+        a = answer(AUDIO, True, NoWhisper(), hub, Ears('en', 'Turn on the office lamp'))
+        self.assertTrue(a.handled)
+        self.assertEqual(hub.sent[-1:], ['Turn on the office lamp'])
+
+    def test_a_long_sentence_isnt_sent_as_an_answer(self):
+        hub = WellbeingHub()
+        answer(AUDIO, True, NoWhisper(), hub, Ears('en', 'please turn on the office lamp and the kitchen light for ten minutes'))
+        self.assertEqual(hub.heard, [])
+
+    def test_talk_straight_after_gets_no_reply(self):
+        hub = WellbeingHub()
+        a = answer(AUDIO, True, NoWhisper(), hub, Ears('yue', '今日好熱呀'), asked='ask:7', prefer='yue')
+        self.assertFalse(a.handled)
+        self.assertTrue(a.quiet, 'like a reminder: the room talking, not an answer')
+
+    def test_short_answer(self):
+        for t in ['三杯', 'ba ly', 'eggs and chicken', 'an hour and a half', '雞蛋同豆腐']:
+            self.assertTrue(ask.short_answer(t), t)
+        for t in ['', '。', '開咗廚房燈未呀然後熄埋客廳燈同埋門口燈', 'one two three four five six seven eight nine']:
+            self.assertFalse(ask.short_answer(t), t)

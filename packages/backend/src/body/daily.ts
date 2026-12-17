@@ -380,12 +380,13 @@ export type Via = 'app' | 'push' | 'speaker';
  * Saves an answer to one of today's questions (answering it again changes it). A question is answerable when it's
  * the one offered or one already answered today; "Not today" ({ skipped: true }) works on the offered one.
  */
-export function recordAnswer(ctx: DailyContext, questionId: unknown, input: unknown, via: Via, now = new Date()): void {
+export function recordAnswer(ctx: DailyContext, questionId: unknown, input: unknown, via: Via, now = new Date(), askedOnSpeaker = false): void {
   const q = typeof questionId === 'string' ? byId.get(questionId) : undefined;
   if (!q) throw new BodyError('There’s no such question');
   const rows = answersSince(ctx.personId, addDays(ctx.today, -6));
   const already = rows.some((r) => r.asked_day === ctx.today && r.question_id === q.id);
-  if (!already && pickQuestion(ctx, rows)?.id !== q.id) throw new BodyError('That question isn’t being asked now', 'CONFLICT');
+  // A speaker asked this one: it's answerable even if the app has moved on since.
+  if (!already && !askedOnSpeaker && pickQuestion(ctx, rows)?.id !== q.id) throw new BodyError('That question isn’t being asked now', 'CONFLICT');
   const answer = readAnswer(q, input);
   const day = q.about === 'yesterday' ? addDays(ctx.today, -1) : ctx.today;
   getDb().prepare(`INSERT INTO wellbeing_answers (person_id, asked_day, day, topic, question_id, answer, via, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)

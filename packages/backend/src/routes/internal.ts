@@ -57,7 +57,8 @@ import { inLanguage } from '../nlp/native-commands';
 import { runMovementCommand } from '../family/movement/session';
 import { BodyError, recordWeighIn } from '../body/body';
 import { runBodyQuestion } from '../body/question';
-import { askAfterWeighIn } from '../body/wellbeing';
+import { askAfterWeighIn, speakerContext } from '../body/wellbeing';
+import { answerSpoken, openWellbeingAsks } from '../body/speaker-ask';
 import { noteFoundRelays, noteRelayStatus, scaleConfig } from '../body/relays';
 
 export const internalRouter = Router();
@@ -145,7 +146,7 @@ internalRouter.get('/voice/device-names', (_req: Request, res: Response) => {
 // None is part of `version`, which the bridge restarts for.
 // messagesVersion: what the speakers say on their own (GET /voice/messages), fetched again when it changes.
 internalRouter.get('/voice/config', (_req: Request, res: Response) => {
-  res.json({ ...voiceConfig(), namesVersion: voiceNames().version, announcements: withChime(pendingAnnouncements()), asking: [...openCheckinAsks(), ...openAsks(), ...openMovementAsks()],
+  res.json({ ...voiceConfig(), namesVersion: voiceNames().version, announcements: withChime(pendingAnnouncements()), asking: [...openCheckinAsks(), ...openAsks(), ...openMovementAsks(), ...openWellbeingAsks()],
     speakers: speakerChoices(), falseWakeDays: getFalseWakeDays(), messagesVersion: voiceMessages().version });
 });
 
@@ -166,6 +167,20 @@ internalRouter.post('/voice/asks/:id', (req: Request, res: Response) => {
   const done = kind === 'checkin' ? answerCheckinAsk(id, answer) : kind === 'movement' ? answerMovementInvite(id, answer) : answerAsk(id, answer, 'voice');
   if (!done) return res.status(404).json({ error: 'Not asking', code: 'NOT_FOUND' });
   res.json({ ok: true });
+});
+
+// POST /internal/voice/wellbeing/:id  { text, lang? }: what a speaker heard while today's well-being question
+// waited (kind 'wellbeing' in `asking`): "三杯", "trứng", "half an hour", "not me". HomeHub reads it (body/spoken.ts):
+// { say } to say back in the question's language; 422 when it isn't an answer (the bridge goes on as usual);
+// 404 when it isn't asking any more.
+internalRouter.post('/voice/wellbeing/:id', (req: Request, res: Response) => {
+  const text = req.body?.text;
+  if (typeof text !== 'string' || !text.trim()) return res.status(400).json({ error: '`text` is required', code: 'VALIDATION_ERROR' });
+  const lang = ['en', 'yue', 'zh', 'vi'].includes(req.body?.lang) ? req.body.lang : null;
+  const out = answerSpoken(Number(req.params['id']), text.slice(0, 200), speakerContext, lang);
+  if (out === 'gone') return res.status(404).json({ error: 'Not asking', code: 'NOT_FOUND' });
+  if (out === null) return res.status(422).json({ error: 'Not an answer', code: 'NOT_AN_ANSWER' });
+  res.json({ ok: true, say: out });
 });
 
 // POST /internal/voice/announcements/:id  { said: [speaker names], error? } — how saying it went

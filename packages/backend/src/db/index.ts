@@ -1068,6 +1068,30 @@ function migrate(db: Database.Database): void {
   // pushed_day: the day it last did, so it's once a day.
   try { db.exec('ALTER TABLE wellbeing_profiles ADD COLUMN ask_push INTEGER NOT NULL DEFAULT 1'); } catch {}
   try { db.exec('ALTER TABLE wellbeing_profiles ADD COLUMN pushed_day TEXT'); } catch {}
+  // ask_speaker / speaker_lang: the voice speaker that asks today's question after a morning weigh-in, and in which
+  // language (null: not on a speaker). wellbeing_asks: each time a speaker asked (body/speaker-ask.ts), once a day.
+  try { db.exec('ALTER TABLE wellbeing_profiles ADD COLUMN ask_speaker TEXT'); } catch {}
+  try { db.exec('ALTER TABLE wellbeing_profiles ADD COLUMN speaker_lang TEXT'); } catch {}
+  db.exec(`CREATE TABLE IF NOT EXISTS wellbeing_asks (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      person_id   INTEGER NOT NULL REFERENCES body_people(id) ON DELETE CASCADE,
+      day         TEXT    NOT NULL,
+      question_id TEXT    NOT NULL,
+      lang        TEXT    NOT NULL,
+      speaker     TEXT    NOT NULL,
+      first_at    TEXT    NOT NULL,
+      last_at     TEXT    NOT NULL,
+      asks        INTEGER NOT NULL DEFAULT 1,
+      answered_at TEXT,
+      closed_at   TEXT
+    );
+    CREATE INDEX IF NOT EXISTS wellbeing_asks_person_day ON wellbeing_asks(person_id, day);
+    DROP TRIGGER IF EXISTS wellbeing_owner_changed_asks;
+    CREATE TRIGGER wellbeing_owner_changed_asks AFTER UPDATE OF user_id ON body_people
+      WHEN OLD.user_id IS NOT NEW.user_id
+    BEGIN
+      DELETE FROM wellbeing_asks WHERE person_id = NEW.id;
+    END;`);
   // A relay HomeHub found on the network and set up itself: mac from its announcement; key_set 0 while the
   // key HomeHub made hasn't reached the relay yet (the bridge gives it over, body/relays.ts).
   try { db.exec('ALTER TABLE ble_relays ADD COLUMN mac TEXT'); } catch {}

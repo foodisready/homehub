@@ -287,16 +287,71 @@ describe('well-being goals', () => {
     // 8 am in New York today.
     const now = Date.parse(daysAgo(0));
     const at = new Date(now - 60_000).toISOString();
-    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), false, 'no goal yet');
+    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), null, 'no goal yet');
     await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'energy' });
-    assert.equal(askAfterWeighIn(weigh(dadPerson, new Date(now - 3_600_000).toISOString()), now), false, 'a weigh-in sent late');
-    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), true);
-    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), false, 'once a day');
+    assert.equal(askAfterWeighIn(weigh(dadPerson, new Date(now - 3_600_000).toISOString()), now), null, 'a weigh-in sent late');
+    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), 'push');
+    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), null, 'once a day');
     db.prepare('UPDATE wellbeing_profiles SET pushed_day = NULL').run();
     await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { askPush: false });
-    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), false, 'turned off');
+    assert.equal(askAfterWeighIn(weigh(dadPerson, at), now), null, 'turned off');
     await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { goal: 'active' });
-    assert.equal(askAfterWeighIn(weigh(kidPerson, at), now), false, 'no account, no phone');
+    assert.equal(askAfterWeighIn(weigh(kidPerson, at), now), null, 'no account, no phone');
     assert.equal((await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { askPush: true })).status, 400);
+  });
+  it('asks on the person’s speaker, name first, and takes a spoken answer or "not me", even without an account', async () => {
+    const { askAfterWeighIn } = await import('./wellbeing');
+    const { openWellbeingAsks, answerSpoken, askAgain } = await import('./speaker-ask');
+    const { speakerContext } = await import('./wellbeing');
+    const { pendingAnnouncements } = await import('../family/reminders');
+    const { setVoiceSettings } = await import('../system/voice-bridge');
+    const weigh = (personId: number, at: string) => Number(db.prepare('INSERT INTO weigh_ins (at, person_id, weight_kg) VALUES (?, ?, ?)').run(at, personId, 40).lastInsertRowid);
+    const now = Date.parse(daysAgo(0));
+    const at = new Date(now - 60_000).toISOString();
+    const said = () => pendingAnnouncements(now).filter((a) => a.askKind === 'wellbeing');
+
+    await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { goal: 'active' });
+    // Voice control off: the language can't be chosen.
+    assert.equal((await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { askSpeaker: { speaker: 'Bathroom', lang: 'yue' } })).status, 400);
+    setVoiceSettings({ enabled: true, languages: ['en', 'yue'] });
+    const w = await j(await call('mum', 'PATCH', `/api/body/people/${kidPerson}/wellbeing`, { askSpeaker: { speaker: 'Bathroom', lang: 'yue' } }));
+    assert.deepEqual(w.askSpeaker, { speaker: 'Bathroom', lang: 'yue' });
+    assert.deepEqual(w.voiceLanguages, ['en', 'yue']);
+
+    assert.equal(askAfterWeighIn(weigh(kidPerson, at), now), 'speaker');
+    const a = said().at(-1)!;
+    assert.match(a.text, /^Kid，/, 'their name first');
+    assert.deepEqual([a.lang, a.speakers], ['yue', ['Bathroom']]);
+    assert.ok(!/\d+\s*(?:kg|lb|g)\b|公斤|磅/.test(a.text), 'nothing private aloud');
+    assert.equal(askAfterWeighIn(weigh(kidPerson, at), now), null, 'once a day');
+    const [open] = openWellbeingAsks(now);
+    assert.equal(open.kind, 'wellbeing');
+
+    // Not an answer: left for the bridge to take as a command. Then the answer, in Cantonese.
+    assert.equal(answerSpoken(open.id, '開廚房燈', speakerContext, null, now), null);
+    const ask = db.prepare('SELECT question_id FROM wellbeing_asks WHERE id = ?').get(open.id) as { question_id: string };
+    const words: Record<string, string> = { water: '六杯', veg: '五份', movement: '半個鐘', strength: '有', sleep: '瞓得好好', energy: '四', fibre: '燕麥', sugary: '冇' };
+    const reply = answerSpoken(open.id, words[ask.question_id], speakerContext, null, now);
+    assert.equal(reply, '多謝，記低咗。', `${ask.question_id}: only thanks aloud`);
+    const row = db.prepare('SELECT via FROM wellbeing_answers WHERE person_id = ? AND question_id = ?').get(kidPerson, ask.question_id) as { via: string };
+    assert.equal(row.via, 'speaker');
+    assert.equal(answerSpoken(open.id, words[ask.question_id], speakerContext, null, now), 'gone');
+
+    // "Not me" drops it; no answer asks once more after 5 minutes, then stops.
+    db.prepare('DELETE FROM wellbeing_answers').run();
+    db.prepare('DELETE FROM wellbeing_asks').run();
+    askAfterWeighIn(weigh(kidPerson, at), now);
+    const [again] = openWellbeingAsks(now);
+    assert.equal(answerSpoken(again.id, '唔係我', speakerContext, null, now), '唔好意思，搞錯咗。');
+    assert.deepEqual(openWellbeingAsks(now), []);
+    db.prepare('DELETE FROM wellbeing_asks').run();
+    askAfterWeighIn(weigh(kidPerson, at), now);
+    const before = said().length;
+    askAgain(() => 'Kid', now + 6 * 60_000);
+    assert.equal(said().length, before + 1, 'asked again once');
+    askAgain(() => 'Kid', now + 12 * 60_000);
+    assert.equal(said().length, before + 1, 'then not again');
+    assert.deepEqual(openWellbeingAsks(now + 12 * 60_000), []);
+    setVoiceSettings({ enabled: false, languages: ['en'] });
   });
 });

@@ -219,7 +219,7 @@ FOR_HOW_LONG = re.compile(r'\s+for\s+\S.*$', re.I)
 
 
 def reminder_only(asked: str | None, homehub) -> bool:
-    """Whether `asked` is a reminder's question ('ask:<id>'), and no check-in waits with the same id."""
+    """Whether `asked` is a reminder's or a well-being question ('ask:<id>'), and no check-in waits with the same id."""
     if not asked or not asked.startswith(ask.PREFIX):
         return False
     try:
@@ -227,7 +227,8 @@ def reminder_only(asked: str | None, homehub) -> bool:
     except ValueError:
         return False
     kinds = {(w.get('kind') or ask.REMINDER) for w in getattr(homehub, 'asking', None) or [] if isinstance(w, dict) and w.get('id') == n}
-    return kinds == {ask.REMINDER}
+    # Today's well-being question too: words that aren't its answer (the room, a TV) get no reply.
+    return bool(kinds) and kinds <= {ask.REMINDER, ask.WELLBEING}
 
 
 def answer(audio: bytes, spoke: bool, listener: Transcriber, homehub: Commander,
@@ -827,6 +828,14 @@ def special(text: str, lang: str, homehub: Commander, t0: float, where: str, jus
         quick = (msg.say(f'voice.short.{verb}', r.lang) if r.handled and k == 'yes' and verb in ('on', 'off')
                  and r.lang in ('yue',) else None)
         return Answer(f'{text} → {k}', r.reply, r.handled, t1 - t0, r.homehub_s, lang=r.lang, short=quick)
+    # Today's well-being question: a short answer is sent to HomeHub, which reads it ("三杯", "trứng", "not me").
+    # Not an answer: it goes on as usual (a command said meanwhile still works).
+    waiting_wb = ask.wellbeing_waiting(homehub) if getattr(homehub, 'asking', None) else []
+    if waiting_wb and ask.short_answer(text) and hasattr(homehub, 'answer_wellbeing'):
+        t1 = time.monotonic()
+        r = ask.run_wellbeing(text, lang, homehub, waiting_wb)
+        if r:
+            return Answer(f'{text} → {ask.WELLBEING}', r.reply, True, t1 - t0, r.homehub_s, lang=lang)
     # A check-in's "are you OK?" before a reminder's "done yet?": "好" answers the check-in.
     for what in ask.kinds_waiting(homehub):
         waiting = ask.waiting(homehub, None, what)

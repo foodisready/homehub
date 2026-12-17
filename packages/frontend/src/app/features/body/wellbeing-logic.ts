@@ -37,10 +37,17 @@ export interface Wellbeing {
   overrides?: Partial<Record<TargetKey, number>>;
   sharedWithAdmins?: boolean;
   askPush?: boolean;
+  askSpeaker?: { speaker: string; lang: VoiceLang } | null;
+  speakerChoices?: string[];
+  voiceLanguages?: VoiceLang[];
   hasAccount: boolean;
   today?: Today;
   week?: Ring;
 }
+
+export type VoiceLang = 'en' | 'yue' | 'zh' | 'vi';
+/** Each language in its own words, in the docs' order: English, Cantonese, Mandarin, Vietnamese. */
+export const VOICE_LANG_NAME: Record<VoiceLang, string> = { en: 'English', yue: '廣東話', zh: '普通话', vi: 'Tiếng Việt' };
 
 // ── One question a day, and the weekly ring (docs/WELLBEING_PLAN.md, part 2; backend body/daily.ts) ──
 

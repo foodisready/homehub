@@ -4,6 +4,8 @@ import { say } from '../messages/say';
 import { sendPushToUsers } from '../push/push.service';
 import { emitBody } from '../socket';
 import { recordAnswer, ringFor, todayFor, pickQuestion, type DailyContext, type Ring, type Today, type Via } from './daily';
+import { askOnSpeaker } from './speaker-ask';
+import { lastBridgeReport, getVoiceSettings, type VoiceLanguage } from '../system/voice-bridge';
 import { ageOn } from './composition';
 import { BodyError, homeToday, isMorning, type PersonRow, type Who } from './body';
 import {
@@ -22,6 +24,7 @@ import {
 interface ProfileRow {
   person_id: number; protein_limited: number; fluids_limited: number; asked_limits: number;
   overrides: string | null; shared_with_admins: number; ask_push: number; pushed_day: string | null;
+  ask_speaker: string | null; speaker_lang: string | null;
 }
 interface GoalRow { id: number; person_id: number; goal: Goal; started: string; ended: string | null }
 
@@ -41,6 +44,11 @@ export interface Wellbeing {
   sharedWithAdmins?: boolean;
   /** A push to their phone after a morning weigh-in, with today's question. */
   askPush?: boolean;
+  /** The voice speaker that asks today's question after a morning weigh-in, and in which language. */
+  askSpeaker?: { speaker: string; lang: VoiceLanguage } | null;
+  /** For choosing it: the speakers that can say things now, and voice control's languages (empty when it's off). */
+  speakerChoices?: string[];
+  voiceLanguages?: VoiceLanguage[];
   /** Whether "share with admins" applies (the person has an account of their own). */
   hasAccount: boolean;
   /** Today's question and what's been answered (docs/WELLBEING_PLAN.md part 2): only for whoever can change the goal. */
@@ -108,10 +116,20 @@ export function wellbeingFor(personId: number, who: Who, today = homeToday()): W
       overrides,
       sharedWithAdmins: !!prof?.shared_with_admins,
       askPush: prof ? !!prof.ask_push : true,
+      askSpeaker: prof?.ask_speaker && prof.speaker_lang ? { speaker: prof.ask_speaker, lang: prof.speaker_lang as VoiceLanguage } : null,
+      speakerChoices: speakerNames(),
+      voiceLanguages: getVoiceSettings().enabled ? getVoiceSettings().languages : [],
     } : {}),
     // Answers are the person's own: never shown to an admin through a shared goal.
     ...(ctx ? { today: todayFor(ctx), week: ringFor(ctx) } : {}),
   };
+}
+
+/** The voice speakers the bridge said, in the last 5 minutes, can say things. */
+function speakerNames(): string[] {
+  const r = lastBridgeReport();
+  if (!r || Date.now() - r.at > 5 * 60_000) return [];
+  return r.speakers.filter((x) => x.announce !== false).map((x) => x.name);
 }
 
 /** What today's question is worked out from, for whoever may answer it; null with no goal. */
@@ -140,33 +158,40 @@ export function answerWellbeing(personId: number, questionId: unknown, answer: u
   return wellbeingFor(personId, who, today);
 }
 
-/** How recent a weigh-in is still worth a push for (one the relay sends late isn't). */
-const PUSH_RECENT_MS = 30 * 60_000;
+/** How recent a weigh-in is still worth asking after (one the relay sends late isn't). */
+const ASK_RECENT_MS = 30 * 60_000;
+
+/** What a speaker's question is worked out from, for the bridge's answer and the timer (no account check). */
+export const speakerContext = (personId: number): DailyContext | null => dailyContext(personId, null, homeToday());
+export const personName = (personId: number): string | null => personRow(personId)?.name ?? null;
 
 /**
- * After a morning weigh-in: a push to that person's own phone asking today's question, once a day. Only for a
- * weigh-in matched to one person who has an account, a goal, a question waiting and the push on. Never with the
- * weight, the goal or a target in it: a lock screen can be seen by others.
+ * After a fresh morning weigh-in matched to one person with a goal and a question waiting, once a day:
+ * - on their speaker, if they chose one (body/speaker-ask.ts): their name first, in their language;
+ * - otherwise by push to their own phone, if they have an account and haven't turned it off.
+ * Never with the weight, the goal or a target in it: others may hear a speaker or see a lock screen.
+ * 'speaker', 'push', or null when it didn't ask.
  */
-export function askAfterWeighIn(weighInId: number, now = Date.now()): boolean {
+export function askAfterWeighIn(weighInId: number, now = Date.now()): 'speaker' | 'push' | null {
   const w = getDb().prepare('SELECT person_id, at FROM weigh_ins WHERE id = ?').get(weighInId) as { person_id: number | null; at: string } | undefined;
-  if (!w || w.person_id === null || !isMorning(w.at) || now - Date.parse(w.at) > PUSH_RECENT_MS) return false;
+  if (!w || w.person_id === null || !isMorning(w.at) || now - Date.parse(w.at) > ASK_RECENT_MS) return null;
   const personId = w.person_id;
   const p = personRow(personId);
-  if (!p || p.user_id === null) return false;
+  if (!p) return null;
   const today = homeToday(new Date(now));
-  const prof = profileRow(personId);
-  if (prof && (!prof.ask_push || prof.pushed_day === today)) return false;
   const ctx = dailyContext(personId, null, today);
-  if (!ctx || !pickQuestion(ctx)) return false;
-  // Already answered in the app today: no push.
-  const answered = getDb().prepare('SELECT 1 FROM wellbeing_answers WHERE person_id = ? AND asked_day = ? LIMIT 1').get(personId, today);
-  if (answered) return false;
+  const q = ctx ? pickQuestion(ctx) : null;
+  if (!ctx || !q) return null;
+  // Already answered in the app today: nothing more unasked.
+  if (getDb().prepare('SELECT 1 FROM wellbeing_answers WHERE person_id = ? AND asked_day = ? LIMIT 1').get(personId, today)) return null;
+  if (askOnSpeaker(ctx, p.name, q, now)) return 'speaker';
+  const prof = profileRow(personId);
+  if (p.user_id === null || (prof && (!prof.ask_push || prof.pushed_day === today))) return null;
   getDb().prepare('INSERT OR IGNORE INTO wellbeing_profiles (person_id) VALUES (?)').run(personId);
   getDb().prepare('UPDATE wellbeing_profiles SET pushed_day = ? WHERE person_id = ?').run(today, personId);
   sendPushToUsers([p.user_id], say('wellbeing.push.title', 'en'), say('wellbeing.push.body', 'en'), { url: `/body?person=${personId}&ask=1` });
   logger.info({ personId }, 'Well-being: asked today\'s question by push after a weigh-in');
-  return true;
+  return 'push';
 }
 
 export interface WellbeingInput {
@@ -179,6 +204,8 @@ export interface WellbeingInput {
   sharedWithAdmins?: unknown;
   /** The push after a morning weigh-in, on or off. */
   askPush?: unknown;
+  /** { speaker, lang } to be asked on a speaker, or null for not. */
+  askSpeaker?: unknown;
 }
 
 export function updateWellbeing(personId: number, input: WellbeingInput, who: Who, today = homeToday()): Wellbeing {
@@ -234,6 +261,19 @@ export function updateWellbeing(personId: number, input: WellbeingInput, who: Wh
     askPush = input.askPush;
   }
 
+  let askSpeaker: { speaker: string; lang: VoiceLanguage } | null | undefined;
+  if (input.askSpeaker !== undefined) {
+    const a = input.askSpeaker as Record<string, unknown> | null;
+    if (a !== null) {
+      const langs = getVoiceSettings().languages;
+      if (!a || typeof a !== 'object' || typeof a.speaker !== 'string' || !a.speaker.trim() || a.speaker.length > 60) {
+        throw new BodyError('askSpeaker needs a speaker');
+      }
+      if (!langs.includes(a.lang as VoiceLanguage)) throw new BodyError('Choose one of voice control’s languages');
+      askSpeaker = { speaker: a.speaker.trim(), lang: a.lang as VoiceLanguage };
+    } else askSpeaker = null;
+  }
+
   db.transaction(() => {
     db.prepare('INSERT OR IGNORE INTO wellbeing_profiles (person_id) VALUES (?)').run(personId);
     if (limits) {
@@ -243,6 +283,10 @@ export function updateWellbeing(personId: number, input: WellbeingInput, who: Wh
     if (overrides) {
       db.prepare('UPDATE wellbeing_profiles SET overrides = ? WHERE person_id = ?')
         .run(Object.keys(overrides).length ? JSON.stringify(overrides) : null, personId);
+    }
+    if (askSpeaker !== undefined) {
+      db.prepare('UPDATE wellbeing_profiles SET ask_speaker = ?, speaker_lang = ? WHERE person_id = ?')
+        .run(askSpeaker?.speaker ?? null, askSpeaker?.lang ?? null, personId);
     }
     if (askPush !== undefined) db.prepare('UPDATE wellbeing_profiles SET ask_push = ? WHERE person_id = ?').run(askPush ? 1 : 0, personId);
     if (shared !== undefined) db.prepare('UPDATE wellbeing_profiles SET shared_with_admins = ? WHERE person_id = ?').run(shared ? 1 : 0, personId);

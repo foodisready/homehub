@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { CloseXComponent } from '../../shared/close-x.component';
 import type { Person } from './body-logic';
-import { GOAL_TEXT, type Goal, type Wellbeing } from './wellbeing-logic';
+import { GOAL_TEXT, VOICE_LANG_NAME, type Goal, type VoiceLang, type Wellbeing } from './wellbeing-logic';
 
 /**
  * Picking a goal (docs/WELLBEING_PLAN.md, part 1): the goals for this person's age, whether a doctor limits their
@@ -33,6 +33,8 @@ import { GOAL_TEXT, type Goal, type Wellbeing } from './wellbeing-logic';
     .why { font-size: 0.78rem; color: var(--text-muted); line-height: 1.45; margin: 0; }
     .err { color: var(--red); font-size: 0.88rem; margin: 0; }
     .grow { flex: 1; }
+    .pair { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .pair select { flex: 1; min-width: 9rem; min-height: 44px; }
     .stop { background: transparent; color: var(--text-muted); border: 1px solid var(--border); }
   `],
   template: `
@@ -66,9 +68,26 @@ import { GOAL_TEXT, type Goal, type Wellbeing } from './wellbeing-logic';
             <p class="why">If so, HomeHub won’t suggest a number for it: enter the one the doctor gave instead.</p>
           </fieldset>
 
+          @if (speakers().length && langs().length) {
+            <fieldset>
+              <legend>Ask today’s question on a speaker</legend>
+              <div class="pair">
+                <select name="speaker" [(ngModel)]="speaker" aria-label="Speaker">
+                  <option value="">Not on a speaker</option>
+                  @for (s of speakers(); track s) { <option [value]="s">{{ s }}</option> }
+                </select>
+                @if (speaker) {
+                  <select name="lang" [(ngModel)]="lang" aria-label="Language">
+                    @for (l of langs(); track l) { <option [value]="l">{{ langName[l] }}</option> }
+                  </select>
+                }
+              </div>
+              <p class="why">After {{ mine() ? 'your' : 'their' }} morning weigh-in, the speaker near the scale asks with {{ mine() ? 'your' : 'their' }} name first, and never says a weight or a target. “Not me” stops it.</p>
+            </fieldset>
+          }
           @if (mine() && wellbeing().hasAccount) {
             <label class="check"><input type="checkbox" name="push" [(ngModel)]="push" />
-              <span>Ask me today’s question after I weigh in<small>A notification on your phone after a morning weigh-in, once a day. Never with your weight.</small></span></label>
+              <span>Ask me today’s question after I weigh in<small>A notification on your phone after a morning weigh-in, once a day, when no speaker asks. Never with your weight.</small></span></label>
             <label class="check"><input type="checkbox" name="shared" [(ngModel)]="shared" />
               <span>Let admins see my goal<small>Only you see it otherwise. Admins can’t change it, and never see your answers.</small></span></label>
           }
@@ -105,6 +124,17 @@ export class BodyGoalSheetComponent implements OnInit {
   fluids = false;
   shared = false;
   push = true;
+  speaker = '';
+  lang: VoiceLang = 'en';
+  readonly langName = VOICE_LANG_NAME;
+  /** The speakers to choose from, with the one chosen before even if it isn't connected now. */
+  readonly speakers = computed(() => {
+    const w = this.wellbeing();
+    const s = [...(w.speakerChoices ?? [])];
+    const chosen = w.askSpeaker?.speaker;
+    return chosen && !s.includes(chosen) ? [chosen, ...s] : s;
+  });
+  readonly langs = computed(() => this.wellbeing().voiceLanguages ?? []);
 
   ngOnInit(): void {
     const w = this.wellbeing();
@@ -113,12 +143,15 @@ export class BodyGoalSheetComponent implements OnInit {
     this.fluids = !!w.limits?.fluids;
     this.shared = !!w.sharedWithAdmins;
     this.push = w.askPush ?? true;
+    this.speaker = w.askSpeaker?.speaker ?? '';
+    this.lang = w.askSpeaker?.lang ?? (w.voiceLanguages?.includes('yue') ? 'yue' : w.voiceLanguages?.[0] ?? 'en');
   }
 
   save(): void {
     if (!this.goal) return this.error.set('Pick a goal.');
     const body: Record<string, unknown> = { goal: this.goal, limits: { protein: this.protein, fluids: this.fluids } };
     if (this.mine() && this.wellbeing().hasAccount) { body['sharedWithAdmins'] = this.shared; body['askPush'] = this.push; }
+    if (this.speakers().length && this.langs().length) body['askSpeaker'] = this.speaker ? { speaker: this.speaker, lang: this.lang } : null;
     this.send(body);
   }
 

@@ -150,6 +150,18 @@ class HomeHub:
                 return False
             raise
 
+    def answer_wellbeing(self, ask_id: int, text: str, lang: str) -> str | None:
+        """What was heard while today's well-being question waited ("三杯", "trứng", "not me"). HomeHub reads it and
+        answers what to say back, in the question's language; None when it isn't an answer (422) or it isn't asking
+        any more (404)."""
+        try:
+            res = self._call(f'/wellbeing/{int(ask_id)}', {'text': text, 'lang': lang})
+        except HomeHubError as e:
+            if 'answered 404' in str(e) or 'answered 422' in str(e):
+                return None
+            raise
+        return res.get('say') or None
+
     def sos(self, action: str, where: str, lang: str, heard: str) -> dict:
         """A call for help ('raise') or 'cancel', heard by the speaker `where`. Returns HomeHub's answer: its state."""
         return self._call('/sos', {'action': action, 'where': where, 'lang': lang, 'heard': heard})
