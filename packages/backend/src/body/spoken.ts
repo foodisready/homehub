@@ -206,10 +206,11 @@ const FOOD_WORDS: [string, RegExp][] = [
   ['fish', /魚|鱼|海鮮|海鲜|蝦|虾|蟹|(?:^|\s)cá(?:\s|$)|tôm|hải sản|\b(?:fish|seafood|shrimp|prawns?|salmon|tuna)\b/i],
   ['chicken', /雞|鸡|(?:^|\s)gà(?:\s|$)|\bchicken\b/i],
   ['cha_lua', /扎肉|chả lụa|giò lụa|cha lua|gio lua/i],
-  ['meat', /豬|猪|牛肉|肉|thịt|heo|(?:^|\s)bò(?:\s|$)|鴨|鸭|vịt|\b(?:pork|beef|meat|steak|lamb|duck)\b/i],
+  ['meat', /豬|猪|牛肉|牛腩|牛|腩|肉|thịt|heo|(?:^|\s)bò(?:\s|$)|鴨|鸭|vịt|\b(?:pork|beef|meat|steak|lamb|duck)\b/i],
   ['cheese', /芝士|奶酪|起司|phô mai|pho mai|\bcheese\b/i],
   ['nuts', /果仁|坚果|堅果|花生|杏仁|核桃|(?:các loại )?hạt|đậu phộng|\b(?:nuts?|peanuts?|almonds?|seeds?|walnuts?)\b/i],
   ['oats', /燕麥|燕麦|麥皮|麦片|yến mạch|yen mach|\boats?(?:meal)?\b|\bporridge\b/i],
+  ['rice', /白飯|白饭|米飯|米饭|炒飯|炒饭|飯|饭|粥|河粉|米粉|米線|米线|瀨粉|麵|麪|面条|面條|拉面|意粉|cơm|phở|bún|hủ tiếu|(?<!bánh )mì\b|\b(?:rice|noodles?|congee|pasta|spaghetti|ramen|udon|pho)\b/i],
   ['berries', /莓|藍莓|蓝莓|士多啤梨|dâu|việt quất|\b(?:berries|blueberries|strawberries|raspberries)\b/i],
   ['grains', /全麥|全麦|糙米|全穀|全谷|紅米|gạo lứt|ngũ cốc|\b(?:whole ?grains?|brown rice|whole wheat|wholemeal)\b/i],
   ['beans', /豆|đậu|\b(?:beans?|lentils?|chickpeas?)\b/i],
@@ -221,7 +222,9 @@ const ZH_JOIN = /同埋|仲有|還有|还有|同|和|及|加|、|，|,|\s/g;
 function foodsIn(t: string, offered: readonly string[], lang: VoiceLanguage): string[] | null {
   let rest = t;
   const found: string[] = [];
-  for (const [key, re] of FOOD_WORDS) {
+  // Brown rice is whole grains when that's asked about (fibre), rice otherwise.
+  const words = offered.includes('grains') ? [...FOOD_WORDS].sort((a, b) => Number(b[0] === 'grains') - Number(a[0] === 'grains')) : FOOD_WORDS;
+  for (const [key, re] of words) {
     const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
     if (g.test(rest)) {
       rest = rest.replace(g, ' ');

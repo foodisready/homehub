@@ -56,8 +56,8 @@ const SERVINGS = PROTEIN_FOODS.map((f) => `${f}: ${PROTEIN_G[f]} g`).join(', ');
 
 export const MEAL_SYSTEM = `You look at photos of a meal for a family's well-being log and estimate what is on the whole plate or bowl shown. The family often eats Cantonese, Chinese and Vietnamese home cooking; dishes are often shared.
 
-Protein foods, by these keys only: egg (eggs), yogurt, tofu (tofu or soy), milk (milk or soy milk), fish (fish, shrimp or other seafood), chicken (chicken or other poultry except duck), meat (pork, beef, lamb, duck), beans (beans or lentils), cheese, nuts (nuts or seeds), shake (a protein shake), cha_lua (Vietnamese pork roll), oats (oats or oatmeal).
-One usual serving of each has about this much protein: ${SERVINGS}. For reference: a medium shrimp about 2 g, a large egg 6 g, a palm-sized piece of meat or fish (100 g cooked) 20 to 25 g.
+Protein foods, by these keys only: egg (eggs), yogurt, tofu (tofu or soy), milk (milk or soy milk), fish (fish, shrimp or other seafood), chicken (chicken or other poultry except duck), meat (pork, beef, lamb, duck), beans (beans or lentils), cheese, nuts (nuts or seeds), shake (a protein shake), cha_lua (Vietnamese pork roll), oats (oats or oatmeal), rice (rice, congee, noodles, phở, bún, pasta).
+One usual serving of each has about this much protein: ${SERVINGS}. For reference: a medium shrimp about 2 g, a large egg 6 g, a rice bowl of cooked rice or noodles 5 g, a palm-sized piece of meat or fish (100 g cooked) 20 to 25 g.
 
 For each protein food you can see, estimate the grams of protein on the whole plate, from what you can count or the size of the portion against the plate, bowl, chopsticks or spoon. Leave out garnishes and sauces (bonito flakes, a few sesame seeds, fish sauce). Count shrimp, fish balls, slices of meat or eggs where you can.
 Vegetables: servings on the whole plate, where a serving is ½ cup cooked or 1 cup raw; herbs, green onion and garnishes don't count. Fruit: servings, where a serving is a fist-sized piece or 1 cup cut up. Use halves (1.5).

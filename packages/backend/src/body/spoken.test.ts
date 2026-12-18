@@ -62,6 +62,14 @@ describe('spoken answers', () => {
     assert.deepEqual(answer('fibre', '燕麥同藍莓', 'yue'), { foods: ['oats', 'berries'] });
     assert.deepEqual(answer('protein_breakfast', '麥皮同牛奶', 'yue'), { foods: ['milk', 'oats'] });
     assert.deepEqual(answer('protein_breakfast', 'oatmeal with chia seeds', 'en'), { foods: ['nuts', 'oats'] });
+    // Rice or noodles, and brown rice as whole grains when that's asked.
+    assert.deepEqual(answer('protein_dinner', '白飯同魚', 'yue'), { foods: ['fish', 'rice'] });
+    assert.deepEqual(answer('protein_lunch', '牛腩麵', 'yue'), { foods: ['meat', 'rice'] });
+    assert.deepEqual(answer('protein_breakfast', '牛奶同麥皮', 'yue'), { foods: ['milk', 'oats'] });
+    assert.deepEqual(answer('protein_lunch', 'phở bò', 'vi'), { foods: ['meat', 'rice'] });
+    assert.deepEqual(answer('protein_dinner', 'rice and chicken', 'en'), { foods: ['chicken', 'rice'] });
+    assert.deepEqual(answer('fibre', 'brown rice', 'en'), { foods: ['grains'] });
+    assert.deepEqual(answer('fibre', '糙米', 'yue'), { foods: ['grains'] });
     assert.equal(read('protein_dinner', '開廚房燈', 'yue'), null);
   });
 

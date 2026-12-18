@@ -154,6 +154,7 @@ export const wellbeing = {
   'wellbeing.food.shake': { en: 'Protein shake', yue: '蛋白粉飲品', zh: '蛋白粉饮品', vi: 'Sữa protein' },
   'wellbeing.food.cha_lua': { en: 'Chả lụa', yue: '越南扎肉', zh: '越南扎肉', vi: 'Chả lụa' },
   'wellbeing.food.oats': { en: 'Oats or oatmeal', yue: '燕麥', zh: '燕麦', vi: 'Yến mạch' },
+  'wellbeing.food.rice': { en: 'Rice or noodles', yue: '飯或者粉麵', zh: '米饭或面条', vi: 'Cơm, phở hoặc bún' },
   'wellbeing.food.berries': { en: 'Berries', yue: '莓', zh: '莓果', vi: 'Quả mọng' },
   'wellbeing.food.grains': { en: 'Whole grains', yue: '全穀物', zh: '全谷物', vi: 'Ngũ cốc nguyên hạt' },
   // Each point of the 1-to-5 questions in words (body/daily.ts choicesFor): which end is good differs.
@@ -185,6 +186,7 @@ export const wellbeing = {
   'wellbeing.serving.shake': { en: '1 scoop or bottle', yue: '一匙或者一支', zh: '一勺或一瓶', vi: '1 muỗng hoặc 1 chai' },
   'wellbeing.serving.cha_lua': { en: '2–3 slices', yue: '兩三片', zh: '两三片', vi: '2–3 lát' },
   'wellbeing.serving.oats': { en: '½ cup dry', yue: '半杯（乾）', zh: '半杯（干）', vi: '½ cốc khô' },
+  'wellbeing.serving.rice': { en: '1 bowl', yue: '一碗', zh: '一碗', vi: '1 bát' },
   'wellbeing.serving.berries': { en: '½ cup', yue: '半杯', zh: '半杯', vi: '½ cốc' },
   'wellbeing.serving.grains': { en: '½ cup brown rice, or a slice of bread', yue: '半杯糙米，或者一片麥包', zh: '半杯糙米，或一片全麦面包', vi: '½ cốc gạo lứt, hoặc 1 lát bánh mì' },
 

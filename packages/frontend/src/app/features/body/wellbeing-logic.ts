@@ -68,6 +68,11 @@ export interface RingRow {
   asked: number;
   total?: { n: number; of: number | null; unit: 'min' | 'days' };
   average?: number;
+  /** Protein: grams a meal counts from, the meals close to it, each meal's grams and their average. */
+  aim?: number;
+  near?: boolean[];
+  meals?: { day: string; questionId: string; grams: number }[];
+  averageGrams?: number;
 }
 export interface Ring { from: string; to: string; days: { day: string; answered: boolean | null }[]; rows: RingRow[] }
 
@@ -160,6 +165,21 @@ export function ringText(r: RingRow): string {
   if (r.average != null) return `${r.average} of 5`;
   if (r.marks.every((m) => m === null)) return `${r.asked} ${r.asked === 1 ? 'answer' : 'answers'}`;
   return `${r.met} of ${r.asked}`;
+}
+
+const MEAL_NAME: Record<string, string> = { protein_breakfast: 'breakfast', protein_lunch: 'lunch', protein_dinner: 'dinner' };
+
+/** Each protein meal this week, newest first: "Thu dinner", 25 g, and whether it reached the aim or came close. */
+export function mealLines(r: RingRow): { label: string; grams: number; met: boolean; near: boolean }[] {
+  return (r.meals ?? []).map((m, i) => ({
+    label: `${new Date(`${m.day}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })} ${MEAL_NAME[m.questionId] ?? 'meal'}`,
+    grams: m.grams, met: r.marks[i] === true, near: !!r.near?.[i],
+  })).reverse();
+}
+
+/** Under the protein count: "about 15 g a meal". */
+export function averageText(r: RingRow): string {
+  return r.averageGrams != null && r.meals?.length ? `about ${r.averageGrams} g a meal` : '';
 }
 
 /** A day to fill in by hand (GET /api/body/people/:id/wellbeing/days/:day). */

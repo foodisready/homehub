@@ -357,6 +357,31 @@ describe('well-being goals', () => {
     assert.deepEqual(choicesFor(questionById('stress')!, 1, '2026-12-17', 'en').map((c) => c.label), ['1 · None', '2 · A little', '3 · Some', '4 · A lot', '5 · Too much']);
   });
 
+  it('gives the week’s protein meals their grams, the close ones, and the average', async () => {
+    const { ringFor } = await import('./daily');
+    const targets = [{ key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35] }] as any;
+    const ctx = { personId: 1, age: 60, goal: 'recomp' as const, targets, today: '2026-12-17' };
+    let id = 0;
+    const row = (day: string, question_id: string, answer: unknown) =>
+      ({ id: ++id, person_id: 1, asked_day: day, day, topic: 'protein' as const, question_id, answer: JSON.stringify(answer), via: 'app', at: `${day}T0${id}:00:00Z` });
+    const ring = ringFor(ctx, [
+      row('2026-12-15', 'protein_lunch', { foods: ['egg'] }),
+      row('2026-12-16', 'protein_breakfast', { foods: ['oats'] }),
+      row('2026-12-16', 'protein_lunch', { none: true }),
+      row('2026-12-16', 'protein_dinner', { foods: ['fish'] }),
+      row('2026-12-17', 'protein_breakfast', { foods: ['oats', 'nuts'] }),
+      row('2026-12-17', 'protein_lunch', { foods: ['fish', 'rice'] }),
+      row('2026-12-17', 'protein_dinner', { foods: ['nuts', 'fish', 'rice'] }),
+    ]);
+    const p = ring.rows.find((r) => r.topic === 'protein')!;
+    assert.equal(p.aim, 30);
+    assert.deepEqual(p.meals!.map((m) => m.grams), [10, 5, 0, 20, 10, 25, 30]);
+    assert.deepEqual(p.marks, [false, false, false, false, false, false, true]);
+    assert.deepEqual(p.near, [false, false, false, true, false, true, false]);
+    assert.equal(p.averageGrams, 15);
+    assert.equal(p.meals![0].questionId, 'protein_lunch');
+  });
+
   it('counts a little as half a serving and a lot as one and a half', async () => {
     const { proteinGrams } = await import('./nutrition');
     assert.equal(proteinGrams(['meat']), 20);

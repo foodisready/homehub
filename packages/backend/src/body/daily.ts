@@ -109,6 +109,14 @@ export interface RingRow {
   total?: { n: number; of: number | null; unit: 'min' | 'days' };
   /** For 1-to-5 answers (energy, stress): their average. */
   average?: number;
+  /** Protein: the grams a meal counts from (the low end of the meal's aim). */
+  aim?: number;
+  /** Protein: beside `marks`, meals not on target but close (two thirds of `aim` or more), shown half filled. */
+  near?: boolean[];
+  /** Protein: each meal answered, in order, with its grams ("Not really" is 0). */
+  meals?: { day: string; questionId: string; grams: number }[];
+  /** Protein: the meals' average, rounded to 5 g. */
+  averageGrams?: number;
 }
 export interface Ring {
   from: string;
@@ -346,6 +354,19 @@ export function ringFor(ctx: DailyContext, rows = answersSince(ctx.personId, mon
       if (m?.per !== 'day') row.total = { n, of: m?.lo ?? null, unit: 'min' };
     } else if (topic === 'strength' || topic === 'balance') {
       row.total = { n: row.met, of: target(ctx, topic)?.lo ?? null, unit: 'days' };
+    } else if (topic === 'protein') {
+      const aim = target(ctx, 'protein')?.perMeal?.[0];
+      if (aim) {
+        const meals = week.flatMap((r) => {
+          const a = r.topic === 'protein' ? parse(r.answer) : null;
+          if (!a || 'skipped' in a || !byId.has(r.question_id)) return [];
+          return [{ day: r.day, questionId: r.question_id, grams: 'foods' in a ? proteinGrams(a.foods, a.sizes) : 0 }];
+        });
+        row.aim = aim;
+        row.meals = meals;
+        row.near = meals.map((m) => m.grams < aim && m.grams >= aim * 2 / 3);
+        row.averageGrams = Math.round(meals.reduce((s, m) => s + m.grams, 0) / meals.length / 5) * 5;
+      }
     } else if (topic === 'energy' || topic === 'stress') {
       const ns = mine.flatMap(({ a }) => ('n' in a ? [a.n] : []));
       if (ns.length) row.average = Math.round((ns.reduce((s, n) => s + n, 0) / ns.length) * 10) / 10;

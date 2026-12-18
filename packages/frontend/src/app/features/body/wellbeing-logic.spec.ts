@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { SHARES, fromPhoto, photoPlants, SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
+import { averageText, mealLines, SHARES, fromPhoto, photoPlants, SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
 
 const t = (over: Partial<Target>): Target => ({
   key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35],
@@ -151,5 +151,21 @@ describe('a meal from a photo', () => {
     assert.equal(photoPlants(shrimp, 0.75), 2);
     assert.equal(photoPlants({ ...shrimp, veg: 0, fruit: 2.5 }, 0.5), 1);
     assert.equal(photoPlants({ ...shrimp, veg: 0, fruit: 0 }, 1), 0);
+  });
+});
+
+describe('protein meals this week', () => {
+  const r = {
+    topic: 'protein' as const, marks: [false, false, true], met: 1, asked: 3, aim: 30, near: [false, true, false], averageGrams: 20,
+    meals: [{ day: '2026-12-15', questionId: 'protein_lunch', grams: 10 }, { day: '2026-12-17', questionId: 'protein_lunch', grams: 25 }, { day: '2026-12-17', questionId: 'protein_dinner', grams: 30 }],
+  };
+  it('lists each meal newest first, with its grams and whether it reached the aim or came close', () => {
+    assert.deepEqual(mealLines(r), [
+      { label: 'Thu dinner', grams: 30, met: true, near: false },
+      { label: 'Thu lunch', grams: 25, met: false, near: true },
+      { label: 'Tue lunch', grams: 10, met: false, near: false },
+    ]);
+    assert.equal(averageText(r), 'about 20 g a meal');
+    assert.equal(averageText({ ...r, meals: undefined }), '');
   });
 });
