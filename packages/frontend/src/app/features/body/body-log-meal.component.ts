@@ -49,7 +49,7 @@ import { MEALS, foodsAnswer, gramsText, mealNow, mealText, type FillDay, type Fi
             </div>
             @if (it.answer) { <p class="had">Logged: {{ it.answerText }}. Anything you add goes with it.</p> }
             @for (id of [it.id]; track id) {
-              <app-meal-photo [personId]="person().id" [day]="d.day" [choices]="it.choices" [picked]="picked()" [sizes]="sizes()"
+              <app-meal-photo [personId]="person().id" [usual]="it.usual ?? []" [day]="d.day" [choices]="it.choices" [picked]="picked()" [sizes]="sizes()"
                 (changed)="picked.set($event.picked); sizes.set($event.sizes)" (saved)="data.set($event.day); changed.emit($event.wellbeing)" (saveMeal)="save(it, $event)" />
             }
             <div class="opts" role="group" [attr.aria-label]="it.text">

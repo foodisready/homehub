@@ -91,7 +91,10 @@ export interface QuestionView {
   aim?: [number, number];
   /** The day the answer is about: yesterday for "Protein at lunch yesterday?", so a meal photo's drinks go there too. */
   day: string;
+  /** Protein at a meal: what this person usually has at it, to fill in with one tap ("Eggs, Oats · about 15 g"). */
+  usual?: UsualMeal[];
 }
+export interface UsualMeal { foods: string[]; sizes?: Partial<Record<string, Size>>; text: string; grams: number }
 /** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), so the app can add to it (hours to a sleep answer). */
 export interface AnsweredView { questionId: string; topic: Topic; text: string; answer: string; value: Answer; reply: string }
 export interface Today {
@@ -276,7 +279,36 @@ export function questionView(q: QuestionDef, ctx: DailyContext, lang: Lang = 'en
     ...(HINTED.includes(q.topic) ? { hint: say(`wellbeing.hint.${q.topic}` as MessageId, lang) } : {}),
     ...(aim ? { aim } : {}),
     day: q.about === 'yesterday' ? addDays(ctx.today, -1) : ctx.today,
+    ...(q.topic === 'protein' ? { usual: usualMeals(ctx.personId, q.id, ctx.today, lang) } : {}),
   };
+}
+
+/** A meal counts as usual once it's been had this many times in the last USUAL_DAYS. */
+const USUAL_TIMES = 3;
+const USUAL_DAYS = 42;
+
+/**
+ * What a person usually has at this meal: the same foods at the same sizes, three times or more in the last six
+ * weeks, the most often first, two at most. Found from their answers, so it follows them as their habits change.
+ */
+export function usualMeals(personId: number, questionId: string, today: string, lang: Lang = 'en'): UsualMeal[] {
+  const seen = new Map<string, { n: number; last: string; foods: string[]; sizes: Partial<Record<string, Size>> }>();
+  const rows = getDb().prepare('SELECT answer, day FROM wellbeing_answers WHERE person_id = ? AND question_id = ? AND day >= ?')
+    .all(personId, questionId, addDays(today, -USUAL_DAYS)) as { answer: string; day: string }[];
+  for (const r of rows) {
+    const a = parse(r.answer);
+    if (!a || !('foods' in a) || !a.foods.length) continue;
+    const foods = [...a.foods].sort();
+    const sizes = a.sizes ?? {};
+    const key = foods.map((f) => `${f}:${sizes[f as FoodKey] ?? ''}`).join(',');
+    const had = seen.get(key);
+    seen.set(key, { n: (had?.n ?? 0) + 1, last: had && had.last > r.day ? had.last : r.day, foods: a.foods, sizes });
+  }
+  return [...seen.values()].filter((m) => m.n >= USUAL_TIMES).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, 2)
+    .map((m) => {
+      const answer = { foods: m.foods, ...(Object.keys(m.sizes).length ? { sizes: m.sizes } : {}) };
+      return { ...answer, text: answerText(byId.get(questionId)!, answer, lang), grams: proteinGrams(m.foods, m.sizes) };
+    });
 }
 
 /** The answer in words: "Eggs, Tofu", "6", "45 min", "Yes". */
@@ -284,7 +316,8 @@ export function answerText(q: QuestionDef, a: Answer, lang: Lang = 'en'): string
   if ('skipped' in a) return '';
   if ('none' in a) return say('wellbeing.a.not_really', lang);
   if ('foods' in a) {
-    return a.foods.map((f) => label(`wellbeing.food.${f}`, lang) + (a.sizes?.[f] ? ` (${say(`wellbeing.size.${a.sizes[f]}` as MessageId, lang)})` : '')).join(', ');
+    return a.foods.map((f) => label(`wellbeing.food.${f}`, lang) + (a.sizes?.[f] ? ` (${say(`wellbeing.size.${a.sizes[f]}` as MessageId, lang)})` : ''))
+      .join(lang === 'yue' || lang === 'zh' ? '、' : ', ');
   }
   if ('minutes' in a) return `${a.minutes} min`;
   if ('yes' in a) return say(a.yes ? 'wellbeing.a.yes' : 'wellbeing.a.no', lang);

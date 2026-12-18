@@ -72,7 +72,7 @@ import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, fillGroups, foodsAnswer,
                     @if (it.hint) { <p class="hint">{{ it.hint }}</p> }
                     @if (it.kind === 'foods') {
                       @if (it.topic === 'protein') {
-                        <app-meal-photo [personId]="person().id" [day]="d.day" [choices]="it.choices" [picked]="picked()" [sizes]="sizes()"
+                        <app-meal-photo [personId]="person().id" [usual]="it.usual ?? []" [day]="d.day" [choices]="it.choices" [picked]="picked()" [sizes]="sizes()"
                           (changed)="picked.set($event.picked); sizes.set($event.sizes)" (saved)="data.set($event.day); changed.emit($event.wellbeing)" (saveMeal)="save(it, $event)" />
                       }
                       <div class="opts" role="group" [attr.aria-label]="it.text">

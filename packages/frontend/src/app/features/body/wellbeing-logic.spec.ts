@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mealNow, waterOf, MEALS, reviewFoods, rowAmount, reviewRows, addedTo, photoSweet, photoWater, averageText, mealLines, SHARES, fromPhoto, photoPlants, SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
+import { withUsual, mealNow, waterOf, MEALS, reviewFoods, rowAmount, reviewRows, addedTo, photoSweet, photoWater, averageText, mealLines, SHARES, fromPhoto, photoPlants, SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
 
 const t = (over: Partial<Target>): Target => ({
   key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35],
@@ -217,5 +217,12 @@ describe('logging as it happens', () => {
     assert.equal(waterOf(3, { lo: 8, hi: null }), 'of 8+ glasses');
     assert.equal(waterOf(1, null), 'glass');
     assert.equal(waterOf(2, undefined), 'glasses');
+  });
+});
+
+describe('a usual meal', () => {
+  it('adds its foods at its sizes to what is picked', () => {
+    assert.deepEqual(withUsual(new Set(), {}, { foods: ['egg', 'oats'], sizes: { egg: 'small' } }), { picked: new Set(['egg', 'oats']), sizes: { egg: 'small' } });
+    assert.deepEqual(withUsual(new Set(['fish']), { fish: 'large' }, { foods: ['egg'] }), { picked: new Set(['fish', 'egg']), sizes: { fish: 'large' } });
   });
 });

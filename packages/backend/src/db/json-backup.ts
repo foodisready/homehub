@@ -37,6 +37,8 @@ export const BACKUP_TABLES = [
   // The dashboard's map: each floor's picture (base64 in the file), and where each room is on it.
   'floor_maps',
   'floor_pins',
+  // Where the alarm's doors and windows are on it. Older backups don't have it: none are placed.
+  'floor_sensor_pins',
   // Wave sensors and what each gesture does.
   'wave_sensors',
   'wave_gestures',
@@ -122,9 +124,9 @@ function filePath(name: string): string {
   return path.join(backupDir(), name);
 }
 
-const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' ? 'floor_id' : (table === 'wave_gestures' || table === 'wave_gesture_devices') ? 'sensor_id' : table === 'shopping_product_names' ? 'name_key' : table === 'wellbeing_profiles' ? 'person_id' : 'id');
+const pkOf = (table: string) => (table === 'settings' ? 'key' : table === 'thermostats' ? 'device_id' : table === 'floor_pins' || table === 'floor_sensor_pins' ? 'floor_id' : (table === 'wave_gestures' || table === 'wave_gesture_devices') ? 'sensor_id' : table === 'shopping_product_names' ? 'name_key' : table === 'wellbeing_profiles' ? 'person_id' : 'id');
 /** The order rows are written in; a floor's pins, a wave sensor's gestures and a product's names have no id of their own. */
-const orderOf = (table: string) => (table === 'floor_pins' ? 'floor_id, room' : table === 'wave_gestures' ? 'sensor_id, gesture' : table === 'wave_gesture_devices' ? 'sensor_id, gesture, device_id' : pkOf(table));
+const orderOf = (table: string) => (table === 'floor_pins' ? 'floor_id, room' : table === 'floor_sensor_pins' ? 'floor_id, sensor_id' : table === 'wave_gestures' ? 'sensor_id, gesture' : table === 'wave_gesture_devices' ? 'sensor_id, gesture, device_id' : pkOf(table));
 
 function columns(db: Database.Database, table: string): Set<string> {
   return new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name));

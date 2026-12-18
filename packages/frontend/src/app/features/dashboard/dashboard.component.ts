@@ -208,7 +208,7 @@ const isSpeaker = (d: Device) => d.driverType === 'sonos';
                             (toggled)="toggle($event)" (overrideSet)="setOverride($event)"
                             (overrideCancelled)="cancelOverride($event)" (allOff)="allOff($event)" (roomOpened)="checkDevices($event)" />
           } @else {
-            <app-floor-map [devices]="devices()" [isAdmin]="isAdmin() && !wall" (roomPicked)="mapRoom.set($event)" />
+            <app-floor-map [devices]="devices()" [isAdmin]="isAdmin() && !wall" [showSensors]="!wall && !wallTablet" (roomPicked)="mapRoom.set($event)" />
           }
         } @else if (view() === 'rooms') {
           <app-rooms-view [devices]="roomDevices()" [busyIds]="busyIds()"

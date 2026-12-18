@@ -58,6 +58,8 @@ import { runMovementCommand } from '../family/movement/session';
 import { BodyError, recordWeighIn } from '../body/body';
 import { runBodyQuestion } from '../body/question';
 import { runDrank } from '../body/drank';
+import { runSaidMeal } from '../body/said-meal';
+import { say as appSay } from '../messages/say';
 import { askAfterWeighIn, speakerContext } from '../body/wellbeing';
 import { answerSpoken, openWellbeingAsks } from '../body/speaker-ask';
 import { noteFoundRelays, noteRelayStatus, scaleConfig } from '../body/relays';
@@ -332,6 +334,20 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     recordVoiceCommand(said ?? text.trim(), true, woken);
     const answer = { response: drank.response, actions: [] };
     if (canSay || drank.lang === 'en') return res.json(sayIt(answer, drank.lang as VoiceLanguage));
+    return res.json({ handled: true, ...answer });
+  }
+  // "For lunch I had rice with fish", 早餐食咗兩隻蛋同一碗粥: said back, and saved on a yes (body/said-meal.ts), for
+  // whoever picked this speaker. A bridge that can't listen for the yes says to log it in the app.
+  const ate = runSaidMeal(said ?? spoken, 'voice', language, typeof speakerName === 'string' ? speakerName.slice(0, 80) : null);
+  if (ate) {
+    recordVoiceCommand(said ?? text.trim(), true, woken);
+    if (ate.proposal && (ask === true || questions === true)) {
+      const confirmId = randomUUID();
+      setPending(`voice:${confirmId}`, ate.proposal);
+      return res.json({ handled: true, response: ate.response, say: ate.response, lang: ate.lang, actions: [], confirmId });
+    }
+    const answer = { response: ate.proposal ? appSay('wellbeing.meal.needs_yes', ate.lang) : ate.response, actions: [] };
+    if (canSay || ate.lang === 'en') return res.json(sayIt(answer, ate.lang as VoiceLanguage));
     return res.json({ handled: true, ...answer });
   }
   // "Add milk to the shopping list", 加牛奶落購物清單, "đọc danh sách mua sắm": the household's list.

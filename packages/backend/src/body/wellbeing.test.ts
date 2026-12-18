@@ -395,6 +395,56 @@ describe('well-being goals', () => {
     assert.match(runDrank('I drank a glass of water', `user:${users.mum.sub}`)!.response, /body profile/);
   });
 
+  it('offers what a person usually has at a meal, once they’ve had it three times', async () => {
+    let w = await j(await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'recomp', limits: { protein: false, fluids: false } }));
+    const today: string = w.today.day;
+    const back = (n: number) => new Date(Date.parse(`${today}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+    const put = (day: string, id: string, answer: object) => call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${day}/${id}`, { answer });
+    const usual = async () => (await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/days/${today}`)))
+      .items.find((i: { id: string }) => i.id === 'protein_breakfast').usual;
+    await put(back(1), 'protein_breakfast', { foods: ['egg', 'oats'] });
+    await put(back(2), 'protein_breakfast', { foods: ['oats', 'egg'] });
+    assert.deepEqual(await usual(), []);
+    await put(today, 'protein_breakfast', { foods: ['egg', 'oats'] });
+    assert.deepEqual(await usual(), [{ foods: ['egg', 'oats'], text: 'Eggs, Oats or oatmeal', grams: 15 }]);
+    // A different size is a different meal; lunch has its own.
+    await put(today, 'protein_breakfast', { foods: ['egg', 'oats'], sizes: { egg: 'small' } });
+    assert.deepEqual(await usual(), []);
+    assert.deepEqual((await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/days/${today}`))).items.find((i: { id: string }) => i.id === 'protein_lunch').usual, []);
+  });
+
+  it('saves a meal said in Chat or to a speaker, after asking: "For lunch I had rice with fish", 早餐食咗兩隻蛋同一碗粥', async () => {
+    const { readSaidMeal, runSaidMeal } = await import('./said-meal');
+    const { confirm } = await import('../nlp/confirm');
+    const read = (t: string) => { const m = readSaidMeal(t); return m && [m.lang, m.meal, m.yesterday, m.foods.join('+'), m.veg]; };
+    assert.deepEqual(read('For lunch I had rice with fish and choy sum'), ['en', 'protein_lunch', false, 'fish+rice', 1]);
+    assert.deepEqual(read('I ate two eggs and oatmeal for breakfast'), ['en', 'protein_breakfast', false, 'egg+oats', 0]);
+    assert.deepEqual(read('Yesterday for dinner we had pork and broccoli'), ['en', 'protein_dinner', true, 'meat', 1]);
+    assert.deepEqual(read('早餐食咗兩隻蛋同一碗粥'), ['yue', 'protein_breakfast', false, 'egg+rice', 0]);
+    assert.deepEqual(read('我今天午饭吃了鸡肉和米饭，还有西兰花'), ['zh', 'protein_lunch', false, 'chicken+rice', 1]);
+    assert.deepEqual(read('Tối nay tôi ăn phở bò'), ['vi', 'protein_dinner', false, 'meat+rice', 0]);
+    for (const not of ['你食咗飯未？', '你食咗飯未', 'What should I eat for dinner?', 'add eggs to the shopping list', 'I had a great day',
+      'I want fish for dinner', 'turn on the rice cooker', '今晚食咩好', 'tối nay ăn gì', 'Play Fish in the kitchen']) assert.equal(read(not), null, not);
+    // Asked first, saved on a yes, added to what's logged.
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'recomp', limits: { protein: false, fluids: false } });
+    const today: string = (await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing`))).today.day;
+    await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${today}/protein_lunch`, { answer: { foods: ['egg'] } });
+    const asked = runSaidMeal('For lunch I had rice with fish and choy sum', `user:${users.dad.sub}`)!;
+    assert.equal(asked.response, 'Should I save lunch: Fish, shrimp or seafood, Rice or noodles, about 25 g of protein, and 1 of fruit and veg?');
+    const day = async () => (await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/days/${today}`))).items;
+    assert.deepEqual((await day()).find((i: { id: string }) => i.id === 'protein_lunch').answer, { foods: ['egg'] }, 'nothing saved before the yes');
+    assert.equal((await confirm(asked.proposal!)).response, 'Saved your lunch.');
+    const items = await day();
+    assert.deepEqual(items.find((i: { id: string }) => i.id === 'protein_lunch').answer, { foods: ['egg', 'fish', 'rice'] });
+    const veg = items.find((i: { topic: string }) => i.topic === 'veg');
+    if (veg) assert.deepEqual(veg.answer, { n: 1 });
+    // On a speaker: whoever picked it; in Cantonese.
+    db.prepare("UPDATE wellbeing_profiles SET ask_speaker = 'voice:Kitchen Voice' WHERE person_id = ?").run(dadPerson);
+    assert.equal(runSaidMeal('早餐食咗兩隻蛋同一碗粥', 'voice', 'yue', 'Kitchen Voice')!.response, '要唔要記低早餐：雞蛋、飯或者粉麵，大約15克蛋白質？');
+    assert.match(runSaidMeal('早餐食咗兩隻蛋', 'voice', 'yue', 'Bedroom Voice')!.response, /^我唔知呢個喇叭/);
+    db.prepare('UPDATE wellbeing_profiles SET ask_speaker = NULL WHERE person_id = ?').run(dadPerson);
+  });
+
   it('puts every point of energy and stress in words', async () => {
     const { choicesFor, questionById } = await import('./daily');
     assert.deepEqual(choicesFor(questionById('energy')!, 1, '2026-12-17', 'en').map((c) => c.label), ['1 · Very low', '2 · Low', '3 · OK', '4 · Good', '5 · Great']);

@@ -3,8 +3,8 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { shrink } from '../shopping/photo';
 import {
-  SHARES, SIZES, addedTo, foodsAnswer, fromPhoto, reviewFoods, reviewRows, rowAmount,
-  type Choice, type FillDay, type MealReading, type ReviewRow, type Size, type Topic, type Wellbeing,
+  SHARES, SIZES, addedTo, withUsual, foodsAnswer, fromPhoto, reviewFoods, reviewRows, rowAmount,
+  type Choice, type FillDay, type UsualMeal, type MealReading, type ReviewRow, type Size, type Topic, type Wellbeing,
 } from './wellbeing-logic';
 
 /**
@@ -47,6 +47,10 @@ import {
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.6rem; }
     .save { min-height: 44px; padding: 0 1.4rem; border-radius: 999px; border: 0; background: var(--accent); color: #fff; font-weight: 700; font-size: 0.92rem; }
     .plain { min-height: 40px; padding: 0 0.6rem; background: none; border: 0; color: var(--accent); font-size: 0.84rem; font-weight: 650; }
+    .usual { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.55rem; }
+    .usual button { min-height: 48px; padding: 0.35rem 0.95rem; border-radius: 14px; border: 1px solid var(--accent); background: transparent;
+      color: var(--text); font-weight: 650; font-size: 0.9rem; text-align: left; }
+    .usual span { display: block; font-size: 0.7rem; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
     .privacy { margin: 0.35rem 0 0; font-size: 0.74rem; color: var(--text-muted); }
     .err { color: var(--red); font-size: 0.85rem; margin: 0.4rem 0 0; }
     .file { display: none; }
@@ -54,6 +58,13 @@ import {
   template: `
     @switch (step()) {
       @case ('idle') {
+        @if (usual().length && !note()) {
+          <div class="usual" role="group" aria-label="Your usual">
+            @for (u of usual(); track u.text) {
+              <button type="button" (click)="useUsual(u)"><span>Your usual</span>{{ u.text }} · about {{ u.grams }} g</button>
+            }
+          </div>
+        }
         <button type="button" class="take" (click)="picker.click()">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
           {{ note() ? 'Add another from a photo' : 'Fill in from a photo' }}
@@ -130,6 +141,8 @@ export class MealPhotoComponent {
   readonly choices = input.required<Choice[]>();
   readonly picked = input.required<ReadonlySet<string>>();
   readonly sizes = input.required<Partial<Record<string, Size>>>();
+  /** What the person usually has at this meal, to fill in with one tap. */
+  readonly usual = input<UsualMeal[]>([]);
   /** The foods put on the buttons below, to finish by hand ("Change the foods below"). */
   readonly changed = output<{ picked: Set<string>; sizes: Partial<Record<string, Size>> }>();
   /** A count was added to the day. */
@@ -235,6 +248,12 @@ export class MealPhotoComponent {
   }
 
   private done(): void { this.reading.set(null); this.share.set(null); this.rows.set([]); this.step.set('idle'); }
+
+  /** A usual meal onto the buttons below, to check and Done. */
+  useUsual(u: UsualMeal): void {
+    this.changed.emit(withUsual(this.picked(), this.sizes(), u));
+    this.note.set(`Your usual is filled in below (${u.text}): change anything, then save it.`);
+  }
 
   reset(): void { this.note.set(''); this.done(); }
 }

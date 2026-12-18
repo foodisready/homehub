@@ -211,6 +211,34 @@ export function addWaterToday(personId: number, glasses: number): { total: numbe
   return { total };
 }
 
+/**
+ * Whether a meal can be logged for this person on this day (a goal that asks about it; today or the two before), and
+ * what's logged at it already: for asking before saving a meal said in Chat or on a speaker.
+ */
+export function mealToLog(personId: number, day: string, questionId: string): { had: string[] } | 'no_goal' | 'not_asked' {
+  const ctx = speakerContext(personId);
+  if (!ctx) return 'no_goal';
+  const item = fillDayFor(ctx, day).items.find((i) => i.id === questionId);
+  if (!item) return 'not_asked';
+  return { had: item.answer && 'foods' in item.answer ? item.answer.foods : [] };
+}
+
+/** Saves a meal said and confirmed: its foods added to what's logged, and fruit and veg added to the day's count. */
+export function logMeal(personId: number, day: string, questionId: string, foods: string[], veg: number): boolean {
+  const ctx = speakerContext(personId);
+  if (!ctx) return false;
+  const items = fillDayFor(ctx, day).items;
+  const meal = items.find((i) => i.id === questionId);
+  if (!meal) return false;
+  const had = meal.answer && 'foods' in meal.answer ? meal.answer : { foods: [] as string[] };
+  const all = [...new Set([...had.foods, ...foods])].slice(0, 8);
+  fillAnswer(ctx, day, questionId, { foods: all, ...('sizes' in had && had.sizes ? { sizes: had.sizes } : {}) });
+  const plants = items.find((i) => i.topic === 'veg');
+  if (veg && plants) fillAnswer(ctx, day, plants.id, { n: Math.min(plants.max ?? 8, (plants.answer && 'n' in plants.answer ? plants.answer.n : 0) + veg) });
+  emitBody();
+  return true;
+}
+
 /** The person whose speaker this is (the one that asks their daily question), if exactly one chose it. */
 export function personOfSpeaker(speakerName: string): number | null {
   const rows = getDb().prepare('SELECT person_id, ask_speaker FROM wellbeing_profiles WHERE ask_speaker IS NOT NULL').all() as { person_id: number; ask_speaker: string }[];

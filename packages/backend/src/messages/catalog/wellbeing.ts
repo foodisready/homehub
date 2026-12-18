@@ -260,4 +260,49 @@ export const wellbeing = {
     zh: '我不知道这个音箱要帮谁记录喝水。在“身体”页把它选为你的音箱，或在那里点“+1 glass”。',
     vi: 'Tôi không biết ghi nước uống cho ai trên loa này. Hãy chọn loa này là loa của bạn trên trang Cơ thể, hoặc bấm "+1 glass" ở đó.',
   },
+  // "For lunch I had rice with fish", 早餐食咗兩隻蛋同一碗粥 in Chat or on a speaker: asked first, saved on a yes (body/said-meal.ts).
+  'wellbeing.meal.breakfast': { en: 'breakfast', yue: '早餐', zh: '早餐', vi: 'bữa sáng' },
+  'wellbeing.meal.lunch': { en: 'lunch', yue: '午餐', zh: '午餐', vi: 'bữa trưa' },
+  'wellbeing.meal.dinner': { en: 'dinner', yue: '晚餐', zh: '晚餐', vi: 'bữa tối' },
+  'wellbeing.meal.ask': {
+    en: 'Should I save {when}{meal}: {foods}, about {g} g of protein?', yue: '要唔要記低{when}{meal}：{foods}，大約{g}克蛋白質？',
+    zh: '要不要记下{when}{meal}：{foods}，大约{g}克蛋白质？', vi: 'Có lưu {meal}{when} không: {foods}, khoảng {g} g chất đạm?',
+    params: ['when', 'meal', 'foods', 'g'], note: 'when: wellbeing.meal.yesterday or empty; meal: one of wellbeing.meal.breakfast/lunch/dinner',
+  },
+  'wellbeing.meal.ask_veg': {
+    en: 'Should I save {when}{meal}: {foods}, about {g} g of protein, and {n} of fruit and veg?',
+    yue: '要唔要記低{when}{meal}：{foods}，大約{g}克蛋白質，同{n}份蔬果？',
+    zh: '要不要记下{when}{meal}：{foods}，大约{g}克蛋白质，和{n}份蔬果？',
+    vi: 'Có lưu {meal}{when} không: {foods}, khoảng {g} g chất đạm, và {n} phần rau quả?',
+    params: ['when', 'meal', 'foods', 'g', 'n'], note: 'as wellbeing.meal.ask, with servings of fruit and veg',
+  },
+  'wellbeing.meal.yesterday': { en: 'yesterday’s ', yue: '琴日', zh: '昨天', vi: ' hôm qua' },
+  'wellbeing.meal.saved': {
+    en: 'Saved your {meal}.', yue: '記低咗你嘅{meal}。', zh: '记下了你的{meal}。', vi: 'Đã lưu {meal} của bạn.',
+    params: ['meal'], note: 'meal: one of wellbeing.meal.breakfast/lunch/dinner',
+  },
+  'wellbeing.meal.who_unknown': {
+    en: 'I don’t know whose meal it is on this speaker. Pick it as your speaker on the Body page, or log it there.',
+    yue: '我唔知呢個喇叭要幫邊個記低呢餐。喺「身體」頁揀佢做你嘅喇叭，或者喺嗰度記低。',
+    zh: '我不知道这个音箱要帮谁记录这餐。在“身体”页把它选为你的音箱，或在那里记录。',
+    vi: 'Tôi không biết bữa ăn này của ai trên loa này. Hãy chọn loa này là loa của bạn trên trang Cơ thể, hoặc ghi ở đó.',
+  },
+  'wellbeing.meal.needs_yes': {
+    en: 'Saving a meal needs a yes, and this speaker can’t listen for one. Log it on the Body page.',
+    yue: '記低一餐要你答「好」，但呢個喇叭聽唔到。請喺「身體」頁記低。',
+    zh: '记录一餐需要你回答“好”，但这个音箱听不到。请在“身体”页记录。',
+    vi: 'Lưu bữa ăn cần bạn đồng ý, nhưng loa này không nghe được. Hãy ghi trên trang Cơ thể.',
+  },
+  'wellbeing.meal.no_goal': {
+    en: 'Meals are counted with a goal: pick one on the Body page first.',
+    yue: '要有目標先記到每餐：喺「身體」頁揀一個先。',
+    zh: '要有目标才能记录每餐：先在“身体”页选一个。',
+    vi: 'Cần có mục tiêu mới ghi được bữa ăn: hãy chọn một mục tiêu trên trang Cơ thể trước.',
+  },
+  'wellbeing.meal.not_asked': {
+    en: 'Your goal doesn’t count meals. You can change that on the Body page.',
+    yue: '你嘅目標冇計每餐食咩。可以喺「身體」頁改。',
+    zh: '你的目标不记录每餐吃什么。可以在“身体”页更改。',
+    vi: 'Mục tiêu của bạn không tính các bữa ăn. Bạn có thể đổi trên trang Cơ thể.',
+  },
 } as const satisfies Record<string, Entry>;

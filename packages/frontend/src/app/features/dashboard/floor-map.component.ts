@@ -2,7 +2,10 @@ import { Component, ElementRef, OnDestroy, computed, effect, inject, input, outp
 import { HttpClient } from '@angular/common/http';
 import { Subscription, firstValueFrom } from 'rxjs';
 import type { Device } from '../../shared/models/device.model';
-import { FloorsService, shrinkPicture, turnPicture, type Floor, type FloorPin } from '../../shared/floors.service';
+import { FloorsService, shrinkPicture, turnPicture, type Floor, type FloorPin, type FloorSensorPin } from '../../shared/floors.service';
+import { SocketService } from '../../core/socket/socket.service';
+import { FloorSensorsComponent } from './floor-sensors.component';
+import { marksFor, openText, placeable, sensorName, type AlarmSensorLike } from './floor-sensors-logic';
 import { turnPins } from './clean-plan';
 import { PATHS, kindOf, roomIcon } from './rooms-view.component';
 import { CleanPlanComponent } from './clean-plan.component';
@@ -11,6 +14,9 @@ import { CleanPlanComponent } from './clean-plan.component';
 interface RoomState { lit: number; on: number; of: number; offline: number; open: number }
 
 const FLOOR_KEY = 'homehub.map.floor';
+/** Whether the alarm's doors and windows show on the map (on unless turned off on this device). */
+const SENSORS_KEY = 'homehub.map.sensors';
+function readSensorsOn(): boolean { try { return localStorage.getItem(SENSORS_KEY) !== '0'; } catch { return true; } }
 const ZOOMS = [1, 1.5, 2, 3];
 /** Pinching goes as far as this, past the − and + steps. */
 const MAX_ZOOM = 4;
@@ -29,7 +35,7 @@ function readFloor(): number | null {
 @Component({
   selector: 'app-floor-map',
   standalone: true,
-  imports: [CleanPlanComponent],
+  imports: [CleanPlanComponent, FloorSensorsComponent],
   styles: [`
     :host { display: block; }
     .bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
@@ -87,6 +93,7 @@ function readFloor(): number | null {
     }
 
     .hint { color: var(--text-muted); font-size: 0.85rem; text-align: center; margin: 0.6rem 0 0; }
+    .hint.opened { color: #fb923c; font-weight: 600; }
     .empty { text-align: center; padding: 2rem 1rem; }
     .empty h3 { margin: 0 0 0.4rem; }
     .empty p { color: var(--text-muted); margin: 0 auto 1rem; max-width: 30rem; line-height: 1.5; }
@@ -141,6 +148,9 @@ function readFloor(): number | null {
           <button type="button" (click)="zoomBy(-1)" [disabled]="zoom() <= 1" aria-label="Zoom out">−</button>
           <button type="button" (click)="zoomBy(1)" [disabled]="zoom() >= MAX_ZOOM" aria-label="Zoom in">+</button>
         </div>
+        @if (showSensors() && !editing() && (floor()?.sensors?.length ?? 0) > 0) {
+          <button type="button" class="edit-btn" [attr.aria-pressed]="sensorsOn()" (click)="toggleSensors()">{{ sensorsOn() ? 'Hide' : 'Show' }} doors &amp; windows</button>
+        }
         @if (isAdmin() && !editing()) { <button class="edit-btn" type="button" (click)="startEdit()">Edit map</button> }
       </div>
 
@@ -171,11 +181,15 @@ function readFloor(): number | null {
                   </button>
                 }
               }
+              @if (showSensors() && (sensorsOn() || editing())) {
+                <app-floor-sensors [marks]="marks()" [named]="named()" [chosen]="editing() ? chosenSensor() : null" (tapped)="sensorTap($event)" />
+              }
             }
           </div>
         </div>
 
         @if (!editing()) {
+          @if (showSensors() && opened()) { <p class="hint opened" role="status">{{ opened() }}</p> }
           <p class="hint">Tap a room to go in{{ hiddenRooms() ? ' · ' + hiddenRooms() + ' room' + (hiddenRooms() === 1 ? '' : 's') + ' not on this map' : '' }}</p>
         } @else {
           <div class="card tools">
@@ -197,6 +211,28 @@ function readFloor(): number | null {
                 }
               </div>
             </div>
+            @if (showSensors() && doorsAndWindows().length) {
+              <div>
+                <div class="lbl">Doors and windows</div>
+                <div class="chips">
+                  @for (d of doorsAndWindows(); track d.id) {
+                    <button type="button" class="chip" [class.on]="sensorPlacedHere(d.id)" [attr.aria-pressed]="placingSensor() === d.id || chosenSensor() === d.id" (click)="chooseSensor(d.id)">
+                      {{ sensorPlacedHere(d.id) ? '✓ ' : '' }}{{ d.label }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+            @if (placingSensor(); as sid) {
+              <p class="hint" style="margin:0">Tap the picture where <strong>{{ sensorLabel(sid) }}</strong> is.</p>
+            }
+            @if (chosenSensor(); as sid) {
+              <div class="row">
+                <span class="grow">{{ sensorLabel(sid) }} is placed.</span>
+                <button type="button" class="btn-ghost" (click)="placingSensor.set(sid)">Move</button>
+                <button type="button" class="btn-ghost danger" (click)="removeSensor(sid)">Take off the map</button>
+              </div>
+            }
             @if (chosen(); as c) {
               <div class="row">
                 <span class="grow">{{ exists(c) ? c + ' is placed.' : c + ' has no devices now (renamed or emptied).' }}</span>
@@ -230,6 +266,8 @@ export class FloorMapComponent implements OnDestroy {
 
   readonly devices = input.required<Device[]>();
   readonly isAdmin = input(false);
+  /** The alarm's doors and windows on the map: not on the wall tablet until that's agreed. */
+  readonly showSensors = input(true);
   /** A room tapped: open it. */
   readonly roomPicked = output<string>();
 
@@ -266,6 +304,72 @@ export class FloorMapComponent implements OnDestroy {
 
   constructor() {
     this.floors.load();
+  }
+
+  /** The alarm's sensors, once the map is to show them (never on the wall tablet). */
+  private readonly alarmWanted = effect(() => {
+    if (this.showSensors() && !this.offAlarm) untracked(() => this.loadAlarm());
+  });
+
+  // ── Doors and windows (the alarm's) ──
+
+  private readonly socket = inject(SocketService);
+  readonly alarmSensors = signal<AlarmSensorLike[]>([]);
+  private offAlarm?: () => void;
+  /** Ticks each minute, so "Open 12 min" and left-open follow the clock. */
+  private readonly now = signal(Date.now());
+  private clock?: ReturnType<typeof setInterval>;
+  readonly sensorsOn = signal(readSensorsOn());
+  readonly sensorDraft = signal<FloorSensorPin[]>([]);
+  readonly placingSensor = signal<string | null>(null);
+  readonly chosenSensor = signal<string | null>(null);
+  /** The one tapped on the map, whose name shows. */
+  readonly named = signal<string | null>(null);
+
+  private loadAlarm(): void {
+    const take = (v: unknown) => {
+      const sensors = (v as { sensors?: AlarmSensorLike[] } | null)?.sensors;
+      if (Array.isArray(sensors)) this.alarmSensors.set(sensors);
+    };
+    this.http.get<{ sensors: AlarmSensorLike[] }>('/api/alarm').subscribe({ next: take, error: () => undefined });
+    this.offAlarm = this.socket.onAlarmState(take);
+    this.clock = setInterval(() => this.now.set(Date.now()), 60_000);
+  }
+
+  readonly doorsAndWindows = computed(() => placeable(this.alarmSensors()).map((s) => ({ id: s.id, label: sensorName(s.name) })));
+  readonly marks = computed(() => {
+    const pins = this.editing() ? this.sensorDraft() : (this.floor()?.sensors ?? []);
+    return marksFor(pins, this.alarmSensors(), this.now(), this.editing());
+  });
+  /** "Bsmt door is open", under the map, when a door or window here is open. */
+  readonly opened = computed(() => openText(this.marks()));
+
+  sensorLabel(id: string): string { return this.doorsAndWindows().find((d) => d.id === id)?.label ?? 'It'; }
+  sensorPlacedHere(id: string): boolean { return this.sensorDraft().some((p) => p.sensorId === id); }
+
+  toggleSensors(): void {
+    const on = !this.sensorsOn();
+    this.sensorsOn.set(on);
+    try { localStorage.setItem(SENSORS_KEY, on ? '1' : '0'); } catch { /* this visit only */ }
+  }
+
+  sensorTap(id: string): void {
+    if (this.editing()) { this.chosenSensor.set(id); this.placingSensor.set(null); this.chosen.set(null); this.placing.set(null); return; }
+    this.named.set(this.named() === id ? null : id);
+  }
+
+  chooseSensor(id: string): void {
+    this.error.set('');
+    this.chosen.set(null);
+    this.placing.set(null);
+    if (this.sensorPlacedHere(id)) { this.chosenSensor.set(id); this.placingSensor.set(null); return; }
+    this.chosenSensor.set(null);
+    this.placingSensor.set(this.placingSensor() === id ? null : id);
+  }
+
+  removeSensor(id: string): void {
+    this.sensorDraft.update((pins) => pins.filter((p) => p.sensorId !== id));
+    this.chosenSensor.set(null);
   }
 
   pictureLoaded(e: Event): void {
@@ -418,7 +522,13 @@ export class FloorMapComponent implements OnDestroy {
   iconPath(room: string): string { return PATHS[roomIcon(room)] ?? PATHS['house']; }
 
   chooseFloor(id: number): void {
-    if (this.editing()) this.draft.set([...(this.floors.floors().find((f) => f.id === id)?.pins ?? [])]);
+    if (this.editing()) {
+      this.draft.set([...(this.floors.floors().find((f) => f.id === id)?.pins ?? [])]);
+      this.sensorDraft.set([...(this.floors.floors().find((f) => f.id === id)?.sensors ?? [])]);
+      this.placingSensor.set(null);
+      this.chosenSensor.set(null);
+    }
+    this.named.set(null);
     this.floorId.set(id);
     this.placing.set(null);
     this.chosen.set(null);
@@ -451,12 +561,15 @@ export class FloorMapComponent implements OnDestroy {
 
   startEdit(): void {
     this.draft.set([...(this.floor()?.pins ?? [])]);
+    this.sensorDraft.set([...(this.floor()?.sensors ?? [])]);
     this.error.set('');
     this.editing.set(true);
   }
 
   cancelEdit(): void {
     this.editing.set(false);
+    this.placingSensor.set(null);
+    this.chosenSensor.set(null);
     this.placing.set(null);
     this.chosen.set(null);
     this.error.set('');
@@ -464,6 +577,8 @@ export class FloorMapComponent implements OnDestroy {
 
   chooseRoom(room: string): void {
     this.error.set('');
+    this.placingSensor.set(null);
+    this.chosenSensor.set(null);
     if (this.placedHere(room)) { this.chosen.set(room); this.placing.set(null); return; }
     this.chosen.set(null);
     this.placing.set(this.placing() === room ? null : room);
@@ -477,6 +592,16 @@ export class FloorMapComponent implements OnDestroy {
   }
 
   canvasTap(e: MouseEvent): void {
+    const sid = this.placingSensor();
+    if (this.editing() && sid !== null) {
+      const at = this.at(e);
+      if (!at) return;
+      this.sensorDraft.update((pins) => [...pins.filter((x) => x.sensorId !== sid), { sensorId: sid, ...at }]);
+      this.placingSensor.set(null);
+      this.chosenSensor.set(sid);
+      return;
+    }
+    if (!this.editing()) this.named.set(null);
     const room = this.placing();
     if (!this.editing() || room === null) return;
     const p = this.at(e);
@@ -535,8 +660,17 @@ export class FloorMapComponent implements OnDestroy {
     if (!f) return;
     this.busy.set(true);
     this.error.set('');
+    const sensorsBefore = JSON.stringify(f.sensors ?? []);
+    const sensors = this.sensorDraft();
+    const saveSensors = this.showSensors() && JSON.stringify(sensors) !== sensorsBefore;
     this.floors.savePins(f.id, this.draft()).subscribe({
-      next: () => { this.busy.set(false); this.cancelEdit(); },
+      next: () => {
+        if (!saveSensors) { this.busy.set(false); this.cancelEdit(); return; }
+        this.floors.saveSensors(f.id, sensors).subscribe({
+          next: () => { this.busy.set(false); this.cancelEdit(); },
+          error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? 'Could not save the doors and windows.'); },
+        });
+      },
       error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? 'Could not save the map.'); },
     });
   }
@@ -626,5 +760,7 @@ export class FloorMapComponent implements OnDestroy {
     if (url) URL.revokeObjectURL(url);
     this.onUp();
     this.unwatchPinch();
+    this.offAlarm?.();
+    clearInterval(this.clock);
   }
 }

@@ -203,8 +203,8 @@ const FOOD_WORDS: [string, RegExp][] = [
   ['yogurt', /乳酪|酸奶|優格|sữa chua|sua chua|\byog(?:h)?urt\b/i],
   ['shake', /蛋白粉|奶昔|sữa protein|\bprotein (?:shake|powder)\b|\bshake\b/i],
   ['egg', /雞蛋|鸡蛋|蛋|trứng|trung\b|\beggs?\b/i],
-  ['fish', /魚|鱼|海鮮|海鲜|蝦|虾|蟹|(?:^|\s)cá(?:\s|$)|tôm|hải sản|\b(?:fish|seafood|shrimp|prawns?|salmon|tuna)\b/i],
-  ['chicken', /雞|鸡|(?:^|\s)gà(?:\s|$)|\bchicken\b/i],
+  ['fish', /魚肉|鱼肉|魚|鱼|海鮮|海鲜|蝦|虾|蟹|(?:^|\s)cá(?:\s|$)|tôm|hải sản|\b(?:fish|seafood|shrimp|prawns?|salmon|tuna)\b/i],
+  ['chicken', /雞肉|鸡肉|雞|鸡|(?:^|\s)gà(?:\s|$)|\bchicken\b/i],
   ['cha_lua', /扎肉|chả lụa|giò lụa|cha lua|gio lua/i],
   ['meat', /豬|猪|牛肉|牛腩|牛|腩|肉|thịt|heo|(?:^|\s)bò(?:\s|$)|鴨|鸭|vịt|\b(?:pork|beef|meat|steak|lamb|duck)\b/i],
   ['cheese', /芝士|奶酪|起司|phô mai|pho mai|\bcheese\b/i],
@@ -234,6 +234,23 @@ function foodsIn(t: string, offered: readonly string[], lang: VoiceLanguage): st
   if (!found.length) return null;
   const left = lang === 'yue' || lang === 'zh' ? rest.replace(ZH_JOIN, '') : rest.replace(/\b(?:and|with|plus|some|a|an|bit of|little|và|với|với lại|một ít|chút)\b/gi, ' ');
   return leftOver(lang, left) ? found : null;
+}
+
+/**
+ * The foods named anywhere in a longer sentence ("for lunch I had rice with fish", 早餐食咗兩隻蛋同一碗粥), of those
+ * `offered`, with no check on what else was said: for saying a whole meal (body/said-meal.ts), which checks that itself.
+ */
+export function foodsNamed(t: string, offered: readonly string[]): string[] {
+  let rest = t;
+  const found: string[] = [];
+  for (const [key, re] of FOOD_WORDS) {
+    const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+    if (g.test(rest)) {
+      rest = rest.replace(g, ' ');
+      if (offered.includes(key)) found.push(key);
+    }
+  }
+  return found;
 }
 
 /** The answer in what was said, "not me", or null if it isn't an answer to this question. */

@@ -4,7 +4,9 @@ import { Observable, tap } from 'rxjs';
 
 /** Where a room is on a floor's picture: x and y as a share (0–1) of its width and height. */
 export interface FloorPin { room: string; x: number; y: number }
-export interface Floor { id: number; name: string; updatedAt: string; pins: FloorPin[] }
+/** Where one of the alarm's doors or windows is on a floor's picture, by its Alarm.com sensor id. */
+export interface FloorSensorPin { sensorId: string; x: number; y: number }
+export interface Floor { id: number; name: string; updatedAt: string; pins: FloorPin[]; sensors?: FloorSensorPin[] }
 
 /** The longest side a picture is shrunk to before it's sent: sharp on a tablet, a few hundred KB. */
 const MAX_SIDE = 2000;
@@ -48,6 +50,14 @@ export class FloorsService {
 
   savePins(id: number, pins: FloorPin[]): Observable<Floor> {
     return this.http.put<Floor>(`/api/floors/${id}/pins`, { pins }).pipe(tap((f) => this.replace(f)));
+  }
+
+  /** Replaces where the alarm's doors and windows are on this floor (a sensor placed here leaves any other). */
+  saveSensors(id: number, sensors: FloorSensorPin[]): Observable<Floor> {
+    return this.http.put<Floor>(`/api/floors/${id}/sensors`, { sensors }).pipe(tap((f) => {
+      const placed = new Set(sensors.map((p) => p.sensorId));
+      this.floors.update((all) => all.map((x) => (x.id === f.id ? f : { ...x, sensors: (x.sensors ?? []).filter((p) => !placed.has(p.sensorId)) })));
+    }));
   }
 
   remove(id: number): Observable<void> {

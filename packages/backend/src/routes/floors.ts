@@ -17,6 +17,7 @@ const MAX_PINS = 100;
 
 interface FloorRow { id: number; name: string; position: number; mime: string; updated_at: string }
 interface PinRow { floor_id: number; room: string; x: number; y: number }
+interface SensorPinRow { floor_id: number; sensor_id: string; x: number; y: number }
 
 /** What a picture is, from its first bytes rather than its name. */
 export function imageType(b: Buffer): string | null {
@@ -56,11 +57,14 @@ function floorsWithPins() {
   const db = getDb();
   const floors = db.prepare('SELECT id, name, position, mime, updated_at FROM floor_maps ORDER BY position, id').all() as FloorRow[];
   const pins = db.prepare('SELECT floor_id, room, x, y FROM floor_pins ORDER BY room').all() as PinRow[];
+  const sensors = db.prepare('SELECT floor_id, sensor_id, x, y FROM floor_sensor_pins ORDER BY sensor_id').all() as SensorPinRow[];
   return floors.map((f) => ({
     id: f.id,
     name: f.name,
     updatedAt: f.updated_at,
     pins: pins.filter((p) => p.floor_id === f.id).map(({ room, x, y }) => ({ room, x, y })),
+    /** The alarm's doors and windows placed on it, by Alarm.com sensor id. */
+    sensors: sensors.filter((p) => p.floor_id === f.id).map(({ sensor_id, x, y }) => ({ sensorId: sensor_id, x, y })),
   }));
 }
 
@@ -173,6 +177,37 @@ floorsRouter.put('/:id/pins', requireAdmin, (req: Request, res: Response) => {
     db.prepare('DELETE FROM floor_pins WHERE floor_id = ?').run(id);
     const add = db.prepare('INSERT INTO floor_pins (floor_id, room, x, y) VALUES (?, ?, ?, ?)');
     for (const p of clean) add.run(id, p.room, p.x, p.y);
+  })();
+  res.json(floorsWithPins().find((f) => f.id === id));
+});
+
+// PUT /api/floors/:id/sensors  { sensors: [{ sensorId, x, y }] }: replaces where the alarm's doors and windows are on it.
+// A sensor is on one floor at most: placing it here takes it off any other.
+floorsRouter.put('/:id/sensors', requireAdmin, (req: Request, res: Response) => {
+  const id = floorId(req);
+  if (id === null || !exists(id)) return res.status(404).json({ error: 'No such floor', code: 'NOT_FOUND' });
+  const list = req.body?.sensors;
+  if (!Array.isArray(list) || list.length > MAX_PINS) {
+    return res.status(400).json({ error: 'sensors: a list of { sensorId, x, y }', code: 'VALIDATION_ERROR' });
+  }
+  const seen = new Set<string>();
+  const clean: { sensorId: string; x: number; y: number }[] = [];
+  const ok = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+  for (const p of list) {
+    const sensorId = typeof p?.sensorId === 'string' ? p.sensorId.trim() : '';
+    if (!sensorId || sensorId.length > 100 || !ok(p.x) || !ok(p.y)) {
+      return res.status(400).json({ error: 'Each one needs a sensorId and x and y from 0 to 1.', code: 'VALIDATION_ERROR' });
+    }
+    if (seen.has(sensorId)) return res.status(400).json({ error: 'A sensor is placed twice.', code: 'VALIDATION_ERROR' });
+    seen.add(sensorId);
+    clean.push({ sensorId, x: p.x, y: p.y });
+  }
+  const db = getDb();
+  db.transaction(() => {
+    db.prepare('DELETE FROM floor_sensor_pins WHERE floor_id = ?').run(id);
+    const off = db.prepare('DELETE FROM floor_sensor_pins WHERE sensor_id = ?');
+    const add = db.prepare('INSERT INTO floor_sensor_pins (floor_id, sensor_id, x, y) VALUES (?, ?, ?, ?)');
+    for (const p of clean) { off.run(p.sensorId); add.run(id, p.sensorId, p.x, p.y); }
   })();
   res.json(floorsWithPins().find((f) => f.id === id));
 });

@@ -817,6 +817,15 @@ function migrate(db: Database.Database): void {
       PRIMARY KEY (floor_id, room)
     );
 
+    -- Where each door and window sensor on the alarm is on a floor's picture (docs/FLOOR_MAP.md): open ones show there.
+    CREATE TABLE IF NOT EXISTS floor_sensor_pins (
+      floor_id  INTEGER NOT NULL REFERENCES floor_maps(id) ON DELETE CASCADE,
+      sensor_id TEXT    NOT NULL,
+      x         REAL    NOT NULL,
+      y         REAL    NOT NULL,
+      PRIMARY KEY (floor_id, sensor_id)
+    );
+
     -- Wave sensors (wave/wave.ts): a gesture sensor on the home network. password opens its web
     -- server's event stream, where it says each gesture.
     CREATE TABLE IF NOT EXISTS wave_sensors (

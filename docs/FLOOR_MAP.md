@@ -14,6 +14,12 @@ things are rather than by reading names, such as elders and family who don't rea
 - **The picture shows what's on.** A room's marker glows warm when its lights are on, and says how
   many things are on. A garage door left open puts an orange ring and an **Open** tag on its room's
   marker. A thermostat's temperature and offline devices show as on the room tiles.
+- **The alarm's doors and windows** (2026-12-18, the user asked): in **Edit map**, **Doors and windows** lists the
+  alarm's door and window sensors (not motion, not a garage door with an opener); choose one, then tap where it is.
+  On the map each is a small mark: grey when closed, orange with **Open**, red with "Open 22 min" once it's been open
+  10 minutes; a yellow dot for a low battery or bypassed. Tap one for its name. Under the map, "Bsmt door and Workshop
+  window are open". **Hide doors & windows** turns them off on that device. Live from the alarm (`alarm:state`).
+  Not on the wall display or the kitchen tablet until that's agreed (`showSensors`). Locks aren't on Alarm.com here.
 - **Tap a room** and it opens just as in the Rooms view: its devices as large bubbles, tap to switch,
   press and hold for controls, **All off**. **Back** returns to the map.
 - **Names people can read.** A marker shows the room's name as the room is called in HomeHub, so a

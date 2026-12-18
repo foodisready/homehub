@@ -50,7 +50,7 @@ import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, ty
         @if (q.kind === 'foods') {
           @if (q.topic === 'protein') {
             @for (id of [q.id]; track id) {
-              <app-meal-photo [personId]="person().id" [day]="q.day" [choices]="q.choices" [picked]="picked()" [sizes]="sizes()"
+              <app-meal-photo [personId]="person().id" [usual]="q.usual ?? []" [day]="q.day" [choices]="q.choices" [picked]="picked()" [sizes]="sizes()"
                 (changed)="picked.set($event.picked); sizes.set($event.sizes)" (saved)="answered.emit($event.wellbeing)" (saveMeal)="send(q, $event)" (noted)="photoNote.set($event)" />
             }
           }

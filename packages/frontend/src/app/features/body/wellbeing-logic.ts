@@ -58,7 +58,12 @@ export type AnswerKind = 'foods' | 'count' | 'minutes' | 'yesno' | 'sleep' | 'am
 export interface Choice { key: string; label: string; serving?: string; grams?: number }
 /** `aim`: protein at a meal, the person's own aim for one meal in grams. */
 /** `day`: the day the answer is about (yesterday for lunch and dinner on today's card). */
-export interface Question { id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number; hint?: string; aim?: [number, number]; day: string }
+export interface Question {
+  id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number; hint?: string; aim?: [number, number]; day: string;
+  /** Protein at a meal: what this person usually has at it ("Eggs, Oats or oatmeal", 15 g), to fill in with one tap. */
+  usual?: UsualMeal[];
+}
+export interface UsualMeal { foods: string[]; sizes?: Partial<Record<string, Size>>; text: string; grams: number }
 /** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), to add hours to. */
 export interface Answered { questionId: string; topic: Topic; text: string; answer: string; value: Record<string, unknown>; reply: string }
 /** `day`: home's today; `water`: glasses drunk today so far (null when the goal doesn't ask about water). */
@@ -403,4 +408,12 @@ export function waterOf(n: number, t?: Pick<Target, 'lo' | 'hi'> | null): string
   const unit = n === 1 && !t?.lo ? 'glass' : 'glasses';
   if (!t?.lo) return unit;
   return `of ${t.hi && t.hi !== t.lo ? `${t.lo}–${t.hi}` : `${t.lo}+`} glasses`;
+}
+
+/** A usual meal added to the foods picked so far: its foods, at its sizes. */
+export function withUsual(picked: ReadonlySet<string>, sizes: Partial<Record<string, Size>>, u: Pick<UsualMeal, 'foods' | 'sizes'>):
+  { picked: Set<string>; sizes: Partial<Record<string, Size>> } {
+  const next = { ...sizes };
+  for (const f of u.foods) { if (u.sizes?.[f]) next[f] = u.sizes[f]; else if (!picked.has(f)) delete next[f]; }
+  return { picked: new Set([...picked, ...u.foods]), sizes: next };
 }

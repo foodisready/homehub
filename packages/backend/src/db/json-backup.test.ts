@@ -20,7 +20,7 @@ let jb: typeof import('./json-backup');
 
 const db = () => getDb();
 const aliases = () => (db().prepare('SELECT alias FROM devices ORDER BY id').all() as { alias: string }[]).map((r) => r.alias);
-const TABLES = ['floor_pins', 'floor_maps', 'energy_readings', 'schedules', 'settings', 'thermostats', 'devices', 'notification_preferences', 'push_subscriptions', 'users'];
+const TABLES = ['floor_sensor_pins', 'floor_pins', 'floor_maps', 'energy_readings', 'schedules', 'settings', 'thermostats', 'devices', 'notification_preferences', 'push_subscriptions', 'users'];
 const count = (sql: string) => (db().prepare(sql).get() as { n: number }).n;
 
 function seed(): void {

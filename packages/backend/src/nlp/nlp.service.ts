@@ -1,6 +1,7 @@
 import { answerAppNamesQuestion } from './app-names';
 import { runBodyQuestion } from '../body/question';
 import { runDrank } from '../body/drank';
+import { runSaidMeal } from '../body/said-meal';
 import { currentActivity } from '../activity/activity';
 import { runFollowUp } from './undo';
 import { runLyricsQuestion } from './lyrics-question';
@@ -822,6 +823,12 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // "I drank a glass of water", 飲咗一杯水: added to the asker's water today (body/drank.ts).
   const drank = runDrank(text, who);
   if (drank) return { response: drank.response, actions: [], lang: drank.lang };
+  // "For lunch I had rice with fish", 早餐食咗兩隻蛋同一碗粥: said back and asked first, saved on a yes (body/said-meal.ts).
+  const ate = runSaidMeal(text, who);
+  if (ate) {
+    if (ate.proposal) setPending(who, ate.proposal);
+    return { response: ate.response, actions: [], lang: ate.lang };
+  }
   // "Add milk and eggs to the shopping list", 加牛奶落購物清單, "what's on the shopping list?": the household's list.
   // With Claude, what the rules aren't sure of goes to it: a price question about a thing they can't name.
   const shopping = runShoppingCommand(text, who, undefined, !!claudeInUse());

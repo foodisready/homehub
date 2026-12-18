@@ -48,6 +48,8 @@ export interface Proposal {
   temperature?: { value: number; unit: 'F' | 'C'; side: 'heat' | 'cool' | null };
   /** Run this scene, which arms the alarm, rather than switch devices: picked out of other talk, so asked first. */
   scene?: { id: number; name: string };
+  /** Save this meal, said in Chat or to a speaker (body/said-meal.ts), rather than switch devices: `ask` is the question. */
+  meal?: { personId: number; day: string; questionId: string; foods: string[]; veg: number; ask: string; name: string };
 }
 
 /** "Should I run Good night? It arms the alarm.": a scene that arms the alarm, heard among other words. */
@@ -225,6 +227,7 @@ function listNames(all: string[], lang: Lang): string {
 
 /** "Should I turn off My office lamp?", in the language the command was given in. */
 export function askText(p: Proposal): string {
+  if (p.meal) return p.meal.ask;
   const names = listNames(p.names ?? p.aliases, p.lang);
   if (p.scene) return say('confirm.ask.scene_arms', p.lang, { names });
   // In words, as a speaker would say it: "69°F" is read "69 F".
@@ -313,6 +316,11 @@ export interface Confirmed { response: string; actions: ActionTaken[]; learned: 
  */
 /** spoken: said by a speaker, where "Next time I'll know …" is left unsaid (still learned): it kept the speaker talking. */
 export async function confirm(p: Proposal, spoken = false): Promise<Confirmed> {
+  if (p.meal) {
+    const { logMeal } = await import('../body/wellbeing');
+    const saved = logMeal(p.meal.personId, p.meal.day, p.meal.questionId, p.meal.foods, p.meal.veg);
+    return { response: saved ? say('wellbeing.meal.saved', p.lang, { meal: p.meal.name }) : say('wellbeing.meal.no_goal', p.lang), actions: [], learned: null };
+  }
   if (p.scene) {
     const { runConfirmedScene } = await import('./commands');
     const ran = await runConfirmedScene(p.scene.id);

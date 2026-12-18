@@ -131,6 +131,12 @@ describe('floor maps', () => {
     assert.equal((await call('PUT', `/${id}/pins`, { pins: [{ room: '', x: 0.2, y: 0.5 }] })).status, 400);
     assert.equal((await call('PUT', `/${id}/pins`, { pins: [{ room: 'Den', x: 0.2, y: 0.5 }, { room: 'Den', x: 0.3, y: 0.5 }] })).status, 400);
     assert.equal((await call('PUT', `/${id}/pins`, { pins: 'Kitchen' })).status, 400);
+    // The alarm's doors and windows, by sensor id; on one floor at most.
+    assert.equal((await call('PUT', `/${id}/sensors`, { sensors: [{ sensorId: 'adc-12', x: 0.3, y: 0.95 }] })).status, 200);
+    assert.deepEqual(((await (await call('GET', '/', undefined, 'member')).json()) as { sensors: unknown[] }[])[0].sensors, [{ sensorId: 'adc-12', x: 0.3, y: 0.95 }]);
+    assert.equal((await call('PUT', `/${id}/sensors`, { sensors: [{ sensorId: 'adc-12', x: 1.3, y: 0.5 }] })).status, 400);
+    assert.equal((await call('PUT', `/${id}/sensors`, { sensors: [{ sensorId: 'a', x: 0.1, y: 0.1 }, { sensorId: 'a', x: 0.2, y: 0.1 }] })).status, 400);
+    assert.equal((await call('PUT', `/${id}/sensors`, { sensors: [] }, 'member')).status, 403);
   });
 
   it('renames and deletes a floor, and its rooms go with it', async () => {
