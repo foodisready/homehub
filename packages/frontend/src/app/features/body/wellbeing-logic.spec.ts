@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
+import { SHARES, fromPhoto, photoPlants, SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
 
 const t = (over: Partial<Target>): Target => ({
   key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35],
@@ -122,5 +122,34 @@ describe('Fill in a day, grouped', () => {
     assert.equal(mealText('', [30, 35]), 'Your aim for a meal: 30–35 g');
     assert.equal(mealText('about 25 g'), 'about 25 g');
     assert.equal(mealText('', [30, 30]), 'Your aim for a meal: 30 g');
+  });
+});
+
+describe('a meal from a photo', () => {
+  const choices = [{ key: 'fish', label: 'Fish', grams: 20 }, { key: 'meat', label: 'Meat', grams: 22 }, { key: 'egg', label: 'Eggs', grams: 12 }];
+  const shrimp = { dish: 'Shrimp with garlic chives', seen: 'About 15 shrimp', foods: [{ food: 'fish', grams: 30 }], veg: 2, fruit: 0 };
+
+  it('the share eaten picks each food and its size', () => {
+    assert.deepEqual(SHARES.map((s) => s.v), [1, 0.75, 0.5, 0.25]);
+    // Most of 15 shrimp: about 22 g, one serving.
+    let r = fromPhoto(choices, new Set(), {}, shrimp, 0.75);
+    assert.deepEqual([...r.picked], ['fish']);
+    assert.deepEqual(r.sizes, {});
+    assert.equal(fromPhoto(choices, new Set(), {}, shrimp, 1).sizes['fish'], 'large');
+    assert.equal(fromPhoto(choices, new Set(), {}, shrimp, 0.25).sizes['fish'], 'small');
+    // A few slices of pork in congee, a quarter of the pot: left out.
+    assert.equal(fromPhoto(choices, new Set(), {}, { ...shrimp, foods: [{ food: 'meat', grams: 10 }] }, 0.25).picked.size, 0);
+    // Added to what's picked: a little fish already, and a quarter of this plate.
+    r = fromPhoto(choices, new Set(['fish', 'egg']), { fish: 'small' }, shrimp, 0.25);
+    assert.deepEqual([...r.picked].sort(), ['egg', 'fish']);
+    assert.deepEqual(r.sizes, {});
+    // A food not offered is skipped.
+    assert.equal(fromPhoto(choices, new Set(), {}, { ...shrimp, foods: [{ food: 'tofu', grams: 20 }] }, 1).picked.size, 0);
+  });
+
+  it('fruit and veg in the share eaten', () => {
+    assert.equal(photoPlants(shrimp, 0.75), 2);
+    assert.equal(photoPlants({ ...shrimp, veg: 0, fruit: 2.5 }, 0.5), 1);
+    assert.equal(photoPlants({ ...shrimp, veg: 0, fruit: 0 }, 1), 0);
   });
 });

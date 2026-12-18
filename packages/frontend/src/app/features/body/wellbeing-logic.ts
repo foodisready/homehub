@@ -117,6 +117,39 @@ export function gramsText(choices: Choice[], picked: ReadonlySet<string>, sizes:
   return g ? `about ${Math.round(g / 5) * 5} g` : '';
 }
 
+/** What Claude saw on the whole plate in a photo (backend body/meal-photo.ts). */
+export interface MealReading { dish: string; seen: string; foods: { food: string; grams: number }[]; veg: number; fruit: number }
+
+/** "How much of it did you eat?": dishes are often shared. */
+export const SHARES: { v: number; label: string }[] = [{ v: 1, label: 'All of it' }, { v: 0.75, label: 'Most' }, { v: 0.5, label: 'Half' }, { v: 0.25, label: 'A little' }];
+
+/**
+ * The foods and sizes from a photo, for the share eaten, added to those already picked: each food's grams against its
+ * serving pick the size (under ¾ of a serving a little, from 1¼ a lot); under ¼ of a serving it's left out.
+ */
+export function fromPhoto(choices: Choice[], picked: ReadonlySet<string>, sizes: Partial<Record<string, Size>>, reading: MealReading, share: number):
+  { picked: Set<string>; sizes: Partial<Record<string, Size>> } {
+  const nextPicked = new Set(picked);
+  const nextSizes = { ...sizes };
+  for (const f of reading.foods) {
+    const serving = choices.find((c) => c.key === f.food)?.grams;
+    if (!serving) continue;
+    const had = picked.has(f.food) ? serving * (SIZE_TIMES[sizes[f.food] as Size] ?? 1) : 0;
+    const ratio = (had + f.grams * share) / serving;
+    if (ratio < 0.25) continue;
+    nextPicked.add(f.food);
+    if (ratio < 0.75) nextSizes[f.food] = 'small';
+    else if (ratio < 1.25) delete nextSizes[f.food];
+    else nextSizes[f.food] = 'large';
+  }
+  return { picked: nextPicked, sizes: nextSizes };
+}
+
+/** Servings of fruit and veg in the share eaten, to the nearest whole one. */
+export function photoPlants(reading: MealReading, share: number): number {
+  return Math.round((reading.veg + reading.fruit) * share);
+}
+
 /** A ring row's words: "112 of 150 min", "2 of 2 days ✓", "3 of 4", "3.5 of 5". */
 export function ringText(r: RingRow): string {
   if (r.total) {

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import { HttpClient } from '@angular/common/http';
 import type { Person } from './body-logic';
 import { FoodSizesComponent } from './body-food-sizes.component';
+import { MealPhotoComponent } from './body-meal-photo.component';
 import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, type Answered, type Question, type Size, type Today, type Wellbeing } from './wellbeing-logic';
 
 /**
@@ -12,7 +13,7 @@ import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, ty
 @Component({
   selector: 'app-body-question',
   standalone: true,
-  imports: [FoodSizesComponent],
+  imports: [FoodSizesComponent, MealPhotoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .card { padding: 1rem 1.15rem; margin-bottom: 0.9rem; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border)); }
@@ -47,12 +48,19 @@ import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, ty
         <p class="q" [class.with-hint]="!!q.hint">{{ q.text }}</p>
         @if (q.hint) { <p class="hint">{{ q.hint }}</p> }
         @if (q.kind === 'foods') {
+          @if (q.topic === 'protein') {
+            @for (id of [q.id]; track id) {
+              <app-meal-photo [personId]="person().id" [choices]="q.choices" [picked]="picked()" [sizes]="sizes()" (changed)="picked.set($event.picked); sizes.set($event.sizes)" />
+            }
+          }
           <div class="opts" role="group" [attr.aria-label]="q.text">
             @for (c of q.choices; track c.key) {
               <button type="button" [attr.aria-pressed]="picked().has(c.key)" (click)="toggle(c.key)">{{ c.label }}@if (c.serving) {<small class="serving">{{ c.serving }}</small>}</button>
             }
           </div>
-          @if (q.topic === 'protein') { <app-food-sizes [choices]="q.choices" [picked]="picked()" [chosen]="sizes()" (changed)="sizes.set($event)" /> }
+          @if (q.topic === 'protein') {
+            <app-food-sizes [choices]="q.choices" [picked]="picked()" [chosen]="sizes()" (changed)="sizes.set($event)" />
+          }
           <div class="foot">
             <button type="button" class="done" [disabled]="!picked().size || busy()" (click)="send(q, foods())">Done</button>
             <button type="button" class="skip" [disabled]="busy()" (click)="send(q, { none: true })">Not really</button>

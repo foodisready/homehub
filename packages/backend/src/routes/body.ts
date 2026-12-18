@@ -2,7 +2,8 @@ import { Router, Request, Response } from 'express';
 import {
   BodyError, addPerson, assignWeighIn, bodyOverview, personFor, readings, removePerson, removeWeighIn, updatePerson, type Who,
 } from '../body/body';
-import { answerWellbeing, fillDay, fillDayAnswer, unskipWellbeing, updateWellbeing, wellbeingFor } from '../body/wellbeing';
+import { MealPhotoError, checkMealPhotos, readMeal } from '../body/meal-photo';
+import { answerWellbeing, checkCanAnswer, fillDay, fillDayAnswer, unskipWellbeing, updateWellbeing, wellbeingFor } from '../body/wellbeing';
 
 /** The Body page (body/body.ts): who steps on the bathroom scale, their weigh-ins and measures. Signed in. */
 export const bodyRouter = Router();
@@ -72,6 +73,29 @@ bodyRouter.put('/people/:id/wellbeing/days/:day/:questionId', (req, res) => send
   if (!('answer' in b)) throw new BodyError('answer is required (null clears it)');
   return fillDayAnswer(idOf(req), req.params.day, req.params.questionId, b.answer, who(req));
 }));
+
+// POST /api/body/people/:id/wellbeing/meal-photo — { photos: [{ data: base64, type }] } (1 or 2 of one dish): what's on the
+// whole plate, { dish, seen, foods: [{ food, grams }], veg, fruit }, for the app to fill in. Nothing is saved; the photo isn't kept.
+bodyRouter.post('/people/:id/wellbeing/meal-photo', async (req: Request, res: Response) => {
+  try {
+    checkCanAnswer(idOf(req), who(req));
+    const photos = checkMealPhotos((req.body as { photos?: unknown }).photos);
+    res.json(await readMeal(photos, `user:${req.user!.sub}`));
+  } catch (err) {
+    if (err instanceof BodyError) return res.status(STATUS[err.code]).json({ error: err.message, code: err.code });
+    if (!(err instanceof MealPhotoError)) throw err;
+    const status = err.reason === 'no_claude' ? 409 : err.reason === 'too_many' || err.reason === 'over_limit' ? 429 : err.reason === 'failed' ? 502 : 400;
+    const message = {
+      no_claude: 'Reading a meal from a photo needs the HomeHub plan or your own Claude key: Settings → AI for Chat and voice.',
+      over_limit: 'This month’s Claude limit is reached. Tap the foods instead.',
+      too_many: 'That’s a lot of photos this hour. Tap the foods instead, or try later.',
+      not_food: 'That doesn’t look like a meal. Take it again from above, with the whole plate in the photo, or tap the foods.',
+      bad_photo: err.message,
+      failed: `The photo couldn’t be read: ${err.message} Tap the foods instead, or try again.`,
+    }[err.reason];
+    res.status(status).json({ error: message, code: err.reason.toUpperCase() });
+  }
+});
 
 // PATCH /api/body/weigh-ins/:id — { personId: number | null }
 bodyRouter.patch('/weigh-ins/:id', (req, res) => {

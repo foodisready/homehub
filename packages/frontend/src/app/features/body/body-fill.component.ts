@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { CloseXComponent } from '../../shared/close-x.component';
 import type { Person } from './body-logic';
 import { FoodSizesComponent } from './body-food-sizes.component';
+import { MealPhotoComponent } from './body-meal-photo.component';
 import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, fillGroups, foodsAnswer, gramsText, mealText, withHours, type FillDay, type FillItem, type Size, type Wellbeing } from './wellbeing-logic';
 
 /**
@@ -13,7 +14,7 @@ import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, fillGroups, foodsAnswer,
 @Component({
   selector: 'app-body-fill',
   standalone: true,
-  imports: [CloseXComponent, FoodSizesComponent],
+  imports: [CloseXComponent, FoodSizesComponent, MealPhotoComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .popup-card { max-width: 480px; }
@@ -70,12 +71,18 @@ import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, fillGroups, foodsAnswer,
                   <div class="open">
                     @if (it.hint) { <p class="hint">{{ it.hint }}</p> }
                     @if (it.kind === 'foods') {
+                      @if (it.topic === 'protein') {
+                        <app-meal-photo [personId]="person().id" [choices]="it.choices" [picked]="picked()" [sizes]="sizes()" [canAddPlants]="!!vegItem(d)"
+                          (changed)="picked.set($event.picked); sizes.set($event.sizes)" (addPlants)="addPlants(d, $event)" />
+                      }
                       <div class="opts" role="group" [attr.aria-label]="it.text">
                         @for (c of it.choices; track c.key) {
                           <button type="button" [attr.aria-pressed]="picked().has(c.key)" (click)="pick(c.key)">{{ c.label }}@if (c.serving) {<small class="serving">{{ c.serving }}</small>}</button>
                         }
                       </div>
-                      @if (it.topic === 'protein') { <app-food-sizes [choices]="it.choices" [picked]="picked()" [chosen]="sizes()" (changed)="sizes.set($event)" /> }
+                      @if (it.topic === 'protein') {
+                        <app-food-sizes [choices]="it.choices" [picked]="picked()" [chosen]="sizes()" (changed)="sizes.set($event)" />
+                      }
                       <div class="foot">
                         <button type="button" class="done" [disabled]="!picked().size || busy()" (click)="save(it, foods())">Done</button>
                         <button type="button" class="plain" [disabled]="busy()" (click)="save(it, { none: true })">Not really</button>
@@ -168,13 +175,24 @@ export class BodyFillComponent implements OnInit {
   readonly hours = SLEEP_HOURS;
   readonly withHours = withHours;
 
-  save(it: FillItem, answer: Record<string, unknown> | null): void {
+  vegItem(d: FillDay): FillItem | undefined { return d.items.find((i) => i.topic === 'veg'); }
+
+  /** Fruit and veg from a meal photo, added to the day's count (up to its most). The meal stays open to finish. */
+  addPlants(d: FillDay, n: number): void {
+    const veg = this.vegItem(d);
+    if (!veg) return;
+    const had = typeof veg.answer?.['n'] === 'number' ? veg.answer['n'] as number : 0;
+    const open = this.openId();
+    this.save(veg, { n: Math.min(veg.max ?? 8, had + n) }, open);
+  }
+
+  save(it: FillItem, answer: Record<string, unknown> | null, keepOpen: string | null = null): void {
     const d = this.data();
     if (!d) return;
     this.busy.set(true);
     this.error.set('');
     this.http.put<{ day: FillDay; wellbeing: Wellbeing }>(`/api/body/people/${this.person().id}/wellbeing/days/${d.day}/${it.id}`, { answer }).subscribe({
-      next: (r) => { this.busy.set(false); this.data.set(r.day); this.openId.set(it.kind === 'sleep' && answer ? it.id : null); this.changed.emit(r.wellbeing); },
+      next: (r) => { this.busy.set(false); this.data.set(r.day); this.openId.set(keepOpen ?? (it.kind === 'sleep' && answer ? it.id : null)); this.changed.emit(r.wellbeing); },
       error: (e) => { this.busy.set(false); this.error.set(e.error?.error ?? 'That didn’t save. Try again.'); },
     });
   }

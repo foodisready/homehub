@@ -167,6 +167,9 @@ export function fillDay(personId: number, day: unknown, who: Who, today = homeTo
   return fillDayFor(answerContext(personId, who, today), day);
 }
 
+/** Throws unless `who` may answer this person's questions (themselves, with a goal): before reading a meal photo. */
+export function checkCanAnswer(personId: number, who: Who, today = homeToday()): void { answerContext(personId, who, today); }
+
 /** Fills in one answer about a day (null clears it); gives the day and the well-being back. */
 export function fillDayAnswer(personId: number, day: unknown, questionId: unknown, answer: unknown, who: Who, today = homeToday()): { day: FillDay; wellbeing: Wellbeing } {
   const ctx = answerContext(personId, who, today);
