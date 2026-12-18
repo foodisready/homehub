@@ -1,3 +1,4 @@
+import { BodyQuickAction } from './features/body/body-quick';
 import { WallReturnService } from './core/wall-return.service';
 import { AfterViewInit, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -159,6 +160,27 @@ export class AppComponent implements AfterViewInit {
     inject(WallReturnService).start();
     watchKeyboard();
     this.topOfEachPage();
+    this.shortcutLaunches();
+  }
+
+  /**
+   * The app icon's shortcuts (manifest.webmanifest) in a HomeHub window that's already open: the manifest's
+   * launch_handler focuses it instead of loading the link, so the link comes here. /body?do=water adds a glass of
+   * water; /body?do=meal opens Log a meal (BodyQuickAction).
+   */
+  private shortcutLaunches(): void {
+    const quick = inject(BodyQuickAction);
+    const queue = (window as unknown as { launchQueue?: { setConsumer(f: (p: { targetURL?: string }) => void): void } }).launchQueue;
+    queue?.setConsumer((p) => {
+      if (!p.targetURL) return;
+      const url = new URL(p.targetURL);
+      if (url.origin !== location.origin) return;
+      if (url.pathname === '/body' && quick.fromLink(url.search)) {
+        if (location.pathname !== '/body') void this.router.navigateByUrl('/body');
+      } else if (url.pathname !== '/' && url.pathname + url.search !== location.pathname + location.search) {
+        void this.router.navigateByUrl(url.pathname + url.search);
+      }
+    });
   }
 
   ngAfterViewInit(): void {

@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';import { HttpClient } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { SocketService } from '../../core/socket/socket.service';
 import { BodyChartComponent } from './body-chart.component';
 import { BodyGoalComponent } from './body-goal.component';
+import { BodyQuickAction } from './body-quick';
 import { BodyHistoryComponent } from './body-history.component';
 import { BodyMeasuresComponent } from './body-measures.component';
 import { BodyProfileSheetComponent } from './body-profile-sheet.component';
@@ -231,6 +232,12 @@ export class BodyComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private socket = inject(SocketService);
   readonly auth = inject(AuthService);
+  private readonly quick = inject(BodyQuickAction);
+  /** A shortcut's ask is for the signed-in person: their own page. */
+  private readonly ownForQuick = effect(() => {
+    const me = this.state()?.me.personId;
+    if (this.quick.pending() && me && this.selectedId() !== me) this.select(me);
+  });
 
 
   readonly state = signal<BodyState | null>(null);
@@ -278,6 +285,8 @@ export class BodyComponent implements OnInit, OnDestroy {
     // From the push after a weigh-in (/body?person=3&ask=1): that person's page, with today's question.
     const asked = Number(new URLSearchParams(location.search).get('person'));
     if (Number.isInteger(asked) && asked > 0) this.selectedId.set(asked);
+    // From an app icon shortcut (/body?do=water): the person's own page, the link tidied so a reload doesn't add again.
+    if (this.quick.fromLink(location.search)) history.replaceState(history.state, '', '/body');
     this.load();
     this.off = this.socket.onBodyChanged(() => this.load());
   }

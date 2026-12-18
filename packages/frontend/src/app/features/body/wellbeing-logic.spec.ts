@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { averageText, mealLines, SHARES, fromPhoto, photoPlants, SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
+import { mealNow, waterOf, MEALS, reviewFoods, rowAmount, reviewRows, addedTo, photoSweet, photoWater, averageText, mealLines, SHARES, fromPhoto, photoPlants, SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
 
 const t = (over: Partial<Target>): Target => ({
   key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35],
@@ -127,7 +127,7 @@ describe('Fill in a day, grouped', () => {
 
 describe('a meal from a photo', () => {
   const choices = [{ key: 'fish', label: 'Fish', grams: 20 }, { key: 'meat', label: 'Meat', grams: 22 }, { key: 'egg', label: 'Eggs', grams: 12 }];
-  const shrimp = { dish: 'Shrimp with garlic chives', seen: 'About 15 shrimp', foods: [{ food: 'fish', grams: 30 }], veg: 2, fruit: 0 };
+  const shrimp = { dish: 'Shrimp with garlic chives', seen: 'About 15 shrimp', foods: [{ food: 'fish', grams: 30 }], veg: 2, fruit: 0, drinks: [] };
 
   it('the share eaten picks each food and its size', () => {
     assert.deepEqual(SHARES.map((s) => s.v), [1, 0.75, 0.5, 0.25]);
@@ -152,6 +152,41 @@ describe('a meal from a photo', () => {
     assert.equal(photoPlants({ ...shrimp, veg: 0, fruit: 2.5 }, 0.5), 1);
     assert.equal(photoPlants({ ...shrimp, veg: 0, fruit: 0 }, 1), 0);
   });
+
+  it('drinks: whole glasses toward water, sweet ones counted', () => {
+    const coffee = { ...shrimp, drinks: [{ drink: 'Coffee', glasses: 1, sweet: false }] };
+    assert.equal(photoWater(coffee), 1);
+    assert.equal(photoSweet(coffee), 0);
+    const two = { ...shrimp, drinks: [{ drink: 'Milk tea', glasses: 1.5, sweet: true }, { drink: 'Soup', glasses: 0.5, sweet: false }] };
+    assert.equal(photoWater(two), 2);
+    assert.equal(photoSweet(two), 1);
+    assert.equal(photoWater({ ...shrimp, drinks: [{ drink: 'Tea', glasses: 0.5, sweet: false }] }), 1);
+    assert.equal(photoWater({ ...shrimp, drinks: [] }), 0);
+  });
+
+  it('the summary to check and change before Save: foods with sizes and grams, then the counts the day asks about', () => {
+    const choices = [{ key: 'egg', label: 'Eggs', grams: 12 }, { key: 'fish', label: 'Fish, shrimp or seafood', grams: 20 }];
+    const plate = { ...shrimp, foods: [{ food: 'egg', grams: 6 }], veg: 2, fruit: 0, drinks: [{ drink: 'Coffee', glasses: 1, sweet: false }, { drink: 'Milk tea', glasses: 1, sweet: true }] };
+    const filled = fromPhoto(choices, new Set(), {}, plate, 1);
+    const rows = reviewRows(choices, filled, plate, 1, new Set(['veg', 'water', 'sugary'] as const));
+    assert.deepEqual(rows.map((r) => `${r.label}: ${rowAmount(r)}`), ['Eggs: a little · about 6 g', 'Fruit and veg: 2 servings', 'Water: 2 glasses (Coffee, Milk tea)', 'Sweet drinks: 1 (Milk tea)']);
+    assert.ok(rows.every((r) => r.on));
+    // Only what the day asks about.
+    assert.deepEqual(reviewRows(choices, filled, plate, 1, new Set(['water'] as const)).map((r) => r.key), ['egg', 'water']);
+    // Changed and unticked before Save.
+    assert.equal(rowAmount({ ...rows[0], size: 'normal' }), 'about 12 g');
+    assert.equal(rowAmount({ ...rows[2], n: 1, detail: 'Coffee' }), '1 glass (Coffee)');
+    assert.deepEqual(reviewFoods([{ ...rows[0], size: 'large' }, { key: 'fish', label: 'Fish', on: false, food: 'fish', size: 'normal', grams: 20 }]), { picked: new Set(['egg']), sizes: { egg: 'large' } });
+    assert.deepEqual(reviewFoods([{ ...rows[0], size: 'normal' }]), { picked: new Set(['egg']), sizes: {} });
+  });
+
+  it('adds to a day\'s count, up to its most', () => {
+    assert.equal(addedTo({ kind: 'count', max: 12, answer: { n: 5 } }, 1), 6);
+    assert.equal(addedTo({ kind: 'count', max: 12, answer: null }, 2), 2);
+    assert.equal(addedTo({ kind: 'count', max: 8, answer: { n: 7 } }, 3), 8);
+    assert.equal(addedTo({ kind: 'amount', answer: { n: 0 } }, 1), 1);
+    assert.equal(addedTo({ kind: 'amount', answer: { n: 2 } }, 1), 2);
+  });
 });
 
 describe('protein meals this week', () => {
@@ -167,5 +202,20 @@ describe('protein meals this week', () => {
     ]);
     assert.equal(averageText(r), 'about 20 g a meal');
     assert.equal(averageText({ ...r, meals: undefined }), '');
+  });
+});
+
+describe('logging as it happens', () => {
+  it('guesses the meal from the time of day', () => {
+    const at = (h: number, m = 0) => mealNow(new Date(2026, 11, 18, h, m));
+    assert.deepEqual([at(6), at(10, 29), at(10, 30), at(15, 29), at(15, 30), at(23)], ['protein_breakfast', 'protein_breakfast', 'protein_lunch', 'protein_lunch', 'protein_dinner', 'protein_dinner']);
+    assert.deepEqual(MEALS.map((m) => m.label), ['Breakfast', 'Lunch', 'Dinner']);
+  });
+
+  it('says water today against the target', () => {
+    assert.equal(waterOf(3, { lo: 8, hi: 10 }), 'of 8–10 glasses');
+    assert.equal(waterOf(3, { lo: 8, hi: null }), 'of 8+ glasses');
+    assert.equal(waterOf(1, null), 'glass');
+    assert.equal(waterOf(2, undefined), 'glasses');
   });
 });

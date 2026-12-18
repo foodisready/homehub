@@ -57,6 +57,7 @@ import { inLanguage } from '../nlp/native-commands';
 import { runMovementCommand } from '../family/movement/session';
 import { BodyError, recordWeighIn } from '../body/body';
 import { runBodyQuestion } from '../body/question';
+import { runDrank } from '../body/drank';
 import { askAfterWeighIn, speakerContext } from '../body/wellbeing';
 import { answerSpoken, openWellbeingAsks } from '../body/speaker-ask';
 import { noteFoundRelays, noteRelayStatus, scaleConfig } from '../body/relays';
@@ -323,6 +324,14 @@ internalRouter.post('/voice/command', async (req: Request, res: Response) => {
     recordVoiceCommand(said ?? text.trim(), true, woken);
     const answer = { response: weighed.response, actions: [] };
     if (canSay || weighed.lang === 'en') return res.json(sayIt(answer, weighed.lang as VoiceLanguage));
+    return res.json({ handled: true, ...answer });
+  }
+  // "I drank a glass of water", 飲咗一杯水, "tôi uống một ly nước": the water of whoever picked this speaker (body/drank.ts).
+  const drank = runDrank(said ?? spoken, 'voice', language, typeof speakerName === 'string' ? speakerName.slice(0, 80) : null);
+  if (drank) {
+    recordVoiceCommand(said ?? text.trim(), true, woken);
+    const answer = { response: drank.response, actions: [] };
+    if (canSay || drank.lang === 'en') return res.json(sayIt(answer, drank.lang as VoiceLanguage));
     return res.json({ handled: true, ...answer });
   }
   // "Add milk to the shopping list", 加牛奶落購物清單, "đọc danh sách mua sắm": the household's list.

@@ -1,7 +1,7 @@
 /**
  * A meal from a photo (docs/WELLBEING_PLAN.md, part 2): Claude (the HomeHub plan, or the household's own key) looks
  * at a dish and says what's on the whole plate: the protein foods the daily question offers, with about how many
- * grams of protein each, and about how many servings of fruit and veg. The app asks how much of it the person ate,
+ * grams of protein each, about how many servings of fruit and veg, and any drinks (glasses, and whether sweet). The app asks how much of it the person ate,
  * fills in the foods and sizes, and they check it and tap Done: nothing is saved from the photo itself.
  *
  * The photo goes to Claude to be read and isn't kept, here or by the relay.
@@ -26,6 +26,8 @@ export interface MealReading {
   /** Servings of vegetables and of fruit on the whole plate (½ cup cooked or 1 cup raw veg; a fist of fruit or 1 cup cut). */
   veg: number;
   fruit: number;
+  /** Drinks one person has (a mug, a glass, their own bowl of soup), each in glasses of 8 oz and whether it looks sweet. */
+  drinks: { drink: string; glasses: number; sweet: boolean }[];
 }
 
 export const MEAL_PHOTO_LIMITS = { photos: 2, perHour: 20 };
@@ -60,9 +62,10 @@ Protein foods, by these keys only: egg (eggs), yogurt, tofu (tofu or soy), milk 
 One usual serving of each has about this much protein: ${SERVINGS}. For reference: a medium shrimp about 2 g, a large egg 6 g, a rice bowl of cooked rice or noodles 5 g, a palm-sized piece of meat or fish (100 g cooked) 20 to 25 g.
 
 For each protein food you can see, estimate the grams of protein on the whole plate, from what you can count or the size of the portion against the plate, bowl, chopsticks or spoon. Leave out garnishes and sauces (bonito flakes, a few sesame seeds, fish sauce). Count shrimp, fish balls, slices of meat or eggs where you can.
-Vegetables: servings on the whole plate, where a serving is ½ cup cooked or 1 cup raw; herbs, green onion and garnishes don't count. Fruit: servings, where a serving is a fist-sized piece or 1 cup cut up. Use halves (1.5).
+Vegetables: servings on the whole plate, where a serving is ½ cup cooked or 1 cup raw; herbs, green onion and garnishes don't count. Starchy vegetables count too: sweet potato, taro, yam, pumpkin, corn, lotus root (a medium sweet potato or a fist-sized taro is about 2), but not fries or chips. Fruit: servings, where a serving is a fist-sized piece or 1 cup cut up. Use halves (1.5).
+Drinks: each cup, mug, glass or bottle, and a bowl of soup for one, in glasses of 8 oz (250 ml): a mug of coffee or tea is about 1, a big mug 1.5, a 16.9 oz bottle 2, a bowl of soup 1. drink: a word or two ("Coffee", "Milk tea", "Soup"). sweet: true for soda, juice, milk tea or bubble tea, cà phê sữa đá or other sweetened coffee, sweetened soy milk; false for water, plain tea, black coffee or coffee with a little milk. When you can't tell, false. Leave out beer, wine and spirits, and a pot or tureen of soup for the table. A drink isn't a protein food: milk counts as milk only when it's a glass of milk or soy milk, or a latte, not a little in coffee or tea.
 dish: what it is in a few plain English words ("Shrimp with garlic chives", "Honeydew and pomegranate"). seen: one short sentence of what you counted or judged ("About 15 medium shrimp and about 1 cup of cooked chives"), so the person can check it.
-If the photos don't show food, is_food is false.`;
+If the photos don't show food or drink, is_food is false.`;
 
 export const MEAL_SCHEMA = {
   type: 'object',
@@ -81,8 +84,17 @@ export const MEAL_SCHEMA = {
     },
     veg_servings: { type: 'number' },
     fruit_servings: { type: 'number' },
+    drinks: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { drink: { type: 'string' }, glasses: { type: 'number' }, sweet: { type: 'boolean' } },
+        required: ['drink', 'glasses', 'sweet'],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ['is_food', 'dish', 'seen', 'foods', 'veg_servings', 'fruit_servings'],
+  required: ['is_food', 'dish', 'seen', 'foods', 'veg_servings', 'fruit_servings', 'drinks'],
   additionalProperties: false,
 } as const;
 
@@ -94,7 +106,7 @@ const half = (v: unknown, max: number): number => {
 };
 const words = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
-/** What Claude said, checked: known foods only, each once (grams added), in sensible amounts. */
+/** What Claude said, checked: known foods only, each once (grams added), in sensible amounts; a few drinks at most. */
 export function readingFrom(got: Record<string, unknown>): MealReading {
   if (got['is_food'] !== true) throw new MealPhotoError('not_food');
   const grams = new Map<ProteinFood, number>();
@@ -111,6 +123,11 @@ export function readingFrom(got: Record<string, unknown>): MealReading {
     foods: [...grams].map(([food, g]) => ({ food, grams: Math.round(g) })).filter((f) => f.grams > 0),
     veg: half(got['veg_servings'], 10),
     fruit: half(got['fruit_servings'], 10),
+    drinks: (Array.isArray(got['drinks']) ? got['drinks'] : []).flatMap((d) => {
+      const o = (d ?? {}) as Record<string, unknown>;
+      const glasses = half(o['glasses'], 4);
+      return glasses > 0 ? [{ drink: words(o['drink'], 30) || 'A drink', glasses, sweet: o['sweet'] === true }] : [];
+    }).slice(0, 4),
   };
 }
 

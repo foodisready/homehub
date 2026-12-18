@@ -72,8 +72,8 @@ import { SLEEP_HOURS, answerFor, choiceOf, fillDayName, fillGroups, foodsAnswer,
                     @if (it.hint) { <p class="hint">{{ it.hint }}</p> }
                     @if (it.kind === 'foods') {
                       @if (it.topic === 'protein') {
-                        <app-meal-photo [personId]="person().id" [choices]="it.choices" [picked]="picked()" [sizes]="sizes()" [canAddPlants]="!!vegItem(d)"
-                          (changed)="picked.set($event.picked); sizes.set($event.sizes)" (addPlants)="addPlants(d, $event)" />
+                        <app-meal-photo [personId]="person().id" [day]="d.day" [choices]="it.choices" [picked]="picked()" [sizes]="sizes()"
+                          (changed)="picked.set($event.picked); sizes.set($event.sizes)" (saved)="data.set($event.day); changed.emit($event.wellbeing)" (saveMeal)="save(it, $event)" />
                       }
                       <div class="opts" role="group" [attr.aria-label]="it.text">
                         @for (c of it.choices; track c.key) {
@@ -174,17 +174,6 @@ export class BodyFillComponent implements OnInit {
   }
   readonly hours = SLEEP_HOURS;
   readonly withHours = withHours;
-
-  vegItem(d: FillDay): FillItem | undefined { return d.items.find((i) => i.topic === 'veg'); }
-
-  /** Fruit and veg from a meal photo, added to the day's count (up to its most). The meal stays open to finish. */
-  addPlants(d: FillDay, n: number): void {
-    const veg = this.vegItem(d);
-    if (!veg) return;
-    const had = typeof veg.answer?.['n'] === 'number' ? veg.answer['n'] as number : 0;
-    const open = this.openId();
-    this.save(veg, { n: Math.min(veg.max ?? 8, had + n) }, open);
-  }
 
   save(it: FillItem, answer: Record<string, unknown> | null, keepOpen: string | null = null): void {
     const d = this.data();

@@ -234,4 +234,30 @@ export const wellbeing = {
     en: 'One question for today? It takes a tap.', yue: '今日問你一條問題好嗎？撳一下就得。', zh: '今天问你一个问题好吗？点一下就行。',
     vi: 'Hôm nay trả lời một câu hỏi nhé? Chỉ cần chạm một lần.',
   },
+  // "I drank a glass of water", 飲咗一杯水 in Chat or on a speaker: added to today's water (body/drank.ts).
+  'wellbeing.water.added_one': {
+    en: 'Noted. That’s 1 glass of water today.', yue: '記低咗。今日飲咗1杯水。', zh: '记下了。今天喝了1杯水。', vi: 'Đã ghi. Hôm nay bạn đã uống 1 ly nước.',
+  },
+  'wellbeing.water.added': {
+    en: 'Noted. That’s {total} glasses of water today.', yue: '記低咗。今日飲咗{total}杯水。', zh: '记下了。今天喝了{total}杯水。',
+    vi: 'Đã ghi. Hôm nay bạn đã uống {total} ly nước.', params: ['total'],
+  },
+  'wellbeing.water.no_goal': {
+    en: 'Water is counted with a goal: pick one on the Body page first.',
+    yue: '要有目標先記到飲水：喺「身體」頁揀一個先。',
+    zh: '要有目标才能记录喝水：先在“身体”页选一个。',
+    vi: 'Cần có mục tiêu mới ghi được nước uống: hãy chọn một mục tiêu trên trang Cơ thể trước.',
+  },
+  'wellbeing.water.not_asked': {
+    en: 'Your goal doesn’t count water. You can change that on the Body page.',
+    yue: '你嘅目標冇計飲水。可以喺「身體」頁改。',
+    zh: '你的目标不记录喝水。可以在“身体”页更改。',
+    vi: 'Mục tiêu của bạn không tính nước uống. Bạn có thể đổi trên trang Cơ thể.',
+  },
+  'wellbeing.water.who_unknown': {
+    en: 'I don’t know whose water to count on this speaker. Pick it as your speaker on the Body page, or tap +1 glass there.',
+    yue: '我唔知呢個喇叭要幫邊個記飲水。喺「身體」頁揀佢做你嘅喇叭，或者喺嗰度撳「+1 glass」。',
+    zh: '我不知道这个音箱要帮谁记录喝水。在“身体”页把它选为你的音箱，或在那里点“+1 glass”。',
+    vi: 'Tôi không biết ghi nước uống cho ai trên loa này. Hãy chọn loa này là loa của bạn trên trang Cơ thể, hoặc bấm "+1 glass" ở đó.',
+  },
 } as const satisfies Record<string, Entry>;

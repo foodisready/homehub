@@ -1,5 +1,6 @@
 import { answerAppNamesQuestion } from './app-names';
 import { runBodyQuestion } from '../body/question';
+import { runDrank } from '../body/drank';
 import { currentActivity } from '../activity/activity';
 import { runFollowUp } from './undo';
 import { runLyricsQuestion } from './lyrics-question';
@@ -818,6 +819,9 @@ const byRules = async (text: string, who: string): Promise<Handled | null> => {
   // With Claude, "how am I doing?" goes to it, to answer from every weigh-in.
   const weighed = runBodyQuestion(text, who, null, !!claudeInUse());
   if (weighed) return { response: weighed.response, actions: weighed.actions, lang: weighed.lang };
+  // "I drank a glass of water", 飲咗一杯水: added to the asker's water today (body/drank.ts).
+  const drank = runDrank(text, who);
+  if (drank) return { response: drank.response, actions: [], lang: drank.lang };
   // "Add milk and eggs to the shopping list", 加牛奶落購物清單, "what's on the shopping list?": the household's list.
   // With Claude, what the rules aren't sure of goes to it: a price question about a thing they can't name.
   const shopping = runShoppingCommand(text, who, undefined, !!claudeInUse());

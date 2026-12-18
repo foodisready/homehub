@@ -19,6 +19,7 @@ const answer = (o: unknown) => ({ stop_reason: 'end_turn', content: [{ type: 'te
 const shrimp = {
   is_food: true, dish: 'Shrimp with garlic chives', seen: 'About 15 medium shrimp and about 1 cup of cooked chives',
   foods: [{ food: 'fish', grams: 30 }], veg_servings: 2, fruit_servings: 0,
+  drinks: [{ drink: 'Coffee', glasses: 1, sweet: false }],
 };
 
 describe('meal photo', () => {
@@ -34,11 +35,13 @@ describe('meal photo', () => {
     let sent: any;
     const client = { messages: { async create(body: unknown) { sent = body; return answer(shrimp); } } };
     const r = await m.readMeal([photo], 'user:1', { client });
-    assert.deepEqual(r, { dish: 'Shrimp with garlic chives', seen: 'About 15 medium shrimp and about 1 cup of cooked chives', foods: [{ food: 'fish', grams: 30 }], veg: 2, fruit: 0 });
+    assert.deepEqual(r, { dish: 'Shrimp with garlic chives', seen: 'About 15 medium shrimp and about 1 cup of cooked chives', foods: [{ food: 'fish', grams: 30 }], veg: 2, fruit: 0, drinks: [{ drink: 'Coffee', glasses: 1, sweet: false }] });
     assert.equal(sent.messages[0].content[0].type, 'image');
     assert.equal(sent.messages[0].content[0].source.data, photo.data);
     assert.match(sent.system, /fish: 20 g/);
     assert.match(sent.system, /meat \(pork, beef, lamb, duck\)/);
+    assert.match(sent.system, /cà phê sữa đá/);
+    assert.ok(sent.output_config.format.schema.required.includes('drinks'));
     assert.equal(sent.output_config.format.type, 'json_schema');
     assert.ok(sent.output_config.format.schema.properties.foods.items.properties.food.enum.includes('cha_lua'));
     await assert.rejects(m.readMeal([photo], 'user:1'), (e: unknown) => (e as { reason: string }).reason === 'no_claude');
@@ -49,11 +52,14 @@ describe('meal photo', () => {
       is_food: true, dish: '  Fruit   bowl ', seen: 'Honeydew and pomegranate',
       foods: [{ food: 'fish', grams: 12.4 }, { food: 'fish', grams: 8 }, { food: 'pizza', grams: 10 }, { food: 'egg', grams: 0 }, { food: 'meat', grams: 900 }],
       veg_servings: -1, fruit_servings: 2.7,
+      drinks: [{ drink: ' Milk   tea ', glasses: 1.2, sweet: true }, { drink: 'Water', glasses: 0, sweet: false }, { drink: '', glasses: 9, sweet: 'yes' }],
     });
     assert.equal(r.dish, 'Fruit bowl');
     assert.deepEqual(r.foods, [{ food: 'fish', grams: 20 }, { food: 'meat', grams: 200 }]);
     assert.equal(r.veg, 0);
     assert.equal(r.fruit, 2.5);
+    assert.deepEqual(r.drinks, [{ drink: 'Milk tea', glasses: 1, sweet: true }, { drink: 'A drink', glasses: 4, sweet: false }]);
+    assert.deepEqual(m.readingFrom({ is_food: true, dish: 'Fish', seen: '', foods: [], veg_servings: 0, fruit_servings: 0 }).drinks, []);
     assert.throws(() => m.readingFrom({ is_food: false }), (e: unknown) => (e as { reason: string }).reason === 'not_food');
   });
 

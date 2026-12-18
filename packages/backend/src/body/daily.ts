@@ -89,6 +89,8 @@ export interface QuestionView {
   hint?: string;
   /** Protein at a meal: the person's own aim for one meal, in grams, to set the running total beside. */
   aim?: [number, number];
+  /** The day the answer is about: yesterday for "Protein at lunch yesterday?", so a meal photo's drinks go there too. */
+  day: string;
 }
 /** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), so the app can add to it (hours to a sleep answer). */
 export interface AnsweredView { questionId: string; topic: Topic; text: string; answer: string; value: Answer; reply: string }
@@ -97,6 +99,10 @@ export interface Today {
   answered: AnsweredView[];
   /** "Skip today" was tapped. */
   skipped: boolean;
+  /** Home's today: the day Log a meal and the water count add to. */
+  day: string;
+  /** Glasses of water today so far, added to as they're drunk (+1); null when the goal doesn't ask about water. */
+  water: { n: number; max: number } | null;
 }
 
 export interface RingRow {
@@ -269,6 +275,7 @@ export function questionView(q: QuestionDef, ctx: DailyContext, lang: Lang = 'en
     choices: choicesFor(q, ctx.personId, ctx.today, lang), ...(q.max ? { max: q.max } : {}),
     ...(HINTED.includes(q.topic) ? { hint: say(`wellbeing.hint.${q.topic}` as MessageId, lang) } : {}),
     ...(aim ? { aim } : {}),
+    day: q.about === 'yesterday' ? addDays(ctx.today, -1) : ctx.today,
   };
 }
 
@@ -394,7 +401,13 @@ export function todayFor(ctx: DailyContext, lang: Lang = 'en'): Today {
     answered.push({ questionId: q.id, topic: q.topic, text: say(`wellbeing.q.${q.id}` as MessageId, lang), answer: answerText(q, a, lang), value: a, reply: replyFor(q, a, ctx, ring, lang) });
   }
   const next = pickQuestion(ctx, rows);
-  return { question: next ? questionView(next, ctx, lang) : null, answered, skipped };
+  const water = fillQuestions(ctx).find((q) => q.topic === 'water');
+  const drunk = water && rows.find((r) => r.question_id === water.id && r.day === ctx.today);
+  const n = drunk ? parse(drunk.answer) : null;
+  return {
+    question: next ? questionView(next, ctx, lang) : null, answered, skipped, day: ctx.today,
+    water: water ? { n: n && 'n' in n ? n.n : 0, max: water.max ?? 12 } : null,
+  };
 }
 
 // ── Answering ────────────────────────────────────────────────────
@@ -506,7 +519,7 @@ export function fillDayFor(ctx: DailyContext, dayIn: unknown, lang: Lang = 'en')
     const a = r ? parse(r.answer) : null;
     const answer = a && !('skipped' in a) ? a : null;
     return {
-      ...questionView(q, ctx, lang), text: say(`wellbeing.fill.${q.id}` as MessageId, lang),
+      ...questionView(q, ctx, lang), text: say(`wellbeing.fill.${q.id}` as MessageId, lang), day,
       // A meal with its grams: "Eggs, Fish or seafood (a little) · about 20 g".
       answer, answerText: !answer ? '' : answerText(q, answer, lang)
         + (q.topic === 'protein' && 'foods' in answer ? ` · ${say('wellbeing.r.protein_short', lang, { g: proteinGrams(answer.foods, answer.sizes) })}` : ''),

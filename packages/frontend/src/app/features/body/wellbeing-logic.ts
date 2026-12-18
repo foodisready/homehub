@@ -57,10 +57,12 @@ export type Topic = 'protein' | 'water' | 'movement' | 'strength' | 'balance' | 
 export type AnswerKind = 'foods' | 'count' | 'minutes' | 'yesno' | 'sleep' | 'amount' | 'scale';
 export interface Choice { key: string; label: string; serving?: string; grams?: number }
 /** `aim`: protein at a meal, the person's own aim for one meal in grams. */
-export interface Question { id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number; hint?: string; aim?: [number, number] }
+/** `day`: the day the answer is about (yesterday for lunch and dinner on today's card). */
+export interface Question { id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number; hint?: string; aim?: [number, number]; day: string }
 /** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), to add hours to. */
 export interface Answered { questionId: string; topic: Topic; text: string; answer: string; value: Record<string, unknown>; reply: string }
-export interface Today { question: Question | null; answered: Answered[]; skipped: boolean }
+/** `day`: home's today; `water`: glasses drunk today so far (null when the goal doesn't ask about water). */
+export interface Today { question: Question | null; answered: Answered[]; skipped: boolean; day: string; water: { n: number; max: number } | null }
 export interface RingRow {
   topic: Topic;
   marks: (boolean | null)[];
@@ -123,7 +125,11 @@ export function gramsText(choices: Choice[], picked: ReadonlySet<string>, sizes:
 }
 
 /** What Claude saw on the whole plate in a photo (backend body/meal-photo.ts). */
-export interface MealReading { dish: string; seen: string; foods: { food: string; grams: number }[]; veg: number; fruit: number }
+export interface MealReading {
+  dish: string; seen: string; foods: { food: string; grams: number }[]; veg: number; fruit: number;
+  /** Each in glasses of 8 oz; `sweet`: soda, juice, milk tea, sweetened coffee. */
+  drinks: { drink: string; glasses: number; sweet: boolean }[];
+}
 
 /** "How much of it did you eat?": dishes are often shared. */
 export const SHARES: { v: number; label: string }[] = [{ v: 1, label: 'All of it' }, { v: 0.75, label: 'Most' }, { v: 0.5, label: 'Half' }, { v: 0.25, label: 'A little' }];
@@ -153,6 +159,70 @@ export function fromPhoto(choices: Choice[], picked: ReadonlySet<string>, sizes:
 /** Servings of fruit and veg in the share eaten, to the nearest whole one. */
 export function photoPlants(reading: MealReading, share: number): number {
   return Math.round((reading.veg + reading.fruit) * share);
+}
+
+/** Glasses toward the day's water: whole ones, at least 1 for any drink. Not by the share eaten: a drink is one person's. */
+export function photoWater(reading: MealReading): number {
+  const g = (reading.drinks ?? []).reduce((s, d) => s + d.glasses, 0);
+  return g ? Math.max(1, Math.round(g)) : 0;
+}
+
+/** Sweet drinks in the photo, toward "Any soda, juice or sweet coffee?". */
+export const photoSweet = (reading: MealReading): number => (reading.drinks ?? []).filter((d) => d.sweet).length;
+
+/**
+ * One line of a meal photo's summary, to change or untick before Save: a protein food at a size (`grams`: one
+ * serving's), or a count added to the day (`n`, up to `max`).
+ */
+export interface ReviewRow {
+  key: string; label: string; on: boolean;
+  food?: string; size?: Size | 'normal'; grams?: number;
+  topic?: Topic; n?: number; max?: number; unit?: [string, string]; detail?: string;
+}
+
+/**
+ * What a meal photo will save, for the share eaten: each protein food with its size, then fruit and veg and drinks,
+ * for the counts that day asks about (`asks`).
+ */
+export function reviewRows(choices: Choice[], filled: { picked: ReadonlySet<string>; sizes: Partial<Record<string, Size>> }, reading: MealReading,
+  share: number, asks: ReadonlySet<Topic>): ReviewRow[] {
+  const foods: ReviewRow[] = choices.filter((c) => filled.picked.has(c.key))
+    .map((c) => ({ key: c.key, label: c.label, on: true, food: c.key, size: filled.sizes[c.key] ?? 'normal', grams: c.grams }));
+  const plants = photoPlants(reading, share);
+  const water = photoWater(reading);
+  const sweet = photoSweet(reading);
+  const named = (sweetOnly: boolean) => (reading.drinks ?? []).filter((d) => !sweetOnly || d.sweet).map((d) => d.drink).join(', ');
+  return [
+    ...foods,
+    ...(plants && asks.has('veg') ? [{ key: 'veg', label: 'Fruit and veg', on: true, topic: 'veg' as const, n: plants, max: 8, unit: ['serving', 'servings'] as [string, string] }] : []),
+    ...(water && asks.has('water') ? [{ key: 'water', label: 'Water', on: true, topic: 'water' as const, n: water, max: 12, unit: ['glass', 'glasses'] as [string, string], detail: named(false) }] : []),
+    ...(sweet && asks.has('sugary') ? [{ key: 'sugary', label: 'Sweet drinks', on: true, topic: 'sugary' as const, n: sweet, max: 2, detail: named(true) }] : []),
+  ];
+}
+
+/** A summary line's amount: "a little · about 6 g", "2 servings", "1 glass (Coffee)". */
+export function rowAmount(r: ReviewRow): string {
+  if (r.food) {
+    const words = r.size === 'small' ? 'a little · ' : r.size === 'large' ? 'a lot · ' : '';
+    return r.grams ? `${words}about ${sizeGrams(r.grams, r.size ?? 'normal')} g` : words.replace(/ · $/, '');
+  }
+  const unit = r.unit ? ` ${r.n === 1 ? r.unit[0] : r.unit[1]}` : '';
+  return `${r.n}${unit}${r.detail ? ` (${r.detail})` : ''}`;
+}
+
+/** The meal's foods and sizes from the summary's ticked lines. */
+export function reviewFoods(rows: ReviewRow[]): { picked: Set<string>; sizes: Partial<Record<string, Size>> } {
+  const on = rows.filter((r) => r.food && r.on);
+  return {
+    picked: new Set(on.map((r) => r.food!)),
+    sizes: Object.fromEntries(on.filter((r) => r.size && r.size !== 'normal').map((r) => [r.food!, r.size as Size])),
+  };
+}
+
+/** What adding n to a day's count gives, up to its most: water 12, fruit and veg 8, sweet drinks 2 (2+). */
+export function addedTo(item: { kind: AnswerKind; max?: number; answer: Record<string, unknown> | null }, n: number): number {
+  const had = typeof item.answer?.['n'] === 'number' ? item.answer['n'] as number : 0;
+  return Math.min(item.kind === 'amount' ? 2 : item.max ?? 8, had + n);
 }
 
 /** A ring row's words: "112 of 150 min", "2 of 2 days ✓", "3 of 4", "3.5 of 5". */
@@ -315,4 +385,22 @@ export function sinceText(day: string, now = new Date()): string {
   const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
   if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
   return `Since ${d.toLocaleDateString('en-US', opts)}`;
+}
+
+/** The meals Log a meal offers, in order. */
+export const MEALS: { id: string; label: string }[] = [
+  { id: 'protein_breakfast', label: 'Breakfast' }, { id: 'protein_lunch', label: 'Lunch' }, { id: 'protein_dinner', label: 'Dinner' },
+];
+
+/** The meal it probably is at this time of day: breakfast until 10:30, lunch until 3:30 pm, then dinner. */
+export function mealNow(d: Date): string {
+  const m = d.getHours() * 60 + d.getMinutes();
+  return m < 10 * 60 + 30 ? 'protein_breakfast' : m < 15 * 60 + 30 ? 'protein_lunch' : 'protein_dinner';
+}
+
+/** Water today against the day's target: "of 8–10 glasses", "of 8+ glasses", or "glasses" with none. */
+export function waterOf(n: number, t?: Pick<Target, 'lo' | 'hi'> | null): string {
+  const unit = n === 1 && !t?.lo ? 'glass' : 'glasses';
+  if (!t?.lo) return unit;
+  return `of ${t.hi && t.hi !== t.lo ? `${t.lo}–${t.hi}` : `${t.lo}+`} glasses`;
 }

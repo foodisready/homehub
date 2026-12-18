@@ -349,6 +349,50 @@ describe('well-being goals', () => {
     // Cleared.
     r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/strength`, { answer: null }));
     assert.equal(r.day.items.find((i: { id: string }) => i.id === 'strength').answer, null);
+    // Today's own day, and the glasses of water drunk so far today, for Log a meal and +1 a glass.
+    assert.equal(r.wellbeing.today.day, today);
+    if (ids.includes('water')) {
+      assert.deepEqual(r.wellbeing.today.water, { n: 0, max: 12 });
+      r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${today}/water`, { answer: { n: 3 } }));
+      assert.deepEqual(r.wellbeing.today.water, { n: 3, max: 12 });
+      // Yesterday's glasses aren't today's.
+      r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/water`, { answer: { n: 7 } }));
+      assert.equal(r.wellbeing.today.water.n, 3);
+    } else {
+      assert.equal(r.wellbeing.today.water, null);
+    }
+  });
+
+  it('counts water said in Chat or on a speaker: "I drank a glass of water", 飲咗兩杯水', async () => {
+    const { readDrank, runDrank } = await import('./drank');
+    // What counts, in four languages, and what doesn't.
+    assert.deepEqual(readDrank('I drank a glass of water'), { lang: 'en', glasses: 1 });
+    assert.deepEqual(readDrank("I've had two cups of tea."), { lang: 'en', glasses: 2 });
+    assert.deepEqual(readDrank('I just finished a bottle of water'), { lang: 'en', glasses: 2 });
+    assert.deepEqual(readDrank('log a glass of water'), { lang: 'en', glasses: 1 });
+    assert.deepEqual(readDrank('飲咗兩杯水'), { lang: 'yue', glasses: 2 });
+    assert.deepEqual(readDrank('我啱啱飲咗杯茶'), { lang: 'yue', glasses: 1 });
+    assert.deepEqual(readDrank('我刚刚喝了一瓶水'), { lang: 'zh', glasses: 2 });
+    assert.deepEqual(readDrank('刚才喝了两杯水'), { lang: 'zh', glasses: 2 });
+    assert.deepEqual(readDrank('Tôi vừa uống hai ly nước'), { lang: 'vi', glasses: 2 });
+    for (const not of ['add a glass of water to the shopping list', 'how many glasses of water should I drink?', 'I want a glass of water',
+      'turn on the water heater', '買兩樽水', '我應該飲幾多杯水？', 'mua hai chai nước', 'I had a great day']) assert.equal(readDrank(not), null, not);
+    // In Chat: the asker's own water today, added to. Without a goal, it says to pick one.
+    assert.match(runDrank('I drank a glass of water', `user:${users.dad.sub}`)!.response, /^Water is counted with a goal/);
+    await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'recomp', limits: { protein: false, fluids: false } });
+    const before = (await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing`))).today.water;
+    assert.ok(before, 'the goal counts water');
+    const r = runDrank('I drank a glass of water', `user:${users.dad.sub}`)!;
+    assert.equal(before.n, 0);
+    assert.equal(r.response, 'Noted. That’s 1 glass of water today.');
+    // On a speaker: whoever picked it for their daily question; anyone else's speaker doesn't know whose.
+    db.prepare("UPDATE wellbeing_profiles SET ask_speaker = 'voice:Kitchen Voice' WHERE person_id = ?").run(dadPerson);
+    assert.equal(runDrank('飲咗兩杯水', 'voice', 'yue', 'Kitchen Voice')!.response, '記低咗。今日飲咗3杯水。');
+    assert.match(runDrank('飲咗兩杯水', 'voice', 'yue', 'Bedroom Voice')!.response, /^我唔知呢個喇叭/);
+    db.prepare('UPDATE wellbeing_profiles SET ask_speaker = NULL WHERE person_id = ?').run(dadPerson);
+    assert.equal((await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing`))).today.water.n, 3);
+    // No body profile of their own.
+    assert.match(runDrank('I drank a glass of water', `user:${users.mum.sub}`)!.response, /body profile/);
   });
 
   it('puts every point of energy and stress in words', async () => {

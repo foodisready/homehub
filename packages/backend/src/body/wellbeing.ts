@@ -194,6 +194,29 @@ const ASK_RECENT_MS = 30 * 60_000;
 
 /** What a speaker's question is worked out from, for the bridge's answer and the timer (no account check). */
 export const speakerContext = (personId: number): DailyContext | null => dailyContext(personId, null, homeToday());
+
+/**
+ * Glasses of water drunk now, added to today's count (up to its most), as +1 a glass does: for "I drank a glass of
+ * water" in Chat or on a speaker (body/drank.ts). The new total, or why it can't: no goal, or one that doesn't count water.
+ */
+export function addWaterToday(personId: number, glasses: number): { total: number } | 'no_goal' | 'not_asked' {
+  const ctx = speakerContext(personId);
+  if (!ctx) return 'no_goal';
+  const water = fillDayFor(ctx, ctx.today).items.find((i) => i.topic === 'water');
+  if (!water) return 'not_asked';
+  const had = water.answer && 'n' in water.answer ? water.answer.n : 0;
+  const total = Math.min(water.max ?? 12, had + glasses);
+  fillAnswer(ctx, ctx.today, water.id, { n: total });
+  emitBody();
+  return { total };
+}
+
+/** The person whose speaker this is (the one that asks their daily question), if exactly one chose it. */
+export function personOfSpeaker(speakerName: string): number | null {
+  const rows = getDb().prepare('SELECT person_id, ask_speaker FROM wellbeing_profiles WHERE ask_speaker IS NOT NULL').all() as { person_id: number; ask_speaker: string }[];
+  const mine = rows.filter((r) => speakerKey(r.ask_speaker) === `voice:${speakerName}`);
+  return mine.length === 1 ? mine[0].person_id : null;
+}
 export const personName = (personId: number): string | null => personRow(personId)?.name ?? null;
 
 /**

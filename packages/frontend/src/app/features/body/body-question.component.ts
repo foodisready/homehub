@@ -50,7 +50,8 @@ import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, ty
         @if (q.kind === 'foods') {
           @if (q.topic === 'protein') {
             @for (id of [q.id]; track id) {
-              <app-meal-photo [personId]="person().id" [choices]="q.choices" [picked]="picked()" [sizes]="sizes()" (changed)="picked.set($event.picked); sizes.set($event.sizes)" />
+              <app-meal-photo [personId]="person().id" [day]="q.day" [choices]="q.choices" [picked]="picked()" [sizes]="sizes()"
+                (changed)="picked.set($event.picked); sizes.set($event.sizes)" (saved)="answered.emit($event.wellbeing)" (saveMeal)="send(q, $event)" (noted)="photoNote.set($event)" />
             }
           }
           <div class="opts" role="group" [attr.aria-label]="q.text">
@@ -79,6 +80,7 @@ import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, ty
       <section class="card" aria-label="Today's question">
         <h2>Today’s question</h2>
         <p class="said" aria-live="polite"><b>{{ a.answer }}.</b> {{ a.reply }}</p>
+        @if (photoNote() && a.topic === 'protein') { <p class="hint">{{ photoNote() }}</p> }
         @if (a.topic === 'sleep') {
           <p class="hours-q">About how many hours? If you know.</p>
           <div class="opts num" role="group" aria-label="Hours of sleep">
@@ -88,7 +90,7 @@ import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, ty
           </div>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
         }
-        @if (today().question) { <button type="button" class="more" (click)="more.set(true)">One more?</button> }
+        @if (today().question) { <button type="button" class="more" (click)="more.set(true); photoNote.set('')">One more?</button> }
         @if (today().skipped) { <button type="button" class="more" [disabled]="busy()" (click)="unskip()">Ask me after all</button> }
       </section>
     } @else if (today().skipped) {
@@ -114,6 +116,8 @@ export class BodyQuestionComponent {
   readonly error = signal('');
   /** "One more?" was tapped: the next question shows instead of the last answer. */
   readonly more = signal(false);
+  /** Fruit and veg and drinks a meal photo added to the day, said under the meal's answer. */
+  readonly photoNote = signal('');
 
   /** The question to show: the first of the day, or the next once "One more?" is tapped. */
   readonly q = computed(() => {

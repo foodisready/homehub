@@ -30,6 +30,18 @@
   ],
   "shortcuts": [
     {
+      "name": "Add a glass of water",
+      "short_name": "+1 water",
+      "url": "/body?do=water",
+      "description": "Count a glass of water for today"
+    },
+    {
+      "name": "Log a meal",
+      "short_name": "Log a meal",
+      "url": "/body?do=meal",
+      "description": "Take a photo of a meal or tap its foods"
+    },
+    {
       "name": "Dashboard",
       "url": "/dashboard",
       "description": "View and control all plugs"
