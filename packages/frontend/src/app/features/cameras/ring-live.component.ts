@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
 import { TalkButtonComponent, type TalkTarget, gathered } from './talk-button.component';
+import { lockLandscape, unlockOrientation } from './live-view.component';
 
 interface LiveStart { sessionId: string; answer: string; maxSeconds: number }
 
@@ -46,6 +47,8 @@ const GATHER_MS = 2_500;
     }
     .status.err { color: #fca5a5; }
     .controls { position: absolute; right: 0.5rem; bottom: 0.5rem; display: flex; gap: 0.35rem; }
+    /* Full screen on a phone that stays upright: the buttons just under the picture, not in the far corner. */
+    @media (orientation: portrait) { .video-wrap:fullscreen .controls { bottom: auto; top: calc(50% + 28.125vw + 0.75rem); right: 0.75rem; } }
     .controls button {
       min-width: 2.25rem; height: 2.25rem; padding: 0 0.6rem; border-radius: 999px; font-size: 0.95rem; font-weight: 700;
       background: rgba(15, 23, 42, 0.72); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25);
@@ -118,6 +121,7 @@ export class RingLiveComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     window.addEventListener('pagehide', this.onPageHide);
+    document.addEventListener('fullscreenchange', this.onFullscreen);
     this.tick = setInterval(() => {
       this.now.set(Date.now());
       if (this.state() === 'live' && this.endsAt() && Date.now() >= this.endsAt()) this.finish('ended', 'Live view ended. Ring stops it after a few minutes.');
@@ -125,8 +129,11 @@ export class RingLiveComponent implements OnInit, OnDestroy {
     void this.start();
   }
 
+  private readonly onFullscreen = () => { if (!document.fullscreenElement) unlockOrientation(); };
+
   ngOnDestroy(): void {
     window.removeEventListener('pagehide', this.onPageHide);
+    document.removeEventListener('fullscreenchange', this.onFullscreen);
     clearInterval(this.tick);
     this.stop(true);
   }
@@ -262,6 +269,6 @@ export class RingLiveComponent implements OnInit, OnDestroy {
   fullscreen(): void {
     const el = this.wrap().nativeElement;
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void el.requestFullscreen?.().catch(() => undefined);
+    else void el.requestFullscreen?.().then(lockLandscape, () => undefined);
   }
 }

@@ -36,6 +36,11 @@ const ARROW_KEYS: Record<string, Turn> = { ArrowLeft: 'left', ArrowRight: 'right
  * Hold to talk sends this device's microphone to the camera's speaker, on a
  * connection of its own (see talk-button.component.ts).
  */
+type Orientation = ScreenOrientation & { lock?: (o: string) => Promise<void> };
+/** Sideways while full screen; quietly nothing where the browser doesn't allow it (iPhone, most computers). */
+export function lockLandscape(): void { (screen.orientation as Orientation | undefined)?.lock?.('landscape').catch(() => undefined); }
+export function unlockOrientation(): void { try { screen.orientation?.unlock(); } catch { /* not locked */ } }
+
 @Component({
   selector: 'app-live-view',
   standalone: true,
@@ -92,6 +97,14 @@ const ARROW_KEYS: Record<string, Turn> = { ArrowLeft: 'left', ArrowRight: 'right
     @media (max-width: 700px) and (orientation: portrait) {
       .pad.below { display: grid; }
       .video-wrap:not(:fullscreen) .pad.over { display: none; }
+    }
+    /* Full screen on a phone that stays upright (it couldn't be turned sideways): the picture is a band across the
+       middle, so the buttons go just under it rather than in the screen's far corners. */
+    @media (orientation: portrait) {
+      .video-wrap:fullscreen .controls { bottom: auto; top: calc(50% + 28.125vw + 0.75rem); right: 0.75rem; }
+      .video-wrap:fullscreen .pad.over { bottom: auto; top: calc(50% + 28.125vw + 4rem); left: 50%; transform: translateX(-50%);
+        grid-template-columns: repeat(3, 3.25rem); grid-template-rows: repeat(3, 3.25rem); gap: 0.35rem; }
+      .video-wrap:fullscreen .pad.over button { width: 3.25rem; height: 3.25rem; font-size: 1.2rem; }
     }
     .turn-error {
       position: absolute; left: 0.5rem; right: 0.5rem; top: 0.5rem; text-align: center; pointer-events: none;
@@ -222,7 +235,10 @@ export class LiveViewComponent implements AfterViewInit, OnDestroy {
   }
   private retries = 0;
   private readonly onWheel = (e: WheelEvent) => this.wheel(e);
-  private readonly onFullscreen = () => this.resetZoom();
+  private readonly onFullscreen = () => {
+    this.resetZoom();
+    if (!document.fullscreenElement) unlockOrientation();
+  };
 
   ngAfterViewInit(): void {
     const el = this.video().nativeElement;
@@ -349,7 +365,8 @@ export class LiveViewComponent implements AfterViewInit, OnDestroy {
     const wrap = this.wrap().nativeElement;
     const video = this.video().nativeElement as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => undefined); return; }
-    if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => video.webkitEnterFullscreen?.());
+    // A phone held upright turns the picture sideways to fill the screen, where the browser allows it (Android).
+    if (wrap.requestFullscreen) wrap.requestFullscreen().then(lockLandscape, () => video.webkitEnterFullscreen?.());
     else video.webkitEnterFullscreen?.();   // iPhone: only the video itself can go full screen
   }
 
