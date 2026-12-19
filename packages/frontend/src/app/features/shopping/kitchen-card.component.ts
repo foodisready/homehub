@@ -5,9 +5,10 @@ import { SocketService } from '../../core/socket/socket.service';
 import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { RunningLowComponent, type DueItem } from './running-low.component';
 import { UseSoonCardComponent } from './use-soon-card.component';
-import { dinnerText, runningLowText, useSoonText } from './shopping-logic';
+import { FreezerComponent } from './freezer.component';
+import { dinnerText, freezerText, runningLowText, useSoonText } from './shopping-logic';
 
-type Part = 'use' | 'low' | 'dinner';
+type Part = 'use' | 'freezer' | 'low' | 'dinner';
 
 /**
  * The Dashboard's Kitchen card: Use soon, Running low and Tonight's dinner, one line each, only the parts that have
@@ -18,7 +19,7 @@ type Part = 'use' | 'low' | 'dinner';
 @Component({
   selector: 'app-kitchen-card',
   standalone: true,
-  imports: [RouterLink, UseSoonCardComponent, RunningLowComponent, DinnerIdeasComponent],
+  imports: [RouterLink, UseSoonCardComponent, FreezerComponent, RunningLowComponent, DinnerIdeasComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
@@ -40,7 +41,7 @@ type Part = 'use' | 'low' | 'dinner';
     .more { padding: 0 0 0.3rem; }
   `],
   template: `
-    @if (useSoon().length || low().length || lowAdded() || dinner().length || open()) {
+    @if (useSoon().length || freezer().length || low().length || lowAdded() || dinner().length || open()) {
       <section class="kitchen" aria-labelledby="kitchen-title">
         <div class="head">
           <h2 id="kitchen-title">Kitchen</h2>
@@ -56,6 +57,18 @@ type Part = 'use' | 'low' | 'dinner';
               </button>
             </div>
             @if (open() === 'use') { <app-use-soon-card id="kitchen-use" class="more" [embedded]="true" /> }
+          </div>
+        }
+        @if (freezer().length || open() === 'freezer') {
+          <div class="part" [class.open]="open() === 'freezer'">
+            <div class="row">
+              <button type="button" class="toggle" (click)="toggle('freezer')" [attr.aria-expanded]="open() === 'freezer'" aria-controls="kitchen-freezer">
+                <span class="label">Freezer</span>
+                <span class="sum">{{ freezerSum() || 'Nothing else in the freezer.' }}</span>
+                <span class="chev" aria-hidden="true">›</span>
+              </button>
+            </div>
+            @if (open() === 'freezer') { <app-freezer id="kitchen-freezer" class="more" [embedded]="true" /> }
           </div>
         }
         @if (low().length || lowAdded() || open() === 'low') {
@@ -101,6 +114,7 @@ export class KitchenCardComponent implements OnInit, OnDestroy {
   readonly router = inject(Router);
 
   readonly useSoon = signal<{ name: string; daysLeft: number }[]>([]);
+  readonly freezer = signal<{ name: string; count: number }[]>([]);
   readonly low = signal<DueItem[]>([]);
   readonly dinner = signal<string[]>([]);
   /** The line opened to its full list; one at a time. Kept open while it empties, so Undo stays in reach. */
@@ -112,6 +126,7 @@ export class KitchenCardComponent implements OnInit, OnDestroy {
   readonly lowText = computed(() => runningLowText(this.low().map((i) => i.name)));
   readonly lowAll = computed(() => this.low().map((i) => i.name).join(', '));
   readonly dinnerSum = computed(() => dinnerText(this.dinner()));
+  readonly freezerSum = computed(() => freezerText(this.freezer()));
 
   private offs: (() => void)[] = [];
   private addedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -128,7 +143,8 @@ export class KitchenCardComponent implements OnInit, OnDestroy {
 
   /** Each part is a nudge: one that can't be loaded just doesn't show. */
   private load(): void {
-    this.http.get<{ items: { name: string; daysLeft: number }[] }>('/api/shopping/use-soon').subscribe({ next: (r) => this.useSoon.set(r.items), error: () => undefined });
+    this.http.get<{ items: { name: string; daysLeft: number }[]; freezer?: { name: string; count: number }[] }>('/api/shopping/use-soon')
+      .subscribe({ next: (r) => { this.useSoon.set(r.items); this.freezer.set(r.freezer ?? []); }, error: () => undefined });
     this.http.get<{ items: DueItem[] }>('/api/shopping/running-low').subscribe({ next: (r) => this.low.set(r.items), error: () => undefined });
     this.http.get<{ ideas: { en: string }[] }>('/api/shopping/dinner').subscribe({ next: (r) => this.dinner.set(r.ideas.map((d) => d.en)), error: () => undefined });
   }

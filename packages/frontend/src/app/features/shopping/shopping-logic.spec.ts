@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, roughMoney, paceText } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText } from './shopping-logic.ts';
 
 describe('spending pace', () => {
   it('rounds to $10 from $100, and says how the month compares', () => {
@@ -101,5 +101,21 @@ describe('the Kitchen card', () => {
     assert.equal(dinnerText(['Beef stew']), 'Beef stew');
     assert.equal(dinnerText(['Beef stew', 'Beef pho']), 'Beef stew · 1 more idea');
     assert.equal(dinnerText(['Beef stew', 'Beef pho', 'Tomato egg']), 'Beef stew · 2 more ideas');
+  });
+});
+
+describe('the freezer', () => {
+  it('puts the same thing bought together in one row', () => {
+    const f = (id: number, productId: number, name: string, extra = {}) => ({ id, productId, name, day: '2026-12-13', keepsDays: 3, daysLeft: -2, freezable: true, ...extra });
+    const groups = groupFresh([f(1, 7, 'Pork belly'), f(2, 7, 'Pork belly'), f(3, 8, 'Beef shank'), f(4, 7, 'Pork belly', { thawed: '2026-12-18', daysLeft: 2 })]);
+    assert.deepEqual(groups.map((g) => [g.name, g.count, g.ids, g.thawed]), [['Pork belly', 2, [1, 2], false], ['Beef shank', 1, [3], false], ['Pork belly', 1, [4], true]]);
+  });
+  it('says how long it has been in, and what is in', () => {
+    assert.equal(freezerAgeText(0), 'frozen today');
+    assert.equal(freezerAgeText(1), 'frozen yesterday');
+    assert.equal(freezerAgeText(13), 'frozen 13 days ago');
+    assert.equal(freezerAgeText(21), 'frozen 3 weeks ago');
+    assert.equal(freezerAgeText(95), 'frozen 3 months ago');
+    assert.equal(freezerText([{ name: 'Pork belly', count: 2 }, { name: 'Beef shank', count: 1 }]), 'Pork belly ×2 and beef shank');
   });
 });

@@ -18,6 +18,8 @@ interface Line {
   name: string; price: string; quantity: number | null; category: Category;
   /** As read, so a renamed line is matched by its new name instead. */
   readName?: string; readPrice?: string; product?: ProductHint | null; unit?: string | null; listItemId?: number | null;
+  /** Going in the freezer as it's put away: meat is ticked when read. */
+  frozen?: boolean;
   /** Far from what it usually costs: dearer, cheaper, or misread. */
   priceFlag?: { dir: 'up' | 'down'; pct: number } | null;
 }
@@ -267,6 +269,14 @@ const MAX_PHOTOS = 4;
                 }
               }
 
+              @if (freezable().length) {
+                <h3>Going in the freezer</h3>
+                <p class="sub">Ticked ones won’t show in Use soon. HomeHub keeps them under In the freezer until they’re taken out.</p>
+                @for (l of freezable(); track l) {
+                  <label class="check"><input type="checkbox" [checked]="!!l.frozen" (change)="toggleFrozen(l)" /> <span class="cap">{{ l.name }}</span></label>
+                }
+              }
+
               @if (listItems().length) {
                 <h3>Take off the shopping list</h3>
                 @for (i of listItems(); track i.id) {
@@ -396,7 +406,7 @@ export class DoneShoppingComponent {
         this.kind.set(d.kind === 'dining' ? 'dining' : 'groceries');
         this.tip = moneyInput(d.tipCents ?? null);
         this.lines.set(d.items.map((i) => ({
-          name: i.name, price: moneyInput(i.priceCents), quantity: i.quantity, category: i.category,
+          name: i.name, price: moneyInput(i.priceCents), quantity: i.quantity, category: i.category, frozen: i.category === 'meat',
           readName: i.name, readPrice: moneyInput(i.priceCents), product: i.product ?? null, unit: i.unit ?? null, listItemId: i.listItemId, priceFlag: i.priceFlag ?? null,
         })));
         // What the receipt shows was bought, and what's already in the cart.
@@ -412,6 +422,9 @@ export class DoneShoppingComponent {
 
   addLine(): void { this.lines.update((l) => [...l, { name: '', price: '', quantity: null, category: 'other' }]); }
   removeLine(i: number): void { this.lines.update((l) => l.filter((_, n) => n !== i)); }
+  /** Meat lines, and any other line ticked: the freezer question. */
+  freezable(): Line[] { return this.lines().filter((l) => l.name.trim() && (l.category === 'meat' || l.frozen)); }
+  toggleFrozen(l: Line): void { l.frozen = !l.frozen; this.lines.update((x) => [...x]); }
   toggleClear(id: number): void {
     this.clearIds.update((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   }
@@ -446,7 +459,7 @@ export class DoneShoppingComponent {
       // A line renamed in the check is a different thing: found by its new name.
       const asRead = name === l.readName?.trim();
       items.push({ name, priceCents, quantity: l.quantity, category: l.category, unit: l.unit ?? null,
-        product: asRead ? l.product ?? null : null, listItemId: l.listItemId ?? null });
+        product: asRead ? l.product ?? null : null, listItemId: l.listItemId ?? null, frozen: !!l.frozen });
     }
     this.post({ day: this.day, store: this.store.trim() || null, totalCents, taxCents: tax, source: 'receipt', items, bought: [...this.clearIds()] });
   }

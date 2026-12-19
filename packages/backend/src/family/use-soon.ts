@@ -36,35 +36,107 @@ export interface FreshItem {
   /** Days before it's due: 0 is today, below 0 past it. */
   daysLeft: number;
   priceCents: number | null;
-  /** Meat or fish (tofu too): can be frozen before it spoils. */
+  /** Meat or fish (tofu too): suggested for the freezer. Anything can be put in it. */
   freezable: boolean;
+  /** Taken out of the freezer that day: fresh again for THAWED_KEEPS days. */
+  thawed: string | null;
 }
 
 export const USE_SOON = { within: 2, dropAfter: 3 };
+/** Days food keeps once it's out of the freezer. */
+export const THAWED_KEEPS = 2;
+/** Days in the freezer after which it's suggested to use it next. */
+export const FREEZER_LONG = 90;
 const DAY_MS = 86_400_000;
 const between = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00`) - Date.parse(`${a}T12:00:00`)) / DAY_MS);
 
-/** Fresh food not yet used or thrown out, soonest first: due within `within` days, and up to three days past. */
+/**
+ * Fresh food not yet used or thrown out, soonest first: due within `within` days, and up to three days past. What's
+ * in the freezer isn't, until it's taken out (then it has THAWED_KEEPS days).
+ */
 export function useSoon(today = dayKey(new Date()), within = USE_SOON.within): FreshItem[] {
   const oldest = dayKey(new Date(Date.parse(`${today}T12:00:00`) - 400 * DAY_MS));
-  const rows = getDb().prepare(`SELECT i.id, i.product_id, i.price_cents, t.day, p.name_en, p.keeps_days, COALESCE(p.category, i.category) AS category FROM shopping_trip_items i
+  const rows = getDb().prepare(`SELECT i.id, i.product_id, i.price_cents, i.thawed_at, t.day, p.name_en, p.keeps_days, COALESCE(p.category, i.category) AS category FROM shopping_trip_items i
     JOIN shopping_trips t ON t.id = i.trip_id JOIN shopping_products p ON p.id = i.product_id
-    WHERE p.keeps_days IS NOT NULL AND i.used_at IS NULL AND (i.price_cents IS NULL OR i.price_cents > 0) AND t.day >= ? AND t.day <= ?
-    ORDER BY t.day, i.id`).all(oldest, today) as { id: number; product_id: number; price_cents: number | null; day: string; name_en: string; keeps_days: number; category: string | null }[];
+    WHERE p.keeps_days IS NOT NULL AND i.used_at IS NULL AND (i.frozen_at IS NULL OR i.thawed_at IS NOT NULL)
+      AND (i.price_cents IS NULL OR i.price_cents > 0) AND t.day >= ? AND t.day <= ?
+    ORDER BY t.day, i.id`).all(oldest, today) as { id: number; product_id: number; price_cents: number | null; thawed_at: string | null; day: string; name_en: string; keeps_days: number; category: string | null }[];
   return rows
     .map((r) => ({ id: r.id, productId: r.product_id, name: r.name_en, day: r.day, keepsDays: r.keeps_days, priceCents: r.price_cents,
-      daysLeft: r.keeps_days - between(r.day, today), freezable: r.category === 'meat' }))
+      daysLeft: r.thawed_at ? Math.min(r.keeps_days, THAWED_KEEPS) - between(r.thawed_at, today) : r.keeps_days - between(r.day, today),
+      freezable: r.category === 'meat', thawed: r.thawed_at }))
     .filter((f) => f.daysLeft <= within && f.daysLeft > -USE_SOON.dropAfter)
     .sort((a, b) => a.daysLeft - b.daysLeft || a.name.localeCompare(b.name));
 }
 
-/** Used, Thrown out, Frozen (saved: wasted 0), or none of them again (Undo). */
-export function markFresh(id: number, done: 'used' | 'wasted' | 'frozen' | null, today = dayKey(new Date())): void {
-  if (done !== null && done !== 'used' && done !== 'wasted' && done !== 'frozen') throw new ShoppingError('done is used, wasted, frozen or null.');
-  const r = getDb().prepare('UPDATE shopping_trip_items SET used_at = ?, wasted = ? WHERE id = ? AND product_id IS NOT NULL')
-    .run(done ? today : null, done === 'wasted' ? 1 : done === 'frozen' ? 0 : null, id);
-  if (!r.changes) throw new ShoppingError('That item isn’t known.');
+/** What's in the freezer, one line a product: oldest first in `ids`, which is the one taken out first. */
+export interface FreezerItem {
+  productId: number;
+  name: string;
+  /** The trip items, the longest in first. */
+  ids: number[];
+  count: number;
+  /** The day the first of them went in, and how many days ago. */
+  since: string;
+  days: number;
+  /** In there FREEZER_LONG days or more: use it next. */
+  long: boolean;
+}
+
+export function freezer(today = dayKey(new Date())): FreezerItem[] {
+  const rows = getDb().prepare(`SELECT i.id, i.product_id, i.frozen_at, p.name_en FROM shopping_trip_items i JOIN shopping_products p ON p.id = i.product_id
+    WHERE i.frozen_at IS NOT NULL AND i.thawed_at IS NULL AND i.used_at IS NULL ORDER BY i.frozen_at, i.id`)
+    .all() as { id: number; product_id: number; frozen_at: string; name_en: string }[];
+  const by = new Map<number, FreezerItem>();
+  for (const r of rows) {
+    const g = by.get(r.product_id);
+    if (g) { g.ids.push(r.id); g.count++; continue; }
+    const days = Math.max(0, between(r.frozen_at, today));
+    by.set(r.product_id, { productId: r.product_id, name: r.name_en, ids: [r.id], count: 1, since: r.frozen_at, days, long: days >= FREEZER_LONG });
+  }
+  // Longest in first: it's the one to use next.
+  return [...by.values()].sort((a, b) => a.since.localeCompare(b.since) || a.name.localeCompare(b.name));
+}
+
+export type FreshDone = 'used' | 'wasted' | 'frozen' | 'thawed';
+const DONE: readonly FreshDone[] = ['used', 'wasted', 'frozen', 'thawed'];
+
+/**
+ * Used, Thrown out, In the freezer (from the day it was bought, or `day`), Taken out of the freezer, or none of
+ * them again (Undo; for what came out of the freezer, Undo is 'frozen' again).
+ */
+export function markFresh(id: number, done: FreshDone | null, today = dayKey(new Date()), day?: string): void {
+  if (done !== null && !DONE.includes(done)) throw new ShoppingError('done is used, wasted, frozen, thawed or null.');
+  if (day !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > today)) throw new ShoppingError('day is a date, not after today.');
+  const db = getDb();
+  const row = db.prepare(`SELECT i.frozen_at, t.day FROM shopping_trip_items i JOIN shopping_trips t ON t.id = i.trip_id
+    WHERE i.id = ? AND i.product_id IS NOT NULL`).get(id) as { frozen_at: string | null; day: string } | undefined;
+  if (!row) throw new ShoppingError('That item isn’t known.');
+  const set = (usedAt: string | null, wasted: number | null, frozenAt: string | null, thawedAt: string | null) =>
+    db.prepare('UPDATE shopping_trip_items SET used_at = ?, wasted = ?, frozen_at = ?, thawed_at = ? WHERE id = ?').run(usedAt, wasted, frozenAt, thawedAt, id);
+  if (done === null) set(null, null, null, null);
+  // What came out of the freezer keeps the day it went in, so its story stays whole.
+  else if (done === 'used') set(today, null, row.frozen_at, null);
+  else if (done === 'wasted') set(today, 1, row.frozen_at, null);
+  else if (done === 'frozen') set(null, null, day ?? row.frozen_at ?? row.day, null);
+  else {
+    if (!row.frozen_at) throw new ShoppingError('That isn’t in the freezer.');
+    set(null, null, row.frozen_at, today);
+  }
   emitShopping();
+}
+
+/** Several into the freezer at once ("Put all the meat in the freezer", or a receipt's), each from the day it was bought. */
+export function freezeAll(ids: number[]): number {
+  const db = getDb();
+  let n = 0;
+  db.transaction(() => {
+    const one = db.prepare(`UPDATE shopping_trip_items SET frozen_at = COALESCE(frozen_at, (SELECT day FROM shopping_trips WHERE id = trip_id)),
+      thawed_at = NULL, used_at = NULL, wasted = NULL WHERE id = ? AND product_id IS NOT NULL`);
+    for (const id of new Set(ids)) n += one.run(id).changes;
+  })();
+  if (n) emitShopping();
+  return n;
 }
 
 /** What was thrown out in a month (by the day it was marked): for Spending. */

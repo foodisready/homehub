@@ -192,6 +192,17 @@ Rough `keeps_days` guide, given to Claude in the prompt and used as a fallback p
 herbs 5, tofu 5, fresh fish 2, fresh meat 3, berries 4, milk 10, eggs 28, bread 5, hard cheese 30,
 frozen/pantry/household null.
 
+### The freezer (2026-12-18)
+
+The family puts most meat in the freezer the day it's bought, so it showed as "may be past its best" with no
+way to say so (Froze it was only offered while still fresh, and dropped the item). Now each trip item can be in
+the freezer (`frozen_at`, from the day bought unless said) and taken out (`thawed_at`: fresh again for 2 days).
+Marked from the Use soon card (Freezer, or All the meat is in the freezer), a read receipt (Going in the
+freezer, meat and fish ticked), or said ("I put the pork belly in the freezer", 豬腩放咗入冰格). An In the freezer
+list (Shopping page, and a Freezer line in the Kitchen card) groups it by product, longest in first, with Take
+out and Used, and says "use it next" after 90 days. "What's in the freezer?" by voice and Chat, and the Claude
+shopping tool's `freezer`. Dinner ideas count it and say to take it out first.
+
 ### On screen
 
 A **Use soon** card at the top of the Shopping page, shown only when something is due within 2 days:

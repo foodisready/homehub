@@ -63,6 +63,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [What you bought](#what-you-bought)
   - [Running low](#running-low)
   - [Use soon](#use-soon)
+  - [The freezer](#the-freezer)
   - [Tonight's dinner](#tonights-dinner)
 - [Scenes](#scenes)
   - [Arm the alarm with a scene](#arm-the-alarm-with-a-scene)
@@ -1071,7 +1072,7 @@ The answer says what it looked at: "No, garlic isn't on the one shopping trip sa
 
 ### Running low
 
-The Home dashboard shows running low, use soon and tonight's dinner together in one **Kitchen** card, one line each for **Use soon**, **Running low** and **Dinner**, only for those with something to show; with none, there's no card. Tap a line to open it, and again to close it. **Shopping ›** opens the Shopping page. It isn't on the wall display.
+The Home dashboard shows running low, use soon and tonight's dinner together in one **Kitchen** card, one line each for **Use soon**, **Freezer**, **Running low** and **Dinner**, only for those with something to show; with none, there's no card. Tap a line to open it, and again to close it. **Shopping ›** opens the Shopping page. It isn't on the wall display.
 
 HomeHub notices what you buy at a steady pace, and shows it just under the list when it's about due again: **Running low?** "Jasmine rice, every ~3 weeks · 22 days ago". There's nothing to set up: it comes from your trips, once something has been bought three times or more in the last year, at a fairly even pace.
 
@@ -1088,10 +1089,26 @@ HomeHub notices what you buy at a steady pace, and shows it just under the list 
 Fresh food from your receipts shows in a **Use soon** card two days before it's likely to spoil, on the Shopping page, and as a line in the Dashboard's **Kitchen** card ("Use soon · Fish fillet today and tofu tomorrow"; tap it for the card's buttons): "Fish fillet · bought Sat · use today", "Tofu · bought Mon · 1 day left". How long each thing keeps comes from the receipt (tofu about 5 days, fresh fish 2, leafy greens 4, milk 10), and you can change it on its item sheet. Things that keep, such as rice, frozen or canned food, aren't shown, nor anything typed in without a receipt that HomeHub doesn't know yet.
 
 - **Used** or **Thrown out** takes it off the card, on every phone; **Undo** brings it back. Left alone, it goes by itself three days after it's due.
-- **Meat and fish** (and tofu) that should be used by tomorrow say "Freeze it today and it keeps for months", with **Froze it**, which takes it off the card without counting it as thrown out.
+- The same thing bought together is one row: "Pork belly ×3". **Used** and **Thrown out** count one of them.
+- **Freezer** puts the whole row in the freezer (see [The freezer](#the-freezer)), past its best or not. With two or more kinds of meat on the card, **All the meat is in the freezer** does them all at once. Meat and fish that should be used by tomorrow also say "Freeze it today and it keeps for months".
 - **Spending** shows what was thrown out that month, once there's any: "Thrown out this month · 2 items, $6.20".
 - **By voice or in Chat:** "what should we use up?", 雪櫃有咩要快啲食？, 冰箱里有什么要先吃？, "có gì cần ăn trước?" gets "Use soon: fish fillet today and tofu by tomorrow", in the language you asked in.
 - **A reminder on the speakers**, off unless you turn it on: under the list, **Fresh-food reminder on the speakers → Set up**, choose a time (such as 4:00 PM, before cooking) and a language. It's said once a day, only when something should be used that day, and not in Away mode.
+
+### The freezer
+
+HomeHub remembers what's in the freezer, so food you froze the day you bought it doesn't show as "may be past its best".
+
+- **Putting it in:** tap **Freezer** on a Use soon row, or **All the meat is in the freezer**. When a receipt is read, **Going in the freezer** lists its meat and fish, ticked: untick what goes in the fridge, then save. Either way it counts from the day it was bought.
+- **In the freezer**, on the Shopping page and as a **Freezer** line in the Dashboard's Kitchen card, lists what's in there, one line a thing, the longest in first: "Pork belly ×2, frozen 6 days ago". After three months it says **use it next**.
+- **Take out** puts the one in there longest back on Use soon, with 2 days to use it ("out of the freezer · 2 days left"). **Used** takes it off. **Undo** puts it back in the freezer.
+- **Dinner ideas** use what's in the freezer too, marked "(from the freezer)", and by voice they say to take it out first.
+- **By voice or in Chat:**
+  - "What's in the freezer?", 冰格有咩？, 冷冻室里有什么？, "trong tủ đông có gì?"
+  - "I put the pork belly in the freezer", "the beef shank is in the freezer", 豬腩放咗入冰格, 我把鸡肉放进冷冻室了, "tôi để thịt gà vào tủ đông rồi"
+  - "I took the chicken out of the freezer", 我攞咗豬腩出嚟解凍, "tôi lấy thịt gà ra rã đông"
+
+  Only things bought in the last month (on a receipt or Done shopping) can be put in this way. Undo is on the Shopping page.
 
 ### Tonight's dinner
 

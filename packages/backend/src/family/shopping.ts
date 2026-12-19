@@ -25,6 +25,7 @@ import { runPriceAsk, runPriceCommand, type PriceMode } from './prices';
 import { boughtRecently, dueProducts, nameIn } from './restock';
 import { when } from './prices';
 import { runUseSoonAsk, runUseSoonCommand } from './use-soon';
+import { runFreezerAsk, runFreezerCommand } from './freezer';
 import { runDinnerAsk, runDinnerCommand } from './dinner';
 import { runPurchaseCommand, runPurchaseTool } from './purchases';
 import { PURCHASE_QS } from './purchase-questions';
@@ -48,7 +49,8 @@ export interface TripItem {
   unit?: Unit | null;
 }
 /** An item as sent to be saved: what the receipt said it is, and the list item it was. */
-interface NewTripItem extends TripItem { hint?: ProductHint | null; listItemId?: number | null }
+/** frozen: went into the freezer that day (the receipt's "Going in the freezer"). */
+interface NewTripItem extends TripItem { hint?: ProductHint | null; listItemId?: number | null; frozen?: boolean }
 /** groceries: brought home. dining: a restaurant's bill, kept for spending only, with no items (2026-12-14). */
 export type TripKind = 'groceries' | 'dining';
 export const tripKind = (v: unknown): TripKind => (v === 'dining' ? 'dining' : 'groceries');
@@ -235,6 +237,7 @@ function tripItems(items: unknown): NewTripItem[] {
       unit: unitOf(i['unit']),
       hint: hintOf(i['product']),
       listItemId: Number.isInteger(i['listItemId']) ? (i['listItemId'] as number) : null,
+      frozen: i['frozen'] === true,
     };
   });
 }
@@ -259,11 +262,11 @@ export function saveTrip(trip: NewTrip, who: string): Trip {
   const id = db.transaction(() => {
     const tripId = Number(db.prepare('INSERT INTO shopping_trips (day, store, total_cents, tax_cents, source, added_by, kind, tip_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(trip.day, store, totalCents, taxCents, source, by, kind, tipCents).lastInsertRowid);
-    const add = db.prepare('INSERT INTO shopping_trip_items (trip_id, name, price_cents, quantity, category, product_id, unit) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    const add = db.prepare('INSERT INTO shopping_trip_items (trip_id, name, price_cents, quantity, category, product_id, unit, frozen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     const listName = new Map(onList.map((r) => [r.id, r.name]));
     for (const i of items) {
       const productId = productFor({ name: i.name, priceCents: i.priceCents, category: i.category, hint: i.hint });
-      add.run(tripId, i.name, i.priceCents, i.quantity, i.category, productId, i.unit ?? null);
+      add.run(tripId, i.name, i.priceCents, i.quantity, i.category, productId, i.unit ?? null, i.frozen && productId !== null ? trip.day : null);
       // The receipt's line was this list item, and the household agreed it was bought: the list's word is another name for it.
       const said = i.listItemId !== null && i.listItemId !== undefined ? listName.get(i.listItemId) : undefined;
       if (productId !== null && said) learnListName(productId, said);
@@ -567,14 +570,15 @@ export function runShoppingCommand(text: string, who: string, heard?: Lang | nul
   // "What should we use up?", 雪櫃有咩要食咗佢？: fresh food to eat first (family/use-soon.ts).
   // "What's for dinner?", 今晚食咩好？: dishes from what's in the kitchen (family/dinner.ts).
   // "Scallions are green onions", 蔥即係青蔥: another name for something bought (family/same-names.ts).
-  return runTeachCommand(text, heard) ?? runPurchaseCommand(text, heard, aiAvailable) ?? runPriceCommand(text, heard, aiAvailable) ?? runUseSoonCommand(text, heard) ?? runDinnerCommand(text, heard);
+  // "I put the pork belly in the freezer", 冰格有咩？: the freezer (family/freezer.ts), before "X is Y" (same names).
+  return runFreezerCommand(text, heard) ?? runTeachCommand(text, heard) ?? runPurchaseCommand(text, heard, aiAvailable) ?? runPriceCommand(text, heard, aiAvailable) ?? runUseSoonCommand(text, heard) ?? runDinnerCommand(text, heard);
 }
 
 /**
  * Words that may be about shopping, for the voice speaker's Claude fallback (nlp.service.ts): a price, buying,
- * running out, the list, the fridge, dinner. Only then is Claude given the shopping tool for what was heard.
+ * running out, the list, the fridge or freezer, dinner. Only then is Claude given the shopping tool for what was heard.
  */
-export const SHOPPING_WORDS = /幾錢|几钱|多少錢|多少钱|價|价|買|买|冇晒|冇咗|沒有了|没有了|没了|用晒|用完|食晒|吃完|購物|购物|清單|清单|街市|餸|雪櫃|雪柜|冰箱|今晚食|今晚吃|今晚煮|使咗|花咗|花了|收據|收据|\b(?:price|cost|costs|pay|paid|how much|going for|buy|bought|shopping|grocer(?:y|ies)|list|out of|run out|ran out|running low|dinner|cook|use up|fridge|spend|spent|receipts?|tax)\b|bao nhiêu|giá|mua|hết|chợ|danh sách|nấu|ăn gì|tủ lạnh|tiêu|hóa đơn/i;
+export const SHOPPING_WORDS = /幾錢|几钱|多少錢|多少钱|價|价|買|买|冇晒|冇咗|沒有了|没有了|没了|用晒|用完|食晒|吃完|購物|购物|清單|清单|街市|餸|雪櫃|雪柜|冰箱|冰格|冷凍|冷冻|今晚食|今晚吃|今晚煮|使咗|花咗|花了|收據|收据|\b(?:price|cost|costs|pay|paid|how much|going for|buy|bought|shopping|grocer(?:y|ies)|list|out of|run out|ran out|running low|dinner|cook|use up|fridge|freezer|spend|spent|receipts?|tax)\b|bao nhiêu|giá|mua|hết|chợ|danh sách|nấu|ăn gì|tủ lạnh|tủ đông|tiêu|hóa đơn/i;
 
 /**
  * What Claude would add or take off, each as it was said: a word that wasn't in what was heard isn't taken (Claude
@@ -593,7 +597,7 @@ export const SHOPPING_TOOL = {
   function: {
     name: 'shopping_list',
     description: 'The household’s shopping list. "add" what someone says they need to buy or have run out of; "remove" what they say to take off it; '
-      + '"read" to say what is on it; "use_soon" for fresh food to eat first; "dinner" for dinner ideas from what is in the kitchen; "usual" to add what the household is running low on ("add the usual"); "price" for what things cost, from the household’s receipts (mode "last": last time, "usual": usually, '
+      + '"read" to say what is on it; "use_soon" for fresh food to eat first; "freezer" for what is in the freezer; "dinner" for dinner ideas from what is in the kitchen; "usual" to add what the household is running low on ("add the usual"); "price" for what things cost, from the household’s receipts (mode "last": last time, "usual": usually, '
       + '"cheapest": which shop is cheapest); "history" for what was bought, from the household’s saved trips: say which "question" '
       + '(bought: whether and when a thing was bought; last: when it was last bought; often: how often; amount: how much of it; cost: what it cost each time; '
       + 'spent: money spent on groceries, on a thing in items, a category, at a store, or in all; dining: money spent eating out (restaurant bills, kept apart from groceries); trip: what was bought on a trip, at a store or on a day; where: which shops it was bought at; '
@@ -604,7 +608,7 @@ export const SHOPPING_TOOL = {
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['add', 'remove', 'read', 'price', 'usual', 'use_soon', 'dinner', 'history'] },
+        action: { type: 'string', enum: ['add', 'remove', 'read', 'price', 'usual', 'use_soon', 'freezer', 'dinner', 'history'] },
         items: { type: 'array', items: { type: 'string' }, description: 'For add and remove: the items. For price: each thing asked about, all in one call. For history: each thing asked about, all in one call ("beets and limes": both).' },
         mode: { type: 'string', enum: ['last', 'usual', 'cheapest'], description: 'For price.' },
         question: { type: 'string', enum: [...PURCHASE_QS], description: 'For history.' },
@@ -658,6 +662,7 @@ export function runShoppingTool(args: Record<string, unknown>, who: string, lang
   const op = args['action'];
   if (op === 'read' || op === 'usual') return runShoppingAsk(op === 'read' ? { op, lang } : { op, lang }, who);
   if (op === 'use_soon') return runUseSoonAsk(lang);
+  if (op === 'freezer') return runFreezerAsk(lang);
   if (op === 'dinner') return runDinnerAsk(lang);
   if (op === 'history') return runPurchaseTool(args, lang);
   if (op === 'price') {
@@ -666,7 +671,7 @@ export function runShoppingTool(args: Record<string, unknown>, who: string, lang
     const mode: PriceMode = args['mode'] === 'usual' || args['mode'] === 'cheapest' ? args['mode'] : 'last';
     return runPriceAsk({ item: items[0], items: items.length > 1 ? items : undefined, mode, lang, known: true });
   }
-  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove, read, usual, use_soon, dinner, price or history' };
+  if (op !== 'add' && op !== 'remove') return { error: 'action must be add, remove, read, usual, use_soon, freezer, dinner, price or history' };
   const items = Array.isArray(args['items']) ? args['items'].filter((i): i is string => typeof i === 'string').map(cleanName).filter(Boolean) : [];
   if (!items.length) return { error: 'items is required: what to add or remove' };
   return runShoppingAsk({ op, items, lang }, who);

@@ -1,15 +1,17 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { SocketService } from '../../core/socket/socket.service';
-import { boughtText, leftText } from './shopping-logic';
+import { boughtText, groupFresh, leftText, type FreshGroup, type FreshItem } from './shopping-logic';
 
-/** Fresh food to eat first (the backend's family/use-soon.ts). */
-interface FreshItem { id: number; productId: number; name: string; day: string; keepsDays: number; daysLeft: number; freezable?: boolean }
+type Done = 'used' | 'wasted' | 'frozen';
 
 /**
- * Use soon: fresh food bought on a trip, due within two days, with Used and Thrown out. On the Shopping page and
- * the Dashboard; shows only when something is due. A change on any phone shows on every one.
+ * Use soon: fresh food bought on a trip, due within two days, the same thing bought together in one row ("Pork
+ * belly ×3"), with Used, Freezer and Thrown out. Freezer puts it in the freezer from the day it was bought, past
+ * its best or not, and "All the meat is in the freezer" does it for every meat row at once. What's taken out of
+ * the freezer comes back here for a couple of days. On the Shopping page and the Dashboard; shows only when
+ * something is due. A change on any phone shows on every one.
  */
 @Component({
   selector: 'app-use-soon-card',
@@ -33,6 +35,9 @@ interface FreshItem { id: number; productId: number; name: string; day: string; 
     .when { display: block; font-size: 0.8rem; color: var(--text-muted); }
     .when.due { color: #f59e0b; }
     .freeze { display: block; font-size: 0.78rem; color: var(--accent); }
+    .count { font-weight: 600; color: var(--text-muted); }
+    .all { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; padding: 0.15rem 0 0.5rem; font-size: 0.84rem; color: var(--text-muted); }
+    .all button { min-height: 40px; padding: 0.35rem 0.85rem; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-weight: 600; font-size: 0.84rem; }
     .acts { display: flex; gap: 0.35rem; }
     .acts button { font-size: 0.82rem; padding: 0.4rem 0.7rem; min-height: 36px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text); }
     .acts .used { border-color: var(--green); color: var(--green); }
@@ -48,24 +53,30 @@ interface FreshItem { id: number; productId: number; name: string; day: string; 
             @if (link()) { <a routerLink="/shopping">Shopping</a> }
           </div>
         }
+        @if (meat().length > 1) {
+          <div class="all">
+            <span>Did the meat go in the freezer when you got home?</span>
+            <button type="button" (click)="freezeMeat()">All the meat is in the freezer</button>
+          </div>
+        }
         <ul>
-          @for (f of items(); track f.id) {
+          @for (g of groups(); track g.key) {
             <li>
               <div class="what">
-                <span class="name">{{ f.name }}</span>
-                <span class="when" [class.due]="f.daysLeft <= 0">{{ boughtText(f.day) }} · {{ leftText(f.daysLeft) }}</span>
-                @if (f.freezable && f.daysLeft <= 1 && f.daysLeft >= 0) { <span class="freeze">Freeze it today and it keeps for months.</span> }
+                <span class="name">{{ g.name }}</span>@if (g.count > 1) { <span class="count"> ×{{ g.count }}</span> }
+                <span class="when" [class.due]="g.daysLeft <= 0">{{ g.thawed ? 'out of the freezer' : boughtText(g.day) }} · {{ leftText(g.daysLeft) }}</span>
+                @if (g.freezable && !g.thawed && g.daysLeft <= 1 && g.daysLeft >= 0) { <span class="freeze">Freeze it today and it keeps for months.</span> }
               </div>
               <div class="acts">
-                <button type="button" class="used" (click)="mark(f, 'used')" [attr.aria-label]="'Used ' + f.name">Used</button>
-                @if (f.freezable && f.daysLeft >= 0) { <button type="button" (click)="mark(f, 'frozen')" [attr.aria-label]="'Froze ' + f.name">Froze it</button> }
-                <button type="button" (click)="mark(f, 'wasted')" [attr.aria-label]="'Threw out ' + f.name">Thrown out</button>
+                <button type="button" class="used" (click)="mark(g, 'used')" [attr.aria-label]="'Used ' + g.name">Used</button>
+                @if (!g.thawed) { <button type="button" (click)="mark(g, 'frozen')" [attr.aria-label]="g.name + (g.count > 1 ? ' ×' + g.count : '') + ' is in the freezer'">Freezer</button> }
+                <button type="button" (click)="mark(g, 'wasted')" [attr.aria-label]="'Threw out ' + g.name">Thrown out</button>
               </div>
             </li>
           }
         </ul>
         @if (undone(); as u) {
-          <div class="undo" role="status">{{ u.name }}: {{ u.done === 'used' ? 'used' : u.done === 'frozen' ? 'frozen' : 'thrown out' }}. <button type="button" (click)="undo()">Undo</button></div>
+          <div class="undo" role="status">{{ u.name }}: {{ u.done === 'used' ? 'used' : u.done === 'frozen' ? 'in the freezer' : 'thrown out' }}. <button type="button" (click)="undo()">Undo</button></div>
         }
       </section>
     }
@@ -80,7 +91,11 @@ export class UseSoonCardComponent implements OnInit, OnDestroy {
   /** Inside the Dashboard's Kitchen card: no frame or heading of its own. */
   readonly embedded = input(false);
   readonly items = signal<FreshItem[]>([]);
-  readonly undone = signal<{ id: number; name: string; done: 'used' | 'wasted' | 'frozen' } | null>(null);
+  readonly groups = computed(() => groupFresh(this.items()));
+  /** Meat rows not yet frozen, for "All the meat is in the freezer". */
+  readonly meat = computed(() => this.groups().filter((g) => g.freezable && !g.thawed));
+  /** What Undo puts back: each id to fresh (null), or to taken out of the freezer ('thawed'). */
+  readonly undone = signal<{ name: string; done: Done; back: { id: number; to: 'thawed' | null }[] } | null>(null);
   readonly boughtText = (day: string) => boughtText(day);
   readonly leftText = leftText;
 
@@ -102,12 +117,30 @@ export class UseSoonCardComponent implements OnInit, OnDestroy {
     this.http.get<{ items: FreshItem[] }>('/api/shopping/use-soon').subscribe({ next: (r) => this.items.set(r.items), error: () => undefined });
   }
 
-  mark(f: FreshItem, done: 'used' | 'wasted' | 'frozen'): void {
-    this.items.update((list) => list.filter((x) => x.id !== f.id));
-    this.undone.set({ id: f.id, name: f.name, done });
+  /** Used and Thrown out are for one of a row; Freezer is for the whole row, bought and put away together. */
+  mark(g: FreshGroup, done: Done): void {
+    const ids = done === 'frozen' ? g.ids : [g.ids[0]];
+    const to = g.thawed ? 'thawed' as const : null;
+    this.items.update((list) => list.filter((x) => !ids.includes(x.id)));
+    this.remember(g.count > 1 && done === 'frozen' ? `${g.name} ×${g.count}` : g.name, done, ids.map((id) => ({ id, to })));
+    const req = done === 'frozen'
+      ? this.http.post<{ items: FreshItem[] }>('/api/shopping/fresh/freeze', { ids })
+      : this.http.post<{ items: FreshItem[] }>(`/api/shopping/fresh/${ids[0]}`, { done });
+    req.subscribe({ next: (r) => this.items.set(r.items), error: () => this.load() });
+  }
+
+  freezeMeat(): void {
+    const rows = this.meat();
+    const ids = rows.flatMap((g) => g.ids);
+    this.items.update((list) => list.filter((x) => !ids.includes(x.id)));
+    this.remember('All the meat', 'frozen', ids.map((id) => ({ id, to: null })));
+    this.http.post<{ items: FreshItem[] }>('/api/shopping/fresh/freeze', { ids }).subscribe({ next: (r) => this.items.set(r.items), error: () => this.load() });
+  }
+
+  private remember(name: string, done: Done, back: { id: number; to: 'thawed' | null }[]): void {
+    this.undone.set({ name, done, back });
     clearTimeout(this.undoTimer);
     this.undoTimer = setTimeout(() => this.undone.set(null), 8000);
-    this.http.post<{ items: FreshItem[] }>(`/api/shopping/fresh/${f.id}`, { done }).subscribe({ next: (r) => this.items.set(r.items), error: () => this.load() });
   }
 
   undo(): void {
@@ -115,6 +148,12 @@ export class UseSoonCardComponent implements OnInit, OnDestroy {
     if (!u) return;
     this.undone.set(null);
     clearTimeout(this.undoTimer);
-    this.http.post<{ items: FreshItem[] }>(`/api/shopping/fresh/${u.id}`, { done: null }).subscribe({ next: (r) => this.items.set(r.items), error: () => this.load() });
+    let left = u.back.length;
+    for (const b of u.back) {
+      this.http.post<{ items: FreshItem[] }>(`/api/shopping/fresh/${b.id}`, { done: b.to }).subscribe({
+        next: (r) => { if (--left === 0) this.items.set(r.items); },
+        error: () => this.load(),
+      });
+    }
   }
 }

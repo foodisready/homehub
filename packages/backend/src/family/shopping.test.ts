@@ -141,7 +141,7 @@ describe('shopping list', () => {
     it('Claude’s tool adds, takes off and reads, and needs items', () => {
       assert.equal((s.runShoppingTool({ action: 'add', items: ['豉油'] }, 'user:1', 'yue') as { response: string }).response, '已經將豉油加咗落購物清單。');
       assert.deepEqual(s.runShoppingTool({ action: 'add' }, 'user:1', 'en'), { error: 'items is required: what to add or remove' });
-      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove, read, usual, use_soon, dinner, price or history' });
+      assert.deepEqual(s.runShoppingTool({ action: 'buy', items: ['x'] }, 'user:1', 'en'), { error: 'action must be add, remove, read, usual, use_soon, freezer, dinner, price or history' });
       assert.equal((s.runShoppingTool({ action: 'read' }, 'user:1', 'en') as { response: string }).response, 'On the shopping list: 豉油.');
     });
   });
@@ -613,6 +613,69 @@ describe('shopping list', () => {
       us.markFresh(chicken.id, 'frozen');
       assert.deepEqual(us.useSoon().map((f) => f.name), ['Spinach']);
       assert.deepEqual(us.thrownOut(day(0).slice(0, 7)), { cents: 0, items: 0 });
+    });
+
+    it('keeps what’s in the freezer, from the day it was bought, past its best or not, and it comes out fresh for 2 days', () => {
+      buy(5, [{ name: 'Pork belly', category: 'meat', product: fresh('pork belly', 3, '豬腩') }, { name: 'Pork belly', category: 'meat', product: fresh('pork belly', 3, '豬腩') },
+        { name: 'Beef shank', category: 'meat', product: fresh('beef shank', 3, '牛𦟌') }, { name: 'Spinach', product: fresh('spinach', 4, '菠菜') }]);
+      assert.deepEqual(us.useSoon().map((f) => [f.name, f.daysLeft]), [['Beef shank', -2], ['Pork belly', -2], ['Pork belly', -2], ['Spinach', -1]], 'past its best');
+      const pork = us.useSoon().filter((f) => f.name === 'Pork belly');
+      assert.equal(pork.length, 2);
+      assert.equal(us.freezeAll([...pork.map((f) => f.id), us.useSoon().find((f) => f.name === 'Beef shank')!.id]), 3);
+      assert.deepEqual(us.useSoon().map((f) => f.name), ['Spinach'], 'the freezer isn’t used soon');
+      const inside = us.freezer();
+      assert.deepEqual(inside.map((f) => [f.name, f.count, f.since, f.days, f.long]), [['Beef shank', 1, day(5), 5, false], ['Pork belly', 2, day(5), 5, false]],
+        'one line a product, from the day bought');
+      us.markFresh(inside[1].ids[0], 'thawed');
+      assert.deepEqual(us.freezer().map((f) => [f.name, f.count]), [['Beef shank', 1], ['Pork belly', 1]]);
+      const out = us.useSoon().find((f) => f.name === 'Pork belly')!;
+      assert.deepEqual([out.daysLeft, out.thawed], [2, day(0)], 'fresh again for 2 days');
+      us.markFresh(out.id, 'frozen');
+      assert.equal(us.useSoon().some((f) => f.name === 'Pork belly'), false, 'Undo puts it back');
+      assert.deepEqual(us.freezer().find((f) => f.name === 'Pork belly')?.count, 2);
+      us.markFresh(inside[0].ids[0], 'used');
+      assert.deepEqual(us.freezer().map((f) => f.name), ['Pork belly'], 'used from the freezer');
+      assert.throws(() => us.markFresh(us.useSoon()[0].id, 'thawed'), s.ShoppingError, 'not in the freezer');
+      us.markFresh(us.useSoon()[0].id, 'frozen', undefined, day(2));
+      assert.equal(us.freezer().find((f) => f.name === 'Spinach')?.since, day(2), 'a day said');
+      assert.throws(() => us.markFresh(inside[1].ids[1], 'frozen', undefined, day(-1)), s.ShoppingError, 'not after today');
+      db.exec(`UPDATE shopping_trip_items SET frozen_at = '${day(95)}' WHERE name = 'Pork belly'`);
+      assert.equal(us.freezer()[0].long, true, 'in there three months: use it next');
+    });
+
+    it('puts a receipt’s meat in the freezer as it’s saved', () => {
+      buy(1, [{ name: 'Chicken', category: 'meat', frozen: true, product: fresh('chicken', 2, '雞') }, { name: 'Spinach', product: fresh('spinach', 4, '菠菜') }]);
+      assert.deepEqual(us.freezer().map((f) => [f.name, f.since]), [['Chicken', day(1)]]);
+      assert.deepEqual(us.useSoon().map((f) => f.name), [], 'spinach isn’t due yet');
+      assert.deepEqual(dn.kitchen().filter((k) => k.frozen).map((k) => [k.product.name, k.daysLeft]), [['Chicken', null]], 'dinner ideas can use it');
+      db.exec(`UPDATE shopping_trips SET day = '${day(200)}'`);
+      assert.equal(dn.kitchen().some((k) => k.product.name === 'Chicken' && k.frozen), true, 'however long ago it was bought');
+    });
+
+    it('hears the freezer said in Chat or to a speaker, in four languages', () => {
+      buy(3, [{ name: 'Pork belly', category: 'meat', product: fresh('pork belly', 3, '豬腩') }, { name: 'Chicken', category: 'meat', product: { ...fresh('chicken', 2, '雞'), zh: '鸡肉', vi: 'thịt gà' } },
+        { name: 'Beef shank', category: 'meat', product: fresh('beef shank', 3, '牛𦟌') }]);
+      const ask = (t: string, heard?: 'yue' | 'zh') => s.runShoppingCommand(t, 'user:1', heard)?.response;
+      assert.equal(ask('What’s in the freezer?'), 'Nothing is marked as in the freezer.');
+      assert.equal(ask('I put the pork belly and the chicken in the freezer'), 'Noted: pork belly and chicken are in the freezer.');
+      assert.equal(ask('the beef shank is in the freezer'), 'Noted: beef shank is in the freezer.');
+      assert.equal(ask('what’s in the freezer'), 'In the freezer: beef shank, chicken and pork belly.');
+      assert.equal(ask('冰格有咩？'), '冰格有：牛𦟌、雞、豬腩。');
+      assert.equal(ask('I took the chicken out of the freezer'), 'Chicken is out of the freezer: use it within 2 days.');
+      assert.equal(ask('我攞咗豬腩出嚟解凍'), '豬腩已經攞出冰格，2日之內食咗佢。');
+      assert.deepEqual(us.freezer().map((f) => f.name), ['Beef shank']);
+      assert.equal(ask('豬腩放咗入冰格'), '記低咗：豬腩喺冰格。');
+      assert.equal(ask('我把鸡肉放进冷冻室了', 'zh'), '记下了：鸡肉在冷冻室里。');
+      assert.equal(ask('tôi lấy thịt gà ra rã đông'), 'Thịt gà đã lấy ra khỏi tủ đông: dùng trong 2 ngày.');
+      assert.equal(ask('tôi để thịt gà vào tủ đông rồi'), 'Đã ghi: thịt gà đang ở trong tủ đông.');
+      assert.equal(ask('trong tủ đông có gì?'), 'Trong tủ đông có: Beef shank, thịt gà và Pork belly.');
+      assert.equal(ask('I put the salmon in the freezer'), 'I don’t see salmon bought in the last month.');
+      assert.equal(ask('I took the salmon out of the freezer'), 'Salmon isn’t marked as in the freezer.');
+      assert.equal(ask('I froze'), undefined);
+      assert.equal(ask('I froze the screen'), undefined, '"froze" without the freezer only for something bought');
+      assert.equal(ask('I took the trash out'), undefined);
+      assert.equal(s.runShoppingTool({ action: 'freezer' }, 'user:1', 'en') && (s.runShoppingTool({ action: 'freezer' }, 'user:1', 'en') as { response: string }).response,
+        'In the freezer: beef shank, chicken and pork belly.');
     });
 
     it('notes something added that was just bought, and adds it all the same', () => {

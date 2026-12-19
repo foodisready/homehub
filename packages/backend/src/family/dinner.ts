@@ -24,6 +24,7 @@ import { nameIn } from './restock';
 import { listItems, sameKey, ShoppingError, type ShoppingAnswer } from './shopping';
 import { emitShopping } from '../socket';
 import { findProduct } from './products';
+import { THAWED_KEEPS } from './use-soon';
 import { isOwnKey, ownNeeds, ownRecipes } from './recipes/own';
 
 export interface Recipe { id: string; en: string; yue: string; zh: string; vi: string; needs: string[][] }
@@ -151,7 +152,8 @@ export function isIngredient(slug: string, want: string): boolean {
   return s === w || (s.endsWith(` ${w}`) && !DISTINCT.has(s));
 }
 
-export interface InKitchen { product: Product; daysLeft: number | null }
+/** frozen: in the freezer, so it keeps, but needs taking out the day before. */
+export interface InKitchen { product: Product; daysLeft: number | null; frozen?: boolean }
 
 const DAY_MS = 86_400_000;
 const between = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00`) - Date.parse(`${a}T12:00:00`)) / DAY_MS);
@@ -163,11 +165,20 @@ const between = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00`
  */
 export function kitchen(today = dayKey(new Date())): InKitchen[] {
   const since = dayKey(new Date(Date.parse(`${today}T12:00:00`) - 400 * DAY_MS));
-  const rows = getDb().prepare(`SELECT i.product_id AS id, t.day, i.used_at FROM shopping_trip_items i JOIN shopping_trips t ON t.id = i.trip_id
+  const rows = getDb().prepare(`SELECT i.product_id AS id, t.day, i.used_at, i.frozen_at, i.thawed_at FROM shopping_trip_items i JOIN shopping_trips t ON t.id = i.trip_id
     WHERE i.product_id IS NOT NULL AND (i.price_cents IS NULL OR i.price_cents > 0) AND t.day >= ? AND t.day <= ? ORDER BY t.day, i.id`)
-    .all(since, today) as { id: number; day: string; used_at: string | null }[];
+    .all(since, today) as { id: number; day: string; used_at: string | null; frozen_at: string | null; thawed_at: string | null }[];
   const latest = new Map<number, { day: string; used: boolean }>();
-  for (const r of rows) latest.set(r.id, { day: r.day, used: r.used_at !== null });
+  // In the freezer (family/use-soon.ts): there however long ago it was bought, until it's taken out.
+  const frozen = new Set<number>();
+  for (const r of rows) {
+    if (r.frozen_at && !r.used_at) {
+      if (r.thawed_at) latest.set(r.id, { day: dayKey(new Date(Date.parse(`${r.thawed_at}T12:00:00`) - Math.max(0, (getProduct(r.id)?.keepsDays ?? THAWED_KEEPS) - THAWED_KEEPS) * DAY_MS)), used: false });
+      else frozen.add(r.id);
+      continue;
+    }
+    latest.set(r.id, { day: r.day, used: r.used_at !== null });
+  }
   const listed = new Set(listItems().map((i) => findProduct(i.name)?.id).filter((x): x is number => x !== undefined));
   const out: InKitchen[] = [];
   for (const [id, l] of latest) {
@@ -181,6 +192,11 @@ export function kitchen(today = dayKey(new Date())): InKitchen[] {
     } else if (age <= 60) {
       out.push({ product: p, daysLeft: null });
     }
+  }
+  for (const id of frozen) {
+    if (listed.has(id) || out.some((k) => k.product.id === id)) continue;
+    const p = getProduct(id);
+    if (p) out.push({ product: p, daysLeft: null, frozen: true });
   }
   return out;
 }
@@ -315,6 +331,9 @@ export function runDinnerAsk(lang: Lang, today = dayKey(new Date())): ShoppingAn
   const needs = first.missing.map((w) => { const p = findProduct(w); return p ? item({ product: p, daysLeft: null }) : lang === 'en' ? w : null; })
     .filter((n): n is string => !!n);
   if (needs.length) parts.push(say('shopping.dinner_needs', lang, { items: needs }));
+  // What it uses from the freezer needs taking out first.
+  const frozen = first.uses.slice(0, 3).filter((u) => u.frozen).map(item);
+  if (frozen.length) parts.push(say('shopping.dinner_thaw', lang, { items: frozen }));
   if (second) parts.push(say('shopping.dinner_or', lang, { dish: dish(second.recipe) }));
   return { response: parts.join(lang === 'yue' || lang === 'zh' ? '' : ' '), actions: [], lang };
 }

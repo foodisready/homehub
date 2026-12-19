@@ -8,7 +8,7 @@ import { ToBodyDirective } from '../../shared/to-body.directive';
 /** A dish that uses what's in the kitchen (the backend's family/dinner.ts). */
 interface Idea {
   id: string; en: string; yue: string; zh: string; vi: string;
-  uses: { productId: number; name: string; daysLeft: number | null }[];
+  uses: { productId: number; name: string; daysLeft: number | null; frozen?: boolean }[];
   missing: string[];
   /** Of what it needs, what's on the shopping list already. */
   onList: string[];
@@ -84,7 +84,7 @@ interface Idea {
                 <span class="recipe" aria-hidden="true">📖 Recipe</span></button>
               <span class="uses">Uses
                 @for (u of d.uses; track u.productId; let last = $last) {
-                  @if (u.daysLeft !== null && u.daysLeft <= 2) { <b>{{ lower(u.name) }}</b> } @else { {{ lower(u.name) }} }{{ last ? '' : ', ' }}
+                  @if (u.daysLeft !== null && u.daysLeft <= 2) { <b>{{ lower(u.name) }}</b> } @else { {{ lower(u.name) }} }@if (u.frozen && !wall()) { (from the freezer)}{{ last ? '' : ', ' }}
                 }
               </span>
               @if (d.missing.length) {

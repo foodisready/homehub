@@ -7,7 +7,7 @@ import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../fami
 import { getProduct, listProducts, mergeProducts, productHistory, updateProduct, type ProductChange } from '../family/products';
 import { flagLines, listEstimate, priceSummary } from '../family/prices';
 import { boughtRecently, dueProducts, productRhythm, runningOut, setRemind, snooze } from '../family/restock';
-import { getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon } from '../family/use-soon';
+import { freezeAll, freezer, getUseSoonReminder, markFresh, setUseSoonReminder, thrownOut, useSoon, type FreshDone } from '../family/use-soon';
 import { allRecipes, dinnerIdeas, madeToday, markMade, unmarkMade } from '../family/dinner';
 import { recipeList, recipeView } from '../family/recipes';
 import { emitShopping } from '../socket';
@@ -45,8 +45,9 @@ function view() {
     // What the list will roughly cost, from each item's last price.
     estimate: listEstimate(),
     due: due.map((d) => ({ productId: d.productId, name: d.name, every: d.every, since: d.since })),
-    // Fresh food to eat first (family/use-soon.ts).
+    // Fresh food to eat first, and what's in the freezer (family/use-soon.ts).
     useSoon: useSoon(),
+    freezer: freezer(),
     usual: usualItems().filter((u) => !dueNames.has(u.toLowerCase())),
     stores: recentStores(),
     categories: CATEGORIES,
@@ -179,7 +180,7 @@ shoppingRouter.get('/dinner', (_req: Request, res: Response) => {
   res.json({ ideas: dinnerIdeas(undefined, 3, undefined, undefined, { keepToday: true }).map((d) => ({
     id: d.recipe.id, en: d.recipe.en, yue: d.recipe.yue, zh: d.recipe.zh, vi: d.recipe.vi, missing: d.missing,
     made: d.made, favourite: d.favourite, madeToday: today.get(d.recipe.id) ?? null, onList: d.onList,
-    uses: d.uses.map((u) => ({ productId: u.product.id, name: u.product.name, daysLeft: u.daysLeft })),
+    uses: d.uses.map((u) => ({ productId: u.product.id, name: u.product.name, daysLeft: u.daysLeft, frozen: u.frozen === true })),
   })) });
 });
 
@@ -257,15 +258,29 @@ shoppingRouter.get('/running-low', (_req: Request, res: Response) => {
   res.json({ items: runningOut().map((d) => ({ productId: d.productId, name: d.name, every: d.every, since: d.since })) });
 });
 
-// GET /api/shopping/use-soon: fresh food to eat first, for the Dashboard's card.
-shoppingRouter.get('/use-soon', (_req: Request, res: Response) => { res.json({ items: useSoon() }); });
+// GET /api/shopping/use-soon: fresh food to eat first, for the Dashboard's card, and what's in the freezer.
+shoppingRouter.get('/use-soon', (_req: Request, res: Response) => { res.json({ items: useSoon(), freezer: freezer() }); });
 
-// POST /api/shopping/fresh/:id { done: 'used' | 'wasted' | 'frozen' | null }: Used, Thrown out, Froze it, or Undo.
+// GET /api/shopping/freezer: what's in the freezer, a line a product, the longest in first.
+shoppingRouter.get('/freezer', (_req: Request, res: Response) => { res.json({ freezer: freezer() }); });
+
+// POST /api/shopping/fresh/freeze { ids }: several into the freezer at once, each from the day it was bought.
+shoppingRouter.post('/fresh/freeze', (req: Request, res: Response) => {
+  try {
+    const ids = (req.body as { ids?: unknown })?.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 200 || !ids.every((i) => Number.isInteger(i))) throw new ShoppingError('ids is a list of items.');
+    freezeAll(ids as number[]);
+    res.json({ items: useSoon(), freezer: freezer() });
+  } catch (err) { bad(res, err); }
+});
+
+// POST /api/shopping/fresh/:id { done: 'used' | 'wasted' | 'frozen' | 'thawed' | null, day? }: Used, Thrown out,
+// In the freezer (from the day bought, or day), Taken out of the freezer, or Undo.
 shoppingRouter.post('/fresh/:id', (req: Request, res: Response) => {
   try {
-    const done = (req.body as { done?: unknown })?.done;
-    markFresh(id(req), done === undefined ? null : done as 'used' | 'wasted' | 'frozen' | null);
-    res.json({ items: useSoon() });
+    const b = (req.body ?? {}) as { done?: unknown; day?: unknown };
+    markFresh(id(req), b.done === undefined ? null : b.done as FreshDone | null, undefined, typeof b.day === 'string' ? b.day : undefined);
+    res.json({ items: useSoon(), freezer: freezer() });
   } catch (err) { bad(res, err); }
 });
 

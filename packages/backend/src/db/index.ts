@@ -924,6 +924,14 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN unit TEXT'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN used_at TEXT'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN wasted INTEGER'); } catch {}
+  // In the freezer (2026-12-18, family/use-soon.ts): frozen_at, the day it went in (the day bought, unless said);
+  // thawed_at, the day it came out, after which it's fresh food again for a couple of days. "Froze it" before this
+  // was kept as used_at with wasted = 0: those move into the freezer once, as the column is added.
+  try {
+    db.exec('ALTER TABLE shopping_trip_items ADD COLUMN frozen_at TEXT');
+    db.exec('UPDATE shopping_trip_items SET frozen_at = used_at, used_at = NULL, wasted = NULL WHERE used_at IS NOT NULL AND wasted = 0');
+  } catch {}
+  try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN thawed_at TEXT'); } catch {}
   // A restaurant's bill (2026-12-14): kept for spending, apart from groceries, with no items, so prices, the kitchen
   // and the list aren't touched. tip_cents: the tip, when the receipt shows one.
   try { db.exec("ALTER TABLE shopping_trips ADD COLUMN kind TEXT NOT NULL DEFAULT 'groceries'"); } catch {}

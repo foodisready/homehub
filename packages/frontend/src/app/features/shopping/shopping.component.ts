@@ -7,6 +7,7 @@ import { DoneShoppingComponent, type ShoppingItem } from './done-shopping.compon
 import { ItemSheetComponent } from './item-sheet.component';
 import { RunningLowComponent, type DueItem } from './running-low.component';
 import { UseSoonCardComponent } from './use-soon-card.component';
+import { FreezerComponent } from './freezer.component';
 import { RecipeBookComponent } from './recipe-book.component';
 import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
@@ -54,7 +55,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent],
+  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -207,6 +208,7 @@ const TAB_KEY = 'homehub.shopping.tab';
             <div class="empty"><strong>The list is empty</strong>Add what you need above, or say it to a voice speaker.</div>
           }
           <app-use-soon-card />
+          <app-freezer />
           <app-dinner-ideas />
           @if (view()?.due?.length) {
             <app-running-low [due]="view()!.due!" (add)="addOne($event, true)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />

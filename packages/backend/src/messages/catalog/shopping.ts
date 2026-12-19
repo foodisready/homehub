@@ -86,6 +86,36 @@ export const shopping = {
     en: '{item}, which may be past its best', yue: '{item}（可能已經唔新鮮）', zh: '{item}（可能已经不新鲜）', vi: '{item} (có thể đã không còn tươi)',
     params: ['item'],
   },
+  // The freezer (family/freezer.ts): "what's in the freezer?", "I put the pork belly in the freezer", "I took the chicken out".
+  'shopping.freezer': {
+    en: 'In the freezer: {items:and}.', yue: '冰格有：{items:list}。', zh: '冷冻室里有：{items:list}。', vi: 'Trong tủ đông có: {items:and}.',
+    params: ['items'], note: 'items: a name, or shopping.freezer.count',
+  },
+  'shopping.freezer.count': { en: '{item} ({n})', yue: '{item}（{n}份）', zh: '{item}（{n}份）', vi: '{item} ({n} phần)', params: ['item', 'n'] },
+  'shopping.freezer_none': {
+    en: 'Nothing is marked as in the freezer.', yue: '冰格暫時冇記低任何嘢。', zh: '冷冻室里暂时没有记录。', vi: 'Chưa ghi món nào trong tủ đông.',
+  },
+  'shopping.froze': {
+    en: 'Noted: {items:and} {items:are} in the freezer.', yue: '記低咗：{items:list}喺冰格。', zh: '记下了：{items:list}在冷冻室里。',
+    vi: 'Đã ghi: {items:and} đang ở trong tủ đông.', params: ['items'],
+  },
+  'shopping.froze_unknown': {
+    en: 'I don’t see {item} bought in the last month.', yue: '最近一個月冇見買過{item}。', zh: '最近一个月没看到买过{item}。',
+    vi: 'Không thấy mua {item} trong tháng qua.', params: ['item'],
+  },
+  'shopping.thawed': {
+    en: '{items:cap} {items:are} out of the freezer: use {items:them} within {days} days.', yue: '{items:list}已經攞出冰格，{days}日之內食咗佢。',
+    zh: '{items:list}已经从冷冻室拿出来了，{days}天之内吃掉。', vi: '{items:cap} đã lấy ra khỏi tủ đông: dùng trong {days} ngày.',
+    params: ['items', 'days'],
+  },
+  'shopping.thawed_unknown': {
+    en: '{item:cap} isn’t marked as in the freezer.', yue: '{item}冇記低喺冰格。', zh: '{item}没有记录在冷冻室里。',
+    vi: '{item:cap} không được ghi là trong tủ đông.', params: ['item'],
+  },
+  'shopping.dinner_thaw': {
+    en: 'Take the {items:and} out of the freezer first.', yue: '記得先將{items:list}攞出冰格解凍。', zh: '记得先把{items:list}从冷冻室拿出来解冻。',
+    vi: 'Nhớ lấy {items:and} ra khỏi tủ đông để rã đông trước.', params: ['items'],
+  },
   // Running low (family/restock.ts): after the list is read, and "add the usual".
   'shopping.running_low': {
     en: 'Running low, maybe: {items:and}.', yue: '可能就快用晒：{items:list}。', zh: '可能快用完了：{items:list}。', vi: 'Có thể sắp hết: {items:and}.',

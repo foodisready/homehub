@@ -141,6 +141,40 @@ export function useSoonText(items: { name: string; daysLeft: number }[]): string
   return runningLowText(items.map((i) => `${i.name} ${when(i.daysLeft)}`));
 }
 
+/** Fresh food to eat first (the backend's family/use-soon.ts). thawed: the day it came out of the freezer. */
+export interface FreshItem { id: number; productId: number; name: string; day: string; keepsDays: number; daysLeft: number; freezable?: boolean; thawed?: string | null }
+
+/** The same thing bought together, one row: "Pork belly ×3". */
+export interface FreshGroup { key: string; ids: number[]; productId: number; name: string; count: number; day: string; daysLeft: number; freezable: boolean; thawed: boolean }
+
+export function groupFresh(items: FreshItem[]): FreshGroup[] {
+  const by = new Map<string, FreshGroup>();
+  for (const f of items) {
+    const key = `${f.productId}:${f.day}:${f.daysLeft}:${f.thawed ? 't' : ''}`;
+    const g = by.get(key);
+    if (g) { g.ids.push(f.id); g.count++; continue; }
+    by.set(key, { key, ids: [f.id], productId: f.productId, name: f.name, count: 1, day: f.day, daysLeft: f.daysLeft, freezable: !!f.freezable, thawed: !!f.thawed });
+  }
+  return [...by.values()];
+}
+
+/** What's in the freezer, a line a product (the backend's freezer()). */
+export interface FreezerItem { productId: number; name: string; ids: number[]; count: number; since: string; days: number; long: boolean }
+
+/** How long it's been in: "frozen today", "frozen 5 days ago", "frozen 3 weeks ago", "frozen 3 months ago". */
+export function freezerAgeText(days: number): string {
+  if (days <= 0) return 'frozen today';
+  if (days === 1) return 'frozen yesterday';
+  if (days < 14) return `frozen ${days} days ago`;
+  if (days < 60) return `frozen ${Math.round(days / 7)} weeks ago`;
+  return `frozen ${Math.round(days / 30)} months ago`;
+}
+
+/** The Kitchen card's Freezer line: "Pork belly ×2, beef shank and chicken". */
+export function freezerText(items: { name: string; count: number }[]): string {
+  return runningLowText(items.map((i) => (i.count > 1 ? `${i.name} ×${i.count}` : i.name)));
+}
+
 /** The Kitchen card's Dinner line: "Beef stew · 2 more ideas". */
 export function dinnerText(dishes: string[]): string {
   const more = dishes.length - 1;
