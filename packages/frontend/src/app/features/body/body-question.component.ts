@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import type { Person } from './body-logic';
 import { FoodSizesComponent } from './body-food-sizes.component';
 import { MealPhotoComponent } from './body-meal-photo.component';
-import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, type Answered, type Question, type Size, type Today, type Wellbeing } from './wellbeing-logic';
+import { ACTIVITY_MINUTES, SLEEP_HOURS, activityAnswer, activityAsking, answerFor, toggleActivity, type ActivityPicks, foodsAnswer, gramsText, mealText, withHours, type Answered, type Question, type Size, type Today, type Wellbeing } from './wellbeing-logic';
 
 /**
  * Today's question on the Body page (docs/WELLBEING_PLAN.md, part 2): one tap to answer, foods tapped then Done,
@@ -45,6 +45,27 @@ import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, ty
     @if (q(); as q) {
       <section class="card" aria-label="Today's question">
         <div class="top"><h2>Today’s question</h2><button type="button" class="skip" (click)="skip(q)" [disabled]="busy()">Skip today</button></div>
+        @if (q.activity; as act) {
+          <p class="q with-hint">{{ act.text }}</p>
+          <p class="hint">{{ act.hint }}</p>
+          <div class="opts" role="group" [attr.aria-label]="act.text">
+            @for (c of act.choices; track c.key) {
+              <button type="button" [attr.aria-pressed]="c.key in acts()" (click)="tapActivity(act, c.key)">{{ c.label }}@if (acts()[c.key]) {<small>{{ minutesText(acts()[c.key]!) }}</small>}</button>
+            }
+            <button type="button" [attr.aria-pressed]="rest()" (click)="tapRest()">{{ act.rest }}</button>
+          </div>
+          @if (asking(); as a) {
+            <p class="hours-q">{{ a.ask }}</p>
+            <div class="opts num" role="group" [attr.aria-label]="a.ask">
+              @for (n of minutes; track n) {
+                <button type="button" (click)="setMinutes(a.key, n)">{{ minutesText(n) }}</button>
+              }
+            </div>
+          }
+          <div class="foot">
+            <button type="button" class="done" [disabled]="(!rest() && !activityReady()) || busy()" (click)="sendActivity(q)">Done</button>
+          </div>
+        } @else {
         <p class="q" [class.with-hint]="!!q.hint">{{ q.text }}</p>
         @if (q.hint) { <p class="hint">{{ q.hint }}</p> }
         @if (q.kind === 'foods') {
@@ -73,6 +94,7 @@ import { SLEEP_HOURS, answerFor, foodsAnswer, gramsText, mealText, withHours, ty
               <button type="button" [disabled]="busy()" (click)="send(q, answer(q, c.key))">{{ c.label }}@if (q.kind === 'minutes' && c.key !== '0') {<small>min</small>}</button>
             }
           </div>
+        }
         }
         @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
       </section>
@@ -116,6 +138,15 @@ export class BodyQuestionComponent {
   readonly error = signal('');
   /** "One more?" was tapped: the next question shows instead of the last answer. */
   readonly more = signal(false);
+  /** "What did you do yesterday?": things tapped, with their minutes; or a rest day. */
+  readonly acts = signal<ActivityPicks>({});
+  readonly rest = signal(false);
+  readonly minutes = ACTIVITY_MINUTES;
+  readonly asking = computed(() => {
+    const act = this.q()?.activity;
+    return act ? activityAsking(this.acts(), act) : null;
+  });
+  readonly activityReady = computed(() => activityAnswer(this.acts()) !== null);
   /** Fruit and veg and drinks a meal photo added to the day, said under the meal's answer. */
   readonly photoNote = signal('');
 
@@ -134,6 +165,18 @@ export class BodyQuestionComponent {
     const next = new Set(this.picked());
     if (next.has(key)) next.delete(key); else next.add(key);
     this.picked.set(next);
+  }
+
+  tapActivity(act: NonNullable<Question['activity']>, key: string): void {
+    this.rest.set(false);
+    this.acts.set(toggleActivity(this.acts(), act, key));
+  }
+  tapRest(): void { this.rest.set(!this.rest()); this.acts.set({}); }
+  setMinutes(key: string, n: number): void { this.acts.set({ ...this.acts(), [key]: n }); }
+  minutesText(n: number): string { return n >= 90 ? '90+ min' : `${n} min`; }
+  sendActivity(q: Question): void {
+    const a = this.rest() ? {} : activityAnswer(this.acts());
+    if (a) this.send(q, { activity: a });
   }
 
   answer(q: Question, key: string) { return answerFor(q.kind, key); }
@@ -165,7 +208,7 @@ export class BodyQuestionComponent {
     this.error.set('');
     const via = new URLSearchParams(location.search).has('ask') ? 'push' : 'app';
     this.http.post<Wellbeing>(`/api/body/people/${this.person().id}/wellbeing/answers`, { questionId, answer, via }).subscribe({
-      next: (w) => { this.busy.set(false); if (fresh) { this.picked.set(new Set()); this.sizes.set({}); this.more.set(false); } this.answered.emit(w); },
+      next: (w) => { this.busy.set(false); if (fresh) { this.picked.set(new Set()); this.sizes.set({}); this.acts.set({}); this.rest.set(false); this.more.set(false); } this.answered.emit(w); },
       error: (e) => { this.busy.set(false); this.error.set(e.error?.error ?? 'That didn’t save. Try again.'); },
     });
   }

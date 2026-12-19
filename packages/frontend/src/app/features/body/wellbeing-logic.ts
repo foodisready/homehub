@@ -62,6 +62,36 @@ export interface Question {
   id: string; topic: Topic; kind: AnswerKind; text: string; choices: Choice[]; max?: number; hint?: string; aim?: [number, number]; day: string;
   /** Protein at a meal: what this person usually has at it ("Eggs, Oats or oatmeal", 15 g), to fill in with one tap. */
   usual?: UsualMeal[];
+  /** Moving, strength or balance: asked as "What did you do yesterday?", answered with `{ activity }`. */
+  activity?: ActivityQuestion;
+}
+/** `ask`: how long, for the timed ones ("Walk: how long?"); strength is just tapped. */
+export interface ActivityQuestion { text: string; hint: string; choices: { key: string; label: string; ask?: string }[]; rest: string }
+/** Things tapped, each with its minutes (null: not said yet; strength is always 0). */
+export type ActivityPicks = Readonly<Record<string, number | null>>;
+
+/** Minutes offered for each timed thing done. */
+export const ACTIVITY_MINUTES = [10, 20, 30, 45, 60, 90] as const;
+
+/** Taps one thing done on or off. */
+export function toggleActivity(picks: ActivityPicks, q: ActivityQuestion, key: string): ActivityPicks {
+  const next = { ...picks };
+  if (key in next) delete next[key];
+  else next[key] = q.choices.find((c) => c.key === key)?.ask ? null : 0;
+  return next;
+}
+
+/** The thing done whose minutes are asked now: the first tapped without them, else none. */
+export function activityAsking(picks: ActivityPicks, q: ActivityQuestion): { key: string; ask: string } | null {
+  const c = q.choices.find((x) => x.ask && picks[x.key] === null);
+  return c ? { key: c.key, ask: c.ask! } : null;
+}
+
+/** The answer to send, once everything tapped has its minutes; null until then (and with nothing tapped). */
+export function activityAnswer(picks: ActivityPicks): Record<string, number> | null {
+  const keys = Object.keys(picks);
+  if (!keys.length || keys.some((k) => picks[k] === null)) return null;
+  return Object.fromEntries(keys.map((k) => [k, picks[k] as number]));
 }
 export interface UsualMeal { foods: string[]; sizes?: Partial<Record<string, Size>>; text: string; grams: number }
 /** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), to add hours to. */

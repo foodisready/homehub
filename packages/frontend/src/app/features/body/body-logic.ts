@@ -481,3 +481,67 @@ export function claimGap(weightKg: number, person: Person, now = Date.now()): { 
   const deltaKg = weightKg - last.weightKg;
   return Math.abs(deltaKg) > Math.max(CLAIM_KG, CLAIM_SHARE * last.weightKg) ? { deltaKg, last } : null;
 }
+
+// ── Comparing measures ───────────────────────────────────────────
+
+/** What the measures are compared with: the weigh-in before, about a week before, or about a month before. */
+export type CompareWith = 'last' | 'week' | 'month';
+export const COMPARE_WITH: { key: CompareWith; label: string; words: string }[] = [
+  { key: 'last', label: 'Last', words: 'the weigh-in before' },
+  { key: 'week', label: 'Week', words: 'a week before' },
+  { key: 'month', label: 'Month', words: 'a month before' },
+];
+
+/** The weigh-in to compare `shown` with, from the readings (oldest first); null when there's none. */
+export function compareReading(readings: readonly Reading[], shownId: number, mode: CompareWith): Reading | null {
+  const i = readings.findIndex((r) => r.id === shownId);
+  if (i <= 0) return null;
+  if (mode === 'last') return readings[i - 1];
+  return readingAgo(readings.slice(0, i + 1), mode === 'week' ? 7 : 30);
+}
+
+/** Which way is the better way for a measure to move, whatever the goal (weight and the rest: neither). */
+export const BETTER_WAY: Partial<Record<MeasureKey, 1 | -1>> = {
+  bodyFatPct: -1, fatFreeKg: 1, muscleKg: 1, skeletalMusclePct: 1, proteinPct: 1, metabolicAge: -1, subcutaneousFatPct: -1, visceralFat: -1,
+};
+
+/**
+ * A measure's change in a few characters, for a column beside it: "−0.6" (in the person's unit for the masses),
+ * "+12" for calories, "same"; with whether it moved the better way (null: neither way is better, or no change).
+ */
+export function shortChange(key: MeasureKey, now: Reading, then: Reading, unit: Unit): { text: string; better: boolean | null } | null {
+  const a = measureValue(key, now);
+  const b = measureValue(key, then);
+  if (a == null || b == null) return null;
+  const mass = key === 'weight' || key === 'fatFreeKg' || key === 'muscleKg' || key === 'boneKg';
+  const whole = key === 'bmr' || key === 'metabolicAge' || key === 'visceralFat';
+  const d = mass && unit === 'lb' ? (a - b) / KG_PER_LB : a - b;
+  const shown = whole ? Math.round(Math.abs(d)) : Math.round(Math.abs(d) * 10) / 10;
+  if (shown === 0) return { text: 'same', better: null };
+  const way = BETTER_WAY[key];
+  return { text: `${d < 0 ? '−' : '+'}${whole ? shown.toLocaleString('en-US') : shown.toFixed(1)}`, better: way ? Math.sign(d) === way : null };
+}
+
+/**
+ * A measure over the month up to the weigh-in shown, as SVG polyline points in a `width`×`height` box, and where
+ * the shown one is; null with fewer than two to draw.
+ */
+export function sparkline(readings: readonly Reading[], key: MeasureKey, shownId: number, width = 300, height = 48):
+  { points: string; x: number; y: number; from: string; to: string } | null {
+  const shown = readings.find((r) => r.id === shownId);
+  if (!shown) return null;
+  const end = Date.parse(shown.at);
+  const inMonth = readings.filter((r) => { const t = Date.parse(r.at); return t <= end && t >= end - 30 * DAY_MS && measureValue(key, r) != null; });
+  if (inMonth.length < 2) return null;
+  const vals = inMonth.map((r) => measureValue(key, r)!);
+  const lo = Math.min(...vals);
+  const span = Math.max(...vals) - lo || 1;
+  const start = Date.parse(inMonth[0].at);
+  const x = (r: Reading) => Math.round(((Date.parse(r.at) - start) / Math.max(1, end - start)) * width * 10) / 10;
+  const y = (v: number) => Math.round((height - 4 - ((v - lo) / span) * (height - 8)) * 10) / 10;
+  return {
+    points: inMonth.map((r, i) => `${x(r)},${y(vals[i])}`).join(' '),
+    x: x(shown), y: y(measureValue(key, shown)!),
+    from: dayText(inMonth[0].at), to: dayText(shown.at),
+  };
+}

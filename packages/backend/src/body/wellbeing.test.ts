@@ -276,6 +276,40 @@ describe('well-being goals', () => {
     assert.deepEqual([w.today.question?.id, w.today.skipped], [q.id, false]);
   });
 
+  it('asks moving, strength and balance as one “What did you do yesterday?”, counted on each', async () => {
+    const { recordAnswer, todayFor, ringFor, questionById } = await import('./daily');
+    const w = await j(await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'steady', limits: { protein: false, fluids: false } }));
+    const today: string = w.today.day;
+    db.prepare('DELETE FROM wellbeing_answers WHERE person_id = ?').run(dadPerson);
+    const ctx = { personId: dadPerson, age: 70, goal: 'steady' as const, targets: w.targets, today };
+    const view = (await import('./daily')).questionView(questionById('strength')!, ctx);
+    assert.equal(view.activity?.text, 'What did you do yesterday?');
+    assert.deepEqual(view.activity?.choices.map((c) => [c.key, c.ask ?? null]),
+      [['walk', 'Walk: how long?'], ['stretch', 'Stretching: how long?'], ['taichi', 'Tai chi: how long?'], ['strength', null], ['sport', 'Sport or dancing: how long?']]);
+    // Walked 30 and stretched 15: 30 moving minutes, balance practice, no strength.
+    recordAnswer(ctx, 'strength', { activity: { walk: 30, stretch: 15 } }, 'app', new Date(), true);
+    const rows = db.prepare('SELECT question_id, answer, via FROM wellbeing_answers WHERE person_id = ? ORDER BY question_id').all(dadPerson) as { question_id: string; answer: string; via: string }[];
+    assert.deepEqual(rows.map((r) => [r.question_id, JSON.parse(r.answer).minutes ?? JSON.parse(r.answer).yes, r.via]),
+      [['balance', true, 'fill'], ['movement', 30, 'fill'], ['strength', false, 'app']]);
+    const t = todayFor(ctx);
+    assert.equal(t.answered.length, 1, 'one of the day’s three');
+    assert.equal(t.answered[0].answer, 'Walk 30 min, Stretching 15 min');
+    assert.equal(t.answered[0].reply, '30 minutes this week so far.');
+    assert.ok(!['movement', 'strength', 'balance'].includes(t.question?.topic ?? ''), 'none of the three asked again today');
+    const ring = ringFor(ctx);
+    assert.equal(ring.rows.find((r) => r.topic === 'balance')?.total?.n, 1);
+    // Changed to strength and tai chi: a strength day, the minutes follow.
+    recordAnswer(ctx, 'strength', { activity: { strength: 0, taichi: 20 } }, 'app', new Date(), true);
+    const t2 = todayFor(ctx);
+    assert.equal(t2.answered[0].answer, 'Tai chi 20 min, Strength');
+    assert.match(t2.answered[0].reply, /^20 minutes this week so far\. 1 of 2 strength days this week\.$/);
+    // A rest day; nonsense isn't saved.
+    recordAnswer(ctx, 'strength', { activity: {} }, 'app', new Date(), true);
+    assert.equal(todayFor(ctx).answered[0].reply, 'A rest day. Rest is part of getting stronger.');
+    assert.throws(() => recordAnswer(ctx, 'strength', { activity: { swim: 30 } }, 'app', new Date(), true), /activity must be/);
+    db.prepare('DELETE FROM wellbeing_answers WHERE person_id = ?').run(dadPerson);
+  });
+
   it('fills in today and the two days before by hand, counted on that day and never asked again', async () => {
     let w = await j(await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'recomp', limits: { protein: false, fluids: false } }));
     const today: string = w.week.days.find((d: { answered: boolean | null }, i: number, all: { answered: boolean | null }[]) => d.answered !== null && (i === 6 || all[i + 1].answered === null)).day;

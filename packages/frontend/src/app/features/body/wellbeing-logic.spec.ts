@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { withUsual, mealNow, waterOf, MEALS, reviewFoods, rowAmount, reviewRows, addedTo, photoSweet, photoWater, averageText, mealLines, SHARES, fromPhoto, photoPlants, SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
+import { activityAnswer, activityAsking, toggleActivity, withUsual, mealNow, waterOf, MEALS, reviewFoods, rowAmount, reviewRows, addedTo, photoSweet, photoWater, averageText, mealLines, SHARES, fromPhoto, photoPlants, SLEEP_HOURS, fillGroups, mealText, sizeGrams, answerFor, choiceOf, fillDayName, foodsAnswer, withHours, fillableInWeek, gramsText, ringText, sinceText, targetText, whyText, type Ring, type RingRow, type Target } from './wellbeing-logic.ts';
 
 const t = (over: Partial<Target>): Target => ({
   key: 'protein', lo: 90, hi: 105, unit: 'g', per: 'day', main: true, perMeal: [30, 35],
@@ -224,5 +224,26 @@ describe('a usual meal', () => {
   it('adds its foods at its sizes to what is picked', () => {
     assert.deepEqual(withUsual(new Set(), {}, { foods: ['egg', 'oats'], sizes: { egg: 'small' } }), { picked: new Set(['egg', 'oats']), sizes: { egg: 'small' } });
     assert.deepEqual(withUsual(new Set(['fish']), { fish: 'large' }, { foods: ['egg'] }), { picked: new Set(['fish', 'egg']), sizes: { fish: 'large' } });
+  });
+});
+
+describe('what did you do yesterday', () => {
+  const q = { text: 'What did you do yesterday?', hint: '', rest: 'Rest day', choices: [
+    { key: 'walk', label: 'Walk', ask: 'Walk: how long?' }, { key: 'stretch', label: 'Stretching', ask: 'Stretching: how long?' }, { key: 'strength', label: 'Strength' },
+  ] };
+  it('asks how long for each timed thing tapped, in order, and is ready once all are said', () => {
+    let p = toggleActivity({}, q, 'strength');
+    assert.deepEqual(p, { strength: 0 });
+    assert.equal(activityAsking(p, q), null);
+    assert.deepEqual(activityAnswer(p), { strength: 0 });
+    p = toggleActivity(toggleActivity(p, q, 'stretch'), q, 'walk');
+    assert.equal(activityAsking(p, q)?.ask, 'Walk: how long?');
+    assert.equal(activityAnswer(p), null);
+    p = { ...p, walk: 30 };
+    assert.equal(activityAsking(p, q)?.key, 'stretch');
+    p = { ...p, stretch: 10 };
+    assert.deepEqual(activityAnswer(p), { strength: 0, stretch: 10, walk: 30 });
+    assert.deepEqual(toggleActivity(p, q, 'walk'), { strength: 0, stretch: 10 });
+    assert.equal(activityAnswer({}), null);
   });
 });

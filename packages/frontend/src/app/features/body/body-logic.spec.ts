@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   againstText, historyGroups, isMorning, claimGap, whenInSentence, axisFor, byDay, changeText, chartPoints, cmFromFeetInches, dayText, feetInches, heightText, inRange, inUnit,
-  MEASURES, measureChange, measureText, rangeBar, readingAgo, weightText, whenText, type Person, type Reading,
+  compareReading, shortChange, sparkline, MEASURES, measureChange, measureText, rangeBar, readingAgo, weightText, whenText, type Person, type Reading,
 } from './body-logic.ts';
 
 const reading = (at: string, weightKg: number, bodyFatPct: number | null = 20): Reading => ({
@@ -228,5 +228,36 @@ describe('claiming a weigh-in', () => {
   it('doesn’t ask with nothing recent to compare', () => {
     assert.equal(claimGap(80, person(null), now), null);
     assert.equal(claimGap(80, person(reading('2026-08-01T12:00:00Z', 65.85)), now), null);
+  });
+});
+
+describe('comparing measures', () => {
+  const rs = [
+    reading('2026-11-19T13:00:00Z', 65.7, 19.6), reading('2026-12-10T13:00:00Z', 65.0, 19.0), reading('2026-12-12T13:00:00Z', 65.05, 18.9),
+    reading('2026-12-18T13:00:00Z', 64.95, 18.7), reading('2026-12-19T14:30:00Z', 63.73, 18.4),
+  ];
+  const last = rs[4];
+  it('compares with the weigh-in before, about a week before, or about a month before', () => {
+    assert.equal(compareReading(rs, last.id, 'last'), rs[3]);
+    assert.equal(compareReading(rs, last.id, 'week'), rs[2]);
+    assert.equal(compareReading(rs, last.id, 'month'), rs[0]);
+    assert.equal(compareReading(rs, rs[0].id, 'last'), null);
+    // From an earlier weigh-in: counted back from it.
+    assert.equal(compareReading(rs, rs[3].id, 'last'), rs[2]);
+  });
+  it('says a change in a few characters, in the person’s unit, and whether it went the better way', () => {
+    assert.deepEqual(shortChange('weight', last, rs[3], 'lb'), { text: '−2.7', better: null });
+    assert.deepEqual(shortChange('bodyFatPct', last, rs[3], 'lb'), { text: '−0.3', better: true });
+    assert.deepEqual(shortChange('visceralFat', last, rs[3], 'lb'), { text: 'same', better: null });
+    const more = { ...last, metrics: { ...last.metrics!, bmr: 1580 } };
+    assert.deepEqual(shortChange('bmr', more, rs[3], 'kg'), { text: '+18', better: null });
+    assert.equal(shortChange('bodyFatPct', reading('2026-12-19T14:30:00Z', 64, null), rs[3], 'lb'), null);
+  });
+  it('draws the month up to the weigh-in shown', () => {
+    const s = sparkline(rs, 'bodyFatPct', last.id)!;
+    assert.equal(s.points.split(' ').length, 4, 'Nov 19 is more than a month back');
+    assert.equal(s.x, 300);
+    assert.equal(s.y, 44);
+    assert.equal(sparkline(rs, 'bodyFatPct', rs[0].id), null);
   });
 });

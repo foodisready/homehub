@@ -23,6 +23,21 @@ export const wellbeing = {
     en: 'Walking, tai chi or sport yesterday: how long?', yue: '琴日有冇行路、打太極或者做運動？做咗幾耐？',
     zh: '昨天有没有走路、打太极或运动？多久？', vi: 'Hôm qua có đi bộ, tập thái cực quyền hay chơi thể thao không? Bao lâu?',
   },
+  'wellbeing.q.activity': {
+    en: 'What did you do yesterday?', yue: '琴日做咗啲咩運動？', zh: '昨天做了什么运动？', vi: 'Hôm qua bạn đã vận động gì?',
+  },
+  'wellbeing.hint.activity': {
+    en: 'Tap everything you did.', yue: '做咗嘅都撳埋。', zh: '做过的都点上。', vi: 'Chạm vào mọi thứ bạn đã làm.',
+  },
+  'wellbeing.act.walk': { en: 'Walk', yue: '行路', zh: '走路', vi: 'Đi bộ' },
+  'wellbeing.act.stretch': { en: 'Stretching', yue: '拉筋', zh: '拉伸', vi: 'Giãn cơ' },
+  'wellbeing.act.taichi': { en: 'Tai chi', yue: '太極', zh: '太极', vi: 'Thái cực quyền' },
+  'wellbeing.act.strength': { en: 'Strength', yue: '肌力運動', zh: '力量训练', vi: 'Tập sức mạnh' },
+  'wellbeing.act.sport': { en: 'Sport or dancing', yue: '運動或者跳舞', zh: '运动或跳舞', vi: 'Thể thao hoặc khiêu vũ' },
+  'wellbeing.act.rest': { en: 'Rest day', yue: '休息日', zh: '休息日', vi: 'Ngày nghỉ' },
+  'wellbeing.act.how_long': {
+    en: '{what}: how long?', yue: '{what}：做咗幾耐？', zh: '{what}：做了多久？', vi: '{what}: bao lâu?', params: ['what'],
+  },
   'wellbeing.q.strength': {
     en: 'Any strength exercise yesterday?', yue: '琴日有冇做肌力運動？', zh: '昨天有做力量训练吗？', vi: 'Hôm qua có tập sức mạnh không?',
   },
@@ -213,6 +228,14 @@ export const wellbeing = {
   },
   'wellbeing.r.minutes_week': {
     en: '{n} minutes this week so far.', yue: '呢個星期到而家{n}分鐘。', zh: '这周到现在{n}分钟。', vi: 'Tuần này đến giờ {n} phút.', params: ['n'],
+  },
+  'wellbeing.r.strength_week': {
+    en: '{n} of {of} strength days this week.', yue: '呢個星期{of}日肌力運動做咗{n}日。', zh: '这周{of}天力量训练做了{n}天。',
+    vi: '{n} trên {of} ngày tập sức mạnh tuần này.', params: ['n', 'of'],
+  },
+  'wellbeing.r.rest': {
+    en: 'A rest day. Rest is part of getting stronger.', yue: '休息日。休息都係變強嘅一部分。', zh: '休息日。休息也是变强的一部分。',
+    vi: 'Ngày nghỉ. Nghỉ ngơi cũng giúp bạn khỏe hơn.',
   },
   'wellbeing.r.days_week': {
     en: '{n} of {of} days this week.', yue: '呢個星期{of}日入面做咗{n}日。', zh: '这周{of}天里做了{n}天。', vi: '{n} trên {of} ngày tuần này.', params: ['n', 'of'],

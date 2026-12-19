@@ -135,6 +135,7 @@ There is **one question a day per person.** It is never a form, and it can alway
 | Water | "How many glasses of water yesterday?" (a whole day, to compare with the target) | 0–12 |
 | Movement | "Did you walk or do tai chi yesterday? How long?" | Minutes; tai chi times already logged are filled in |
 | Strength | "Any strength exercise yesterday?" | Yes / No |
+| Moving, strength and balance in the app (v0.9.15) | "What did you do yesterday?" | Walk, Stretching, Tai chi, Strength, Sport or dancing (each with minutes but strength), or Rest day. Saved on all three questions the person is asked (the two not offered as filled in, so they're not one of the day's three); walk, tai chi and sport add up to moving minutes, tai chi and stretching are balance practice, strength a strength day. A speaker asks the three apart |
 | Vegetables | "How many vegetable or fruit servings yesterday?" | 0–8 |
 | Sleep | "How did you sleep?" | 😴 Well / OK / Badly, then hours if known (≤4 to 10+; v0.9.7) |
 | Sugary drinks | "Any soda, juice or sweet coffee yesterday?" | None / 1 / 2+ |

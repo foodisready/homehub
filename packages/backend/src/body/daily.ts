@@ -66,8 +66,23 @@ export const MAX_A_DAY = 3;
 /** Minutes in one answer at most. */
 const MAX_MINUTES = 600;
 
+/**
+ * "What did you do yesterday?": the app asks moving, strength and balance in one question, each thing done tapped,
+ * with minutes for the timed ones (strength just tapped). Walking, tai chi and sport count as moving minutes; tai
+ * chi and stretching as balance practice; strength as a strength day. Nothing tapped is a rest day. The answer is
+ * saved on each of the three questions the person is asked (the others as filled in), so the ring counts them.
+ */
+export const ACTIVITIES = ['walk', 'stretch', 'taichi', 'strength', 'sport'] as const;
+export type ActivityKey = typeof ACTIVITIES[number];
+export type Activity = Partial<Record<ActivityKey, number>>;
+const MOVING: readonly ActivityKey[] = ['walk', 'taichi', 'sport'];
+const BALANCING: readonly ActivityKey[] = ['taichi', 'stretch'];
+/** The questions "What did you do yesterday?" answers. Their ids are their topics. */
+export const ACTIVITY_TOPICS: readonly Topic[] = ['movement', 'strength', 'balance'];
+
 export type Answer =
-  | { foods: string[]; sizes?: Partial<Record<string, Size>> } | { none: true } | { n: number } | { minutes: number } | { yes: boolean }
+  | { foods: string[]; sizes?: Partial<Record<string, Size>> } | { none: true } | { n: number }
+  | { minutes: number; activity?: Activity } | { yes: boolean; activity?: Activity }
   | { sleep: 'well' | 'ok' | 'badly'; hours?: number } | { skipped: true };
 
 /** Hours of sleep in an answer, at most (to the half hour). */
@@ -93,7 +108,11 @@ export interface QuestionView {
   day: string;
   /** Protein at a meal: what this person usually has at it, to fill in with one tap ("Eggs, Oats · about 15 g"). */
   usual?: UsualMeal[];
+  /** Moving, strength or balance: the app asks "What did you do yesterday?" instead, answered with `{ activity }`. */
+  activity?: ActivityQuestion;
 }
+/** `ask`: how long, for the timed ones ("Walk: how long?"). */
+export interface ActivityQuestion { text: string; hint: string; choices: { key: ActivityKey; label: string; ask?: string }[]; rest: string }
 export interface UsualMeal { foods: string[]; sizes?: Partial<Record<string, Size>>; text: string; grams: number }
 /** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), so the app can add to it (hours to a sleep answer). */
 export interface AnsweredView { questionId: string; topic: Topic; text: string; answer: string; value: Answer; reply: string }
@@ -280,7 +299,47 @@ export function questionView(q: QuestionDef, ctx: DailyContext, lang: Lang = 'en
     ...(aim ? { aim } : {}),
     day: q.about === 'yesterday' ? addDays(ctx.today, -1) : ctx.today,
     ...(q.topic === 'protein' ? { usual: usualMeals(ctx.personId, q.id, ctx.today, lang) } : {}),
+    ...(ACTIVITY_TOPICS.includes(q.topic) ? { activity: activityQuestion(lang) } : {}),
   };
+}
+
+export function activityQuestion(lang: Lang = 'en'): ActivityQuestion {
+  return {
+    text: say('wellbeing.q.activity', lang), hint: say('wellbeing.hint.activity', lang),
+    choices: ACTIVITIES.map((k) => {
+      const label = say(`wellbeing.act.${k}` as MessageId, lang);
+      return { key: k, label, ...(k === 'strength' ? {} : { ask: say('wellbeing.act.how_long', lang, { what: label }) }) };
+    }),
+    rest: say('wellbeing.act.rest', lang),
+  };
+}
+
+/** "Walk 30 min, Stretching 15 min, Strength"; a rest day with nothing in it. */
+export function activityText(a: Activity, lang: Lang = 'en'): string {
+  const done = ACTIVITIES.filter((k) => a[k] != null);
+  if (!done.length) return say('wellbeing.act.rest', lang);
+  return done.map((k) => say(`wellbeing.act.${k}` as MessageId, lang) + (k !== 'strength' && a[k] ? ` ${a[k]} min` : ''))
+    .join(lang === 'yue' || lang === 'zh' ? '、' : ', ');
+}
+
+/** Reads `{ walk: 30, strength: 0 }`: things done, each with its minutes (0 when not said). */
+export function readActivity(input: unknown): Activity {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new BodyError('activity must be an object');
+  const out: Activity = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (!(ACTIVITIES as readonly string[]).includes(k) || !Number.isInteger(v) || (v as number) < 0 || (v as number) > MAX_MINUTES) {
+      throw new BodyError('activity must be walk, stretch, taichi, strength or sport, each with 0 to 600 minutes');
+    }
+    out[k as ActivityKey] = v as number;
+  }
+  return out;
+}
+
+/** What one of the three questions makes of the activity. */
+export function activityAnswer(topic: Topic, a: Activity): Answer {
+  if (topic === 'movement') return { minutes: Math.min(MAX_MINUTES, MOVING.reduce((n, k) => n + (a[k] ?? 0), 0)), activity: a };
+  if (topic === 'strength') return { yes: a.strength != null, activity: a };
+  return { yes: BALANCING.some((k) => a[k] != null), activity: a };
 }
 
 /** A meal counts as usual once it's been had this many times in the last USUAL_DAYS. */
@@ -314,6 +373,7 @@ export function usualMeals(personId: number, questionId: string, today: string, 
 /** The answer in words: "Eggs, Tofu", "6", "45 min", "Yes". */
 export function answerText(q: QuestionDef, a: Answer, lang: Lang = 'en'): string {
   if ('skipped' in a) return '';
+  if ('activity' in a && a.activity) return activityText(a.activity, lang);
   if ('none' in a) return say('wellbeing.a.not_really', lang);
   if ('foods' in a) {
     return a.foods.map((f) => label(`wellbeing.food.${f}`, lang) + (a.sizes?.[f] ? ` (${say(`wellbeing.size.${a.sizes[f]}` as MessageId, lang)})` : ''))
@@ -338,6 +398,16 @@ export function replyFor(q: QuestionDef, a: Answer, ctx: DailyContext, ring: Rin
   const met = metOf(q, a, ctx.targets);
   const row = ring?.rows.find((r) => r.topic === q.topic);
   const parts: string[] = [];
+  if ('activity' in a && a.activity) {
+    // Everything it counted toward this week: the minutes, then the strength days.
+    const act = a.activity;
+    const moving = ring?.rows.find((r) => r.topic === 'movement')?.total;
+    const strength = ring?.rows.find((r) => r.topic === 'strength')?.total;
+    if (!ACTIVITIES.some((k) => act[k] != null)) return say('wellbeing.r.rest', lang);
+    if (moving && MOVING.some((k) => act[k] != null)) parts.push(say('wellbeing.r.minutes_week', lang, { n: moving.n }));
+    if (strength?.of && act.strength != null) parts.push(say('wellbeing.r.strength_week', lang, { n: strength.n, of: strength.of }));
+    return parts.length ? parts.join(' ') : thanks;
+  }
   if (q.topic === 'protein' && 'foods' in a) {
     parts.push(say('wellbeing.r.protein', lang, { g: proteinGrams(a.foods, a.sizes) }));
     const per = target(ctx, 'protein')?.perMeal;
@@ -498,11 +568,24 @@ export function recordAnswer(ctx: DailyContext, questionId: unknown, input: unkn
   const already = rows.some((r) => r.asked_day === ctx.today && r.question_id === q.id);
   // A speaker asked this one: it's answerable even if the app has moved on since.
   if (!already && !askedOnSpeaker && pickQuestion(ctx, rows)?.id !== q.id) throw new BodyError('That question isn’t being asked now', 'CONFLICT');
-  const answer = readAnswer(q, input);
+  const act = ACTIVITY_TOPICS.includes(q.topic) && input && typeof input === 'object' && 'activity' in input
+    ? readActivity((input as { activity: unknown }).activity) : null;
+  const answer = act ? activityAnswer(q.topic, act) : readAnswer(q, input);
   const day = q.about === 'yesterday' ? addDays(ctx.today, -1) : ctx.today;
   getDb().prepare(`INSERT INTO wellbeing_answers (person_id, asked_day, day, topic, question_id, answer, via, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(person_id, asked_day, question_id) DO UPDATE SET answer = excluded.answer, via = excluded.via, at = excluded.at`)
     .run(ctx.personId, ctx.today, day, q.topic, q.id, JSON.stringify(answer), via, now.toISOString());
+  if (!act) return;
+  // The other two of moving, strength and balance the person is asked about, as if filled in: not one of the day's
+  // three questions, and not asked again today. One already answered today keeps how it was answered.
+  const topics = topicsFor(ctx);
+  for (const t of ACTIVITY_TOPICS) {
+    const other = byId.get(t);
+    if (t === q.topic || !other || !topics.has(t)) continue;
+    getDb().prepare(`INSERT INTO wellbeing_answers (person_id, asked_day, day, topic, question_id, answer, via, at) VALUES (?, ?, ?, ?, ?, ?, 'fill', ?)
+      ON CONFLICT(person_id, asked_day, question_id) DO UPDATE SET answer = excluded.answer, at = excluded.at`)
+      .run(ctx.personId, ctx.today, day, t, other.id, JSON.stringify(activityAnswer(t, act)), now.toISOString());
+  }
 }
 
 /** "Ask me after all": today's "Skip today" is taken back, so the questions come again. False if there wasn't one. */

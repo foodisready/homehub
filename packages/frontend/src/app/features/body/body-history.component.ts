@@ -69,7 +69,7 @@ import { clockText, dayInMonthText, historyGroups, isMorning, weightText, type H
     @let p = person();
     <section class="card" aria-label="Weigh-ins">
       <h2>Weigh-ins</h2>
-      @if (readings().length > 1) { <p class="tap-hint">Tap a weigh-in to see its measures above.</p> }
+      @if (readings().length > 1) { <p class="tap-hint">Tap a weigh-in to see it: the date bar at the top says which one is shown.</p> }
       <ul class="weeks">
         @for (g of groups(); track g.key) {
           <ng-container [ngTemplateOutlet]="groupTpl" [ngTemplateOutletContext]="{ $implicit: g, p: p }" />

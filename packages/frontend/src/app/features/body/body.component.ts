@@ -67,6 +67,16 @@ const UNDO_MS = 10_000;
     .move span { font-size: 0.72rem; color: var(--text-muted); }
     .first { color: var(--text-muted); font-size: 0.92rem; line-height: 1.5; margin: 0.5rem auto 0; max-width: 30rem; }
 
+    .datebar { position: sticky; top: 0; z-index: 5; margin: 0 -0.25rem 0.4rem; padding: 0.4rem 0.25rem;
+      background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+    .datebar .in { display: flex; align-items: center; gap: 0.4rem; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
+    .datebar .in.past { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+    .datebar .step { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: var(--bg); color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
+    .datebar .step:disabled { opacity: 0.35; }
+    .datebar .step svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .datebar .mid { flex: 1; min-width: 0; text-align: center; background: none; padding: 0; color: var(--text); display: flex; flex-direction: column; align-items: center; gap: 1px; }
+    .datebar .mid b { font-size: 0.92rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .datebar .mid span { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; }
     .viewing { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin: -0.35rem -0.25rem 0.9rem; padding: 0.3rem 0.3rem 0.3rem 0.8rem;
       border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, var(--bg)); font-size: 0.85rem; font-weight: 600; text-align: left; }
     .viewing button { flex: none; min-height: 36px; padding: 0 0.9rem; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 650; font-size: 0.82rem; }
@@ -157,13 +167,27 @@ const UNDO_MS = 10_000;
         } @else if (person(); as p) {
           @let latest = shown();
           @let past = !!viewing();
+          @if (readings().length > 1 && latest) {
+            @let at = shownIndex();
+            <div class="datebar">
+              <div class="in" [class.past]="past" role="group" aria-label="Which weigh-in">
+                <button type="button" class="step" (click)="step(-1)" [disabled]="at <= 0" aria-label="Earlier weigh-in">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+                </button>
+                <button type="button" class="mid" (click)="past && view(null)" [attr.aria-label]="past ? 'Back to the latest weigh-in' : null" aria-live="polite">
+                  <b>{{ when(latest.at) }}</b>
+                  <span>{{ past ? 'Earlier weigh-in · tap for the latest' : 'Latest weigh-in' }}</span>
+                </button>
+                <button type="button" class="step" (click)="step(1)" [disabled]="!past" aria-label="Later weigh-in">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+                </button>
+              </div>
+            </div>
+          }
           <section class="card hero" id="body-hero" [attr.aria-label]="past ? 'Earlier weigh-in' : 'Latest weigh-in'">
             @if (latest) {
-              @if (past) {
-                <div class="viewing" role="status"><span>Showing an earlier weigh-in</span><button type="button" (click)="view(null)">Back to latest</button></div>
-              }
               <div class="w">{{ num(latest.weightKg, p.unit) }}<small>{{ p.unit }}</small></div>
-              <div class="when">{{ when(latest.at) }}</div>
+              @if (readings().length < 2) { <div class="when">{{ when(latest.at) }}</div> }
               @if (latest.guessed) { <div class="guess">Matched to {{ p.name }} by weight</div> }
               @if (week() || month()) {
                 <div class="moves">
@@ -180,15 +204,8 @@ const UNDO_MS = 10_000;
 
           <app-body-goal [person]="p" [mine]="p.id === s.me.personId" />
 
-          @if (readings().length) {
-            <section class="card" aria-label="Weight over time">
-              <h2>Weight over time</h2>
-              <app-body-chart [readings]="readings()" [unit]="p.unit" [selectedAt]="viewing()?.at ?? null" (chosen)="view($event, 'nearest')" />
-            </section>
-          }
-
           @if (latest && p.age >= 18) {
-            <app-body-measures [person]="p" [latest]="latest" [monthAgo]="month()" [before]="past" />
+            <app-body-measures [person]="p" [latest]="latest" [readings]="readings()" [before]="past" />
           } @else if (latest) {
             <section class="card hint">
               <span aria-hidden="true">🌱</span>
@@ -198,8 +215,15 @@ const UNDO_MS = 10_000;
           }
 
           @if (readings().length) {
+            <section class="card" aria-label="Weight over time">
+              <h2>Weight over time</h2>
+              <app-body-chart [readings]="readings()" [unit]="p.unit" [selectedAt]="viewing()?.at ?? null" (chosen)="view($event)" />
+            </section>
+          }
+
+          @if (readings().length) {
             <app-body-history [person]="p" [readings]="readings()" [meId]="s.me.personId" [shownId]="shownId()"
-              (picked)="view($event, 'start')" (notMe)="notMe($event)" (removed)="remove($event)" />
+              (picked)="view($event)" (notMe)="notMe($event)" (removed)="remove($event)" />
           }
         }
 
@@ -272,6 +296,7 @@ export class BodyComponent implements OnInit, OnDestroy {
   });
   /** What the top of the page shows: the picked weigh-in, or the latest. */
   readonly shown = computed(() => this.viewing() ?? this.person()?.latest ?? null);
+  readonly shownIndex = computed(() => { const id = this.shownId(); return this.readings().findIndex((r) => r.id === id); });
   readonly shownId = computed(() => this.viewing()?.id ?? this.readings().at(-1)?.id ?? null);
   /** Week and month changes are counted back from the weigh-in shown, not from today. */
   private readonly upToShown = computed(() => {
@@ -322,12 +347,20 @@ export class BodyComponent implements OnInit, OnDestroy {
 
   add(forSelf: boolean): void { this.sheet.set({ person: null, forSelf }); }
 
-  /** Shows a weigh-in at the top of the page (null, or the same one again: back to the latest), and scrolls up to it. */
-  view(id: number | null, scroll: ScrollLogicalPosition = 'start'): void {
+  /**
+   * Shows a weigh-in (null, or the same one again: back to the latest). The page stays where it is: the date bar
+   * pinned at the top says which one it is, so measures can be compared without scrolling back.
+   */
+  view(id: number | null): void {
     const back = id == null || id === this.viewing()?.id;
     this.viewingId.set(back ? null : id);
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    document.getElementById('body-hero')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: scroll });
+  }
+
+  /** ‹ and › on the date bar: the weigh-in before or after the one shown. */
+  step(by: -1 | 1): void {
+    const rs = this.readings();
+    const next = rs[this.shownIndex() + by];
+    if (next) this.viewingId.set(next === rs.at(-1) ? null : next.id);
   }
 
   edit(p: Person): void { this.sheet.set({ person: p, forSelf: false }); }
