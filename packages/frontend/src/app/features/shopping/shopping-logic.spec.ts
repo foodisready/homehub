@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText } from './shopping-logic.ts';
 
 describe('spending pace', () => {
   it('rounds to $10 from $100, and says how the month compares', () => {
@@ -138,7 +138,32 @@ describe('Shop mode', () => {
   it('says when a tick finishes an aisle of two or more, and what is left to spend', () => {
     assert.equal(aisleDone(list, list[3]), 'Fruit & vegetables done ✓');
     assert.equal(aisleDone(list, list[2]), null, 'an aisle of one says nothing');
-    assert.equal(toGoText(list), 'about $19.47 to go');
+    assert.equal(toGoText(list), 'about $19.47 left');
     assert.equal(toGoText([it_(1, 'Gift', null)]), '');
+  });
+});
+
+describe('Shop mode: prices and the cart', () => {
+  const last = (cents: number, per: 'lb' | 'each' | 'line', store: string | null = 'H Mart') => ({ cents, per, lineCents: cents, store, day: '2026-12-10' });
+  it('says what a last price is for', () => {
+    assert.equal(lastPriceText(last(349, 'lb')), '$3.49/lb');
+    assert.equal(lastPriceText(last(99, 'each')), '$0.99 each');
+    assert.equal(lastPriceText(last(199, 'line')), '$1.99');
+    assert.equal(lastPriceNote(last(199, 'line')), 'last time at H Mart');
+    assert.equal(lastPriceNote(last(199, 'line', null)), 'last time');
+  });
+
+  it('adds up the cart, by the pound where it was weighed', () => {
+    const items = [
+      { id: 1, name: 'Bok choy', ticked: true, cartQuantity: 2, cartPriceCents: 129 },
+      { id: 2, name: 'Pork belly', ticked: true, cartQuantity: 1.5, cartPriceCents: 499, last: last(479, 'lb') },
+      { id: 3, name: 'Tofu', ticked: true },
+      { id: 4, name: 'Eggs', ticked: false, cartPriceCents: 399 },
+    ];
+    assert.deepEqual(items.map((i) => cartUnit(i)), ['each', 'lb', 'each', 'each']);
+    assert.deepEqual(items.map((i) => cartLine(i)), [258, 749, null, 399]);
+    assert.deepEqual(cartSubtotal(items), { cents: 1007, unpriced: 1 }, 'only what is in the cart');
+    assert.deepEqual([stepQuantity(items[0], 1), stepQuantity(items[1], -1), stepQuantity(items[2], -1), stepQuantity({ id: 5, name: 'x', ticked: true, cartQuantity: 99 }, 1)], [3, 1, 1, 99]);
+    assert.deepEqual([quantityText(1), quantityText(1.5), quantityText(0.5), quantityText(0.75)], ['1', '1½', '½', '0.75']);
   });
 });

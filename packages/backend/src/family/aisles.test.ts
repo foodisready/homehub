@@ -39,8 +39,33 @@ describe('Shop mode aisles', () => {
   });
 
   it('goes by what a receipt taught, with the last price', () => {
-    assert.deepEqual(a.shopInfo('Gift card'), { aisle: 'other', lastCents: null });
-    s.saveTrip({ day: '2026-12-10', store: 'H Mart', totalCents: 499, source: 'typed', items: [{ name: 'Gift card', priceCents: 499, quantity: 1, category: 'snacks' }] }, 'user:1');
-    assert.deepEqual(a.shopInfo('gift card'), { aisle: 'snacks', lastCents: 499 });
+    assert.deepEqual(a.shopInfo('Gift card'), { aisle: 'other', lastCents: null, last: null });
+    const day = new Date().toISOString().slice(0, 10);
+    s.saveTrip({ day, store: 'H Mart', totalCents: 499, source: 'typed', items: [{ name: 'Gift card', priceCents: 499, quantity: 1, category: 'snacks' }] }, 'user:1');
+    assert.deepEqual(a.shopInfo('gift card'), { aisle: 'snacks', lastCents: 499, last: { cents: 499, per: 'line', lineCents: 499, store: 'H Mart', day } });
+  });
+
+  it('says a weighed price by the pound, and several of one by each', () => {
+    const day = new Date().toISOString().slice(0, 10);
+    s.saveTrip({ day, store: 'H Mart', totalCents: 1200, source: 'typed', items: [
+      { name: 'Beef shank', priceCents: 1047, quantity: 3, unit: 'lb', category: 'meat' },
+      { name: 'Scallion', priceCents: 198, quantity: 2, unit: 'each', category: 'produce' },
+    ] }, 'user:1');
+    assert.deepEqual(a.shopInfo('beef shank').last, { cents: 349, per: 'lb', lineCents: 1047, store: 'H Mart', day });
+    assert.deepEqual(a.shopInfo('scallion').last, { cents: 99, per: 'each', lineCents: 198, store: 'H Mart', day });
+  });
+
+  it('keeps what was typed in the shop, and a trip without a receipt saves it as the prices', () => {
+    db.exec('DELETE FROM shopping_items');
+    s.addItems(['Bok choy', 'Pork belly', 'Tofu'], 'user:1');
+    const [bok, pork, tofu] = s.listItems();
+    s.setCart(bok.id, { quantity: 2, priceCents: 129 });
+    s.setCart(pork.id, { quantity: 1.5, priceCents: 499, unit: 'lb' });
+    assert.throws(() => s.setCart(tofu.id, { quantity: 0 }), /0\.1 to 99/);
+    assert.throws(() => s.setCart(tofu.id, { unit: 'kg' }), /lb or each/);
+    assert.deepEqual(s.listItems().map((i) => [i.cartQuantity, i.cartPriceCents, i.cartUnit]), [[2, 129, null], [1.5, 499, 'lb'], [null, null, null]]);
+    const t = s.saveTrip({ day: new Date().toISOString().slice(0, 10), store: 'H Mart', totalCents: 1007, source: 'typed', bought: [bok.id, pork.id, tofu.id] } as never, 'user:1');
+    assert.deepEqual(t.items.map((i) => [i.name, i.priceCents, i.quantity, i.unit ?? null]), [['Bok choy', 258, 2, 'each'], ['Pork belly', 749, 1.5, 'lb'], ['Tofu', null, null, null]]);
+    assert.equal(s.listItems().length, 0);
   });
 });

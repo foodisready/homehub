@@ -11,7 +11,7 @@ import { FreezerComponent } from './freezer.component';
 import { RecipeBookComponent } from './recipe-book.component';
 import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
-import { ShopModeComponent } from './shop-mode.component';
+import { ShopModeComponent, type CartChange } from './shop-mode.component';
 import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedItems, type Category, type SpendingPace } from './shopping-logic';
 
 interface View {
@@ -378,7 +378,7 @@ const TAB_KEY = 'homehub.shopping.tab';
     </ng-template>
 
     @if (shopping() && view(); as v) {
-      <app-shop-mode [items]="v.items" (tick)="tick($any($event))" (closed)="shopping.set(false)" (done)="shopping.set(false); openDone('choose')" />
+      <app-shop-mode [items]="v.items" (tick)="tick($any($event))" (cart)="setCart($event)" (closed)="shopping.set(false)" (done)="shopping.set(false); openDone('choose')" />
     }
     @if (done(); as start) {
       <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead"
@@ -534,6 +534,16 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   /** Shop mode: the list by aisle over the whole screen, while shopping. */
   readonly shopping = signal(false);
+
+  /** How many and the price, typed in the cart in Shop mode: shown at once, saved for every phone. */
+  setCart(c: CartChange): void {
+    const { id, ...change } = c;
+    this.view.update((v) => v && { ...v, items: v.items.map((x) => (x.id !== id ? x : {
+      ...x, ...(change.quantity !== undefined ? { cartQuantity: change.quantity } : {}),
+      ...(change.priceCents !== undefined ? { cartPriceCents: change.priceCents } : {}), ...(change.unit ? { cartUnit: change.unit } : {}),
+    })) });
+    this.http.patch<View>(`/api/shopping/items/${id}`, change).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+  }
 
   openDone(start: 'choose' | 'photos' | 'typed'): void { this.error.set(null); this.done.set(start); }
 

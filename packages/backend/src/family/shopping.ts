@@ -41,6 +41,11 @@ export interface ShoppingItem {
   id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null;
   /** Why HomeHub added it: 'dinner:<recipe id>' or 'low'; null when someone typed or said it. */
   addedFor: string | null;
+  /** In the cart, typed in the shop: how many (or pounds), and what one (or a pound) costs. */
+  cartQuantity?: number | null;
+  cartPriceCents?: number | null;
+  /** 'lb': the quantity is pounds and the price a pound's; 'each' (or null): a count and one's price. */
+  cartUnit?: 'lb' | 'each' | null;
 }
 export interface TripItem {
   name: string; priceCents: number | null; quantity: number | null; category: Category | null;
@@ -76,8 +81,9 @@ export const LIMITS = { name: 80, items: 200, perAdd: 20, tripItems: 200, store:
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 
-interface ItemRow { id: number; name: string; added_by: string | null; added_at: string; ticked_at: string | null; ticked_by: string | null; added_for: string | null }
-const toItem = (r: ItemRow): ShoppingItem => ({ id: r.id, name: r.name, addedBy: r.added_by, addedAt: r.added_at, ticked: !!r.ticked_at, tickedBy: r.ticked_by, addedFor: r.added_for ?? null });
+interface ItemRow { id: number; name: string; added_by: string | null; added_at: string; ticked_at: string | null; ticked_by: string | null; added_for: string | null; cart_quantity?: number | null; cart_price_cents?: number | null; cart_unit?: string | null }
+const toItem = (r: ItemRow): ShoppingItem => ({ id: r.id, name: r.name, addedBy: r.added_by, addedAt: r.added_at, ticked: !!r.ticked_at, tickedBy: r.ticked_by, addedFor: r.added_for ?? null,
+  cartQuantity: r.cart_quantity ?? null, cartPriceCents: r.cart_price_cents ?? null, cartUnit: r.cart_unit === 'lb' || r.cart_unit === 'each' ? r.cart_unit : null });
 
 /** Who did it, as the list shows it: a person's name; "voice" for a voice speaker. */
 export function byWho(who: string): string | null {
@@ -147,6 +153,29 @@ export function tickItem(id: number, ticked: boolean, who: string): ShoppingItem
   if (!r.changes) throw new ShoppingError('That item isn’t on the list any more.');
   emitShopping();
   return toItem(getDb().prepare('SELECT * FROM shopping_items WHERE id = ?').get(id) as ItemRow);
+}
+
+/** What's typed in the shop for an item in the cart: how many (0.1–99, or pounds), a price for one (or a pound) in cents, and which; null clears it. */
+export function setCart(id: number, change: { quantity?: unknown; priceCents?: unknown; unit?: unknown }): void {
+  const sets: string[] = [], vals: (number | string | null)[] = [];
+  if (change.unit !== undefined) {
+    if (change.unit !== null && change.unit !== 'lb' && change.unit !== 'each') throw new ShoppingError('The unit must be lb or each.');
+    sets.push('cart_unit = ?'); vals.push(change.unit);
+  }
+  if (change.quantity !== undefined) {
+    const q = change.quantity === null ? null : Number(change.quantity);
+    if (q !== null && !(Number.isFinite(q) && q >= 0.1 && q <= 99)) throw new ShoppingError('The quantity must be 0.1 to 99.');
+    sets.push('cart_quantity = ?'); vals.push(q === null ? null : Math.round(q * 100) / 100);
+  }
+  if (change.priceCents !== undefined) {
+    const c = change.priceCents === null ? null : Number(change.priceCents);
+    if (c !== null && !(Number.isInteger(c) && c >= 0 && c <= 100_000)) throw new ShoppingError('The price must be 0 to $1,000.');
+    sets.push('cart_price_cents = ?'); vals.push(c);
+  }
+  if (!sets.length) return;
+  const r = getDb().prepare(`UPDATE shopping_items SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
+  if (!r.changes) throw new ShoppingError('That item isn’t on the list.');
+  emitShopping();
 }
 
 export function renameItem(id: number, name: string): ShoppingItem {
@@ -257,7 +286,12 @@ export function saveTrip(trip: NewTrip, who: string): Trip {
   const onList = bought.length
     ? db.prepare(`SELECT * FROM shopping_items WHERE id IN (${bought.map(() => '?').join(',')})`).all(...bought) as ItemRow[]
     : [];
-  const items: NewTripItem[] = kind === 'dining' ? [] : trip.items !== undefined ? tripItems(trip.items) : onList.map((r) => ({ name: r.name, priceCents: null, quantity: null, category: null }));
+  // Without a receipt, what was typed in the shop: one's price times how many (a pound's, for one in pounds: cartUnit).
+  const items: NewTripItem[] = kind === 'dining' ? [] : trip.items !== undefined ? tripItems(trip.items) : onList.map((r) => {
+    const q = r.cart_quantity ?? null, c = r.cart_price_cents ?? null;
+    const unit: Unit | null = r.cart_unit === 'lb' ? 'lb' : q !== null && q > 1 ? 'each' : null;
+    return { name: r.name, priceCents: c === null ? null : Math.round(c * (q ?? 1)), quantity: q, category: null, unit };
+  });
   const by = byWho(who);
   const id = db.transaction(() => {
     const tripId = Number(db.prepare('INSERT INTO shopping_trips (day, store, total_cents, tax_cents, source, added_by, kind, tip_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')

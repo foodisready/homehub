@@ -30,8 +30,22 @@ export function guessAisle(name: string): Category | null {
   return null;
 }
 
+/**
+ * What it cost last time, as Shop mode says it: `cents` for a pound ('lb', weighed), for one ('each', bought several),
+ * or for the receipt's line ('line': one, or a pack or bunch, as it rang up); `lineCents` the whole line, for what's
+ * left to spend.
+ */
+export interface LastPrice { cents: number; per: 'lb' | 'each' | 'line'; lineCents: number; store: string | null; day: string }
+
 /** Each list item's aisle and what it last cost, for Shop mode. */
-export function shopInfo(name: string): { aisle: Category; lastCents: number | null } {
+export function shopInfo(name: string): { aisle: Category; lastCents: number | null; last: LastPrice | null } {
   const p = findProduct(name);
-  return { aisle: p?.category ?? guessAisle(name) ?? 'other', lastCents: p ? priceSummary(p.id)?.last.priceCents ?? null : null };
+  const s = p ? priceSummary(p.id) : null;
+  const l = s?.last;
+  const per = !l ? null : s!.basis === 'lb' ? 'lb' : l.unit === 'each' && l.quantity && Number.isInteger(l.quantity) && l.quantity > 1 ? 'each' : 'line';
+  return {
+    aisle: p?.category ?? guessAisle(name) ?? 'other',
+    lastCents: l ? l.priceCents : null,
+    last: l && per ? { cents: l.value, per, lineCents: l.priceCents, store: l.store, day: l.day } : null,
+  };
 }

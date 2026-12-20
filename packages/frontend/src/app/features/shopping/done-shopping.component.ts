@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNextRender, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNextRender, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { CATEGORY_NAME, money, moneyInput, parseMoney, receiptCheck, today, type Category } from './shopping-logic';
+import { CATEGORY_NAME, cartSubtotal, money, moneyInput, parseMoney, receiptCheck, today, type Category } from './shopping-logic';
 import { shrink, type Photo } from './photo';
 import { CloseXComponent } from '../../shared/close-x.component';
 
@@ -13,6 +13,8 @@ export interface ShoppingItem {
   /** For Shop mode: the part of the store (backend family/aisles.ts) and what it last cost. */
   aisle?: Category | null;
   lastCents?: number | null;
+  /** In the cart, typed in the shop: how many, one's (or a pound's) price, and which. */
+  cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: 'lb' | 'each' | null;
 }
 
 /** What the receipt said a line is (the backend's family/products.ts): kept while its name is as read. */
@@ -350,6 +352,11 @@ export class DoneShoppingComponent {
   });
 
   constructor() {
+    // Typing the total: it starts at what the cart added up to in the shop (Shop mode), to change to the receipt's.
+    effect(() => {
+      const sum = cartSubtotal(this.listItems()).cents;
+      if (this.step() === 'typed' && !this.total && sum > 0) this.total = moneyInput(sum);
+    });
     afterNextRender(() => {
       const s = this.start();
       if (s === 'photos' && this.canRead()) this.pickPhotos();

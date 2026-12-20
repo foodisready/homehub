@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { shopInfo } from '../family/aisles';
 import {
-  addItems, CATEGORIES, deleteItem, deleteTrip, listItems, recentStores, renameItem, saveTrip, ShoppingError, spending, spendingPace, splitItems,
+  addItems, CATEGORIES, deleteItem, deleteTrip, listItems, recentStores, renameItem, setCart, saveTrip, ShoppingError, spending, spendingPace, splitItems,
   tickItem, usualItems,
 } from '../family/shopping';
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
@@ -80,12 +80,13 @@ shoppingRouter.post('/items', (req: Request, res: Response) => {
   } catch (err) { bad(res, err); }
 });
 
-// PATCH /api/shopping/items/:id { ticked?: boolean, name?: string }
+// PATCH /api/shopping/items/:id { ticked?: boolean, name?: string, quantity?, priceCents?, unit? (in the cart, typed in the shop) }
 shoppingRouter.patch('/items/:id', (req: Request, res: Response) => {
   try {
-    const { ticked, name } = req.body as { ticked?: unknown; name?: unknown };
+    const { ticked, name, quantity, priceCents, unit } = req.body as { ticked?: unknown; name?: unknown; quantity?: unknown; priceCents?: unknown; unit?: unknown };
     if (typeof name === 'string') renameItem(id(req), name);
     if (typeof ticked === 'boolean') tickItem(id(req), ticked, who(req));
+    setCart(id(req), { quantity, priceCents, unit });
     res.json(view());
   } catch (err) { bad(res, err); }
 });

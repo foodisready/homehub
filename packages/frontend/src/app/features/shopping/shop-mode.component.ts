@@ -1,13 +1,20 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, input, output, signal } from '@angular/core';
-import { aisleDone, aisleGroups, money, toGoText, type ShopItem } from './shopping-logic';
+import { aisleDone, aisleGroups, cartLine, cartQuantity, cartSubtotal, cartUnit, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type ShopItem } from './shopping-logic';
+
+/** A change to an item in the cart: how many, one's (or a pound's) price, or which. */
+export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: 'lb' | 'each' }
+
+/** Long enough to notice a mis-tap while walking: 10 seconds, or until the next tap. */
+const UNDO_MS = 10_000;
 
 type WakeLockSentinel = { release(): Promise<void> };
 type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<WakeLockSentinel> } };
 
 /**
  * Shop mode (2026-12-19): the list over the whole screen while shopping, by part of the store in the order it's
- * usually walked (aisleGroups), each row one big tap to put it in the cart, with Undo for a few seconds and how many
- * are in. The screen stays on while it's open (the Wake Lock API, where the browser has it). The phone's back
+ * usually walked (aisleGroups), each row one big tap to put it in the cart, with Undo for 10 seconds and how many
+ * are in, and what each cost last time ($3.49/lb, $0.99 each). In the cart, how many and the price can be typed
+ * (saved on the item for every phone, and kept by a trip saved without a receipt), with the subtotal so far. The screen stays on while it's open (the Wake Lock API, where the browser has it). The phone's back
  * button closes it.
  */
 @Component({
@@ -35,12 +42,24 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     .nm b { font-size: 1.12rem; font-weight: 600; }
     .nm b::first-letter { text-transform: uppercase; }
     .nm small { font-size: 0.75rem; color: var(--text-muted); }
-    .pr { font-size: 0.85rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .pr { display: flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; font-size: 0.9rem; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pr small { font-size: 0.68rem; color: var(--text-muted); }
+    .row1 .cartchip { margin-left: auto; min-height: 2.5rem; padding: 0 0.85rem; border-radius: 999px; background: color-mix(in srgb, var(--green) 18%, var(--bg)); color: var(--text); font-weight: 700; font-size: 0.88rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .cart h2 { color: var(--green); }
-    .cart ul { border-color: var(--border); }
-    .cart .it { min-height: 3rem; background: transparent; color: var(--text-muted); }
-    .cart .it .nm b { font-size: 0.95rem; font-weight: 500; text-decoration: line-through; }
-    .check { width: 1.4rem; height: 1.4rem; flex: none; border-radius: 50%; background: var(--green); display: grid; place-items: center; }
+    .cart li { background: var(--surface); }
+    .cl { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 1rem 0.2rem 0.6rem; }
+    .out { width: 2.6rem; height: 2.6rem; flex: none; padding: 0; background: transparent; display: grid; place-items: center; border-radius: 50%; }
+    .cl .nm b { font-size: 1rem; }
+    .lt { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .lt.none { font-weight: 500; color: var(--text-muted); font-size: 0.8rem; }
+    .ed { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 1rem 0.7rem 3.95rem; }
+    .qty { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .qty button { width: 2.4rem; height: 2.4rem; padding: 0; background: var(--bg); color: var(--text); font-size: 1.1rem; border-radius: 0; }
+    .qty span { min-width: 2.2rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .unit { min-height: 2.4rem; padding: 0 0.6rem; border-radius: 10px; background: var(--bg); color: var(--text-muted); font-size: 0.8rem; font-weight: 600; }
+    .price { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.2rem; border: 1px solid var(--border); border-radius: 10px; padding: 0 0.6rem; background: var(--bg); }
+    .price input { width: 100%; min-width: 0; height: 2.3rem; border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+    .check { width: 1.6rem; height: 1.6rem; flex: none; border-radius: 50%; background: var(--green); display: grid; place-items: center; }
     .check svg { width: 0.85rem; height: 0.85rem; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
     .all { margin: 1rem 0 0; padding: 1.25rem 1rem; border-radius: 16px; text-align: center; background: color-mix(in srgb, var(--green) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); }
     .all .big { font-size: 2rem; }
@@ -59,8 +78,11 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
         <button type="button" class="back" (click)="leave()" aria-label="Back to the list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
         <div>
           <h1 aria-live="polite">{{ inCart().length }} of {{ items().length }} in the cart</h1>
-          <div class="sub">{{ awake() ? 'Screen stays on' : 'Shopping' }}{{ toGo() ? ' · ' + toGo() : '' }}</div>
+          <div class="sub">{{ toGo() || 'Shopping' }}{{ awake() ? ' · screen on' : '' }}</div>
         </div>
+        @if (inCart().length) {
+          <button type="button" class="cartchip" (click)="toCart()" [attr.aria-label]="'See the cart, ' + money(sub().cents) + ' so far'">🛒 {{ money(sub().cents) }}</button>
+        }
       </div>
       <div class="meter" aria-hidden="true"><span [style.width.%]="items().length ? (inCart().length / items().length) * 100 : 0"></span></div>
     </div>
@@ -82,7 +104,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                 <button type="button" class="it" (click)="put(i)" [attr.aria-label]="'Put ' + i.name + ' in the cart'">
                   <span class="ring" aria-hidden="true"></span>
                   <span class="nm"><b>{{ i.name }}</b>@if (i.reason) {<small>{{ i.reason }}</small>}</span>
-                  @if (i.lastCents != null) { <span class="pr">{{ money(i.lastCents) }}</span> }
+                  @if (i.last; as l) { <span class="pr">{{ priceText(l) }}<small>{{ priceNote(l) }}</small></span> }
                 </button>
               </li>
             }
@@ -90,15 +112,29 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
         </section>
       }
       @if (inCart().length) {
-        <section class="cart" aria-label="In the cart">
-          <h2><span>In the cart · {{ inCart().length }}</span></h2>
+        <section class="cart" id="shop-cart" aria-label="In the cart">
+          <h2><span>In the cart · {{ inCart().length }}</span><span class="n">{{ money(sub().cents) }} so far{{ sub().unpriced ? ' · ' + sub().unpriced + ' without a price' : '' }}</span></h2>
           <ul>
             @for (i of inCart(); track i.id) {
               <li>
-                <button type="button" class="it" (click)="tick.emit(i)" [attr.aria-label]="'Take ' + i.name + ' out of the cart'">
-                  <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                <div class="cl">
+                  <button type="button" class="out" (click)="takeOut(i)" [attr.aria-label]="'Take ' + i.name + ' out of the cart'">
+                    <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                  </button>
                   <span class="nm"><b>{{ i.name }}</b></span>
-                </button>
+                  @if (line(i); as c) { <span class="lt">{{ money(c) }}</span> } @else { <span class="lt none">no price</span> }
+                </div>
+                <div class="ed">
+                  <div class="qty" role="group" [attr.aria-label]="'How many ' + i.name">
+                    <button type="button" (click)="qty(i, -1)" [attr.aria-label]="'One less ' + i.name">−</button>
+                    <span>{{ qtyText(i) }}</span>
+                    <button type="button" (click)="qty(i, 1)" [attr.aria-label]="'One more ' + i.name">+</button>
+                  </div>
+                  <button type="button" class="unit" (click)="flipUnit(i)" [attr.aria-label]="unit(i) === 'lb' ? 'Pounds: tap for a count' : 'A count: tap for pounds'">{{ unit(i) === 'lb' ? 'lb' : 'each' }}</button>
+                  <label class="price">$<input inputmode="decimal" autocomplete="off" [value]="priceIn(i)" [placeholder]="pricePlaceholder(i)"
+                    (change)="setPrice(i, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()"
+                    [attr.aria-label]="(unit(i) === 'lb' ? 'Price a pound of ' : 'Price of one ') + i.name" /></label>
+                </div>
               </li>
             }
           </ul>
@@ -119,6 +155,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
 export class ShopModeComponent implements OnInit, OnDestroy {
   readonly items = input.required<readonly ShopItem[]>();
   readonly tick = output<ShopItem>();
+  readonly cart = output<CartChange>();
   readonly closed = output<void>();
   readonly done = output<void>();
 
@@ -126,6 +163,11 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly inCart = computed(() => this.items().filter((i) => i.ticked));
   readonly left = computed(() => this.items().length - this.inCart().length);
   readonly toGo = computed(() => toGoText(this.items()));
+  readonly sub = computed(() => cartSubtotal(this.items()));
+  readonly priceText = lastPriceText;
+  readonly priceNote = lastPriceNote;
+  readonly line = cartLine;
+  readonly unit = cartUnit;
   readonly undoFor = signal<{ item: ShopItem; text: string } | null>(null);
   readonly awake = signal(false);
   readonly money = money;
@@ -166,7 +208,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     this.tick.emit(i);
     clearTimeout(this.undoTimer);
     this.undoFor.set({ item: i, text: `${i.name.charAt(0).toUpperCase()}${i.name.slice(1)} in the cart${finished ? ' · ' + finished : ''}` });
-    this.undoTimer = setTimeout(() => this.undoFor.set(null), 5000);
+    this.undoTimer = setTimeout(() => this.undoFor.set(null), UNDO_MS);
   }
 
   undo(): void {
@@ -179,4 +221,31 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   }
 
   leave(): void { this.closed.emit(); }
+
+  toCart(): void { document.getElementById('shop-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+
+  takeOut(i: ShopItem): void {
+    if (this.undoFor()?.item.id === i.id) { clearTimeout(this.undoTimer); this.undoFor.set(null); }
+    this.tick.emit(i);
+  }
+
+  qtyText(i: ShopItem): string { return quantityText(cartQuantity(i)); }
+  qty(i: ShopItem, dir: 1 | -1): void { this.cart.emit({ id: i.id, quantity: stepQuantity(i, dir), unit: cartUnit(i) }); }
+  flipUnit(i: ShopItem): void {
+    const unit = cartUnit(i) === 'lb' ? 'each' : 'lb';
+    const q = cartQuantity(i);
+    this.cart.emit({ id: i.id, unit, quantity: unit === 'each' ? Math.max(1, Math.round(q)) : q });
+  }
+  priceIn(i: ShopItem): string { return i.cartPriceCents == null ? '' : moneyInput(i.cartPriceCents); }
+  /** Last time's price for one (or a pound), as a hint to type over. */
+  pricePlaceholder(i: ShopItem): string {
+    const l = i.last;
+    return l && (l.per === 'lb') === (cartUnit(i) === 'lb') ? `last ${moneyInput(l.cents)}` : '0.00';
+  }
+  setPrice(i: ShopItem, typed: string): void {
+    const t = typed.trim();
+    const c = t ? parseMoney(t) : null;
+    if (t && c === null) return;
+    this.cart.emit({ id: i.id, priceCents: c, unit: cartUnit(i) });
+  }
 }

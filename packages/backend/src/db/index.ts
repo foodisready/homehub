@@ -920,6 +920,11 @@ function migrate(db: Database.Database): void {
   // Why HomeHub put an item on the list, when it did: 'dinner:<recipe id>' (a dinner idea's Add to list) or 'low'
   // (running low). Null for what someone typed or said.
   try { db.exec('ALTER TABLE shopping_items ADD COLUMN added_for TEXT'); } catch {}
+  // In the cart, while shopping (Shop mode): how many (or pounds) and what one (or a pound) costs, typed in the shop.
+  // A trip saved without a receipt keeps them as its lines' prices.
+  try { db.exec('ALTER TABLE shopping_items ADD COLUMN cart_quantity REAL'); } catch {}
+  try { db.exec('ALTER TABLE shopping_items ADD COLUMN cart_price_cents INTEGER'); } catch {}
+  try { db.exec('ALTER TABLE shopping_items ADD COLUMN cart_unit TEXT'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN product_id INTEGER REFERENCES shopping_products(id) ON DELETE SET NULL'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN unit TEXT'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN used_at TEXT'); } catch {}

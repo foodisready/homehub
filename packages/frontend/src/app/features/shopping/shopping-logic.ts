@@ -208,7 +208,13 @@ export const AISLE_ICON: Record<Category, string> = {
   produce: '🥬', bakery: '🥖', meat: '🥩', dairy: '🥚', frozen: '🧊', pantry: '🫙', snacks: '🥤', household: '🧽', personal: '🧴', other: '🛍️',
 };
 
-export interface ShopItem { id: number; name: string; ticked: boolean; aisle?: Category | null; lastCents?: number | null; reason?: string | null }
+/** What it cost last time (backend family/aisles.ts LastPrice): a pound's, one's, or the receipt line's. */
+export interface LastPrice { cents: number; per: 'lb' | 'each' | 'line'; lineCents: number; store: string | null; day: string }
+export interface ShopItem {
+  id: number; name: string; ticked: boolean; aisle?: Category | null; lastCents?: number | null; reason?: string | null; last?: LastPrice | null;
+  /** In the cart, typed in the shop. */
+  cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: 'lb' | 'each' | null;
+}
 export interface Aisle<T extends ShopItem> { aisle: Category; name: string; icon: string; left: T[]; all: number }
 
 /** What's still to get, by aisle in walking order, each in the list's order; aisles with nothing left are dropped. */
@@ -226,8 +232,49 @@ export function aisleDone(items: readonly ShopItem[], ticked: ShopItem): string 
   return here.length > 1 && here.every((i) => i.ticked || i.id === ticked.id) ? `${a === 'other' ? 'Anything else' : CATEGORY_NAME[a]} done ✓` : null;
 }
 
-/** "about $28.74 to go" from the last prices of what's left; '' when none has a price. */
+/** "about $28.74 left" from the last prices of what's left; '' when none has a price. */
 export function toGoText(items: readonly ShopItem[]): string {
-  const priced = items.filter((i) => !i.ticked && i.lastCents != null);
-  return priced.length ? `about ${money(priced.reduce((s, i) => s + i.lastCents!, 0))} to go` : '';
+  const priced = items.filter((i) => !i.ticked && (i.last?.lineCents ?? i.lastCents) != null);
+  return priced.length ? `about ${money(priced.reduce((s, i) => s + (i.last?.lineCents ?? i.lastCents)!, 0))} left` : '';
+}
+
+/** "$3.49/lb", "$0.99 each", "$1.99": a last price as Shop mode shows it. */
+export function lastPriceText(l: LastPrice): string {
+  return l.per === 'lb' ? `${money(l.cents)}/lb` : l.per === 'each' ? `${money(l.cents)} each` : money(l.cents);
+}
+
+/** "last time at H Mart": under a last price. */
+export function lastPriceNote(l: LastPrice): string {
+  return `last time${l.store ? ` at ${l.store}` : ''}`;
+}
+
+/** In the cart: pounds when the item's priced by the pound (typed, or last time), else a count. */
+export const cartUnit = (i: ShopItem): 'lb' | 'each' => i.cartUnit ?? (i.last?.per === 'lb' ? 'lb' : 'each');
+
+/** How many, as typed or 1; pounds start at 1 too. */
+export const cartQuantity = (i: ShopItem): number => i.cartQuantity ?? 1;
+
+/** One line in the cart: price × how many, in cents; null without a price. */
+export function cartLine(i: ShopItem): number | null {
+  return i.cartPriceCents == null ? null : Math.round(i.cartPriceCents * cartQuantity(i));
+}
+
+/** The cart so far: what's priced, and how many in it have no price yet. */
+export function cartSubtotal(items: readonly ShopItem[]): { cents: number; unpriced: number } {
+  const inCart = items.filter((i) => i.ticked);
+  return { cents: inCart.reduce((s, i) => s + (cartLine(i) ?? 0), 0), unpriced: inCart.filter((i) => cartLine(i) === null).length };
+}
+
+/** The next quantity: ± 1 for a count (1–99), ± ½ for pounds (0.5–99). */
+export function stepQuantity(i: ShopItem, dir: 1 | -1): number {
+  const step = cartUnit(i) === 'lb' ? 0.5 : 1, min = step;
+  return Math.min(99, Math.max(min, Math.round((cartQuantity(i) + dir * step) * 100) / 100));
+}
+
+/** "1½", "2", "0.75": a quantity as shown. */
+export function quantityText(q: number): string {
+  const whole = Math.floor(q), frac = Math.round((q - whole) * 100) / 100;
+  if (frac === 0) return String(whole);
+  if (frac === 0.5) return whole ? `${whole}½` : '½';
+  return String(q);
 }
