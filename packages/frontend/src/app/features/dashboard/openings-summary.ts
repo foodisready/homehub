@@ -32,6 +32,20 @@ export function since(iso: string | null, now: number): string {
   return `${h} hr${h < 3 && r >= 30 ? ' 30 min' : ''}`;
 }
 
+/** "5:22 PM" today, "Thu 5:22 PM" within the week, "Dec 2, 5:22 PM" before that: when it opened. */
+export function clock(iso: string, now: number): string {
+  const d = new Date(iso), n = new Date(now);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === n.toDateString()) return time;
+  if (now - d.getTime() < 6 * 86_400_000) return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${time}`;
+  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
+}
+
+/** "open for 53 min · since 5:22 PM": how long, never to be read as "53 min ago". */
+export function openFor(iso: string, now: number): string {
+  return `open for ${since(iso, now)} · since ${clock(iso, now)}`;
+}
+
 const GROUP: Record<OpeningKind, string> = { garage: 'Garage', door: 'Doors', window: 'Windows' };
 
 export function summarize(v: OpeningsView, now: number): Summary | null {
@@ -41,8 +55,16 @@ export function summarize(v: OpeningsView, now: number): Summary | null {
   const unwatched = v.items.filter((i) => i.state === 'unwatched').length;
   const muted: Chip[] = unwatched ? [{ label: `${unwatched} with no status`, tone: 'muted' }] : [];
 
+  if (open.length === 1) {
+    const o = open[0];
+    return {
+      tone: 'warn',
+      headline: o.openSince ? `${o.name} ${openFor(o.openSince, now)}` : `Open: ${o.name}`,
+      chips: [...quiet.map((q) => ({ label: `${q.name} not answering`, tone: 'warn' as const })), ...muted],
+    };
+  }
   if (open.length) {
-    const shown = open.slice(0, 3).map((o) => `${o.name}${o.openSince ? ` · ${since(o.openSince, now)}` : ''}`);
+    const shown = open.slice(0, 3).map((o) => `${o.name}${o.openSince ? ` for ${since(o.openSince, now)}` : ''}`);
     const more = open.length > 3 ? `, +${open.length - 3} more` : '';
     return {
       tone: 'warn',

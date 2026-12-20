@@ -310,9 +310,20 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
     const total = say('purchases.dining', lang, { price: $(meals.reduce((s, t) => s + t.totalCents, 0), lang), period: when, times: times(meals.length, lang) });
     const tipped = tips > 0 ? say('purchases.dining_tip', lang, { price: $(tips, lang) }) : '';
     const said = answer([total, where, ranked.length > shown.length ? say('purchases.dining_more', lang, { n: ranked.length - shown.length }) : '', tipped], lang);
-    if (ranked.length < 2) return said;
-    // Two restaurants or more: a table in Chat, every one of them, under the month's total (chat answer-table.ts).
+    if (meals.length < 2) return said;
     const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+    if (ranked.length < 2) {
+      // Two meals or more at one restaurant: a table in Chat, each meal, the latest first (2026-12-19).
+      const byDay = [...meals].sort((a, b) => b.day.localeCompare(a.day));
+      const table: PriceTable = {
+        title: total,
+        columns: [say('shopping.table.when', lang), say('purchases.table.restaurant', lang), say('purchases.table.spent', lang)],
+        rows: byDay.map((t) => [cap(dayCell(t.day, lang, today, true)), t.store ?? '–', $(t.totalCents, lang)]),
+        ...(tipped ? { note: tipped } : {}),
+      };
+      return { ...said, actions: [{ tool: 'show_table', args: {}, result: table }] };
+    }
+    // Two restaurants or more: a table in Chat, every one of them, under the month's total (chat answer-table.ts).
     const table: PriceTable = {
       title: total,
       columns: ['restaurant', 'times', 'spent', 'last'].map((c) => say(`purchases.table.${c}` as 'purchases.table.restaurant', lang)),

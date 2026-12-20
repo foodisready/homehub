@@ -21,6 +21,21 @@ export function tableOf(actions: readonly { tool: string; result?: unknown }[] |
   return t;
 }
 
-/** The actions shown as tags under the answer: not the table. */
+/** A list HomeHub sent with an answer, shown as bullets in place of its sentence: "what's on the shopping list?". */
+export interface AnswerList { items: string[]; title?: string; note?: string }
+
+export const LIST_TOOL = 'show_list';
+
+/** The list in an answer's actions, if one is there and well formed. */
+export function listOf(actions: readonly { tool: string; result?: unknown }[] | undefined): AnswerList | null {
+  const r = actions?.find((a) => a.tool === LIST_TOOL)?.result as Partial<AnswerList> | undefined;
+  if (!r || !strings(r.items) || !r.items.length) return null;
+  const l: AnswerList = { items: r.items };
+  if (typeof r.title === 'string' && r.title) l.title = r.title;
+  if (typeof r.note === 'string' && r.note) l.note = r.note;
+  return l;
+}
+
+/** The actions shown as tags under the answer: not the table or the list. */
 export const taggedActions = <T extends { tool: string }>(actions: readonly T[] | undefined): T[] =>
-  (actions ?? []).filter((a) => a.tool !== TABLE_TOOL);
+  (actions ?? []).filter((a) => a.tool !== TABLE_TOOL && a.tool !== LIST_TOOL);

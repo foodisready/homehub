@@ -115,7 +115,16 @@ describe('what was bought', () => {
       rows: [['Din Tai Fung', 'Once', '$84.50', 'Tuesday'], ['Pho 24', 'Once', '$56', 'Friday']],
       note: 'That includes $8 in tips.',
     });
+    // Twice at one restaurant: each meal in the table (2026-12-19).
+    const again = meal('2026-12-09', 'Pho 24', 4200, null);
     s.deleteTrip(ids.pop()!);
+    assert.deepEqual(pu.runPurchaseCommand('how much did we spend eating out this month', undefined, false, TODAY)!.actions[0].result, {
+      title: '$98 eating out this month, twice.',
+      columns: ['When', 'Restaurant', 'Spent'],
+      rows: [['Yesterday', 'Pho 24', '$42'], ['Friday', 'Pho 24', '$56']],
+      note: 'That includes $8 in tips.',
+    });
+    s.deleteTrip(again);
     assert.deepEqual(pu.runPurchaseCommand('how much did we spend eating out this month', undefined, false, TODAY)!.actions, [], 'one restaurant: a sentence');
     assert.equal(ask('how much did we spend eating out this month'), '$56 eating out this month, once. That was at Pho 24, on Friday. That includes $8 in tips.');
     assert.equal(ask('what was the biggest shopping trip this month'), 'The biggest shop this month was today at H Mart ($23.98).', 'a meal out isn’t a shopping trip');

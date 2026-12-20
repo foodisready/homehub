@@ -2,12 +2,12 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { HttpClient } from '@angular/common/http';
 import { SocketService } from '../../core/socket/socket.service';
 import { AuthService } from '../../core/auth/auth.service';
-import { alarmWords, freshness, since, summarize, type GarageAlert, type Opening, type OpeningsView } from './openings-summary';
+import { alarmWords, clock, freshness, since, summarize, type GarageAlert, type Opening, type OpeningsView } from './openings-summary';
 
 /**
  * What's open, at a glance, at the top of Home and the wall display: the garage doors and the alarm's
- * doors and windows, in one line ("All closed · Garage ✓ · Doors ✓ · Windows ✓", or "Open: Garage Left ·
- * 25 min"). Tap for each one, a Close button on an open garage door, and, for admins, the garage alert.
+ * doors and windows, in one line ("All closed · Garage ✓ · Doors ✓ · Windows ✓", or "Garage Left open
+ * for 25 min · since 5:22 PM"). Tap for each one, a Close button on an open garage door, and, for admins, the garage alert.
  * Hidden when HomeHub knows of nothing that opens.
  */
 @Component({
@@ -218,7 +218,7 @@ export class OpeningsComponent implements OnInit, OnDestroy {
   }
 
   words(o: Opening): string {
-    if (o.state === 'open') return o.openSince ? `Open · ${since(o.openSince, this.now())}` : 'Open';
+    if (o.state === 'open') return o.openSince ? `Open for ${since(o.openSince, this.now())} · since ${clock(o.openSince, this.now())}` : 'Open';
     if (o.state === 'closed') return 'Closed';
     return 'Not answering';
   }

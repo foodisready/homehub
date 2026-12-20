@@ -29,6 +29,10 @@ export const shopping = {
     zh: '购物清单上有：{items:list}，还有{more}样。', vi: 'Danh sách mua sắm có: {items:list}, và {more} món nữa.',
     params: ['items', 'more'], note: 'A long list, read out: the first 12, then how many more',
   },
+  'shopping.list_title': {
+    en: 'On the shopping list ({n}):', yue: '購物清單有{n}樣：', zh: '购物清单上有{n}样：', vi: 'Danh sách mua sắm có {n} món:',
+    params: ['n'], note: 'Above the list shown in Chat as bullets, every item',
+  },
   'shopping.empty': {
     en: 'The shopping list is empty.', yue: '購物清單冇嘢。', zh: '购物清单是空的。', vi: 'Danh sách mua sắm đang trống.',
   },

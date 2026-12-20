@@ -8,7 +8,7 @@ import { ChatHistory, type ActionTaken, type ChatEntry, type ChatOffer, type Doo
 
 import { suggest, type ChatNames, type Chip } from './chat-suggest';
 import { actionLabel, replyLang } from './action-label';
-import { tableOf, taggedActions, TABLE_TOOL } from './answer-table';
+import { listOf, tableOf, taggedActions, LIST_TOOL, TABLE_TOOL } from './answer-table';
 import { MIC_ORDER, canListen, canSpeak, defaultMicLang, hasVoiceFor, listenOnce, primeSpeech, sayAloud, stopSpeaking, type MicLang } from './speech';
 
 /** "Don't show again" on the Claude hint: this browser only. */
@@ -124,6 +124,8 @@ const PANEL_IDLE_MS = 2 * 60_000;
     .answer-table tr + tr td { border-top: 1px solid var(--border); }
     .answer-table td:first-child { font-weight: 600; }
     .table-note { margin: 0.5rem 0 0; }
+    .answer-list { margin: 0; padding-left: 1.2rem; white-space: normal; }
+    .answer-list li + li { margin-top: 0.2rem; }
     .table-title { margin: 0 0 0.45rem; }
     .bubble:has(.answer-table) { overflow-x: auto; }
 
@@ -288,7 +290,7 @@ const PANEL_IDLE_MS = 2 * 60_000;
                 {{ entry.role === 'user' ? (userInitial()) : 'AI' }}
               </div>
               <div class="bubble-col">
-                <div class="bubble" [class.bubble-user]="entry.role === 'user'" [class.bubble-assistant]="entry.role === 'assistant'" [class.bubble-error]="entry.error">@if (tableOf(entry.actions); as t) {@if (t.title) {<p class="table-title">{{ t.title }}</p>}<table class="answer-table"><thead><tr>@for (c of t.columns; track $index) {<th scope="col">{{ c }}</th>}</tr></thead><tbody>@for (row of t.rows; track $index) {<tr>@for (cell of row; track $index) {<td>{{ cell }}</td>}</tr>}</tbody></table>@if (t.note) {<p class="table-note">{{ t.note }}</p>}} @else {{{ entry.content }}}</div>
+                <div class="bubble" [class.bubble-user]="entry.role === 'user'" [class.bubble-assistant]="entry.role === 'assistant'" [class.bubble-error]="entry.error">@if (tableOf(entry.actions); as t) {@if (t.title) {<p class="table-title">{{ t.title }}</p>}<table class="answer-table"><thead><tr>@for (c of t.columns; track $index) {<th scope="col">{{ c }}</th>}</tr></thead><tbody>@for (row of t.rows; track $index) {<tr>@for (cell of row; track $index) {<td>{{ cell }}</td>}</tr>}</tbody></table>@if (t.note) {<p class="table-note">{{ t.note }}</p>}} @else if (listOf(entry.actions); as l) {@if (l.title) {<p class="table-title">{{ l.title }}</p>}<ul class="answer-list">@for (i of l.items; track $index) {<li>{{ i }}</li>}</ul>@if (l.note) {<p class="table-note">{{ l.note }}</p>}} @else {{{ entry.content }}}</div>
                 @if (taggedActions(entry.actions).length) {
                   <div class="actions-list">
                     @for (a of taggedActions(entry.actions); track $index) {
@@ -932,7 +934,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
               } else if (event.type === 'done') {
                 const finalText = this._streamingText();
                 // Something switched by HomeHub's own rules: a command worth offering again.
-                if (by === 'rules' && !answering && actions.some((a) => a.tool !== TABLE_TOOL && (a.result as { success?: boolean } | null)?.success !== false && !(a.result as { error?: unknown } | null)?.error)) this.remember(text);
+                if (by === 'rules' && !answering && actions.some((a) => a.tool !== TABLE_TOOL && a.tool !== LIST_TOOL && (a.result as { success?: boolean } | null)?.success !== false && !(a.result as { error?: unknown } | null)?.error)) this.remember(text);
                 // States may have changed: the next suggestions read them again.
                 this.namesAt = 0;
                 this.history.add({
@@ -1012,6 +1014,7 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
   }
 
   readonly tableOf = tableOf;
+  readonly listOf = listOf;
   readonly taggedActions = taggedActions;
 
   /** The green tag, in the reply's language. */

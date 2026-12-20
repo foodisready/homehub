@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -173,8 +173,9 @@ const TAB_KEY = 'homehub.shopping.tab';
         </div>
         @if (tab() === 'list') {
           <form class="add" (submit)="$event.preventDefault(); add()">
-            <input [(ngModel)]="typed" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="done" aria-label="Add to the list" />
-            <button type="submit" class="btn-primary" [disabled]="!typed.trim()">Add</button>
+            <input #addBox [(ngModel)]="typed" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="enter" aria-label="Add to the list" />
+            <!-- pointerdown kept from the button so the typing box keeps the cursor and the phone keeps its keyboard -->
+            <button type="submit" class="btn-primary" [disabled]="!typed.trim()" (pointerdown)="$event.preventDefault()">Add</button>
           </form>
         } @else if (tab() === 'spending') {
           <div class="month-nav">
@@ -447,12 +448,16 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     this.load();
   };
 
+  private readonly addBox = viewChild<ElementRef<HTMLInputElement>>('addBox');
+
+  /** Adds what's typed, then puts the cursor back in the box for the next one. */
   add(): void {
     const names = typedItems(this.typed);
     if (!names.length) return;
     this.error.set(null);
+    this.addBox()?.nativeElement.focus();
     this.http.post<View & { recent?: Recent[] }>('/api/shopping/items', { names }).subscribe({
-      next: (v) => { this.view.set(v); this.typed = ''; this.noteRecent(v.recent); },
+      next: (v) => { this.view.set(v); this.typed = ''; this.noteRecent(v.recent); this.addBox()?.nativeElement.focus(); },
       error: this.fail,
     });
   }

@@ -462,7 +462,7 @@ export function readShopping(text: string): ShoppingAsk | null {
     if (m) return items(m[1], 'add');
     m = new RegExp(String.raw`^(?:remove|delete|take|cross|scratch|tick)\s+(.+?)\s+(?:off(?:\s+of)?|from|out\s+of)\s+(?:${EN_LIST}|the\s+list|our\s+list|my\s+list)$`, 'i').exec(s);
     if (m) return items(m[1], 'remove');
-    if (/^(?:what(?:'s|’s|\s+is|\s+are)\s+(?:on|in)|read(?:\s+me|\s+out)?|tell\s+me|show(?:\s+me)?|check)\s+(?:the\s+|our\s+|my\s+)?(?:(?:shopping|grocery)\s+(?:list|cart|basket|bag)|cart)$/i.test(s)
+    if (/^(?:(?:show|tell)\s+me\s+)?(?:what(?:'s|’s|\s+is|\s+are)\s+(?:on|in)|read(?:\s+me|\s+out)?|tell\s+me|show(?:\s+me)?|check)\s+(?:the\s+|our\s+|my\s+)?(?:(?:shopping|grocery)\s+(?:list|cart|basket|bag)|cart)$/i.test(s)
       || /^what\s+(?:do|should)\s+(?:we|i)\s+(?:need\s+to\s+)?(?:buy|get)(?:\s+(?:at|from)\s+the\s+(?:store|supermarket|shops?|grocery store))?$/i.test(s)
       || /^what\s+do\s+we\s+need\s+(?:from|at)\s+the\s+(?:store|supermarket|shops?|grocery store)$/i.test(s)) {
       return { op: 'read', lang };
@@ -531,7 +531,11 @@ export function runShoppingAsk(ask: ShoppingAsk, who: string): ShoppingAnswer {
     const response = open.length > READ_AT_MOST + 1
       ? say('shopping.list_more', lang, { items: open.slice(0, READ_AT_MOST), more: open.length - READ_AT_MOST })
       : say('shopping.list', lang, { items: open });
-    return { response: join(response), actions: [], lang };
+    // In Chat, two or more show as bullets, every one (the sentence stays for reading aloud).
+    const shown: ActionTaken[] = open.length > 1
+      ? [{ tool: 'show_list', args: {}, result: { title: say('shopping.list_title', lang, { n: open.length }), items: open, ...(also ? { note: also } : {}) } }]
+      : [];
+    return { response: join(response), actions: shown, lang };
   }
   if (ask.op === 'usual') {
     const low = dueProducts().map((d) => nameIn(d.product, lang));

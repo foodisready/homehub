@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { tableOf, taggedActions } from './answer-table.ts';
+import { listOf, tableOf, taggedActions } from './answer-table.ts';
 
 describe('a table sent with an answer', () => {
   const table = { columns: ['Item', 'Price'], rows: [['Leek', '$2.99'], ['Beef bone', '$8.49']] };
@@ -21,5 +21,16 @@ describe('a table sent with an answer', () => {
 
   it('isn’t shown as a tag', () => {
     assert.deepEqual(taggedActions([{ tool: 'show_table' }, { tool: 'set_power_state' }]), [{ tool: 'set_power_state' }]);
+  });
+});
+
+describe('a list in an answer', () => {
+  it('is shown as bullets when it is well formed, and is not a tag', () => {
+    const list = { title: 'On the shopping list (2):', items: ['Coffee', 'Paper plates'] };
+    assert.deepEqual(listOf([{ tool: 'show_list', result: list }]), list);
+    assert.equal(listOf([{ tool: 'show_list', result: { items: [] } }]), null);
+    assert.equal(listOf([{ tool: 'show_list', result: { items: [3] } }]), null);
+    assert.equal(listOf(undefined), null);
+    assert.deepEqual(taggedActions([{ tool: 'show_list' }, { tool: 'set_power_state' }]), [{ tool: 'set_power_state' }]);
   });
 });

@@ -53,7 +53,7 @@ describe('shopping list', () => {
       assert.deepEqual(read('Add to the shopping list: rice, soy sauce'), { op: 'add', items: ['rice', 'soy sauce'], lang: 'en' });
       assert.deepEqual(read('take milk off the list'), { op: 'remove', items: ['milk'], lang: 'en' });
       assert.deepEqual(read('Remove eggs from the shopping list'), { op: 'remove', items: ['eggs'], lang: 'en' });
-      for (const q of ['What’s on the shopping list?', "what's on the grocery list", 'Read me the shopping list', 'what do we need from the store', 'What do we need to buy?']) {
+      for (const q of ['What’s on the shopping list?', "what's on the grocery list", 'Read me the shopping list', 'what do we need from the store', 'What do we need to buy?', "Show me what's on my shopping list", 'tell me what is on the grocery list']) {
         assert.deepEqual(read(q), { op: 'read', lang: 'en' }, q);
       }
       // The list by its other names.
@@ -136,6 +136,19 @@ describe('shopping list', () => {
     it('reads a long list out as its first twelve and how many more', () => {
       s.addItems(Array.from({ length: 16 }, (_, n) => `Thing ${n + 1}`), 'user:1');
       assert.match(s.runShoppingCommand('what’s on the shopping list', 'voice')!.response, /Thing 12, and 4 more\.$/);
+    });
+
+    it('shows two or more in Chat as bullets, every one, with a count', () => {
+      s.addItems(Array.from({ length: 16 }, (_, n) => `Thing ${n + 1}`), 'user:1');
+      const a = s.runShoppingCommand('show me what’s on my shopping list', 'user:1')!.actions;
+      assert.equal(a.length, 1);
+      assert.equal(a[0].tool, 'show_list');
+      const r = a[0].result as { title: string; items: string[] };
+      assert.equal(r.title, 'On the shopping list (16):');
+      assert.equal(r.items.length, 16);
+      db.exec('DELETE FROM shopping_items');
+      s.addItems(['milk'], 'user:1');
+      assert.deepEqual(s.runShoppingCommand('what’s on the shopping list', 'user:1')!.actions, [], 'one is said, not listed');
     });
 
     it('Claude’s tool adds, takes off and reads, and needs items', () => {

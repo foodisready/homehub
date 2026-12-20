@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { alarmWords, freshness, since, summarize, type Opening, type OpeningsView } from './openings-summary.ts';
+import { alarmWords, clock, freshness, since, summarize, type Opening, type OpeningsView } from './openings-summary.ts';
 
 const NOW = Date.parse('2026-12-02T23:00:00Z');
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -19,7 +19,15 @@ describe('what’s open, at a glance', () => {
 
   it('open: names them with how long, garage first', () => {
     const v = view([g('Garage Left', 'open', ago(25)), s('BACK DOOR', 'door', 'open', ago(2)), s('KITCHEN', 'window', 'closed')]);
-    assert.deepEqual(summarize(v, NOW), { tone: 'warn', headline: 'Open: Garage Left · 25 min, BACK DOOR · 2 min', chips: [] });
+    assert.deepEqual(summarize(v, NOW), { tone: 'warn', headline: 'Open: Garage Left for 25 min, BACK DOOR for 2 min', chips: [] });
+  });
+
+  it('one open: how long it has been open and since when, never read as "ago"', () => {
+    const v = view([g('Garage Left', 'open', ago(53)), s('KITCHEN', 'window', 'closed')]);
+    assert.equal(summarize(v, NOW)!.headline, `Garage Left open for 53 min · since ${clock(ago(53), NOW)}`);
+    assert.match(clock(ago(53), NOW), /^(\w{3},? )?(\w{3} \d+, )?\d{1,2}:\d{2}\s?[AP]M$/);
+    assert.match(clock(ago(3 * 1440), NOW), /^\w{3} \d{1,2}:\d{2}\s?[AP]M$/);
+    assert.match(clock(ago(10 * 1440), NOW), /^\w{3} \d{1,2}, \d{1,2}:\d{2}\s?[AP]M$/);
   });
 
   it('a garage opener not answering is never taken for closed', () => {
