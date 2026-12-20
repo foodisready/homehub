@@ -505,7 +505,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   tick(i: ShoppingItem): void {
     // At once on screen: in the shop, a tap shouldn't wait for the network.
-    this.view.update((v) => v && { ...v, items: v.items.map((x) => (x.id === i.id ? { ...x, ticked: !i.ticked } : x)) });
+    this.view.update((v) => v && { ...v, items: v.items.map((x) => (x.id === i.id ? { ...x, ticked: !i.ticked, tickedAt: i.ticked ? null : new Date().toISOString() } : x)) });
     this.http.patch<View>(`/api/shopping/items/${i.id}`, { ticked: !i.ticked }).subscribe({ next: (v) => this.view.set(v), error: this.fail });
   }
 

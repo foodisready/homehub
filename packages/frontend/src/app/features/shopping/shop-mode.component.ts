@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, input, output, signal } from '@angular/core';
-import { aisleDone, aisleGroups, cartLine, cartQuantity, cartSubtotal, cartUnit, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type ShopItem } from './shopping-logic';
+import { aisleDone, aisleGroups, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type ShopItem } from './shopping-logic';
 
 /** A change to an item in the cart: how many, one's (or a pound's) price, or which. */
 export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: 'lb' | 'each' }
@@ -13,7 +13,8 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
 /**
  * Shop mode (2026-12-19): the list over the whole screen while shopping, by part of the store in the order it's
  * usually walked (aisleGroups), each row one big tap to put it in the cart, with Undo for 10 seconds and how many
- * are in, and what each cost last time ($3.49/lb, $0.99 each). In the cart, how many and the price can be typed
+ * are in, and what each cost last time ($3.49/lb, $0.99 each). The cart opens as a sheet over the list (🛒 at the
+ * bottom, or Add price under Undo), so the list keeps its place; in it, how many and the price can be typed
  * (saved on the item for every phone, and kept by a trip saved without a receipt), with the subtotal so far. The screen stays on while it's open (the Wake Lock API, where the browser has it). The phone's back
  * button closes it.
  */
@@ -44,9 +45,18 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     .nm small { font-size: 0.75rem; color: var(--text-muted); }
     .pr { display: flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; font-size: 0.9rem; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .pr small { font-size: 0.68rem; color: var(--text-muted); }
-    .row1 .cartchip { margin-left: auto; min-height: 2.5rem; padding: 0 0.85rem; border-radius: 999px; background: color-mix(in srgb, var(--green) 18%, var(--bg)); color: var(--text); font-weight: 700; font-size: 0.88rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .cart h2 { color: var(--green); }
-    .cart li { background: var(--surface); }
+    .scrim { position: fixed; inset: 0; z-index: 2; background: rgba(0, 0, 0, 0.55); }
+    .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; max-height: 86dvh; display: flex; flex-direction: column; background: var(--bg);
+      border-radius: 20px 20px 0 0; border-top: 1px solid var(--border); box-shadow: 0 -12px 40px rgba(0,0,0,0.5); transition: transform 0.18s; }
+    .grab { flex: none; padding: 0.55rem 1rem 0.6rem; touch-action: none; }
+    .grab::before { content: ''; display: block; width: 2.6rem; height: 5px; margin: 0 auto 0.55rem; border-radius: 3px; background: var(--border); }
+    .grab h2 { margin: 0; color: var(--green); }
+    .sheet .list { flex: 1; overflow-y: auto; padding: 0 1rem 0.5rem; }
+    .sheet li { background: var(--surface); }
+    .sheet .foot { position: static; }
+    .carts { flex: 1; min-height: 3rem; display: flex; align-items: center; gap: 0.5rem; padding: 0 0.9rem; border-radius: 12px; background: color-mix(in srgb, var(--green) 16%, var(--bg));
+      color: var(--text); font-weight: 700; font-size: 0.95rem; font-variant-numeric: tabular-nums; text-align: left; white-space: nowrap; }
+    .carts .go { margin-left: auto; color: var(--text-muted); }
     .cl { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 1rem 0.2rem 0.6rem; }
     .out { width: 2.6rem; height: 2.6rem; flex: none; padding: 0; background: transparent; display: grid; place-items: center; border-radius: 50%; }
     .cl .nm b { font-size: 1rem; }
@@ -80,9 +90,6 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
           <h1 aria-live="polite">{{ inCart().length }} of {{ items().length }} in the cart</h1>
           <div class="sub">{{ toGo() || 'Shopping' }}{{ awake() ? ' · screen on' : '' }}</div>
         </div>
-        @if (inCart().length) {
-          <button type="button" class="cartchip" (click)="toCart()" [attr.aria-label]="'See the cart, ' + money(sub().cents) + ' so far'">🛒 {{ money(sub().cents) }}</button>
-        }
       </div>
       <div class="meter" aria-hidden="true"><span [style.width.%]="items().length ? (inCart().length / items().length) * 100 : 0"></span></div>
     </div>
@@ -111,45 +118,62 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
           </ul>
         </section>
       }
-      @if (inCart().length) {
-        <section class="cart" id="shop-cart" aria-label="In the cart">
-          <h2><span>In the cart · {{ inCart().length }}</span><span class="n">{{ money(sub().cents) }} so far{{ sub().unpriced ? ' · ' + sub().unpriced + ' without a price' : '' }}</span></h2>
-          <ul>
-            @for (i of inCart(); track i.id) {
-              <li>
-                <div class="cl">
-                  <button type="button" class="out" (click)="takeOut(i)" [attr.aria-label]="'Take ' + i.name + ' out of the cart'">
-                    <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
-                  </button>
-                  <span class="nm"><b>{{ i.name }}</b></span>
-                  @if (line(i); as c) { <span class="lt">{{ money(c) }}</span> } @else { <span class="lt none">no price</span> }
-                </div>
-                <div class="ed">
-                  <div class="qty" role="group" [attr.aria-label]="'How many ' + i.name">
-                    <button type="button" (click)="qty(i, -1)" [attr.aria-label]="'One less ' + i.name">−</button>
-                    <span>{{ qtyText(i) }}</span>
-                    <button type="button" (click)="qty(i, 1)" [attr.aria-label]="'One more ' + i.name">+</button>
-                  </div>
-                  <button type="button" class="unit" (click)="flipUnit(i)" [attr.aria-label]="unit(i) === 'lb' ? 'Pounds: tap for a count' : 'A count: tap for pounds'">{{ unit(i) === 'lb' ? 'lb' : 'each' }}</button>
-                  <label class="price">$<input inputmode="decimal" autocomplete="off" [value]="priceIn(i)" [placeholder]="pricePlaceholder(i)"
-                    (change)="setPrice(i, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()"
-                    [attr.aria-label]="(unit(i) === 'lb' ? 'Price a pound of ' : 'Price of one ') + i.name" /></label>
-                </div>
-              </li>
-            }
-          </ul>
-        </section>
-      }
     </div>
 
     @if (undoFor(); as u) {
-      <div class="toast" role="status"><span>{{ u.text }}</span><button type="button" (click)="undo()">Undo</button></div>
+      <div class="toast" role="status"><span>{{ u.text }}</span><span style="display: flex">
+        <button type="button" (click)="openCart(u.item.id)">Add price</button><button type="button" (click)="undo()">Undo</button></span></div>
     }
 
     <div class="foot">
-      <span>{{ left() ? left() + ' to get. Tap a row as it goes in the cart.' : 'All in the cart.' }}</span>
+      @if (inCart().length) {
+        <button type="button" class="carts" (click)="openCart()" [attr.aria-label]="'See the cart: ' + inCart().length + ' in it, ' + money(sub().cents) + ' so far'">
+          🛒 {{ inCart().length }} · {{ money(sub().cents) }}<span class="go" aria-hidden="true">›</span>
+        </button>
+      } @else {
+        <span>{{ left() }} to get. Tap a row as it goes in the cart.</span>
+      }
       <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">Done shopping</button>
     </div>
+
+    @if (cartOpen() && inCart().length) {
+      <div class="scrim" (click)="closeCart()" aria-hidden="true"></div>
+      <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="cart-h" [style.transform]="drag() > 0 ? 'translateY(' + drag() + 'px)' : null">
+        <div class="grab" (touchstart)="dragStart($event)" (touchmove)="dragMove($event)" (touchend)="dragEnd()" (touchcancel)="drag.set(0)">
+          <h2 id="cart-h"><span>🛒 In the cart · {{ inCart().length }}</span><span class="n">{{ money(sub().cents) }} so far{{ sub().unpriced ? ' · ' + sub().unpriced + ' without a price' : '' }}</span></h2>
+        </div>
+        <div class="list">
+            <ul>
+              @for (i of inCart(); track i.id) {
+                <li>
+                  <div class="cl">
+                    <button type="button" class="out" (click)="takeOut(i)" [attr.aria-label]="'Take ' + i.name + ' out of the cart'">
+                      <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                    </button>
+                    <span class="nm"><b>{{ i.name }}</b></span>
+                    @if (line(i); as c) { <span class="lt">{{ money(c) }}</span> } @else { <span class="lt none">no price</span> }
+                  </div>
+                  <div class="ed">
+                    <div class="qty" role="group" [attr.aria-label]="'How many ' + i.name">
+                      <button type="button" (click)="qty(i, -1)" [attr.aria-label]="'One less ' + i.name">−</button>
+                      <span>{{ qtyText(i) }}</span>
+                      <button type="button" (click)="qty(i, 1)" [attr.aria-label]="'One more ' + i.name">+</button>
+                    </div>
+                    <button type="button" class="unit" (click)="flipUnit(i)" [attr.aria-label]="unit(i) === 'lb' ? 'Pounds: tap for a count' : 'A count: tap for pounds'">{{ unit(i) === 'lb' ? 'lb' : 'each' }}</button>
+                    <label class="price">$<input [id]="'price-' + i.id" inputmode="decimal" autocomplete="off" [value]="priceIn(i)" [placeholder]="pricePlaceholder(i)"
+                      (change)="setPrice(i, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()"
+                      [attr.aria-label]="(unit(i) === 'lb' ? 'Price a pound of ' : 'Price of one ') + i.name" /></label>
+                  </div>
+                </li>
+              }
+            </ul>
+        </div>
+        <div class="foot">
+          <button type="button" class="carts" (click)="closeCart()">Back to the list</button>
+          <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">Done shopping</button>
+        </div>
+      </section>
+    }
   `,
 })
 export class ShopModeComponent implements OnInit, OnDestroy {
@@ -160,7 +184,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly done = output<void>();
 
   readonly groups = computed(() => aisleGroups(this.items()));
-  readonly inCart = computed(() => this.items().filter((i) => i.ticked));
+  readonly inCart = computed(() => cartItems(this.items()));
   readonly left = computed(() => this.items().length - this.inCart().length);
   readonly toGo = computed(() => toGoText(this.items()));
   readonly sub = computed(() => cartSubtotal(this.items()));
@@ -176,7 +200,19 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   private undoTimer: ReturnType<typeof setTimeout> | undefined;
   private leaving = false;
   private readonly onVisible = () => { if (document.visibilityState === 'visible') void this.keepAwake(); };
-  private readonly onBack = () => { this.leaving = true; this.closed.emit(); };
+  /** The phone's back button closes the cart first, then Shop mode. */
+  private readonly onBack = () => {
+    if (this.skipPop) { this.skipPop = false; return; }
+    if (this.cartOpen()) { this.cartOpen.set(false); return; }
+    this.leaving = true; this.closed.emit();
+  };
+  private skipPop = false;
+  private dragFrom: number | null = null;
+
+  /** The cart, as a sheet over the list: the list stays where it was. */
+  readonly cartOpen = signal(false);
+  /** How far the sheet is pulled down, in px, while being swiped. */
+  readonly drag = signal(0);
 
   ngOnInit(): void {
     void this.keepAwake();
@@ -192,7 +228,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     removeEventListener('popstate', this.onBack);
     void this.lock?.release().catch(() => undefined);
     this.lock = null;
-    if (!this.leaving && history.state?.shopMode) history.back();
+    if (!this.leaving && (history.state?.shopMode || history.state?.shopCart)) history.go(history.state?.shopCart ? -2 : -1);
   }
 
   /** The screen stays on while shopping; a browser without it, or one that says no, just dims as usual. */
@@ -222,10 +258,38 @@ export class ShopModeComponent implements OnInit, OnDestroy {
 
   leave(): void { this.closed.emit(); }
 
-  toCart(): void { document.getElementById('shop-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  /** Opens the cart; with an item, at its price box ("Add price" under Undo). */
+  openCart(focusId?: number): void {
+    if (!this.cartOpen()) { this.cartOpen.set(true); history.pushState({ shopCart: true }, ''); }
+    if (focusId !== undefined) {
+      clearTimeout(this.undoTimer);
+      this.undoFor.set(null);
+      setTimeout(() => {
+        const el = document.getElementById(`price-${focusId}`) as HTMLInputElement | null;
+        el?.scrollIntoView({ block: 'center' });
+        el?.focus();
+      }, 60);
+    }
+  }
+
+  closeCart(): void {
+    if (!this.cartOpen()) return;
+    this.cartOpen.set(false);
+    this.drag.set(0);
+    if (history.state?.shopCart) { this.skipPop = true; history.back(); }
+  }
+
+  dragStart(e: TouchEvent): void { this.dragFrom = e.touches[0].clientY; }
+  dragMove(e: TouchEvent): void { if (this.dragFrom !== null) this.drag.set(Math.max(0, e.touches[0].clientY - this.dragFrom)); }
+  dragEnd(): void {
+    this.dragFrom = null;
+    if (this.drag() > 90) this.closeCart(); else this.drag.set(0);
+  }
 
   takeOut(i: ShopItem): void {
     if (this.undoFor()?.item.id === i.id) { clearTimeout(this.undoTimer); this.undoFor.set(null); }
+    // The last one out of the cart: the sheet closes, with nothing left in it.
+    if (this.inCart().length === 1) this.closeCart();
     this.tick.emit(i);
   }
 

@@ -214,6 +214,8 @@ export interface ShopItem {
   id: number; name: string; ticked: boolean; aisle?: Category | null; lastCents?: number | null; reason?: string | null; last?: LastPrice | null;
   /** In the cart, typed in the shop. */
   cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: 'lb' | 'each' | null;
+  /** When it went in the cart. */
+  tickedAt?: string | null;
 }
 export interface Aisle<T extends ShopItem> { aisle: Category; name: string; icon: string; left: T[]; all: number }
 
@@ -277,4 +279,9 @@ export function quantityText(q: number): string {
   if (frac === 0) return String(whole);
   if (frac === 0.5) return whole ? `${whole}½` : '½';
   return String(q);
+}
+
+/** What's in the cart, the latest put in first (the one just picked up, to price, is at the top). */
+export function cartItems<T extends ShopItem>(items: readonly T[]): T[] {
+  return items.filter((i) => i.ticked).sort((a, b) => (b.tickedAt ?? '').localeCompare(a.tickedAt ?? '') || b.id - a.id);
 }

@@ -46,6 +46,8 @@ export interface ShoppingItem {
   cartPriceCents?: number | null;
   /** 'lb': the quantity is pounds and the price a pound's; 'each' (or null): a count and one's price. */
   cartUnit?: 'lb' | 'each' | null;
+  /** When it went in the cart: Shop mode's cart lists the latest first. */
+  tickedAt?: string | null;
 }
 export interface TripItem {
   name: string; priceCents: number | null; quantity: number | null; category: Category | null;
@@ -83,7 +85,7 @@ const MONTH = /^\d{4}-\d{2}$/;
 
 interface ItemRow { id: number; name: string; added_by: string | null; added_at: string; ticked_at: string | null; ticked_by: string | null; added_for: string | null; cart_quantity?: number | null; cart_price_cents?: number | null; cart_unit?: string | null }
 const toItem = (r: ItemRow): ShoppingItem => ({ id: r.id, name: r.name, addedBy: r.added_by, addedAt: r.added_at, ticked: !!r.ticked_at, tickedBy: r.ticked_by, addedFor: r.added_for ?? null,
-  cartQuantity: r.cart_quantity ?? null, cartPriceCents: r.cart_price_cents ?? null, cartUnit: r.cart_unit === 'lb' || r.cart_unit === 'each' ? r.cart_unit : null });
+  cartQuantity: r.cart_quantity ?? null, cartPriceCents: r.cart_price_cents ?? null, cartUnit: r.cart_unit === 'lb' || r.cart_unit === 'each' ? r.cart_unit : null, tickedAt: r.ticked_at });
 
 /** Who did it, as the list shows it: a person's name; "voice" for a voice speaker. */
 export function byWho(who: string): string | null {

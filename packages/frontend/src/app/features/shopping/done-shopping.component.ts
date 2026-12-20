@@ -15,6 +15,7 @@ export interface ShoppingItem {
   lastCents?: number | null;
   /** In the cart, typed in the shop: how many, one's (or a pound's) price, and which. */
   cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: 'lb' | 'each' | null;
+  tickedAt?: string | null;
 }
 
 /** What the receipt said a line is (the backend's family/products.ts): kept while its name is as read. */

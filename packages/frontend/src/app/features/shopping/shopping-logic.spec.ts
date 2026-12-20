@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems } from './shopping-logic.ts';
 
 describe('spending pace', () => {
   it('rounds to $10 from $100, and says how the month compares', () => {
@@ -165,5 +165,15 @@ describe('Shop mode: prices and the cart', () => {
     assert.deepEqual(cartSubtotal(items), { cents: 1007, unpriced: 1 }, 'only what is in the cart');
     assert.deepEqual([stepQuantity(items[0], 1), stepQuantity(items[1], -1), stepQuantity(items[2], -1), stepQuantity({ id: 5, name: 'x', ticked: true, cartQuantity: 99 }, 1)], [3, 1, 1, 99]);
     assert.deepEqual([quantityText(1), quantityText(1.5), quantityText(0.5), quantityText(0.75)], ['1', '1½', '½', '0.75']);
+  });
+});
+
+describe('Shop mode: the cart sheet', () => {
+  it('lists the latest put in first', () => {
+    const items = [
+      { id: 1, name: 'A', ticked: true, tickedAt: '2026-12-20T10:00:00Z' }, { id: 2, name: 'B', ticked: false },
+      { id: 3, name: 'C', ticked: true, tickedAt: '2026-12-20T10:05:00Z' }, { id: 4, name: 'D', ticked: true, tickedAt: null },
+    ];
+    assert.deepEqual(cartItems(items).map((i) => i.name), ['C', 'A', 'D']);
   });
 });
