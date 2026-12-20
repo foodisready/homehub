@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { shopInfo } from '../family/aisles';
 import {
   addItems, CATEGORIES, deleteItem, deleteTrip, listItems, recentStores, renameItem, saveTrip, ShoppingError, spending, spendingPace, splitItems,
   tickItem, usualItems,
@@ -41,7 +42,8 @@ function view() {
   const due = dueProducts();
   const dueNames = new Set(due.map((d) => d.name.toLowerCase()));
   return {
-    items: listItems().map(withReason),
+    // aisle and lastCents: for Shop mode, the list by part of the store (family/aisles.ts).
+    items: listItems().map((i) => ({ ...withReason(i), ...shopInfo(i.name) })),
     // What the list will roughly cost, from each item's last price.
     estimate: listEstimate(),
     due: due.map((d) => ({ productId: d.productId, name: d.name, every: d.every, since: d.since })),

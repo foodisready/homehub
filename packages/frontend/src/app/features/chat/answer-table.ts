@@ -21,8 +21,11 @@ export function tableOf(actions: readonly { tool: string; result?: unknown }[] |
   return t;
 }
 
-/** A list HomeHub sent with an answer, shown as bullets in place of its sentence: "what's on the shopping list?". */
-export interface AnswerList { items: string[]; title?: string; note?: string }
+/**
+ * A list HomeHub sent with an answer, shown as bullets in place of its sentence: "what's on the shopping list?".
+ * ids: the shopping list items, one each, so each bullet ticks it off in the shop.
+ */
+export interface AnswerList { items: string[]; title?: string; note?: string; ids?: number[] }
 
 export const LIST_TOOL = 'show_list';
 
@@ -33,6 +36,7 @@ export function listOf(actions: readonly { tool: string; result?: unknown }[] | 
   const l: AnswerList = { items: r.items };
   if (typeof r.title === 'string' && r.title) l.title = r.title;
   if (typeof r.note === 'string' && r.note) l.note = r.note;
+  if (Array.isArray(r.ids) && r.ids.length === r.items.length && r.ids.every((n) => Number.isInteger(n))) l.ids = r.ids;
   return l;
 }
 

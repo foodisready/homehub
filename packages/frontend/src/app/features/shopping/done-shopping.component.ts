@@ -10,6 +10,9 @@ export interface ShoppingItem {
   id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null;
   /** Why HomeHub put it there, in words: "for Beef pho", "running low"; null when someone typed or said it. */
   reason?: string | null;
+  /** For Shop mode: the part of the store (backend family/aisles.ts) and what it last cost. */
+  aisle?: Category | null;
+  lastCents?: number | null;
 }
 
 /** What the receipt said a line is (the backend's family/products.ts): kept while its name is as read. */

@@ -11,6 +11,7 @@ import { FreezerComponent } from './freezer.component';
 import { RecipeBookComponent } from './recipe-book.component';
 import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
+import { ShopModeComponent } from './shop-mode.component';
 import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedItems, type Category, type SpendingPace } from './shopping-logic';
 
 interface View {
@@ -55,7 +56,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent],
+  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, ShopModeComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -194,6 +195,14 @@ const TAB_KEY = 'homehub.shopping.tab';
 
         @if (view(); as v) {
           <h2 class="list-h" id="list-title">Shopping list{{ v.items.length ? ' · ' + v.items.length : '' }}</h2>
+          @if (open().length) {
+            <button type="button" class="btn-primary" (click)="shopping.set(true)"
+                    style="width: 100%; min-height: 3.6rem; margin: 0 0 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0 1rem; text-align: left">
+              <span style="display: flex; flex-direction: column; gap: 0.1rem"><span style="font-size: 1rem; font-weight: 700">Start shopping</span>
+                <span style="font-size: 0.75rem; font-weight: 500; opacity: 0.85">By aisle, tap a row as it goes in the cart</span></span>
+              <span aria-hidden="true" style="font-weight: 700">{{ open().length }} ›</span>
+            </button>
+          }
           @if (v.items.length) {
             <ul class="list" aria-labelledby="list-title">
               @for (i of open(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
@@ -368,6 +377,9 @@ const TAB_KEY = 'homehub.shopping.tab';
       </li>
     </ng-template>
 
+    @if (shopping() && view(); as v) {
+      <app-shop-mode [items]="v.items" (tick)="tick($any($event))" (closed)="shopping.set(false)" (done)="shopping.set(false); openDone('choose')" />
+    }
     @if (done(); as start) {
       <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead"
         [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null)" (saved)="saved($event)" />
@@ -519,6 +531,9 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     if (i.ticked) return `In the cart${i.tickedBy ? ` · ${i.tickedBy}` : ''}`;
     return [by, ago(i.addedAt), i.reason].filter(Boolean).join(' · ');
   }
+
+  /** Shop mode: the list by aisle over the whole screen, while shopping. */
+  readonly shopping = signal(false);
 
   openDone(start: 'choose' | 'photos' | 'typed'): void { this.error.set(null); this.done.set(start); }
 

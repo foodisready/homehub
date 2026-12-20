@@ -143,9 +143,10 @@ describe('shopping list', () => {
       const a = s.runShoppingCommand('show me what’s on my shopping list', 'user:1')!.actions;
       assert.equal(a.length, 1);
       assert.equal(a[0].tool, 'show_list');
-      const r = a[0].result as { title: string; items: string[] };
+      const r = a[0].result as { title: string; items: string[]; ids: number[] };
       assert.equal(r.title, 'On the shopping list (16):');
       assert.equal(r.items.length, 16);
+      assert.deepEqual(r.ids, s.listItems().map((i) => i.id), 'each to tick by its id');
       db.exec('DELETE FROM shopping_items');
       s.addItems(['milk'], 'user:1');
       assert.deepEqual(s.runShoppingCommand('what’s on the shopping list', 'user:1')!.actions, [], 'one is said, not listed');

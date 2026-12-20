@@ -31,6 +31,8 @@ describe('a list in an answer', () => {
     assert.equal(listOf([{ tool: 'show_list', result: { items: [] } }]), null);
     assert.equal(listOf([{ tool: 'show_list', result: { items: [3] } }]), null);
     assert.equal(listOf(undefined), null);
+    assert.deepEqual(listOf([{ tool: 'show_list', result: { ...list, ids: [4, 9] } }])?.ids, [4, 9], 'each one to tick');
+    assert.equal(listOf([{ tool: 'show_list', result: { ...list, ids: [4] } }])?.ids, undefined, 'one id short: not tickable');
     assert.deepEqual(taggedActions([{ tool: 'show_list' }, { tool: 'set_power_state' }]), [{ tool: 'set_power_state' }]);
   });
 });

@@ -522,7 +522,8 @@ export function runShoppingAsk(ask: ShoppingAsk, who: string): ShoppingAnswer {
   const { lang } = ask;
   const action = (args: Record<string, unknown>, result: Record<string, unknown>): ActionTaken => ({ tool: 'shopping_list', args, result });
   if (ask.op === 'read') {
-    const open = listItems().filter((i) => !i.ticked).map((i) => i.name);
+    const openItems = listItems().filter((i) => !i.ticked);
+    const open = openItems.map((i) => i.name);
     // What's running low, after the list: "Running low, maybe: rice and eggs." Only when asked, never said by itself.
     const low = dueProducts().map((d) => nameIn(d.product, lang));
     const also = low.length ? say('shopping.running_low', lang, { items: low }) : '';
@@ -531,9 +532,9 @@ export function runShoppingAsk(ask: ShoppingAsk, who: string): ShoppingAnswer {
     const response = open.length > READ_AT_MOST + 1
       ? say('shopping.list_more', lang, { items: open.slice(0, READ_AT_MOST), more: open.length - READ_AT_MOST })
       : say('shopping.list', lang, { items: open });
-    // In Chat, two or more show as bullets, every one (the sentence stays for reading aloud).
+    // In Chat, two or more show as bullets, every one, each to tick off in the shop by its id (the sentence stays for reading aloud).
     const shown: ActionTaken[] = open.length > 1
-      ? [{ tool: 'show_list', args: {}, result: { title: say('shopping.list_title', lang, { n: open.length }), items: open, ...(also ? { note: also } : {}) } }]
+      ? [{ tool: 'show_list', args: {}, result: { title: say('shopping.list_title', lang, { n: open.length }), items: open, ids: openItems.map((i) => i.id), ...(also ? { note: also } : {}) } }]
       : [];
     return { response: join(response), actions: shown, lang };
   }

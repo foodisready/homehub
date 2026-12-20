@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText } from './shopping-logic.ts';
 
 describe('spending pace', () => {
   it('rounds to $10 from $100, and says how the month compares', () => {
@@ -117,5 +117,28 @@ describe('the freezer', () => {
     assert.equal(freezerAgeText(21), 'frozen 3 weeks ago');
     assert.equal(freezerAgeText(95), 'frozen 3 months ago');
     assert.equal(freezerText([{ name: 'Pork belly', count: 2 }, { name: 'Beef shank', count: 1 }]), 'Pork belly ×2 and beef shank');
+  });
+});
+
+describe('Shop mode', () => {
+  const it_ = (id: number, name: string, aisle: string | null, ticked = false, lastCents: number | null = null) => ({ id, name, aisle: aisle as never, ticked, lastCents });
+  const list = [
+    it_(1, 'Coffee', 'pantry', false, 999), it_(2, 'Paper plates', 'household'), it_(3, 'Beef bone', 'meat', false, 849),
+    it_(4, 'Cilantro', 'produce', false, 99), it_(5, 'Scallion', 'produce', true, 129), it_(6, 'Gift', null),
+  ];
+
+  it('groups what is left by aisle, in walking order, unknown last', () => {
+    const g = aisleGroups(list);
+    assert.deepEqual(g.map((x) => [x.name, x.left.map((i) => i.name), x.all]), [
+      ['Fruit & vegetables', ['Cilantro'], 2], ['Meat & fish', ['Beef bone'], 1], ['Pantry', ['Coffee'], 1], ['Household', ['Paper plates'], 1], ['Anything else', ['Gift'], 1],
+    ]);
+    assert.equal(aisleGroups(list.map((i) => ({ ...i, ticked: true }))).length, 0);
+  });
+
+  it('says when a tick finishes an aisle of two or more, and what is left to spend', () => {
+    assert.equal(aisleDone(list, list[3]), 'Fruit & vegetables done ✓');
+    assert.equal(aisleDone(list, list[2]), null, 'an aisle of one says nothing');
+    assert.equal(toGoText(list), 'about $19.47 to go');
+    assert.equal(toGoText([it_(1, 'Gift', null)]), '');
   });
 });

@@ -199,3 +199,35 @@ export function roughMoney(cents: number): string {
 export function paceText(p: SpendingPace): string {
   return `On pace for about ${roughMoney(p.paceCents)} this month, ${PACE_WORDS[p.compared]} (${roughMoney(p.usualCents)}).`;
 }
+
+// ── Shop mode: the list by part of the store (2026-12-19) ──────────────────────────
+
+/** The order a store is usually walked: fresh food first, the middle aisles, then the rest (backend family/aisles.ts). */
+export const AISLE_ORDER: readonly Category[] = ['produce', 'bakery', 'meat', 'dairy', 'frozen', 'pantry', 'snacks', 'household', 'personal', 'other'];
+export const AISLE_ICON: Record<Category, string> = {
+  produce: '🥬', bakery: '🥖', meat: '🥩', dairy: '🥚', frozen: '🧊', pantry: '🫙', snacks: '🥤', household: '🧽', personal: '🧴', other: '🛍️',
+};
+
+export interface ShopItem { id: number; name: string; ticked: boolean; aisle?: Category | null; lastCents?: number | null; reason?: string | null }
+export interface Aisle<T extends ShopItem> { aisle: Category; name: string; icon: string; left: T[]; all: number }
+
+/** What's still to get, by aisle in walking order, each in the list's order; aisles with nothing left are dropped. */
+export function aisleGroups<T extends ShopItem>(items: readonly T[]): Aisle<T>[] {
+  return AISLE_ORDER.map((a) => {
+    const here = items.filter((i) => (i.aisle ?? 'other') === a);
+    return { aisle: a, name: a === 'other' ? 'Anything else' : CATEGORY_NAME[a], icon: AISLE_ICON[a], left: here.filter((i) => !i.ticked), all: here.length };
+  }).filter((g) => g.left.length);
+}
+
+/** "Fruit & vegetables done ✓" when ticking this one finished its aisle; null otherwise. */
+export function aisleDone(items: readonly ShopItem[], ticked: ShopItem): string | null {
+  const a = ticked.aisle ?? 'other';
+  const here = items.filter((i) => (i.aisle ?? 'other') === a);
+  return here.length > 1 && here.every((i) => i.ticked || i.id === ticked.id) ? `${a === 'other' ? 'Anything else' : CATEGORY_NAME[a]} done ✓` : null;
+}
+
+/** "about $28.74 to go" from the last prices of what's left; '' when none has a price. */
+export function toGoText(items: readonly ShopItem[]): string {
+  const priced = items.filter((i) => !i.ticked && i.lastCents != null);
+  return priced.length ? `about ${money(priced.reduce((s, i) => s + i.lastCents!, 0))} to go` : '';
+}

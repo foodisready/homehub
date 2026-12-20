@@ -126,6 +126,11 @@ const PANEL_IDLE_MS = 2 * 60_000;
     .table-note { margin: 0.5rem 0 0; }
     .answer-list { margin: 0; padding-left: 1.2rem; white-space: normal; }
     .answer-list li + li { margin-top: 0.2rem; }
+    .ticks { list-style: none; padding: 0; }
+    .tick-row { display: flex; align-items: center; gap: 0.7rem; width: 100%; min-height: 2.5rem; padding: 0; background: none; color: inherit; text-align: left; font: inherit; }
+    .tick-row .ring { width: 1.3rem; height: 1.3rem; flex: none; border-radius: 50%; border: 2px solid var(--text-muted); display: grid; place-items: center; font-size: 0.75rem; font-weight: 800; color: #fff; }
+    .tick-row.got { color: var(--text-muted); text-decoration: line-through; }
+    .tick-row.got .ring { background: var(--green); border-color: var(--green); }
     .table-title { margin: 0 0 0.45rem; }
     .bubble:has(.answer-table) { overflow-x: auto; }
 
@@ -290,7 +295,7 @@ const PANEL_IDLE_MS = 2 * 60_000;
                 {{ entry.role === 'user' ? (userInitial()) : 'AI' }}
               </div>
               <div class="bubble-col">
-                <div class="bubble" [class.bubble-user]="entry.role === 'user'" [class.bubble-assistant]="entry.role === 'assistant'" [class.bubble-error]="entry.error">@if (tableOf(entry.actions); as t) {@if (t.title) {<p class="table-title">{{ t.title }}</p>}<table class="answer-table"><thead><tr>@for (c of t.columns; track $index) {<th scope="col">{{ c }}</th>}</tr></thead><tbody>@for (row of t.rows; track $index) {<tr>@for (cell of row; track $index) {<td>{{ cell }}</td>}</tr>}</tbody></table>@if (t.note) {<p class="table-note">{{ t.note }}</p>}} @else if (listOf(entry.actions); as l) {@if (l.title) {<p class="table-title">{{ l.title }}</p>}<ul class="answer-list">@for (i of l.items; track $index) {<li>{{ i }}</li>}</ul>@if (l.note) {<p class="table-note">{{ l.note }}</p>}} @else {{{ entry.content }}}</div>
+                <div class="bubble" [class.bubble-user]="entry.role === 'user'" [class.bubble-assistant]="entry.role === 'assistant'" [class.bubble-error]="entry.error">@if (tableOf(entry.actions); as t) {@if (t.title) {<p class="table-title">{{ t.title }}</p>}<table class="answer-table"><thead><tr>@for (c of t.columns; track $index) {<th scope="col">{{ c }}</th>}</tr></thead><tbody>@for (row of t.rows; track $index) {<tr>@for (cell of row; track $index) {<td>{{ cell }}</td>}</tr>}</tbody></table>@if (t.note) {<p class="table-note">{{ t.note }}</p>}} @else if (listOf(entry.actions); as l) {@if (l.title) {<p class="table-title">{{ l.title }}</p>}@if (l.ids) {<ul class="answer-list ticks">@for (i of l.items; track $index) {<li><button type="button" class="tick-row" [class.got]="got().has(l.ids[$index])" [attr.aria-pressed]="got().has(l.ids[$index])" (click)="tickItem(l.ids[$index])"><span class="ring" aria-hidden="true">{{ got().has(l.ids[$index]) ? '✓' : '' }}</span>{{ i }}</button></li>}</ul>} @else {<ul class="answer-list">@for (i of l.items; track $index) {<li>{{ i }}</li>}</ul>}@if (l.note) {<p class="table-note">{{ l.note }}</p>}} @else {{{ entry.content }}}</div>
                 @if (taggedActions(entry.actions).length) {
                   <div class="actions-list">
                     @for (a of taggedActions(entry.actions); track $index) {
@@ -1015,6 +1020,15 @@ export class ChatComponent implements AfterViewInit, AfterViewChecked, OnDestroy
 
   readonly tableOf = tableOf;
   readonly listOf = listOf;
+
+  /** Shopping list items ticked from a list answer here: in the cart, as on the Shopping page. */
+  readonly got = signal<ReadonlySet<number>>(new Set());
+  tickItem(id: number): void {
+    const on = !this.got().has(id);
+    const set = (v: boolean) => this.got.update((g) => { const n = new Set(g); if (v) n.add(id); else n.delete(id); return n; });
+    set(on);
+    this.http.patch(`/api/shopping/items/${id}`, { ticked: on }).subscribe({ error: () => set(!on) });
+  }
   readonly taggedActions = taggedActions;
 
   /** The green tag, in the reply's language. */
