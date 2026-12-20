@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { aisleDone, aisleGroups, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type CartUnit, type ShopItem } from './shopping-logic';
+import { NgTemplateOutlet } from '@angular/common';
+import { aisleDone, aisleGroups, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type CartUnit, type ShopItem } from './shopping-logic';
 import { shrink } from './photo';
 
 /** A change to an item in the cart: how many, one's (or a pound's, ounce's or kilogram's) price, or which. */
@@ -23,6 +24,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
 @Component({
   selector: 'app-shop-mode',
   standalone: true,
+  imports: [NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
@@ -114,7 +116,9 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                 <button type="button" class="it" (click)="put(i)" [attr.aria-label]="'Put ' + i.name + ' in the cart'">
                   <span class="ring" aria-hidden="true"></span>
                   <span class="nm"><b>{{ i.name }}</b>@if (i.reason) {<small>{{ i.reason }}</small>}</span>
-                  @if (i.last; as l) { <span class="pr" (click)="putPriced(i, $event)">{{ priceText(l) }}<small>{{ priceNote(l) }}</small></span> }
+                  @if (i.cartPriceCents != null) { <span class="pr" (click)="openPrice(i, $event)">{{ unitPrice(i.cartPriceCents, unit(i)) }}<small>your price</small></span> }
+                  @else if (i.last; as l) { <span class="pr" (click)="openPrice(i, $event)">{{ priceText(l) }}<small>{{ priceNote(l) }}</small></span> }
+                  @else { <span class="pr" (click)="openPrice(i, $event)" style="padding:0.35rem 0.6rem;border:1px dashed var(--border);border-radius:8px;color:var(--text-muted)">+ price</span> }
                 </button>
               </li>
             }
@@ -156,9 +160,37 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                     <span class="nm"><b>{{ i.name }}</b></span>
                     @if (line(i); as c) { <span class="lt">{{ money(c) }}</span> } @else { <span class="lt none">no price</span> }
                   </div>
+                  <ng-container *ngTemplateOutlet="ed; context: { $implicit: i }" />
+                </li>
+              }
+            </ul>
+        </div>
+        <div class="foot">
+          <button type="button" class="carts" (click)="closeCart()">Back to the list</button>
+          <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">Done shopping</button>
+        </div>
+      </section>
+    }
+
+    @if (priceItem(); as i) {
+      <div class="scrim" (click)="closePrice()" aria-hidden="true"></div>
+      <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="price-h">
+        <div class="grab">
+          <h2 id="price-h" style="color:var(--text)"><span style="text-transform:none;font-size:1.05rem;letter-spacing:0">{{ i.name }}</span><span class="n" style="font-size:1rem">{{ line(i) !== null ? money(line(i)!) : '' }}</span></h2>
+          @if (i.last; as l) { <div class="sub">{{ priceText(l) }} {{ priceNote(l) }}</div> }
+        </div>
+        <ul style="margin:0 1rem 0.5rem"><li style="padding-top:0.6rem"><ng-container *ngTemplateOutlet="ed; context: { $implicit: i }" /></li></ul>
+        <div class="foot">
+          <button type="button" class="btn-primary" style="flex:1" (click)="putFromPrice(i)">Put in cart</button>
+          <button type="button" class="btn-ghost" (click)="closePrice()">Not now</button>
+        </div>
+      </section>
+    }
+
+    <ng-template #ed let-i>
                   <div class="ed">
                     <div class="qty" role="group" [attr.aria-label]="'How many ' + i.name">
-                      <button type="button" (click)="qty(i, -1)" [attr.aria-label]="(lastOne(i) ? 'Back on the list: ' : 'One less ') + i.name">−</button>
+                      <button type="button" (click)="qty(i, -1)" [attr.aria-label]="(lastOne(i) && i.ticked ? 'Back on the list: ' : 'One less ') + i.name">−</button>
                       <span>{{ qtyText(i) }}</span>
                       <button type="button" (click)="qty(i, 1)" [attr.aria-label]="'One more ' + i.name">+</button>
                     </div>
@@ -173,17 +205,8 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                     }
                   </div>
                   @if (tagNote()?.id === i.id) { <p class="tag-note" role="status" style="margin:0;padding:0 1rem 0.6rem;font-size:0.78rem;color:var(--text-muted)">{{ tagNote()!.text }}</p> }
-                </li>
-              }
-            </ul>
-        </div>
-        <input #tagFile type="file" accept="image/*" capture="environment" hidden (change)="readTag($event)" />
-        <div class="foot">
-          <button type="button" class="carts" (click)="closeCart()">Back to the list</button>
-          <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">Done shopping</button>
-        </div>
-      </section>
-    }
+    </ng-template>
+    <input #tagFile type="file" accept="image/*" capture="environment" hidden (change)="readTag($event)" />
   `,
 })
 export class ShopModeComponent implements OnInit, OnDestroy {
@@ -222,6 +245,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   /** The phone's back button closes the cart first, then Shop mode. */
   private readonly onBack = () => {
     if (this.skipPop) { this.skipPop = false; return; }
+    if (this.priceFor() !== null) { this.priceFor.set(null); return; }
     if (this.cartOpen()) { this.cartOpen.set(false); return; }
     this.leaving = true; this.closed.emit();
   };
@@ -230,6 +254,10 @@ export class ShopModeComponent implements OnInit, OnDestroy {
 
   /** The cart, as a sheet over the list: the list stays where it was. */
   readonly cartOpen = signal(false);
+  /** The item whose price panel is open (price first, before it goes in the cart). */
+  readonly priceFor = signal<number | null>(null);
+  readonly priceItem = computed(() => this.items().find((x) => x.id === this.priceFor() && !x.ticked) ?? null);
+  readonly unitPrice = unitPriceText;
   /** How far the sheet is pulled down, in px, while being swiped. */
   readonly drag = signal(0);
 
@@ -267,10 +295,23 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   }
 
   /** A tap on last time's price: in the cart, and straight to its price box. */
-  putPriced(i: ShopItem, e: Event): void {
+  /** Price first: the price panel for one still on the list, to type or photograph its price, then Put in cart or Not now. */
+  openPrice(i: ShopItem, e: Event): void {
     e.stopPropagation();
-    this.tick.emit(i);
-    this.openCart(i.id);
+    this.tagNote.set(null);
+    if (this.priceFor() === null && !this.cartOpen()) history.pushState({ shopCart: true }, '');
+    this.priceFor.set(i.id);
+    setTimeout(() => (document.getElementById(`price-${i.id}`) as HTMLInputElement | null)?.focus(), 60);
+  }
+  closePrice(): void {
+    if (this.priceFor() === null) return;
+    this.priceFor.set(null);
+    if (history.state?.shopCart) { this.skipPop = true; history.back(); }
+  }
+  putFromPrice(i: ShopItem): void {
+    // A price still being typed is kept first (its box's change), then it goes in.
+    (document.activeElement as HTMLElement | null)?.blur();
+    setTimeout(() => { this.closePrice(); this.put(i); }, 0);
   }
 
   undo(): void {
@@ -324,7 +365,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   qty(i: ShopItem, dir: 1 | -1): void {
     const quantity = stepQuantity(i, dir);
     // Down to none: back on the list, keeping what it was (one, and its price) for when it goes in again.
-    if (quantity === 0) { this.takeOut(i); return; }
+    if (quantity === 0) { if (i.ticked) this.takeOut(i); return; }
     this.cart.emit({ id: i.id, quantity, unit: cartUnit(i) });
   }
   setUnit(i: ShopItem, unit: CartUnit): void {

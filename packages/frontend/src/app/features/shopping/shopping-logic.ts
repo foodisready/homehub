@@ -246,8 +246,10 @@ export function aisleDone(items: readonly ShopItem[], ticked: ShopItem): string 
 
 /** "about $28.74 left" from the last prices of what's left; '' when none has a price. */
 export function toGoText(items: readonly ShopItem[]): string {
-  const priced = items.filter((i) => !i.ticked && (i.last?.lineCents ?? i.lastCents) != null);
-  return priced.length ? `about ${money(priced.reduce((s, i) => s + (i.last?.lineCents ?? i.lastCents)!, 0))} left` : '';
+  // A price typed ahead (the price panel) counts over last time's.
+  const cost = (i: ShopItem) => (i.cartPriceCents != null ? cartLine(i) : i.last?.lineCents ?? i.lastCents ?? null);
+  const priced = items.filter((i) => !i.ticked && cost(i) !== null);
+  return priced.length ? `about ${money(priced.reduce((s, i) => s + cost(i)!, 0))} left` : '';
 }
 
 /** "$3.49/lb", "$0.99 each", "$1.99": a last price as Shop mode shows it. */

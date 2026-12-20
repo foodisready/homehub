@@ -180,6 +180,12 @@ describe('Shop mode: the cart sheet', () => {
   });
 });
 
+describe('Shop mode: priced ahead', () => {
+  it('counts a price typed before it goes in the cart', () => {
+    assert.equal(toGoText([{ id: 1, name: 'a', ticked: false, lastCents: 500 }, { id: 2, name: 'b', ticked: false, lastCents: 500, cartPriceCents: 249, cartQuantity: 2 }]), 'about $9.98 left');
+  });
+});
+
 describe('Shop mode: units', () => {
   const lb = { cents: 400, per: 'lb' as const, lineCents: 800, store: 'H Mart', day: '2026-12-10' };
   it('starts in the unit last time was weighed in, and says last time in any unit', () => {
