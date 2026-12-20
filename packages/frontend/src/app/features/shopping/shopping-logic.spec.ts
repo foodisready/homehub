@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText } from './shopping-logic.ts';
 
 describe('spending pace', () => {
   it('rounds to $10 from $100, and says how the month compares', () => {
@@ -177,5 +177,53 @@ describe('Shop mode: the cart sheet', () => {
       { id: 3, name: 'C', ticked: true, tickedAt: '2026-12-20T10:05:00Z' }, { id: 4, name: 'D', ticked: true, tickedAt: null },
     ];
     assert.deepEqual(cartItems(items).map((i) => i.name), ['C', 'A', 'D']);
+  });
+});
+
+describe('Shop mode: units', () => {
+  const lb = { cents: 400, per: 'lb' as const, lineCents: 800, store: 'H Mart', day: '2026-12-10' };
+  it('starts in the unit last time was weighed in, and says last time in any unit', () => {
+    assert.equal(cartUnit({ id: 1, name: 'Shrimp', ticked: true, last: { ...lb, unit: 'kg' } }), 'kg');
+    assert.equal(cartUnit({ id: 1, name: 'Shrimp', ticked: true, last: { ...lb, unit: 'kg' }, cartUnit: 'each' }), 'each', 'as chosen');
+    assert.deepEqual([lastIn(lb, 'lb'), lastIn(lb, 'oz'), lastIn(lb, 'kg'), lastIn(lb, 'each')], [400, 25, 882, null]);
+    assert.equal(lastIn({ ...lb, per: 'line' }, 'each'), 400);
+    assert.deepEqual([unitPriceText(399, 'lb'), unitPriceText(129, 'each')], ['$3.99/lb', '$1.29']);
+    assert.equal(stepQuantity({ id: 2, name: 'x', ticked: true, cartUnit: 'kg', cartQuantity: 1 }, 1), 1.25);
+  });
+});
+
+describe('Shop mode: the receipt against the cart', () => {
+  const cart = [
+    { id: 1, name: 'Bok choy', ticked: true, cartPriceCents: 129, cartQuantity: 2 },
+    { id: 2, name: 'Beef shank', ticked: true, cartPriceCents: 399, cartUnit: 'lb' as const, cartQuantity: 2 },
+    { id: 3, name: 'Tofu', ticked: true, cartPriceCents: 199 },
+    { id: 4, name: 'Milk', ticked: true, cartPriceCents: 449 },
+    { id: 5, name: 'Eggs', ticked: true, cartPriceCents: 399 },
+    { id: 6, name: 'Coffee', ticked: true },
+    { id: 7, name: 'Rice', ticked: false, cartPriceCents: 999 },
+    { id: 8, name: 'Lemons', ticked: true, cartPriceCents: 79 },
+  ];
+  const line = (name: string, priceCents: number, listItemId: number | null, quantity: number | null = null, unit: string | null = null) => ({ name, priceCents, listItemId, quantity, unit });
+  it('says only what differs', () => {
+    const r = cartCheck(cart, [
+      line('Bok choy', 260, 1, 2, 'each'),            // 2 × 1.29 = 2.58: the same, give or take
+      line('Beef shank', 1078, 2, 2.4, 'lb'),         // 4.49/lb, not 3.99
+      line('Milk', 449, 4), line('Milk', 449, null),  // twice
+      line('Eggs', 349, 5),                           // less
+      line('Lemons', 237, 8, 3, 'each'),              // 3, not 1
+    ]);
+    assert.deepEqual(r.issues.map((i) => [i.name, i.kind, i.text]), [
+      ['Beef shank', 'more', 'Charged $4.49/lb, you saw $3.99/lb'],
+      ['Tofu', 'missing', 'Not found on the receipt'],
+      ['Milk', 'twice', 'Rang up twice ($4.49 each time)'],
+      ['Eggs', 'less', 'Charged $3.49, you saw $3.99'],
+      ['Lemons', 'count', 'Charged for 3, you have 1'],
+    ]);
+    assert.equal(r.checked, 4, 'bok choy, beef, eggs and lemons');
+  });
+  it('compares a weight in another unit, and leaves a weighed one without a weight alone', () => {
+    const kg = [{ id: 1, name: 'Shrimp', ticked: true, cartPriceCents: 1500, cartUnit: 'kg' as const }];
+    assert.deepEqual(cartCheck(kg, [line('Shrimp', 1361, 1, 2, 'lb')]).issues, [], '$6.80/lb is $15/kg');
+    assert.deepEqual(cartCheck(kg, [line('Shrimp', 1361, 1)]), { issues: [], checked: 0 });
   });
 });

@@ -5,6 +5,7 @@ import {
   tickItem, usualItems,
 } from '../family/shopping';
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
+import { readPriceTag } from '../family/price-tag';
 import { getProduct, listProducts, mergeProducts, productHistory, updateProduct, type ProductChange } from '../family/products';
 import { flagLines, listEstimate, priceSummary } from '../family/prices';
 import { boughtRecently, dueProducts, productRhythm, runningOut, setRemind, snooze } from '../family/restock';
@@ -114,6 +115,27 @@ shoppingRouter.post('/receipt', async (req: Request, res: Response) => {
       not_receipt: 'That doesn’t look like a receipt that can be read. Take the photo again, flat and in good light, or type the total.',
       bad_photo: err.message,
       failed: `The receipt couldn’t be read: ${err.message} Type the total instead, or try again.`,
+    }[err.reason];
+    res.status(status).json({ error: message, code: err.reason.toUpperCase() });
+  }
+});
+
+// POST /api/shopping/price-tag { photo: { data: base64, type: 'image/jpeg' } }: the price on a shelf tag or scale
+// sticker, read by Claude for Shop mode's cart → { priceCents, unit, quantity }. The photo isn't kept.
+shoppingRouter.post('/price-tag', async (req: Request, res: Response) => {
+  try {
+    const [photo] = checkPhotos([(req.body as { photo?: unknown }).photo]);
+    res.json(await readPriceTag(photo, who(req)));
+  } catch (err) {
+    if (!(err instanceof ReceiptError)) throw err;
+    const status = err.reason === 'no_claude' ? 409 : err.reason === 'too_many' || err.reason === 'over_limit' ? 429 : err.reason === 'failed' ? 502 : 400;
+    const message = {
+      no_claude: 'Reading a price needs the HomeHub plan or your own Claude key: Settings → AI for Chat and voice.',
+      over_limit: 'This month’s Claude limit is reached. Type the price instead.',
+      too_many: 'That’s a lot of price photos this hour. Type the price instead.',
+      not_receipt: 'No price could be read. Take it again, closer, or type it.',
+      bad_photo: err.message,
+      failed: `The price couldn’t be read: ${err.message} Type it instead.`,
     }[err.reason];
     res.status(status).json({ error: message, code: err.reason.toUpperCase() });
   }

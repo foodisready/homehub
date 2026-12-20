@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNext
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { CATEGORY_NAME, cartSubtotal, money, moneyInput, parseMoney, receiptCheck, today, type Category } from './shopping-logic';
+import { CATEGORY_NAME, cartCheck, cartSubtotal, money, moneyInput, parseMoney, receiptCheck, today, type CartUnit, type Category, type LastPrice } from './shopping-logic';
 import { shrink, type Photo } from './photo';
 import { CloseXComponent } from '../../shared/close-x.component';
 
@@ -13,8 +13,9 @@ export interface ShoppingItem {
   /** For Shop mode: the part of the store (backend family/aisles.ts) and what it last cost. */
   aisle?: Category | null;
   lastCents?: number | null;
+  last?: LastPrice | null;
   /** In the cart, typed in the shop: how many, one's (or a pound's) price, and which. */
-  cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: 'lb' | 'each' | null;
+  cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: CartUnit | null;
   tickedAt?: string | null;
 }
 
@@ -246,6 +247,15 @@ const MAX_PHOTOS = 4;
               @if (kind() === 'dining') {
                 <p class="sub">A meal out: kept for spending, apart from groceries. The dishes aren’t added to prices, the kitchen or the list.</p>
               } @else {
+              @if (kind() === 'groceries' && (cart().checked || cart().issues.length)) {
+                @if (cart().issues.length) {
+                  <div class="sum warn" role="status"><b>Check with the cashier:</b>
+                    @for (c of cart().issues; track c.id) { <br /><span class="cap">{{ c.name }}</span>: {{ c.text }} }
+                  </div>
+                } @else {
+                  <div class="sum ok">✓ Matches your cart: {{ cart().checked }} price{{ cart().checked === 1 ? '' : 's' }} checked.</div>
+                }
+              }
               <h3>{{ lines().length }} item{{ lines().length === 1 ? '' : 's' }}</h3>
               <div class="lines">
                 @for (l of lines(); track $index; let i = $index) {
@@ -346,6 +356,11 @@ export class DoneShoppingComponent {
 
   readonly tickedIds = computed(() => this.listItems().filter((i) => i.ticked).map((i) => i.id));
   readonly title = computed(() => ({ choose: 'Done shopping', typed: 'What did it cost?', photos: 'Photos of the receipt', reading: 'Reading the receipt', review: 'Check the receipt' })[this.step()]);
+  /** The receipt against the prices typed in the shop (Shop mode's cart): only what differs. */
+  readonly cart = computed(() => {
+    this.edits();
+    return cartCheck(this.listItems(), this.lines().map((l) => ({ name: l.name, priceCents: parseMoney(l.price, true), quantity: l.quantity, unit: l.unit ?? null, listItemId: l.listItemId ?? null })));
+  });
   readonly sumCheck = computed(() => {
     this.edits();
     this.lines();

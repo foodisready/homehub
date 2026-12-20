@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, input, output, signal } from '@angular/core';
-import { aisleDone, aisleGroups, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type ShopItem } from './shopping-logic';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { aisleDone, aisleGroups, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type CartUnit, type ShopItem } from './shopping-logic';
+import { shrink } from './photo';
 
-/** A change to an item in the cart: how many, one's (or a pound's) price, or which. */
-export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: 'lb' | 'each' }
+/** A change to an item in the cart: how many, one's (or a pound's, ounce's or kilogram's) price, or which. */
+export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: CartUnit }
 
 /** Long enough to notice a mis-tap while walking: 10 seconds, or until the next tap. */
 const UNDO_MS = 10_000;
@@ -62,11 +64,12 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     .cl .nm b { font-size: 1rem; }
     .lt { font-weight: 700; font-variant-numeric: tabular-nums; }
     .lt.none { font-weight: 500; color: var(--text-muted); font-size: 0.8rem; }
-    .ed { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 1rem 0.7rem 3.95rem; }
+    .ed { display: flex; align-items: center; gap: 0.4rem; padding: 0.15rem 1rem 0.7rem; }
     .qty { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
     .qty button { width: 2.4rem; height: 2.4rem; padding: 0; background: var(--bg); color: var(--text); font-size: 1.1rem; border-radius: 0; }
     .qty span { min-width: 2.2rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .unit { min-height: 2.4rem; padding: 0 0.6rem; border-radius: 10px; background: var(--bg); color: var(--text-muted); font-size: 0.8rem; font-weight: 600; }
+    .unit { position: relative; display: grid; place-items: center; min-width: 2.4rem; height: 2.4rem; padding: 0 0.5rem; border-radius: 10px; background: var(--bg); color: var(--text-muted); font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+    .unit select { position: absolute; inset: 0; opacity: 0; width: 100%; }
     .price { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.2rem; border: 1px solid var(--border); border-radius: 10px; padding: 0 0.6rem; background: var(--bg); }
     .price input { width: 100%; min-width: 0; height: 2.3rem; border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
     .check { width: 1.6rem; height: 1.6rem; flex: none; border-radius: 50%; background: var(--green); display: grid; place-items: center; }
@@ -159,15 +162,22 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                       <span>{{ qtyText(i) }}</span>
                       <button type="button" (click)="qty(i, 1)" [attr.aria-label]="'One more ' + i.name">+</button>
                     </div>
-                    <button type="button" class="unit" (click)="flipUnit(i)" [attr.aria-label]="unit(i) === 'lb' ? 'Pounds: tap for a count' : 'A count: tap for pounds'">{{ unit(i) === 'lb' ? 'lb' : 'each' }}</button>
+                    <label class="unit">{{ unit(i) }} ▾<select [attr.aria-label]="'Price of ' + i.name + ' is for'" (change)="setUnit(i, $any($event.target).value)">
+                      @for (u of units; track u) { <option [value]="u" [selected]="u === unit(i)">{{ u === 'each' ? 'each' : 'per ' + u }}</option> }
+                    </select></label>
                     <label class="price">$<input [id]="'price-' + i.id" inputmode="decimal" autocomplete="off" [value]="priceIn(i)" [placeholder]="pricePlaceholder(i)"
                       (change)="setPrice(i, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()"
-                      [attr.aria-label]="(unit(i) === 'lb' ? 'Price a pound of ' : 'Price of one ') + i.name" /></label>
+                      [attr.aria-label]="(unit(i) === 'each' ? 'Price of one ' : 'Price per ' + unit(i) + ' of ') + i.name" /></label>
+                    @if (canRead()) {
+                      <button type="button" class="unit" (click)="snap(i)" [disabled]="reading() === i.id" [attr.aria-label]="'Take a photo of the price of ' + i.name">{{ reading() === i.id ? '…' : '📷' }}</button>
+                    }
                   </div>
+                  @if (tagNote()?.id === i.id) { <p class="tag-note" role="status" style="margin:0;padding:0 1rem 0.6rem;font-size:0.78rem;color:var(--text-muted)">{{ tagNote()!.text }}</p> }
                 </li>
               }
             </ul>
         </div>
+        <input #tagFile type="file" accept="image/*" capture="environment" hidden (change)="readTag($event)" />
         <div class="foot">
           <button type="button" class="carts" (click)="closeCart()">Back to the list</button>
           <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">Done shopping</button>
@@ -178,6 +188,8 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
 })
 export class ShopModeComponent implements OnInit, OnDestroy {
   readonly items = input.required<readonly ShopItem[]>();
+  /** Whether Claude can read a price from a photo (the HomeHub plan or the household's own key). */
+  readonly canRead = input(false);
   readonly tick = output<ShopItem>();
   readonly cart = output<CartChange>();
   readonly closed = output<void>();
@@ -195,6 +207,13 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly undoFor = signal<{ item: ShopItem; text: string } | null>(null);
   readonly awake = signal(false);
   readonly money = money;
+  readonly units = CART_UNITS;
+  /** The item whose price photo is being read, and what came of it. */
+  readonly reading = signal<number | null>(null);
+  readonly tagNote = signal<{ id: number; text: string } | null>(null);
+  readonly tagFile = viewChild<ElementRef<HTMLInputElement>>('tagFile');
+  private http = inject(HttpClient);
+  private snapFor: ShopItem | null = null;
 
   private lock: WakeLockSentinel | null = null;
   private undoTimer: ReturnType<typeof setTimeout> | undefined;
@@ -308,16 +327,43 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     if (quantity === 0) { this.takeOut(i); return; }
     this.cart.emit({ id: i.id, quantity, unit: cartUnit(i) });
   }
-  flipUnit(i: ShopItem): void {
-    const unit = cartUnit(i) === 'lb' ? 'each' : 'lb';
+  setUnit(i: ShopItem, unit: CartUnit): void {
+    if (!CART_UNITS.includes(unit) || unit === cartUnit(i)) return;
     const q = cartQuantity(i);
     this.cart.emit({ id: i.id, unit, quantity: unit === 'each' ? Math.max(1, Math.round(q)) : q });
   }
+
+  /** A photo of the shelf tag or the scale's sticker: Claude reads the price, and its unit, into the cart. */
+  snap(i: ShopItem): void {
+    this.snapFor = i;
+    this.tagNote.set(null);
+    this.tagFile()?.nativeElement.click();
+  }
+  async readTag(e: Event): Promise<void> {
+    const input = e.target as HTMLInputElement, file = input.files?.[0], i = this.snapFor;
+    input.value = '';
+    if (!file || !i) return;
+    this.reading.set(i.id);
+    try {
+      const p = await shrink(file);
+      this.http.post<{ priceCents: number; unit: CartUnit; quantity: number | null }>('/api/shopping/price-tag', { photo: { data: p.data, type: p.type } }).subscribe({
+        next: (t) => {
+          this.reading.set(null);
+          this.cart.emit({ id: i.id, priceCents: t.priceCents, unit: t.unit, quantity: t.quantity ?? (t.unit === 'each' ? Math.max(1, Math.round(cartQuantity(i))) : cartQuantity(i)) });
+          this.tagNote.set({ id: i.id, text: `Read ${money(t.priceCents)}${t.unit === 'each' ? '' : '/' + t.unit}${t.quantity ? ' · ' + t.quantity + ' ' + t.unit : ''} from the photo. Check it.` });
+        },
+        error: (err) => { this.reading.set(null); this.tagNote.set({ id: i.id, text: err?.error?.error ?? 'The price couldn’t be read. Type it instead.' }); },
+      });
+    } catch {
+      this.reading.set(null);
+      this.tagNote.set({ id: i.id, text: 'The photo couldn’t be opened. Type the price instead.' });
+    }
+  }
   priceIn(i: ShopItem): string { return i.cartPriceCents == null ? '' : moneyInput(i.cartPriceCents); }
-  /** Last time's price for one (or a pound), as a hint to type over. */
+  /** Last time's price for one (or a pound, ounce or kilogram), as a hint to type over. */
   pricePlaceholder(i: ShopItem): string {
-    const l = i.last;
-    return l && (l.per === 'lb') === (cartUnit(i) === 'lb') ? `last ${moneyInput(l.cents)}` : '0.00';
+    const c = lastIn(i.last, cartUnit(i));
+    return c === null ? '0.00' : `last ${moneyInput(c)}`;
   }
   setPrice(i: ShopItem, typed: string): void {
     const t = typed.trim();

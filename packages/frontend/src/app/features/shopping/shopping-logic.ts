@@ -209,11 +209,21 @@ export const AISLE_ICON: Record<Category, string> = {
 };
 
 /** What it cost last time (backend family/aisles.ts LastPrice): a pound's, one's, or the receipt line's. */
-export interface LastPrice { cents: number; per: 'lb' | 'each' | 'line'; lineCents: number; store: string | null; day: string }
+export interface LastPrice {
+  cents: number; per: 'lb' | 'each' | 'line'; lineCents: number; store: string | null; day: string;
+  /** How the receipt weighed or counted it ('oz', 'kg'…); the cart starts in it. */
+  unit?: string | null;
+}
+/** What a price in the cart is for: one, or a pound, ounce or kilogram. */
+export type CartUnit = 'each' | 'lb' | 'oz' | 'kg';
+export const CART_UNITS: readonly CartUnit[] = ['each', 'lb', 'oz', 'kg'];
+/** Pounds in one of each weight. */
+const POUNDS: Record<Exclude<CartUnit, 'each'>, number> = { lb: 1, oz: 1 / 16, kg: 2.20462 };
+const weighed = (u: string | null | undefined): u is Exclude<CartUnit, 'each'> => u === 'lb' || u === 'oz' || u === 'kg';
 export interface ShopItem {
   id: number; name: string; ticked: boolean; aisle?: Category | null; lastCents?: number | null; reason?: string | null; last?: LastPrice | null;
   /** In the cart, typed in the shop. */
-  cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: 'lb' | 'each' | null;
+  cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: CartUnit | null;
   /** When it went in the cart. */
   tickedAt?: string | null;
 }
@@ -250,8 +260,19 @@ export function lastPriceNote(l: LastPrice): string {
   return `last time${l.store ? ` at ${l.store}` : ''}`;
 }
 
-/** In the cart: pounds when the item's priced by the pound (typed, or last time), else a count. */
-export const cartUnit = (i: ShopItem): 'lb' | 'each' => i.cartUnit ?? (i.last?.per === 'lb' ? 'lb' : 'each');
+/** In the cart: as typed, else as last time's receipt weighed it (pounds, or its ounces or kilograms), else a count. */
+export const cartUnit = (i: ShopItem): CartUnit =>
+  i.cartUnit ?? (i.last?.per === 'lb' ? (weighed(i.last.unit) ? i.last.unit : 'lb') : 'each');
+
+/** Last time's price in this unit, in cents: a pound's as an ounce's or kilogram's; null when it can't be. */
+export function lastIn(l: LastPrice | null | undefined, unit: CartUnit): number | null {
+  if (!l) return null;
+  if (l.per === 'lb') return weighed(unit) ? Math.round(l.cents * POUNDS[unit]) : null;
+  return unit === 'each' ? l.cents : null;
+}
+
+/** "$3.99/lb", "$1.29": a price in the cart's unit. */
+export const unitPriceText = (cents: number, unit: CartUnit): string => (unit === 'each' ? money(cents) : `${money(cents)}/${unit}`);
 
 /** How many, as typed or 1; pounds start at 1 too. */
 export const cartQuantity = (i: ShopItem): number => i.cartQuantity ?? 1;
@@ -267,9 +288,9 @@ export function cartSubtotal(items: readonly ShopItem[]): { cents: number; unpri
   return { cents: inCart.reduce((s, i) => s + (cartLine(i) ?? 0), 0), unpriced: inCart.filter((i) => cartLine(i) === null).length };
 }
 
-/** The next quantity: ± 1 for a count (1–99), ± ½ for pounds (0.5–99). */
+/** The next quantity: ± 1 for a count or ounces (1–99), ± ½ for pounds, ± ¼ for kilograms. */
 export function stepQuantity(i: ShopItem, dir: 1 | -1): number {
-  const step = cartUnit(i) === 'lb' ? 0.5 : 1, min = step, q = cartQuantity(i);
+  const u = cartUnit(i), step = u === 'lb' ? 0.5 : u === 'kg' ? 0.25 : 1, min = step, q = cartQuantity(i);
   // − at the least there is takes it out: 0, and it goes back on the list.
   if (dir < 0 && q <= min) return 0;
   return Math.min(99, Math.max(min, Math.round((q + dir * step) * 100) / 100));
@@ -286,4 +307,46 @@ export function quantityText(q: number): string {
 /** What's in the cart, the latest put in first (the one just picked up, to price, is at the top). */
 export function cartItems<T extends ShopItem>(items: readonly T[]): T[] {
   return items.filter((i) => i.ticked).sort((a, b) => (b.tickedAt ?? '').localeCompare(a.tickedAt ?? '') || b.id - a.id);
+}
+
+/** A receipt line as checked against the cart. */
+export interface CheckLine { name: string; priceCents: number | null; quantity: number | null; unit: string | null; listItemId: number | null }
+export interface CartIssue { id: number; name: string; kind: 'more' | 'less' | 'twice' | 'count' | 'missing'; text: string }
+
+/**
+ * The receipt against what was typed in the shop: only what's different, for each item in the cart with a price:
+ * charged more or less (by the pound for one weighed, when the receipt prints its weight), rung up twice, a
+ * different count, or not on the receipt. A few cents or 3% either way is taken as the same.
+ */
+export function cartCheck(items: readonly ShopItem[], lines: readonly CheckLine[]): { issues: CartIssue[]; checked: number } {
+  const issues: CartIssue[] = [];
+  let checked = 0;
+  const off = (a: number, b: number) => Math.abs(a - b) > Math.max(5, Math.round(b * 0.03));
+  const key = (n: string) => n.trim().toLowerCase();
+  for (const c of items.filter((x) => x.ticked && x.cartPriceCents != null)) {
+    const saw = c.cartPriceCents!, u = cartUnit(c), q = cartQuantity(c);
+    const issue = (kind: CartIssue['kind'], text: string) => issues.push({ id: c.id, name: c.name, kind, text });
+    const l = lines.find((x) => x.listItemId === c.id && x.priceCents !== null);
+    if (!l) { issue('missing', 'Not found on the receipt'); continue; }
+    const charged = l.priceCents!;
+    if (lines.some((x) => x !== l && x.priceCents === charged && key(x.name) === key(l.name)) && !(u === 'each' && q > 1)) {
+      issue('twice', `Rang up twice (${money(charged)} each time)`);
+      continue;
+    }
+    let mine: number | null = null, theirs: number | null = null;
+    if (weighed(u)) {
+      // By weight: compared per unit, and only when the receipt says how much it weighed.
+      if (l.quantity && weighed(l.unit)) { mine = saw; theirs = Math.round(charged / (l.quantity * POUNDS[l.unit]) * POUNDS[u]); }
+    } else if (l.quantity && l.unit !== null && !weighed(l.unit) && Math.round(l.quantity) !== q) {
+      checked++;
+      issue('count', `Charged for ${l.quantity}, you have ${q}`);
+      continue;
+    } else { mine = saw * q; theirs = charged; }
+    if (mine === null || theirs === null) continue;
+    checked++;
+    if (!off(theirs, mine)) continue;
+    const say = (c: number) => (weighed(u) ? unitPriceText(c, u) : money(c));
+    issue(theirs > mine ? 'more' : 'less', `Charged ${say(theirs)}, you saw ${say(mine)}`);
+  }
+  return { issues, checked };
 }

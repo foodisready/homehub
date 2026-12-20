@@ -45,7 +45,7 @@ export interface ShoppingItem {
   cartQuantity?: number | null;
   cartPriceCents?: number | null;
   /** 'lb': the quantity is pounds and the price a pound's; 'each' (or null): a count and one's price. */
-  cartUnit?: 'lb' | 'each' | null;
+  cartUnit?: CartUnit | null;
   /** When it went in the cart: Shop mode's cart lists the latest first. */
   tickedAt?: string | null;
 }
@@ -85,7 +85,7 @@ const MONTH = /^\d{4}-\d{2}$/;
 
 interface ItemRow { id: number; name: string; added_by: string | null; added_at: string; ticked_at: string | null; ticked_by: string | null; added_for: string | null; cart_quantity?: number | null; cart_price_cents?: number | null; cart_unit?: string | null }
 const toItem = (r: ItemRow): ShoppingItem => ({ id: r.id, name: r.name, addedBy: r.added_by, addedAt: r.added_at, ticked: !!r.ticked_at, tickedBy: r.ticked_by, addedFor: r.added_for ?? null,
-  cartQuantity: r.cart_quantity ?? null, cartPriceCents: r.cart_price_cents ?? null, cartUnit: r.cart_unit === 'lb' || r.cart_unit === 'each' ? r.cart_unit : null, tickedAt: r.ticked_at });
+  cartQuantity: r.cart_quantity ?? null, cartPriceCents: r.cart_price_cents ?? null, cartUnit: CART_UNITS.includes(r.cart_unit as CartUnit) ? r.cart_unit as CartUnit : null, tickedAt: r.ticked_at });
 
 /** Who did it, as the list shows it: a person's name; "voice" for a voice speaker. */
 export function byWho(who: string): string | null {
@@ -158,11 +158,15 @@ export function tickItem(id: number, ticked: boolean, who: string): ShoppingItem
 }
 
 /** What's typed in the shop for an item in the cart: how many (0.1–99, or pounds), a price for one (or a pound) in cents, and which; null clears it. */
+/** What a price typed in the shop is for: one, or a pound, ounce or kilogram. */
+export const CART_UNITS = ['each', 'lb', 'oz', 'kg'] as const;
+export type CartUnit = typeof CART_UNITS[number];
+
 export function setCart(id: number, change: { quantity?: unknown; priceCents?: unknown; unit?: unknown }): void {
   const sets: string[] = [], vals: (number | string | null)[] = [];
   if (change.unit !== undefined) {
-    if (change.unit !== null && change.unit !== 'lb' && change.unit !== 'each') throw new ShoppingError('The unit must be lb or each.');
-    sets.push('cart_unit = ?'); vals.push(change.unit);
+    if (change.unit !== null && !CART_UNITS.includes(change.unit as CartUnit)) throw new ShoppingError('The unit must be each, lb, oz or kg.');
+    sets.push('cart_unit = ?'); vals.push(change.unit as CartUnit | null);
   }
   if (change.quantity !== undefined) {
     const q = change.quantity === null ? null : Number(change.quantity);
@@ -288,10 +292,12 @@ export function saveTrip(trip: NewTrip, who: string): Trip {
   const onList = bought.length
     ? db.prepare(`SELECT * FROM shopping_items WHERE id IN (${bought.map(() => '?').join(',')})`).all(...bought) as ItemRow[]
     : [];
-  // Without a receipt, what was typed in the shop: one's price times how many (a pound's, for one in pounds: cartUnit).
+  // Without a receipt, what was typed in the shop: one's price times how many (a pound's, ounce's or kilogram's, for
+  // one weighed: cartUnit).
   const items: NewTripItem[] = kind === 'dining' ? [] : trip.items !== undefined ? tripItems(trip.items) : onList.map((r) => {
     const q = r.cart_quantity ?? null, c = r.cart_price_cents ?? null;
-    const unit: Unit | null = r.cart_unit === 'lb' ? 'lb' : q !== null && q > 1 ? 'each' : null;
+    const weighed = r.cart_unit === 'lb' || r.cart_unit === 'oz' || r.cart_unit === 'kg';
+    const unit: Unit | null = weighed ? r.cart_unit as Unit : q !== null && q > 1 ? 'each' : null;
     return { name: r.name, priceCents: c === null ? null : Math.round(c * (q ?? 1)), quantity: q, category: null, unit };
   });
   const by = byWho(who);

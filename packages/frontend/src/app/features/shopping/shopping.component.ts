@@ -378,7 +378,7 @@ const TAB_KEY = 'homehub.shopping.tab';
     </ng-template>
 
     @if (shopping() && view(); as v) {
-      <app-shop-mode [items]="v.items" (tick)="tick($any($event))" (cart)="setCart($event)" (closed)="shopping.set(false)" (done)="shopping.set(false); openDone('choose')" />
+      <app-shop-mode [items]="v.items" [canRead]="!!v.receipts.canRead" (tick)="tick($any($event))" (cart)="setCart($event)" (closed)="shopping.set(false)" (done)="shopping.set(false); openDone('choose')" />
     }
     @if (done(); as start) {
       <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead"

@@ -3,7 +3,7 @@
  * category when a receipt has taught it (family/products.ts), otherwise a guess from the words in its name, in any
  * of the four languages. Anything not guessed is 'other', shown last.
  */
-import { findProduct } from './products';
+import { findProduct, type Unit } from './products';
 import { priceSummary } from './prices';
 import type { Category } from './shopping';
 
@@ -35,7 +35,11 @@ export function guessAisle(name: string): Category | null {
  * or for the receipt's line ('line': one, or a pack or bunch, as it rang up); `lineCents` the whole line, for what's
  * left to spend.
  */
-export interface LastPrice { cents: number; per: 'lb' | 'each' | 'line'; lineCents: number; store: string | null; day: string }
+export interface LastPrice {
+  cents: number; per: 'lb' | 'each' | 'line'; lineCents: number; store: string | null; day: string;
+  /** How the receipt weighed or counted it ('oz', 'kg'…), so the cart starts in the same unit; null when it didn't. */
+  unit: Unit | null;
+}
 
 /** Each list item's aisle and what it last cost, for Shop mode. */
 export function shopInfo(name: string): { aisle: Category; lastCents: number | null; last: LastPrice | null } {
@@ -46,6 +50,6 @@ export function shopInfo(name: string): { aisle: Category; lastCents: number | n
   return {
     aisle: p?.category ?? guessAisle(name) ?? 'other',
     lastCents: l ? l.priceCents : null,
-    last: l && per ? { cents: l.value, per, lineCents: l.priceCents, store: l.store, day: l.day } : null,
+    last: l && per ? { cents: l.value, per, lineCents: l.priceCents, store: l.store, day: l.day, unit: l.unit } : null,
   };
 }
