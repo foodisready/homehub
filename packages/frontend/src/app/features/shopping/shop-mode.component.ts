@@ -111,7 +111,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                 <button type="button" class="it" (click)="put(i)" [attr.aria-label]="'Put ' + i.name + ' in the cart'">
                   <span class="ring" aria-hidden="true"></span>
                   <span class="nm"><b>{{ i.name }}</b>@if (i.reason) {<small>{{ i.reason }}</small>}</span>
-                  @if (i.last; as l) { <span class="pr">{{ priceText(l) }}<small>{{ priceNote(l) }}</small></span> }
+                  @if (i.last; as l) { <span class="pr" (click)="putPriced(i, $event)">{{ priceText(l) }}<small>{{ priceNote(l) }}</small></span> }
                 </button>
               </li>
             }
@@ -155,7 +155,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                   </div>
                   <div class="ed">
                     <div class="qty" role="group" [attr.aria-label]="'How many ' + i.name">
-                      <button type="button" (click)="qty(i, -1)" [attr.aria-label]="'One less ' + i.name">−</button>
+                      <button type="button" (click)="qty(i, -1)" [attr.aria-label]="(lastOne(i) ? 'Back on the list: ' : 'One less ') + i.name">−</button>
                       <span>{{ qtyText(i) }}</span>
                       <button type="button" (click)="qty(i, 1)" [attr.aria-label]="'One more ' + i.name">+</button>
                     </div>
@@ -247,6 +247,13 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     this.undoTimer = setTimeout(() => this.undoFor.set(null), UNDO_MS);
   }
 
+  /** A tap on last time's price: in the cart, and straight to its price box. */
+  putPriced(i: ShopItem, e: Event): void {
+    e.stopPropagation();
+    this.tick.emit(i);
+    this.openCart(i.id);
+  }
+
   undo(): void {
     const u = this.undoFor();
     if (!u) return;
@@ -294,7 +301,13 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   }
 
   qtyText(i: ShopItem): string { return quantityText(cartQuantity(i)); }
-  qty(i: ShopItem, dir: 1 | -1): void { this.cart.emit({ id: i.id, quantity: stepQuantity(i, dir), unit: cartUnit(i) }); }
+  lastOne(i: ShopItem): boolean { return stepQuantity(i, -1) === 0; }
+  qty(i: ShopItem, dir: 1 | -1): void {
+    const quantity = stepQuantity(i, dir);
+    // Down to none: back on the list, keeping what it was (one, and its price) for when it goes in again.
+    if (quantity === 0) { this.takeOut(i); return; }
+    this.cart.emit({ id: i.id, quantity, unit: cartUnit(i) });
+  }
   flipUnit(i: ShopItem): void {
     const unit = cartUnit(i) === 'lb' ? 'each' : 'lb';
     const q = cartQuantity(i);

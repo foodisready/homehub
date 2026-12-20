@@ -242,7 +242,7 @@ export function toGoText(items: readonly ShopItem[]): string {
 
 /** "$3.49/lb", "$0.99 each", "$1.99": a last price as Shop mode shows it. */
 export function lastPriceText(l: LastPrice): string {
-  return l.per === 'lb' ? `${money(l.cents)}/lb` : l.per === 'each' ? `${money(l.cents)} each` : money(l.cents);
+  return l.per === 'lb' ? `${money(l.cents)}/lb` : l.per === 'each' ? `${money(l.cents)} each` : `${money(l.cents)} total`;
 }
 
 /** "last time at H Mart": under a last price. */
@@ -269,8 +269,10 @@ export function cartSubtotal(items: readonly ShopItem[]): { cents: number; unpri
 
 /** The next quantity: ± 1 for a count (1–99), ± ½ for pounds (0.5–99). */
 export function stepQuantity(i: ShopItem, dir: 1 | -1): number {
-  const step = cartUnit(i) === 'lb' ? 0.5 : 1, min = step;
-  return Math.min(99, Math.max(min, Math.round((cartQuantity(i) + dir * step) * 100) / 100));
+  const step = cartUnit(i) === 'lb' ? 0.5 : 1, min = step, q = cartQuantity(i);
+  // − at the least there is takes it out: 0, and it goes back on the list.
+  if (dir < 0 && q <= min) return 0;
+  return Math.min(99, Math.max(min, Math.round((q + dir * step) * 100) / 100));
 }
 
 /** "1½", "2", "0.75": a quantity as shown. */

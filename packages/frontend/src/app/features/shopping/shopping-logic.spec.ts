@@ -148,7 +148,7 @@ describe('Shop mode: prices and the cart', () => {
   it('says what a last price is for', () => {
     assert.equal(lastPriceText(last(349, 'lb')), '$3.49/lb');
     assert.equal(lastPriceText(last(99, 'each')), '$0.99 each');
-    assert.equal(lastPriceText(last(199, 'line')), '$1.99');
+    assert.equal(lastPriceText(last(199, 'line')), '$1.99 total', 'no weight or count on the receipt');
     assert.equal(lastPriceNote(last(199, 'line')), 'last time at H Mart');
     assert.equal(lastPriceNote(last(199, 'line', null)), 'last time');
   });
@@ -163,7 +163,9 @@ describe('Shop mode: prices and the cart', () => {
     assert.deepEqual(items.map((i) => cartUnit(i)), ['each', 'lb', 'each', 'each']);
     assert.deepEqual(items.map((i) => cartLine(i)), [258, 749, null, 399]);
     assert.deepEqual(cartSubtotal(items), { cents: 1007, unpriced: 1 }, 'only what is in the cart');
-    assert.deepEqual([stepQuantity(items[0], 1), stepQuantity(items[1], -1), stepQuantity(items[2], -1), stepQuantity({ id: 5, name: 'x', ticked: true, cartQuantity: 99 }, 1)], [3, 1, 1, 99]);
+    assert.deepEqual([stepQuantity(items[0], 1), stepQuantity(items[1], -1), stepQuantity(items[2], -1), stepQuantity({ id: 5, name: 'x', ticked: true, cartQuantity: 99 }, 1)], [3, 1, 0, 99]);
+    assert.equal(stepQuantity({ id: 6, name: 'y', ticked: true, cartQuantity: 0.5, cartUnit: 'lb' }, -1), 0, 'the last half pound out');
+    assert.equal(stepQuantity({ id: 7, name: 'z', ticked: true, cartQuantity: 0.75, cartUnit: 'lb' }, -1), 0.5, 'down to half a pound first');
     assert.deepEqual([quantityText(1), quantityText(1.5), quantityText(0.5), quantityText(0.75)], ['1', '1½', '½', '0.75']);
   });
 });
