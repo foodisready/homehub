@@ -24,8 +24,19 @@ export interface LastPrice {
   unit: Unit | null;
 }
 
+/**
+ * What Shop mode says about a price typed in the shop (2026-12-21), in the same unit as `last.cents`: the lowest paid
+ * in the last year and how many times it was bought, the usual range (three prices or more), and the shop where it's
+ * cheapest, when it's been bought at two or more.
+ */
+export interface PriceBook {
+  low: number; times: number;
+  usual: { low: number; high: number } | null;
+  cheapest: { store: string; cents: number } | null;
+}
+
 /** Each list item's aisle and what it last cost, for Shop mode. */
-export function shopInfo(name: string): { aisle: Category; lastCents: number | null; last: LastPrice | null } {
+export function shopInfo(name: string): { aisle: Category; lastCents: number | null; last: LastPrice | null; book: PriceBook | null } {
   const p = findProduct(name);
   const s = p ? priceSummary(p.id) : null;
   const l = s?.last;
@@ -34,5 +45,10 @@ export function shopInfo(name: string): { aisle: Category; lastCents: number | n
     aisle: p?.category ?? guessAisle(name) ?? 'other',
     lastCents: l ? l.priceCents : null,
     last: l && per ? { cents: l.value, per, lineCents: l.priceCents, store: l.store, day: l.day, unit: l.unit } : null,
+    book: l && per ? {
+      low: Math.min(...s!.recent.map((r) => r.value)), times: s!.recent.length,
+      usual: s!.usual ? { low: s!.usual.low, high: s!.usual.high } : null,
+      cheapest: s!.stores.length >= 2 ? { store: s!.stores[0].store, cents: s!.stores[0].median } : null,
+    } : null,
   };
 }

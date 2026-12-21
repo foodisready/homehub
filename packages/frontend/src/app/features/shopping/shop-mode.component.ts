@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type CartUnit, type ShopItem } from './shopping-logic';
+import { aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, type CartUnit, type ShopItem } from './shopping-logic';
 import { shrink } from './photo';
 import { readPriceOnPhone, warmReader } from './price-reader';
 
@@ -202,7 +202,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
       <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="price-h">
         <div class="grab">
           <h2 id="price-h" style="color:var(--text)"><span style="text-transform:none;font-size:1.05rem;letter-spacing:0">{{ cap(i.name) }}</span><span class="n" style="font-size:1rem">{{ line(i) !== null ? money(line(i)!) : '' }}</span></h2>
-          @if (i.last; as l) { <div class="sub">{{ priceText(l) }} {{ priceNote(l) }}</div> }
+          @if (i.last; as l) { <div class="sub">{{ priceText(l) }} {{ priceNote(l) }}@if (bookNote(i); as b) {<br />{{ b }}}</div> }
         </div>
         <ul style="margin:0 1rem 0.5rem"><li style="padding-top:0.6rem"><ng-container *ngTemplateOutlet="ed; context: { $implicit: i }" /></li></ul>
         <div class="foot">
@@ -227,6 +227,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                       [attr.aria-label]="(unit(i) === 'each' ? 'Price of one ' : 'Price per ' + unit(i) + ' of ') + i.name" /></label>
                     <button type="button" class="unit" (click)="snap(i)" [disabled]="reading() === i.id" [attr.aria-label]="'Take a photo of the price of ' + i.name">{{ reading() === i.id ? '…' : '📷' }}</button>
                   </div>
+                  @if (verdict(i); as v) { <p role="status" [style.color]="v.good ? 'var(--green)' : '#f59e0b'" style="margin:0;padding:0 1rem 0.5rem;font-size:0.8rem">{{ v.text }}</p> }
                   @if (tagNote()?.id === i.id) { <p class="tag-note" role="status" style="margin:0;padding:0 1rem 0.6rem;font-size:0.78rem;color:var(--text-muted)">{{ tagNote()!.text }}</p> }
     </ng-template>
     <input #tagFile type="file" accept="image/*" capture="environment" hidden (change)="readTag($event)" />
@@ -263,6 +264,9 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   }
   readonly sub = computed(() => cartSubtotal(this.items()));
   readonly priceText = lastPriceText;
+  readonly bookNote = bookNote;
+  /** Is the price typed a good one? (priceVerdict) */
+  verdict(i: ShopItem) { return i.cartPriceCents == null ? null : priceVerdict(i, this.unit(i), i.cartPriceCents); }
   readonly priceNote = lastPriceNote;
   readonly line = cartLine;
   readonly unit = cartUnit;
@@ -406,13 +410,20 @@ export class ShopModeComponent implements OnInit, OnDestroy {
 
   qtyText(i: ShopItem): string { return quantityText(cartQuantity(i)); }
   lastOne(i: ShopItem): boolean { return stepQuantity(i, -1) === 0; }
+  /** − / + and the unit put the keypad away (the price typed is kept), so the panel and Put in cart can be seen. */
+  private keypadAway(): void {
+    const a = document.activeElement as HTMLElement | null;
+    if (a?.tagName === 'INPUT') a.blur();
+  }
   qty(i: ShopItem, dir: 1 | -1): void {
+    this.keypadAway();
     const quantity = stepQuantity(i, dir);
     // Down to none: back on the list, keeping what it was (one, and its price) for when it goes in again.
     if (quantity === 0) { if (i.ticked) this.takeOut(i); return; }
     this.cart.emit({ id: i.id, quantity, unit: cartUnit(i) });
   }
   setUnit(i: ShopItem, unit: CartUnit): void {
+    this.keypadAway();
     if (!CART_UNITS.includes(unit) || unit === cartUnit(i)) return;
     const q = cartQuantity(i);
     this.cart.emit({ id: i.id, unit, quantity: unit === 'each' ? Math.max(1, Math.round(q)) : q });

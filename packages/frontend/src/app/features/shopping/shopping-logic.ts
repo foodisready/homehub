@@ -235,8 +235,14 @@ export const CART_UNITS: readonly CartUnit[] = ['each', 'lb', 'oz', 'kg'];
 /** Pounds in one of each weight. */
 const POUNDS: Record<Exclude<CartUnit, 'each'>, number> = { lb: 1, oz: 1 / 16, kg: 2.20462 };
 const weighed = (u: string | null | undefined): u is Exclude<CartUnit, 'each'> => u === 'lb' || u === 'oz' || u === 'kg';
+/**
+ * The price book for one thing (backend family/aisles.ts PriceBook), in the unit of its last price: the lowest paid,
+ * how many times, the usual range, and the cheapest shop when it's been bought at two or more.
+ */
+export interface PriceBook { low: number; times: number; usual: { low: number; high: number } | null; cheapest: { store: string; cents: number } | null }
 export interface ShopItem {
   id: number; name: string; ticked: boolean; aisle?: Category | null; lastCents?: number | null; reason?: string | null; last?: LastPrice | null;
+  book?: PriceBook | null;
   /** In the cart, typed in the shop. */
   cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: CartUnit | null;
   /** When it went in the cart. */
@@ -311,6 +317,41 @@ export function lastPriceText(l: LastPrice): string {
 /** "last time at H Mart": under a last price. */
 export function lastPriceNote(l: LastPrice): string {
   return `last time${l.store ? ` at ${l.store}` : ''}`;
+}
+
+/** A price in the unit the price book keeps it in: a pound's, or one's. */
+const bookPrice = (cents: number, l: LastPrice) => (l.per === 'lb' ? `${money(cents)}/lb` : money(cents));
+
+/**
+ * Is it a good price? (2026-12-21) A price typed in the shop against what this household has paid: the lowest yet,
+ * under or over the usual range, or, with too few prices for a range, against last time; and a shop where it's been
+ * cheaper (10% or more). Null when there's nothing to say, or the price is in a unit it can't be compared in.
+ */
+export function priceVerdict(i: ShopItem, unit: CartUnit, cents: number): { text: string; good: boolean } | null {
+  const l = i.last, b = i.book;
+  if (!l || cents <= 0) return null;
+  const v = l.per === 'lb' ? (weighed(unit) ? Math.round(cents / POUNDS[unit]) : null) : unit === 'each' ? cents : null;
+  if (v === null) return null;
+  let text = '', good = false;
+  if (b && b.times >= 2 && v < b.low) { text = '👍 The lowest you’ve paid'; good = true; }
+  else if (b && b.times >= 2 && v === b.low) { text = '👍 As low as you’ve paid'; good = true; }
+  else if (b?.usual && v < b.usual.low) { text = `👍 A good price: you usually pay ${range(b.usual, l)}`; good = true; }
+  else if (b?.usual && v > Math.round(b.usual.high * 1.1)) text = `More than usual: you usually pay ${range(b.usual, l)}`;
+  else if (!b?.usual && v >= Math.round(l.cents * 1.15)) text = `${Math.round((v / l.cents - 1) * 100)}% more than last time (${bookPrice(l.cents, l)})`;
+  else if (!b?.usual && v <= Math.round(l.cents * 0.9)) { text = `👍 Less than last time (${bookPrice(l.cents, l)})`; good = true; }
+  const c = b?.cheapest;
+  if (c && c.cents <= v * 0.9) text = `${text ? `${text} · ` : ''}cheaper at ${c.store} (${bookPrice(c.cents, l)})`;
+  return text ? { text, good } : null;
+}
+const range = (u: { low: number; high: number }, l: LastPrice) => (u.low === u.high ? bookPrice(u.low, l) : `${money(u.low)}–${bookPrice(u.high, l)}`);
+
+/** "usually $3.29–$3.49 · cheapest at 99 Ranch ($3.29)": under a last price, before one's typed. '' when there's nothing. */
+export function bookNote(i: ShopItem): string {
+  const l = i.last, b = i.book;
+  if (!l || !b) return '';
+  const parts = [b.usual ? `usually ${range(b.usual, l)}` : ''];
+  if (b.cheapest && b.cheapest.cents < l.cents) parts.push(`cheaper at ${b.cheapest.store} (${bookPrice(b.cheapest.cents, l)})`);
+  return parts.filter(Boolean).join(' · ');
 }
 
 /** In the cart: as typed, else as last time's receipt weighed it (pounds, or its ounces or kilograms), else a count. */
@@ -402,4 +443,66 @@ export function cartCheck(items: readonly ShopItem[], lines: readonly CheckLine[
     issue(theirs > mine ? 'more' : 'less', `Charged ${say(theirs)}, you saw ${say(mine)}`);
   }
   return { issues, checked };
+}
+
+// ── Sending the list, and spending as a spreadsheet (2026-12-21) ──
+
+/** Where anyone can open a shared list: the shopping try-out on GitHub Pages. */
+export const TRYOUT_URL = 'https://foodisready.github.io/homehub/shopping/';
+const SHARE_MOST = 60;
+
+/** A link that opens these on the try-out's list ("#add=Milk,Eggs"), each name kept whole. */
+export function shareLink(base: string, names: readonly string[]): string {
+  return `${base}#add=${names.slice(0, SHARE_MOST).map((n) => encodeURIComponent(n.trim().slice(0, 80))).join(',')}`;
+}
+
+/** What Send list sends: the names on one line, so pasting it into HomeHub's add box adds each, and the link. */
+export function shareText(names: readonly string[], link: string): string {
+  return `Shopping list: ${names.slice(0, SHARE_MOST).join(', ')}\n\nTick it off on your phone: ${link}`;
+}
+
+/** The names in a shared link's "#add=…", or null when it isn't one. */
+export function sharedNames(hash: string): string[] | null {
+  const m = /^#add=(.+)$/.exec(hash);
+  if (!m) return null;
+  const seen = new Set<string>(), out: string[] = [];
+  for (const part of m[1].split(',')) {
+    let n: string;
+    try { n = decodeURIComponent(part).replace(/\s+/g, ' ').trim().slice(0, 80); } catch { continue; }
+    if (!n || seen.has(n.toLowerCase())) continue;
+    seen.add(n.toLowerCase());
+    out.push(n);
+    if (out.length >= SHARE_MOST) break;
+  }
+  return out.length ? out : null;
+}
+
+export interface CsvTrip {
+  day: string; store: string | null; kind?: 'groceries' | 'dining'; totalCents: number; taxCents?: number | null; tipCents?: number | null;
+  items: { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit?: string | null }[];
+}
+
+const cell = (v: string | number | null | undefined): string => {
+  const s = v === null || v === undefined ? '' : String(v);
+  // A leading =, +, - or @ would be read as a formula by a spreadsheet.
+  const safe = /^[=+\-@]/.test(s) && typeof v === 'string' ? `'${s}` : s;
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+const dollars = (c: number | null | undefined) => (c === null || c === undefined ? '' : (c / 100).toFixed(2));
+
+/**
+ * Spending as a spreadsheet (.csv): a row for each thing bought, with its trip's day, shop and total, and a row for a
+ * trip with nothing itemized, tax or a tip. Opens in Excel, Numbers and Google Sheets.
+ */
+export function tripsCsv(trips: readonly CsvTrip[]): string {
+  const rows: (string | number | null)[][] = [['Date', 'Shop', 'Kind', 'Item', 'Aisle', 'Quantity', 'Unit', 'Price', 'Trip total']];
+  for (const t of [...trips].sort((a, b) => a.day.localeCompare(b.day))) {
+    const kind = t.kind === 'dining' ? 'Eating out' : 'Groceries';
+    const base = [t.day, t.store ?? '', kind];
+    for (const i of t.items) rows.push([...base, i.name, i.category ? CATEGORY_NAME[i.category] : '', i.quantity, i.unit ?? '', dollars(i.priceCents), dollars(t.totalCents)]);
+    if (t.taxCents) rows.push([...base, 'Tax', '', null, '', dollars(t.taxCents), dollars(t.totalCents)]);
+    if (t.tipCents) rows.push([...base, 'Tip', '', null, '', dollars(t.tipCents), dollars(t.totalCents)]);
+    if (!t.items.length && !t.taxCents && !t.tipCents) rows.push([...base, '', '', null, '', '', dollars(t.totalCents)]);
+  }
+  return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }

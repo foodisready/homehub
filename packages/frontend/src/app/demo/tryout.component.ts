@@ -69,6 +69,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <button type="button" role="menuitem" (click)="startOver()">Start over</button>
             <a role="menuitem" href="../">What is HomeHub?</a>
             <a role="menuitem" [href]="setupUrl" target="_blank" rel="noopener">Set up HomeHub at home</a>
+            <a role="menuitem" [href]="donateUrl" target="_blank" rel="noopener">♥ Support HomeHub</a>
           </div>
         }
       </div>
@@ -94,7 +95,9 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
 
     <p class="after">With HomeHub at home, the whole family shares one list, by phone, Chat or voice, and it learns prices from your receipts.
       Tap <b>⋯ More → Save a copy</b>, then <b>Import a saved list</b> on HomeHub’s Shopping page brings it in.
-      <a [href]="setupUrl" target="_blank" rel="noopener">How to set up HomeHub</a></p>
+      <a [href]="setupUrl" target="_blank" rel="noopener">How to set up HomeHub</a>
+      <span style="display:block;margin-top:0.8rem">This try-out and HomeHub are free and open source. If it’s useful to you,
+      <a [href]="donateUrl" target="_blank" rel="noopener">a donation</a> helps keep it going (any amount from $3, through Stripe; it doesn’t buy anything extra).</span></p>
   `,
 })
 export class TryoutComponent {
@@ -107,6 +110,8 @@ export class TryoutComponent {
   escape(): void { this.menu.set(false); }
 
   readonly menu = signal(false);
+  /** The same donation link as HomeHub's Settings and the README (Stripe). */
+  readonly donateUrl = 'https://buy.stripe.com/aFabIUfbD70fgk7fmY2B200';
 
   /** 🔊 Listen: what the try-out does, said by the phone's own voice (the Web Speech API; nothing to download). */
   readonly canSpeak = typeof speechSynthesis !== 'undefined';

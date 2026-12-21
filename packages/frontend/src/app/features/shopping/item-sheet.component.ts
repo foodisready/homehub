@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { CATEGORY_NAME, dayName, daysAgoText, everyText, money, type Category } from './shopping-logic';
 import { CloseXComponent } from '../../shared/close-x.component';
+import { SHOPPING_TRYOUT } from './shopping-store';
 
 interface Product {
   id: number; slug: string; name: string; yue: string | null; zh: string | null; vi: string | null;
@@ -83,7 +84,7 @@ interface Sheet {
           @if (!editing()) {
             <dl class="facts">
               <dt>Kind</dt><dd>{{ s.product.category ? categoryName[s.product.category] : 'Not known yet' }}</dd>
-              <dt>Keeps</dt><dd>{{ s.product.keepsDays ? 'About ' + s.product.keepsDays + ' day' + (s.product.keepsDays === 1 ? '' : 's') + ' once bought' : 'It keeps' }}</dd>
+              @if (!tryout) { <dt>Keeps</dt><dd>{{ s.product.keepsDays ? 'About ' + s.product.keepsDays + ' day' + (s.product.keepsDays === 1 ? '' : 's') + ' once bought' : 'It keeps' }}</dd> }
               <dt>Bought</dt><dd>{{ bought(s) }}</dd>
               @if (s.rhythm; as r) {
                 <dt>Rhythm</dt><dd>{{ everyText(r.every) }}, last {{ daysAgoText(r.since) }}{{ r.steady ? '' : ' (not steady enough to suggest)' }}</dd>
@@ -120,8 +121,8 @@ interface Sheet {
               </div>
             }
             <div class="form-foot">
-              <button type="button" class="btn-primary" (click)="edit()">Edit</button>
-              <button type="button" class="btn-ghost" (click)="close()">Close</button>
+              @if (!tryout) { <button type="button" class="btn-primary" (click)="edit()">Edit</button> }
+              <button type="button" [class]="tryout ? 'btn-primary' : 'btn-ghost'" (click)="close()">Close</button>
             </div>
           } @else {
             <form (submit)="$event.preventDefault(); save()">
@@ -184,6 +185,8 @@ interface Sheet {
 })
 export class ItemSheetComponent {
   private http = inject(HttpClient);
+  /** The shopping try-out: the sheet is read-only (no other languages or merging there). */
+  readonly tryout = inject(SHOPPING_TRYOUT, { optional: true }) ?? false;
 
   readonly productId = input.required<number>();
   readonly closed = output<void>();

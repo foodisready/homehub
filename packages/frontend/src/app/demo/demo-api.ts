@@ -4,18 +4,19 @@ import { of, throwError } from 'rxjs';
 import { guessAisle } from '../features/shopping/aisle-words';
 import type { Category } from '../features/shopping/shopping-logic';
 import { addItems, changeItem, deleteTrip, removeItem, saveTrip, spending, view } from './demo-home';
+import { productSheet, setRemind, snooze } from './demo-home';
 import { loadState, saveState } from './demo-store';
 
 const guess = guessAisle as (n: string) => Category | null;
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** What the parts of the Shopping page the try-out doesn't have ask for: nothing. */
 const EMPTY: Record<string, unknown> = {
   'GET /api/shopping/use-soon': { items: [], freezer: [] },
   'GET /api/shopping/freezer': { freezer: [] },
   'GET /api/shopping/dinner': { ideas: [] },
-  'GET /api/shopping/running-low': { items: [] },
-  'GET /api/shopping/reminder': { on: false, at: '16:00', lang: null },
   'GET /api/shopping/products': { products: [] },
+  'GET /api/shopping/reminder': { on: false, at: '16:00', lang: null },
   'GET /api/shopping/recipes': { recipes: [], canRead: false, me: 0, admin: false },
 };
 
@@ -57,6 +58,17 @@ export const demoApi: HttpInterceptorFn = (req) => {
     }
     const trip = /^DELETE \/api\/shopping\/trips\/(\d+)$/.exec(key);
     if (trip) { void saveState(deleteTrip(s, Number(trip[1]))); return ok({ ok: true }); }
+    const product = /^(GET|POST) \/api\/shopping\/products\/(\d+)(\/snooze|\/remind)?$/.exec(key);
+    if (product) {
+      const id = Number(product[2]), day = today();
+      if (product[1] === 'GET' && !product[3]) return ok(productSheet(s, id, guess, day));
+      if (product[1] === 'POST' && product[3]) {
+        s = product[3] === '/snooze' ? snooze(s, id, day) : setRemind(s, id, body['remind']);
+        void saveState(s);
+        return ok(view(s, guess));
+      }
+    }
+    if (key === 'GET /api/shopping/running-low') return ok({ items: view(s, guess).due });
     if (key in EMPTY) return ok(EMPTY[key]);
     return no('That needs HomeHub: it isn’t in the try-out.', 404);
   } catch (e) {

@@ -39,10 +39,11 @@ describe('Shop mode aisles', () => {
   });
 
   it('goes by what a receipt taught, with the last price', () => {
-    assert.deepEqual(a.shopInfo('Gift card'), { aisle: 'other', lastCents: null, last: null });
+    assert.deepEqual(a.shopInfo('Gift card'), { aisle: 'other', lastCents: null, last: null, book: null });
     const day = new Date().toISOString().slice(0, 10);
     s.saveTrip({ day, store: 'H Mart', totalCents: 499, source: 'typed', items: [{ name: 'Gift card', priceCents: 499, quantity: 1, category: 'snacks' }] }, 'user:1');
-    assert.deepEqual(a.shopInfo('gift card'), { aisle: 'snacks', lastCents: 499, last: { cents: 499, per: 'line', lineCents: 499, store: 'H Mart', day, unit: null } });
+    assert.deepEqual(a.shopInfo('gift card'), { aisle: 'snacks', lastCents: 499, last: { cents: 499, per: 'line', lineCents: 499, store: 'H Mart', day, unit: null },
+      book: { low: 499, times: 1, usual: null, cheapest: null } });
   });
 
   it('says a weighed price by the pound, and several of one by each', () => {
@@ -53,6 +54,14 @@ describe('Shop mode aisles', () => {
     ] }, 'user:1');
     assert.deepEqual(a.shopInfo('beef shank').last, { cents: 349, per: 'lb', lineCents: 1047, store: 'H Mart', day, unit: 'lb' });
     assert.deepEqual(a.shopInfo('scallion').last, { cents: 99, per: 'each', lineCents: 198, store: 'H Mart', day, unit: 'each' });
+  });
+
+  it('keeps a price book: the lowest paid, the usual range, and the cheapest shop', () => {
+    const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    for (const [n, store, cents] of [[40, 'H Mart', 399], [30, '99 Ranch', 329], [20, 'H Mart', 419], [10, '99 Ranch', 339]] as const) {
+      s.saveTrip({ day: ago(n), store, totalCents: cents, source: 'typed', items: [{ name: 'Oyster sauce', priceCents: cents, quantity: 1, category: 'pantry' }] }, 'user:1');
+    }
+    assert.deepEqual(a.shopInfo('oyster sauce').book, { low: 329, times: 4, usual: { low: 337, high: 404 }, cheapest: { store: '99 Ranch', cents: 334 } });
   });
 
   it('keeps what was typed in the shop, and a trip without a receipt saves it as the prices', () => {

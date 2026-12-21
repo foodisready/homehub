@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addItems, changeItem, emptyState, exportFile, lastPrice, removeItem, sampleState, saveTrip, spending, stateFromPlan, view, type DemoState } from './demo-home.ts';
+import { addItems, changeItem, emptyState, exportFile, lastPrice, productId, productSheet, rhythmOf, setRemind, snooze, removeItem, sampleState, saveTrip, spending, stateFromPlan, view, type DemoState } from './demo-home.ts';
 import { readImport, type ImportPlan } from '../features/shopping/shopping-import.ts';
 // The page itself uses the backend's family/aisle-words.ts; a stand-in here.
 const guess = (n: string) => (/milk|egg/i.test(n) ? 'dairy' : null) as never;
@@ -45,7 +45,7 @@ describe('the shopping try-out', () => {
     const s = sampleState(now);
     const sp = spending(s, '2026-12', guess);
     assert.equal(sp.trips.length, 2);
-    assert.equal(sp.totalCents, s.trips.reduce((a, t) => a + t.totalCents, 0));
+    assert.equal(sp.totalCents, s.trips.filter((t) => t.day.startsWith('2026-12')).reduce((a, t) => a + t.totalCents, 0));
     assert.equal(sp.notItemizedCents, 0);
     assert.equal(sp.months.length, 6);
     assert.equal(sp.months[5].month, '2026-12');
@@ -75,5 +75,33 @@ describe('the shopping try-out', () => {
     assert.deepEqual(back.trips.map((t) => [t.day, t.store, t.totalCents, t.items.length]), [['2026-12-18', 'Fresh Foods', 449, 1]]);
     assert.equal(back.nextId, 4);
     assert.equal(lastPrice('eggs', back.trips)!.cents, 449);
+  });
+});
+
+describe('the try-out’s price book and running low', () => {
+  it('says the usual price and the cheapest shop, and what’s running low', () => {
+    const s = sampleState(now);
+    const v = view(s, guess, now);
+    const eggs = v.items.find((i) => i.name === 'Eggs')!;
+    assert.deepEqual(eggs.book, { low: 399, times: 3, usual: { low: 424, high: 464 }, cheapest: { store: 'Fresh Foods', cents: 399 } });
+    assert.equal(v.items.find((i) => i.name === 'Bananas')!.book!.usual !== null, true, 'by the pound, four times');
+    assert.deepEqual(v.due.map((d) => [d.name, d.every, d.since]), [['Greek yogurt', 7, 13]]);
+    const id = v.due[0].productId;
+    assert.equal(id, productId('greek yogurts'), 'the same number from the same name');
+    const sheet = productSheet(s, id, guess, '2026-12-20');
+    assert.deepEqual([sheet.history.trips, sheet.prices!.stores.map((x) => x.store), sheet.rhythm], [3, ['Fresh Foods', 'Corner Market'], { every: 7, since: 13, steady: true }]);
+    assert.deepEqual(view(snooze(s, id, '2026-12-20'), guess, now).due, [], 'Not yet');
+    const never = setRemind(s, id, 'never');
+    assert.deepEqual(view(never, guess, now).due, [], 'Don’t suggest');
+    assert.equal(productSheet(never, id, guess, '2026-12-20').product.remind, 'never');
+    assert.equal(view(setRemind(never, id, 'yes'), guess, now).due.length, 1);
+    assert.equal(view(addItems(s, ['greek yogurt'], now).state, guess, now).due.length, 0, 'not while it’s on the list');
+    assert.equal(spending(s, '2026-11', guess).trips[0].items[0].productId, productId(spending(s, '2026-11', guess).trips[0].items[0].name));
+  });
+
+  it('works out a rhythm only when it’s steady', () => {
+    assert.deepEqual(rhythmOf(['2026-12-01', '2026-12-08', '2026-12-15'], '2026-12-20'), { every: 7, since: 5, steady: true, ratio: 5 / 7 });
+    assert.equal(rhythmOf(['2026-12-01', '2026-12-08'], '2026-12-20'), null);
+    assert.equal(rhythmOf(['2026-09-01', '2026-12-01', '2026-12-03', '2026-12-05'], '2026-12-20')!.steady, false);
   });
 });

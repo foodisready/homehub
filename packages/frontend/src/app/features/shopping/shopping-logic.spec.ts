@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck, priceVerdict, bookNote, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic.ts';
 import { splitRun } from './aisle-words.ts';
 
 describe('spending pace', () => {
@@ -259,5 +259,56 @@ describe('the trip budget and the till', () => {
     assert.deepEqual(tillCheck(6140, 6490, ['Tofu', 'Milk']), { text: 'The receipt is $3.50 more than your cart ($61.40). Not priced in the cart: Tofu, Milk.', ok: false });
     assert.match(tillCheck(6140, 6490, []).text, /Tax, or something rung up twice/);
     assert.match(tillCheck(6140, 5900, []).text, /\$2\.40 less than your cart/);
+  });
+});
+
+describe('the price book in the shop', () => {
+  const last = { cents: 349, per: 'lb' as const, lineCents: 1047, store: 'H Mart', day: '2026-12-01', unit: 'lb' };
+  const item = (book: object | null) => ({ id: 1, name: 'Pork belly', ticked: false, last, book: book as never });
+  it('says whether a price typed is a good one', () => {
+    const book = { low: 329, times: 5, usual: { low: 339, high: 369 }, cheapest: { store: '99 Ranch', cents: 335 } };
+    assert.deepEqual(priceVerdict(item(book), 'lb', 299), { text: '👍 The lowest you’ve paid', good: true });
+    assert.deepEqual(priceVerdict(item(book), 'lb', 329), { text: '👍 As low as you’ve paid', good: true });
+    assert.deepEqual(priceVerdict(item(book), 'lb', 335), { text: '👍 A good price: you usually pay $3.39–$3.69/lb', good: true });
+    assert.equal(priceVerdict(item(book), 'lb', 349), null, 'about usual: nothing to say');
+    assert.deepEqual(priceVerdict(item(book), 'lb', 449), { text: 'More than usual: you usually pay $3.39–$3.69/lb · cheaper at 99 Ranch ($3.35/lb)', good: false });
+    assert.equal(priceVerdict(item(book), 'each', 449), null, 'a price for one can’t be compared with pounds');
+    assert.deepEqual(priceVerdict(item(book), 'kg', 990)?.good, false, 'a kilogram’s price by the pound: $4.49');
+  });
+  it('goes by last time with too few prices', () => {
+    const book = { low: 349, times: 1, usual: null, cheapest: null };
+    assert.deepEqual(priceVerdict(item(book), 'lb', 449), { text: '29% more than last time ($3.49/lb)', good: false });
+    assert.deepEqual(priceVerdict(item(book), 'lb', 299), { text: '👍 Less than last time ($3.49/lb)', good: true });
+    assert.equal(priceVerdict(item(null), 'lb', 360), null);
+  });
+  it('notes the usual range and a cheaper shop before a price is typed', () => {
+    assert.equal(bookNote(item({ low: 329, times: 5, usual: { low: 339, high: 369 }, cheapest: { store: '99 Ranch', cents: 335 } })), 'usually $3.39–$3.69/lb · cheaper at 99 Ranch ($3.35/lb)');
+    assert.equal(bookNote(item({ low: 349, times: 1, usual: null, cheapest: null })), '');
+  });
+});
+
+describe('sending the list, and spending as a spreadsheet', () => {
+  it('makes a link that brings the same names back', () => {
+    const names = ['Milk', 'Bok choy', 'Salt, coarse', 'Café au lait'];
+    const link = shareLink('https://x.example/shopping/', names);
+    assert.equal(link, 'https://x.example/shopping/#add=Milk,Bok%20choy,Salt%2C%20coarse,Caf%C3%A9%20au%20lait');
+    assert.deepEqual(sharedNames(new URL(link).hash), names);
+    assert.equal(shareText(['Milk', 'Eggs'], 'L'), 'Shopping list: Milk, Eggs\n\nTick it off on your phone: L');
+    assert.deepEqual(sharedNames('#add=milk,Milk,,%E0%A4%A'), ['milk'], 'the same once, and nothing broken');
+    assert.equal(sharedNames('#list'), null);
+  });
+  it('writes trips as rows', () => {
+    const csv = tripsCsv([
+      { day: '2026-12-14', store: 'Fresh Foods', totalCents: 1647, taxCents: 99, items: [{ name: 'Salmon', priceCents: 1548, quantity: 1.2, unit: 'lb', category: 'meat' }] },
+      { day: '2026-12-02', store: 'Pho "88", Downtown', kind: 'dining', totalCents: 4200, tipCents: 600, items: [] },
+      { day: '2026-12-01', store: null, totalCents: 1000, items: [{ name: '=SUM(A1)', priceCents: null, quantity: null, category: null }] },
+    ]);
+    assert.equal(csv.split('\r\n')[0], 'Date,Shop,Kind,Item,Aisle,Quantity,Unit,Price,Trip total');
+    assert.deepEqual(csv.trim().split('\r\n').slice(1), [
+      ',,Groceries,\'=SUM(A1),,,,,10.00'.replace(/^/, '2026-12-01'),
+      '2026-12-02,"Pho ""88"", Downtown",Eating out,Tip,,,,6.00,42.00',
+      '2026-12-14,Fresh Foods,Groceries,Salmon,Meat & fish,1.2,lb,15.48,16.47',
+      '2026-12-14,Fresh Foods,Groceries,Tax,,,,0.99,16.47',
+    ]);
   });
 });

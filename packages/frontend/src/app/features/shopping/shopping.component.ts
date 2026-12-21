@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -18,7 +18,7 @@ import { TRYOUT_KEEPING } from './tryout-keeping';
 import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
 import { firstValueFrom } from 'rxjs';
-import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace } from './shopping-logic';
+import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace, TRYOUT_URL, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic';
 
 type View = ShoppingView;
 interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
@@ -175,11 +175,12 @@ const TAB_KEY = 'homehub.shopping.tab';
           </form>
           @if (splitOffer(); as o) {
             <div role="status" style="margin-top:0.6rem;padding:0.7rem 0.85rem;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:0.92rem;line-height:1.5">
-              <strong>Add {{ o.split!.length }} items?</strong>
+              <strong>Add {{ o.split!.length }} item{{ o.split!.length === 1 ? '' : 's' }}{{ o.shared ? ' from a shared list' : '' }}?</strong>
               <div style="color:var(--text-muted)">{{ o.split!.join(' · ') }}</div>
               <div style="display:flex;gap:0.5rem;margin-top:0.55rem;flex-wrap:wrap">
                 <button type="button" class="btn-primary" (click)="addNames(o.split!)">Add {{ o.split!.length }}</button>
-                <button type="button" class="btn-ghost" (click)="addNames(o.names)">Add as typed{{ o.names.length > 1 ? ' (' + o.names.length + ')' : '' }}</button>
+                @if (o.shared) { <button type="button" class="btn-ghost" (click)="splitOffer.set(null)">No thanks</button> }
+                @else { <button type="button" class="btn-ghost" (click)="addNames(o.names)">Add as typed{{ o.names.length > 1 ? ' (' + o.names.length + ')' : '' }}</button> }
               </div>
             </div>
           }
@@ -222,6 +223,9 @@ const TAB_KEY = 'homehub.shopping.tab';
             </ul>
             @if (v.estimate?.priced && open().length) {
               <p class="estimate">About <strong>{{ money(v.estimate!.cents) }}</strong> for {{ v.estimate!.priced }} item{{ v.estimate!.priced === 1 ? '' : 's' }}, from what {{ v.estimate!.priced === 1 ? 'it' : 'each' }} last cost{{ v.estimate!.unpriced ? '; ' + v.estimate!.unpriced + ' with no price yet' : '' }}.</p>
+            }
+            @if (open().length) {
+              <button type="button" class="btn-ghost" (click)="sendList()" style="margin-top:0.7rem;font-size:0.88rem">📤 Send list</button>
             }
           } @else {
             <div class="empty"><strong>The list is empty</strong>Add what you need above{{ tryout ? '.' : ', or say it to a voice speaker.' }}</div>
@@ -384,6 +388,7 @@ const TAB_KEY = 'homehub.shopping.tab';
           } @else {
             <button type="button" class="btn-primary" (click)="openDone('typed')">Add a trip</button>
           }
+          @if (spending()?.trips?.length) { <button type="button" class="btn-ghost" (click)="downloadCsv()">⬇ Spreadsheet (.csv)</button> }
         </div>
       }
     </div>
@@ -459,6 +464,13 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.load();
+    // Opened from a list someone sent (Send list): offered, never added unasked.
+    const shared = sharedNames(location.hash);
+    if (shared) {
+      this.sharedOffer = shared;
+      this.setTab('list');
+      history.replaceState(history.state, '', location.pathname + location.search);
+    }
     if (this.tab() === 'spending') this.loadSpending();
     this.store.onRecent = (r) => this.noteRecent(r);
     // Another phone, Chat or a voice speaker changed it: the list itself is the store's (shopping-store.ts).
@@ -481,6 +493,20 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   load(): void { this.store.load(); }
 
+  /** A shared list waiting for the list to load, so what's on it already isn't offered again. */
+  private sharedOffer: string[] | null = null;
+  private readonly offerShared = effect(() => {
+    const v = this.view();
+    if (!v || !this.sharedOffer) return;
+    const on = new Set(v.items.map((i) => i.name.trim().toLowerCase()));
+    const fresh = this.sharedOffer.filter((n) => !on.has(n.toLowerCase()));
+    const already = this.sharedOffer.length - fresh.length;
+    this.sharedOffer = null;
+    if (fresh.length) this.splitOffer.set({ names: fresh, split: fresh, shared: true });
+    else this.notice.set(`Everything on the shared list is on yours already.`);
+    if (fresh.length && already) this.notice.set(`${already} on the shared list ${already === 1 ? 'is' : 'are'} on yours already.`);
+  });
+
   loadSpending(): void {
     this.http.get<Spending>(`/api/shopping/spending?month=${this.month()}`).subscribe({
       next: (s) => this.spending.set(s),
@@ -496,7 +522,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   private readonly addBox = viewChild<ElementRef<HTMLInputElement>>('addBox');
 
   /** Several dictated with no commas: the split offered before adding (typedPlan). */
-  readonly splitOffer = signal<{ names: string[]; split: string[] | null } | null>(null);
+  readonly splitOffer = signal<{ names: string[]; split: string[] | null; shared?: boolean } | null>(null);
 
   /** Adds what's typed, then puts the cursor back in the box for the next one. */
   add(): void {
@@ -512,6 +538,34 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     this.addBox()?.nativeElement.focus();
     for (const n of names) this.store.add(n);
     this.typed = '';
+  }
+
+  /**
+   * Send list (2026-12-21): the phone's share sheet (Messages, WhatsApp, email) with what's still to get, on one line
+   * and as a link that opens it in the try-out, for anyone, with or without HomeHub. Copied where there's no share sheet.
+   */
+  async sendList(): Promise<void> {
+    const names = this.open().map((i) => i.name);
+    if (!names.length) return;
+    const base = this.tryout ? new URL('.', document.baseURI).href : TRYOUT_URL;
+    const text = shareText(names, shareLink(base, names));
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Shopping list', text }); return; }
+    } catch (e) { if ((e as Error)?.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); this.notice.set('Copied the list: paste it into a message.'); }
+    catch { this.error.set('It couldn’t be shared from this browser.'); }
+  }
+
+  /** The month shown as a spreadsheet (.csv), for Excel, Numbers or Google Sheets. */
+  downloadCsv(): void {
+    const s = this.spending();
+    if (!s) return;
+    const file = new Blob(['\ufeff' + tripsCsv(s.trips as never)], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = `homehub-spending-${this.month()}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
   /** "Already got it?": something just added that was bought very recently. Added all the same; Remove undoes it. */

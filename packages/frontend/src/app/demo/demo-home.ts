@@ -5,7 +5,7 @@
  * the backend's family/shopping.ts and family/prices.ts do in a simpler way. Nothing is sent anywhere.
  * "Save my list" writes it to a file (`exportFile`) that HomeHub's Shopping page imports (features/shopping/shopping-import.ts).
  */
-import type { Category, CartUnit, LastPrice } from '../features/shopping/shopping-logic';
+import type { Category, CartUnit, LastPrice, PriceBook } from '../features/shopping/shopping-logic';
 import type { ImportPlan } from '../features/shopping/shopping-import';
 
 export interface DemoItem {
@@ -19,16 +19,15 @@ export interface DemoTrip {
   /** From Try with a sample list: shown, but never saved to the file for HomeHub. */
   sample?: boolean;
 }
-export interface DemoState { nextId: number; items: DemoItem[]; trips: DemoTrip[] }
+export interface DemoState {
+  nextId: number; items: DemoItem[]; trips: DemoTrip[];
+  /** Running low's Not yet and Don't suggest, by name (sameKey). */
+  products?: Record<string, { remind?: 'yes' | 'never'; snoozeUntil?: string }>;
+}
 
 export const emptyState = (): DemoState => ({ nextId: 1, items: [], trips: [] });
 
 type Guess = (name: string) => Category | null;
-
-/** The same thing whatever the case or spacing, with a plural s dropped, as the backend's sameKey roughly does. */
-export function sameKey(name: string): string {
-  return name.trim().toLowerCase().replace(/\s+/g, ' ').split(' ').map((w) => (/^[a-z]{4,}$/.test(w) ? w.replace(/(?:es|s)$/, '') : w)).join(' ');
-}
 
 const POUNDS: Record<string, number> = { lb: 1, kg: 2.20462, oz: 1 / 16 };
 const today = (now: Date) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -59,10 +58,11 @@ function aisleOf(name: string, trips: readonly DemoTrip[], guess: Guess): Catego
 }
 
 /** GET /api/shopping, as the Shopping page expects it. */
-export function view(s: DemoState, guess: Guess) {
+export function view(s: DemoState, guess: Guess, now = new Date()) {
   const items = s.items.map((i) => {
     const last = lastPrice(i.name, s.trips);
-    return { ...i, addedBy: null, tickedBy: null, reason: null, aisle: aisleOf(i.name, s.trips, guess), lastCents: last?.lineCents ?? null, last };
+    const book = bookOf(pricesOf(sameKey(i.name), s.trips, today(now)), last?.per);
+    return { ...i, addedBy: null, tickedBy: null, reason: null, aisle: aisleOf(i.name, s.trips, guess), lastCents: last?.lineCents ?? null, last, book };
   });
   const open = items.filter((i) => !i.ticked);
   const priced = open.filter((i) => i.lastCents !== null);
@@ -70,7 +70,7 @@ export function view(s: DemoState, guess: Guess) {
     items,
     usual: [] as string[],
     stores: [...new Set(s.trips.map((t) => t.store).filter((x): x is string => !!x))],
-    due: [],
+    due: dueItems(s, today(now)),
     estimate: { cents: priced.reduce((a, i) => a + i.lastCents!, 0), priced: priced.length, unpriced: open.length - priced.length },
     receipts: { canRead: false, plan: false, privacy: null },
   };
@@ -173,7 +173,7 @@ export function spending(s: DemoState, month: string, guess: Guess) {
   });
   return {
     month, totalCents: total,
-    trips: inMonth.map((t) => ({ ...t, addedBy: null, items: t.items.map((i) => ({ ...i, productId: null })) })),
+    trips: inMonth.map((t) => ({ ...t, addedBy: null, items: t.items.map((i) => ({ ...i, productId: productId(i.name) })) })),
     byStore: [...byStore.values()].sort((a, b) => b.cents - a.cents),
     byCategory: [...byCategory].map(([category, cents]) => ({ category, cents })).sort((a, b) => b.cents - a.cents),
     taxCents: tax, notItemizedCents: Math.max(0, total - itemized - tax),
@@ -194,7 +194,7 @@ export function exportFile(s: DemoState, now = new Date()) {
 }
 
 /**
- * Try with a sample list: a week's groceries to get, and two earlier trips with prices, so Shop mode shows what each
+ * Try with a sample list: a week's groceries to get, and four earlier trips with prices (Greek yogurt every week, so it's running low), so Shop mode shows what each
  * cost last time and Spending has something in it. The trips are marked as the sample's and kept out of the file.
  */
 export function sampleState(now = new Date()): DemoState {
@@ -204,13 +204,17 @@ export function sampleState(now = new Date()): DemoState {
     return { id, day: day(d), store, totalCents: items.reduce((a, i) => a + i.priceCents, 0), taxCents: null, source: 'typed', kind: 'groceries', tipCents: null, items, sample: true };
   };
   const trips = [
+    t(3, 27, 'Fresh Foods', [['Bananas', 155, 2.5, 'lb', 'produce'], ['Eggs', 399, null, null, 'dairy'], ['Greek yogurt', 549, null, null, 'dairy'], ['Salmon', 1299, 1, 'lb', 'meat'],
+      ['Jasmine rice', 1799, null, null, 'pantry']]),
+    t(4, 20, 'Corner Market', [['Bananas', 166, 2.4, 'lb', 'produce'], ['Eggs', 479, null, null, 'dairy'], ['Greek yogurt', 599, null, null, 'dairy'], ['Milk', 389, null, null, 'dairy'],
+      ['Tofu', 249, null, null, 'dairy']]),
     t(1, 13, 'Corner Market', [['Bananas', 158, 2.4, 'lb', 'produce'], ['Eggs', 449, null, null, 'dairy'], ['Milk', 389, null, null, 'dairy'], ['Bread', 349, null, null, 'bakery'],
-      ['Chicken thighs', 1196, 3.2, 'lb', 'meat'], ['Coffee', 999, null, null, 'pantry']]),
+      ['Chicken thighs', 1196, 3.2, 'lb', 'meat'], ['Coffee', 999, null, null, 'pantry'], ['Greek yogurt', 579, null, null, 'dairy']]),
     t(2, 6, 'Fresh Foods', [['Bananas', 149, 2.3, 'lb', 'produce'], ['Bok choy', 398, 2, 'each', 'produce'], ['Tofu', 229, null, null, 'dairy'], ['Jasmine rice', 1899, null, null, 'pantry'],
       ['Salmon', 1548, 1.2, 'lb', 'meat'], ['Paper towels', 899, null, null, 'household']]),
   ];
   const names = ['Bananas', 'Bok choy', 'Tomatoes', 'Eggs', 'Milk', 'Tofu', 'Chicken thighs', 'Salmon', 'Bread', 'Coffee', 'Dish soap'];
-  const added = addItems({ nextId: 3, items: [], trips }, names, now).state;
+  const added = addItems({ nextId: 5, items: [], trips }, names, now).state;
   return added;
 }
 
@@ -226,4 +230,168 @@ export function stateFromPlan(p: ImportPlan, now = new Date()): DemoState {
     items: t.items.map((i) => ({ name: i.name, priceCents: i.priceCents, quantity: i.quantity, category: i.category, unit: i.unit })),
   }));
   return { nextId: id, items, trips };
+}
+
+// ── The price book and running low ─────────────────────────────
+/*
+ * The try-out's price book and running low (2026-12-21), from the trips kept in the browser: what HomeHub's
+ * family/prices.ts (summarize) and family/restock.ts (rhythmOf) work out from its receipts, in a simpler way. A thing
+ * is known by its name (sameKey), and given a number from it so the item sheet can be opened as in HomeHub.
+ */
+
+export type Basis = 'lb' | 'item';
+export interface Prices {
+  basis: Basis;
+  last: { day: string; store: string | null; value: number };
+  usual: { low: number; high: number; median: number } | null;
+  stores: { store: string; low: number; high: number; median: number; times: number }[];
+  recent: { day: string; value: number }[];
+}
+export interface Rhythm { every: number; since: number; steady: boolean; ratio: number }
+
+const DAY_MS = 86_400_000;
+const daysAgo = (day: string, n: number) => today(new Date(Date.parse(`${day}T12:00:00`) - n * DAY_MS));
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00`) - Date.parse(`${a}T12:00:00`)) / DAY_MS);
+const quantile = (sorted: number[], q: number) => {
+  const i = (sorted.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i);
+  return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo));
+};
+
+/** The same thing whatever the case or spacing, with a plural s dropped (demo-home.ts sameKey). */
+export function sameKey(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ').split(' ').map((w) => (/^[a-z]{4,}$/.test(w) ? w.replace(/(?:es|s)$/, '') : w)).join(' ');
+}
+
+/** A number for a thing, from its name, so it stays the same between visits. */
+export function productId(name: string): number {
+  let h = 7;
+  for (const c of sameKey(name)) h = (h * 31 + c.charCodeAt(0)) % 2_000_000_011;
+  return h + 1;
+}
+
+interface Point { day: string; store: string | null; priceCents: number; quantity: number | null; unit: string | null; tripId: number }
+
+/** Every time it was bought (groceries), oldest first. */
+export function boughtOf(key: string, trips: readonly DemoTrip[]): Point[] {
+  const out: Point[] = [];
+  for (const t of trips) {
+    if (t.kind !== 'groceries') continue;
+    for (const i of t.items) {
+      if (sameKey(i.name) === key) out.push({ day: t.day, store: t.store, priceCents: i.priceCents ?? 0, quantity: i.quantity, unit: i.unit, tripId: t.id });
+    }
+  }
+  return out.sort((a, b) => a.day.localeCompare(b.day) || a.tripId - b.tripId);
+}
+
+const perPound = (p: Point) => { const f = p.unit ? POUNDS[p.unit] : undefined; return f && p.quantity && p.quantity > 0 ? Math.round(p.priceCents / (p.quantity * f)) : null; };
+const valueOf = (p: Point, basis: Basis) => basis === 'lb' ? perPound(p)
+  : p.unit === 'each' && p.quantity && Number.isInteger(p.quantity) && p.quantity > 1 ? Math.round(p.priceCents / p.quantity) : p.priceCents;
+
+/** What its prices from the last year say (family/prices.ts summarize); null without any. */
+export function pricesOf(key: string, trips: readonly DemoTrip[], today: string): Prices | null {
+  const year = boughtOf(key, trips).filter((p) => p.day >= daysAgo(today, 366) && p.priceCents > 0);
+  if (!year.length) return null;
+  const weighed = year.filter((p) => perPound(p) !== null).length;
+  const basis: Basis = weighed > 0 && weighed * 2 >= year.length ? 'lb' : 'item';
+  const valued = year.map((p) => ({ ...p, value: valueOf(p, basis) })).filter((p): p is Point & { value: number } => p.value !== null);
+  if (!valued.length) return null;
+  const half = valued.filter((p) => p.day >= daysAgo(today, 183)).map((p) => p.value).sort((a, b) => a - b);
+  const usual = half.length >= 3 ? { low: quantile(half, 0.25), high: quantile(half, 0.75), median: quantile(half, 0.5) } : null;
+  const byStore = new Map<string, { store: string; values: number[] }>();
+  for (const p of valued) {
+    if (!p.store) continue;
+    const s = byStore.get(p.store.toLowerCase()) ?? { store: p.store, values: [] };
+    s.values.push(p.value);
+    byStore.set(p.store.toLowerCase(), s);
+  }
+  const stores = [...byStore.values()].map((s) => {
+    const v = [...s.values].sort((a, b) => a - b);
+    return { store: s.store, low: v[0], high: v[v.length - 1], median: quantile(v, 0.5), times: v.length };
+  }).sort((a, b) => a.median - b.median || b.times - a.times);
+  const last = valued[valued.length - 1];
+  return { basis, last: { day: last.day, store: last.store, value: last.value }, usual, stores, recent: valued.slice(-24).map((p) => ({ day: p.day, value: p.value })) };
+}
+
+/** Shop mode's price book, when its prices are in the unit of the last price shown (by the pound, or not). */
+export function bookOf(p: Prices | null, lastPer: 'lb' | 'each' | 'line' | undefined): PriceBook | null {
+  if (!p || !lastPer || (lastPer === 'lb') !== (p.basis === 'lb')) return null;
+  return {
+    low: Math.min(...p.recent.map((r) => r.value)), times: p.recent.length,
+    usual: p.usual ? { low: p.usual.low, high: p.usual.high } : null,
+    cheapest: p.stores.length >= 2 ? { store: p.stores[0].store, cents: p.stores[0].median } : null,
+  };
+}
+
+/** How often it's bought (family/restock.ts rhythmOf): with three buys or more, from the last year. */
+export function rhythmOf(days: string[], today: string): Rhythm | null {
+  const d = [...new Set(days)].filter((x) => x <= today && x >= daysAgo(today, 366)).sort();
+  if (d.length < 3) return null;
+  const gaps = d.slice(1).map((x, i) => daysBetween(d[i], x)).filter((g) => g > 0);
+  if (gaps.length < 2) return null;
+  const s = [...gaps].sort((a, b) => a - b), m = s.length >> 1;
+  const every = Math.max(1, Math.round(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2));
+  const near = gaps.filter((g) => g >= every * 0.4 && g <= every * 2.2).length;
+  const steady = near >= (gaps.length <= 4 ? gaps.length : Math.ceil(gaps.length * 0.75));
+  const since = daysBetween(d[d.length - 1], today);
+  return { every, since, steady, ratio: since / every };
+}
+
+/** Running low: bought at a steady pace and about due again, not on the list, snoozed or turned off. Most overdue first, six at most. */
+export function dueItems(s: DemoState, today: string): { productId: number; name: string; every: number; since: number }[] {
+  const listed = new Set(s.items.map((i) => sameKey(i.name)));
+  const names = new Map<string, string>();
+  for (const t of [...s.trips].sort((a, b) => a.day.localeCompare(b.day))) if (t.kind === 'groceries') for (const i of t.items) names.set(sameKey(i.name), i.name);
+  const out: { productId: number; name: string; every: number; since: number; ratio: number }[] = [];
+  for (const [key, name] of names) {
+    if (listed.has(key)) continue;
+    const pref = s.products?.[key];
+    if (pref?.remind === 'never' || (pref?.snoozeUntil && pref.snoozeUntil > today)) continue;
+    const r = rhythmOf(boughtOf(key, s.trips).map((p) => p.day), today);
+    if (!r || !r.steady || r.ratio < 0.85 || r.ratio >= 3) continue;
+    out.push({ productId: productId(name), name, every: r.every, since: r.since, ratio: r.ratio });
+  }
+  return out.sort((a, b) => b.ratio - a.ratio || a.name.localeCompare(b.name)).slice(0, 6).map(({ ratio: _, ...d }) => d);
+}
+
+/** The thing with this number, by any trip or list item that has its name. */
+export function nameOf(s: DemoState, id: number): string | null {
+  for (const t of s.trips) for (const i of t.items) if (productId(i.name) === id) return i.name;
+  for (const i of s.items) if (productId(i.name) === id) return i.name;
+  return null;
+}
+
+/** GET /api/shopping/products/:id: the item sheet, as HomeHub's (read-only in the try-out). */
+export function productSheet(s: DemoState, id: number, guess: (n: string) => string | null, today: string) {
+  const name = nameOf(s, id);
+  if (!name) throw new Error('That item isn’t known.');
+  const key = sameKey(name);
+  const bought = boughtOf(key, s.trips);
+  const lastBuy = bought[bought.length - 1];
+  const category = bought.map((b) => s.trips.find((t) => t.id === b.tripId)?.items.find((i) => sameKey(i.name) === key)?.category).find((c) => c) ?? guess(name);
+  const r = rhythmOf(bought.map((b) => b.day), today);
+  return {
+    product: { id, slug: key, name, yue: null, zh: null, vi: null, category: category ?? null, keepsDays: null, remind: s.products?.[key]?.remind ?? 'yes', fixed: false },
+    history: { trips: new Set(bought.map((b) => b.tripId)).size, lastDay: lastBuy?.day ?? null, lastStore: lastBuy?.store ?? null },
+    prices: pricesOf(key, s.trips, today),
+    rhythm: r ? { every: r.every, since: r.since, steady: r.steady } : null,
+  };
+}
+
+/** "Not yet": not suggested for half its rhythm (two days at least). */
+export function snooze(s: DemoState, id: number, today: string): DemoState {
+  const name = nameOf(s, id);
+  if (!name) throw new Error('That item isn’t known.');
+  const key = sameKey(name);
+  const r = rhythmOf(boughtOf(key, s.trips).map((p) => p.day), today);
+  const until = daysAgo(today, -Math.max(2, Math.round((r?.every ?? 4) / 2)));
+  return { ...s, products: { ...s.products, [key]: { ...s.products?.[key], snoozeUntil: until } } };
+}
+
+/** "Don't suggest" ('never'), or suggest again ('yes'). */
+export function setRemind(s: DemoState, id: number, remind: unknown): DemoState {
+  if (remind !== 'yes' && remind !== 'never') throw new Error('remind is yes or never.');
+  const name = nameOf(s, id);
+  if (!name) throw new Error('That item isn’t known.');
+  const key = sameKey(name);
+  return { ...s, products: { ...s.products, [key]: { remind, snoozeUntil: undefined } } };
 }
