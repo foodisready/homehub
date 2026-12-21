@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { SocketService } from '../../core/socket/socket.service';
 import { DoneShoppingComponent, type ShoppingItem } from './done-shopping.component';
 import { ItemSheetComponent } from './item-sheet.component';
+import { ShareQrComponent } from '../../shared/share-qr.component';
 import { RunningLowComponent } from './running-low.component';
 import { UseSoonCardComponent } from './use-soon-card.component';
 import { FreezerComponent } from './freezer.component';
@@ -51,7 +52,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, ShopModeComponent],
+  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, ShopModeComponent, ShareQrComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -247,6 +248,7 @@ const TAB_KEY = 'homehub.shopping.tab';
           @if (!tryout) {
           <p class="voice">By voice or in Chat: <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, and <q>what’s on the shopping list?</q>. Prices: <q>how much was milk last time?</q>, <q>上次牛奶幾錢？</q>, <q>哪里买鸡蛋最便宜？</q>, <q>sữa lần trước bao nhiêu?</q></p>
           <app-use-soon-reminder />
+          <p class="voice">Someone without HomeHub? <button type="button" (click)="sharingTryout.set(true)" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">Show them the shopping try-out’s QR code</button>: they can keep a list and shop with it on their phone, free.</p>
           <p class="voice">Kept a list in the shopping try-out? <button type="button" (click)="importBox.click()" [disabled]="importing()" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ importing() ? 'Bringing it in…' : 'Import a saved list' }}</button>
             <input #importBox type="file" accept=".json,application/json" hidden (change)="importList($event)" /></p>
           }
@@ -418,6 +420,9 @@ const TAB_KEY = 'homehub.shopping.tab';
       <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead"
         [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null)" (saved)="saved($event)" />
     }
+    @if (sharingTryout()) {
+      <app-share-qr [url]="tryoutUrl" title="HomeHub’s shopping try-out" note="Scan with a phone’s camera: the shopping list and Shop mode, free, kept on that phone, with no HomeHub needed." (closed)="sharingTryout.set(false)" />
+    }
     @if (sheetFor(); as pid) {
       <app-item-sheet [productId]="pid" (closed)="sheetFor.set(null)" (changed)="load(); loadSpending()" />
     }
@@ -429,6 +434,9 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   readonly store = inject(ShoppingStore);
   /** The try-out on GitHub Pages: no Recipes, kitchen cards or voice. */
   readonly tryout = inject(SHOPPING_TRYOUT, { optional: true }) ?? false;
+  /** The try-out's QR code, to pass it on to someone without HomeHub. */
+  readonly sharingTryout = signal(false);
+  readonly tryoutUrl = TRYOUT_URL;
   /** The try-out's records, kept in the browser: the note on Spending (tryout-keeping.ts). */
   readonly keeping = inject(TRYOUT_KEEPING, { optional: true });
   readonly ago = ago;

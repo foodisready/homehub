@@ -4,6 +4,9 @@ HomeHub is a free smart home hub that runs on your own hardware, such as a Raspb
 
 Try it in your browser, with nothing to install: [a pretend kitchen](https://foodisready.github.io/homehub/) and [the shopping list with Shop mode](https://foodisready.github.io/homehub/shopping/), kept on your phone only.
 
+<img src="demo/shopping-qr.svg" width="120" height="120" alt="QR code for the shopping try-out"><br>
+<sub>Scan to try the shopping list on a phone, or show it to someone to pass it on.</sub>
+
 ## What it does
 
 - Controls TP-Link Kasa, Shelly, Tuya, Meross and Matter devices from one dashboard

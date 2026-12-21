@@ -49,7 +49,6 @@
               "baseHref": "/homehub/shopping/",
               "assets": [
                 { "glob": "**/*", "input": "src/tryout/public" },
-                { "glob": "icon*", "input": "public/icons", "output": "icons" },
                 { "glob": "worker.min.js", "input": "node_modules/tesseract.js/dist", "output": "ocr" },
                 { "glob": "tesseract-core-*lstm.wasm.js", "input": "node_modules/tesseract.js-core", "output": "ocr" },
                 { "glob": "eng.traineddata.gz", "input": "node_modules/@tesseract.js-data/eng/4.0.0_best_int", "output": "ocr" }

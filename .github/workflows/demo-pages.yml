@@ -42,7 +42,7 @@ jobs:
       - name: Collect the page files
         run: |
           mkdir _site
-          cp demo/index.html demo/demo.css demo/*.js _site/
+          cp demo/index.html demo/demo.css demo/*.js demo/shopping-qr.svg _site/
           cp -r demo/videos _site/
           cp -r packages/frontend/dist/tryout/browser _site/shopping
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

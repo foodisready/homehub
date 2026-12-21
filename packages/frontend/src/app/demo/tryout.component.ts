@@ -4,6 +4,8 @@ import { sampleState, emptyState, stateFromPlan } from './demo-home';
 import { loadState, markSaved, saveState } from './demo-store';
 import { TryoutKeepingService } from './tryout-keeping';
 import { importText, readImport } from '../features/shopping/shopping-import';
+import { TRYOUT_URL } from '../features/shopping/shopping-logic';
+import { ShareQrComponent } from '../shared/share-qr.component';
 
 const WELCOMED_KEY = 'homehub.tryout.welcomed';
 /** The Shopping page's own copy of the list (shopping-store.ts), so a fresh start doesn't flash the old one. */
@@ -29,7 +31,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
 @Component({
   selector: 'app-tryout',
   standalone: true,
-  imports: [ShoppingComponent],
+  imports: [ShoppingComponent, ShareQrComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
@@ -67,6 +69,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <button type="button" role="menuitem" (click)="save()">Save a copy</button>
             <button type="button" role="menuitem" (click)="openBox.click()">Open a saved copy</button>
             <button type="button" role="menuitem" (click)="startOver()">Start over</button>
+            <button type="button" role="menuitem" (click)="menu.set(false); sharing.set(true)">Share with a friend (QR code)</button>
             <a role="menuitem" href="../">What is HomeHub?</a>
             <a role="menuitem" [href]="setupUrl" target="_blank" rel="noopener">Set up HomeHub at home</a>
             <a role="menuitem" [href]="donateUrl" target="_blank" rel="noopener">♥ Support HomeHub</a>
@@ -88,6 +91,9 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
       </section>
     }
 
+    @if (sharing()) {
+      <app-share-qr [url]="shareUrl" title="Try HomeHub’s shopping list" note="Scan with a phone’s camera to open it. Free, nothing to sign up for, and the list stays on that phone." (closed)="sharing.set(false)" />
+    }
     <input #openBox type="file" accept=".json,application/json" hidden (change)="open($event)" />
     @if (note()) { <p role="status" style="max-width:720px;margin:0.6rem auto 0;padding:0 1rem;color:var(--green);font-size:0.9rem">{{ note() }}</p> }
 
@@ -110,6 +116,9 @@ export class TryoutComponent {
   escape(): void { this.menu.set(false); }
 
   readonly menu = signal(false);
+  /** The QR code to pass the try-out on (ShareQrComponent). */
+  readonly sharing = signal(false);
+  readonly shareUrl = TRYOUT_URL;
   /** The same donation link as HomeHub's Settings and the README (Stripe). */
   readonly donateUrl = 'https://buy.stripe.com/aFabIUfbD70fgk7fmY2B200';
 
