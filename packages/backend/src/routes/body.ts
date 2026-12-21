@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import {
   BodyError, addPerson, assignWeighIn, bodyOverview, personFor, readings, removePerson, removeWeighIn, updatePerson, type Who,
 } from '../body/body';
-import { MealPhotoError, checkMealPhotos, readMeal } from '../body/meal-photo';
+import { MealPhotoError, canReadMeals, checkMealPhotos, mealFromWords, readMeal, readMealText, type MealReading } from '../body/meal-photo';
 import { answerWellbeing, checkCanAnswer, fillDay, fillDayAnswer, unskipWellbeing, updateWellbeing, wellbeingFor } from '../body/wellbeing';
 
 /** The Body page (body/body.ts): who steps on the bathroom scale, their weigh-ins and measures. Signed in. */
@@ -94,6 +94,35 @@ bodyRouter.post('/people/:id/wellbeing/meal-photo', async (req: Request, res: Re
       failed: `The photo couldn’t be read: ${err.message} Tap the foods instead, or try again.`,
     }[err.reason];
     res.status(status).json({ error: message, code: err.reason.toUpperCase() });
+  }
+});
+
+// POST /api/body/people/:id/wellbeing/meal-text — { text }: a meal described in words, read as a photo is (by: 'claude'),
+// or, without Claude or when it can't be asked, by HomeHub's own food words (by: 'words'), for the app to fill in to
+// check. Nothing is saved. The words aren't logged.
+bodyRouter.post('/people/:id/wellbeing/meal-text', async (req: Request, res: Response) => {
+  try {
+    checkCanAnswer(idOf(req), who(req));
+    const text = typeof req.body?.text === 'string' ? req.body.text : '';
+    if (!text.trim()) return res.status(400).json({ error: 'Say what you had.', code: 'BAD_TEXT' });
+    const words = mealFromWords(text);
+    let reading: MealReading | null = null;
+    let failed: MealPhotoError | null = null;
+    if (canReadMeals()) {
+      try { reading = await readMealText(text, `user:${req.user!.sub}`); } catch (err) {
+        if (!(err instanceof MealPhotoError)) throw err;
+        failed = err;
+      }
+    }
+    if (reading) return res.json({ ...reading, by: 'claude' });
+    if (words) return res.json({ ...words, by: 'words' });
+    if (failed?.reason === 'not_food') return res.status(400).json({ error: 'That doesn’t sound like a meal. Say what you ate, or tap the foods.', code: 'NOT_FOOD' });
+    if (failed) return res.status(failed.reason === 'too_many' || failed.reason === 'over_limit' ? 429 : 502)
+      .json({ error: 'It couldn’t be read just now. Tap the foods below, or try again.', code: failed.reason.toUpperCase() });
+    res.status(409).json({ error: 'HomeHub didn’t find a food it knows in that. Tap the foods below. With the HomeHub plan or your own Claude key, any meal can be read.', code: 'NO_CLAUDE' });
+  } catch (err) {
+    if (err instanceof BodyError) return res.status(STATUS[err.code]).json({ error: err.message, code: err.code });
+    throw err;
   }
 });
 

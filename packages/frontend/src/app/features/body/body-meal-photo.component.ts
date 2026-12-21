@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { shrink } from '../shopping/photo';
@@ -18,6 +19,7 @@ import {
 @Component({
   selector: 'app-meal-photo',
   standalone: true,
+  imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; margin: 0 0 0.75rem; }
@@ -54,6 +56,9 @@ import {
     .privacy { margin: 0.35rem 0 0; font-size: 0.74rem; color: var(--text-muted); }
     .err { color: var(--red); font-size: 0.85rem; margin: 0.4rem 0 0; }
     .file { display: none; }
+    .say { display: flex; gap: 0.4rem; margin-top: 0.55rem; }
+    .say input { flex: 1; min-width: 0; min-height: 44px; padding: 0 0.8rem; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.9rem; }
+    .say button { min-height: 44px; padding: 0 0.95rem; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-weight: 650; font-size: 0.86rem; }
   `],
   template: `
     @switch (step()) {
@@ -69,24 +74,32 @@ import {
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
           {{ note() ? 'Add another from a photo' : 'Fill in from a photo' }}
         </button>
+        <form class="say" (submit)="$event.preventDefault(); describe()">
+          <input [(ngModel)]="typed" name="typed" maxlength="200" autocomplete="off" enterkeyhint="go"
+            placeholder="Or describe it: pho, half a bowl" aria-label="Or describe what you had" />
+          <button type="submit" [disabled]="!typed.trim()">Read it</button>
+        </form>
         @if (note(); as n) {
           <p class="note" aria-live="polite">{{ n }}</p>
         } @else {
-          <p class="privacy">Or tap the foods below. The photo goes to Claude to be read, and isn’t kept.</p>
+          <p class="privacy">Or tap the foods below. A photo, or what you write, goes to Claude to be read, and isn’t kept.</p>
         }
       }
       @case ('reading') {
-        <div class="box" aria-live="polite"><p class="dish">Looking at your plate…</p></div>
+        <div class="box" aria-live="polite"><p class="dish">{{ described() ? 'Reading it…' : 'Looking at your plate…' }}</p></div>
       }
       @default {
         @if (reading(); as r) {
           <div class="box">
             <p class="dish">{{ r.dish }}</p>
             @if (r.seen) { <p class="seen">{{ r.seen }}</p> }
-            <p class="ask">How much of it did you {{ r.foods.length || r.veg + r.fruit ? 'eat' : 'have' }}?</p>
-            <div class="opts" role="group" aria-label="How much of it did you eat?">
-              @for (s of shares; track s.v) { <button type="button" class="o" [attr.aria-pressed]="share() === s.v" (click)="pickShare(r, s.v)">{{ s.label }}</button> }
-            </div>
+            @if (r.by === 'words') { <p class="seen">Read with HomeHub’s own food words, one usual serving of each: check the sizes.</p> }
+            @if (!described()) {
+              <p class="ask">How much of it did you {{ r.foods.length || r.veg + r.fruit ? 'eat' : 'have' }}?</p>
+              <div class="opts" role="group" aria-label="How much of it did you eat?">
+                @for (s of shares; track s.v) { <button type="button" class="o" [attr.aria-pressed]="share() === s.v" (click)="pickShare(r, s.v)">{{ s.label }}</button> }
+              </div>
+            }
             @if (step() === 'review') {
               @if (rows().length) {
                 <p class="ask">Check it, change anything, then Save:</p>
@@ -153,6 +166,10 @@ export class MealPhotoComponent {
   readonly noted = output<string>();
 
   readonly step = signal<'idle' | 'reading' | 'read' | 'review'>('idle');
+  /** What's typed in "Or describe it". */
+  typed = '';
+  /** The meal as described, once read: kept with the meal when it's saved. '' for a photo. */
+  readonly described = signal('');
   readonly reading = signal<MealReading | null>(null);
   readonly share = signal<number | null>(null);
   readonly rows = signal<ReviewRow[]>([]);
@@ -172,6 +189,7 @@ export class MealPhotoComponent {
     const f = input.files?.[0];
     input.value = '';
     if (!f) return;
+    this.described.set('');
     this.error.set('');
     this.note.set('');
     this.step.set('reading');
@@ -191,6 +209,31 @@ export class MealPhotoComponent {
     }
   }
 
+  /**
+   * "Or describe it" (2026-12-21): a meal the foods to tap don't fit, in words. Read as a photo is (by Claude, or
+   * HomeHub's own food words without it), of what the person had, so it goes straight to the summary to check.
+   */
+  async describe(): Promise<void> {
+    const text = this.typed.replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    this.error.set('');
+    this.note.set('');
+    this.described.set(text);
+    this.step.set('reading');
+    const day = firstValueFrom(this.http.get<FillDay>(this.base())).then((d) => d.items, () => [] as FillDay['items']);
+    try {
+      const r = await firstValueFrom(this.http.post<MealReading>(`/api/body/people/${this.personId()}/wellbeing/meal-text`, { text }));
+      this.items = await day;
+      this.reading.set(r);
+      this.typed = '';
+      this.pickShare(r, 1);
+    } catch (err) {
+      this.described.set('');
+      this.step.set('idle');
+      this.error.set((err as { error?: { error?: string } }).error?.error ?? 'It couldn’t be read. Tap the foods instead.');
+    }
+  }
+
   /** The share eaten: the summary starts from it (and starts again if it's changed). */
   pickShare(r: MealReading, share: number): void {
     this.share.set(share);
@@ -207,8 +250,9 @@ export class MealPhotoComponent {
   async save(): Promise<void> {
     if (!(await this.addCounts())) return;
     const { picked, sizes } = reviewFoods(this.rows());
+    const note = this.described();
     this.done();
-    if (picked.size) this.saveMeal.emit(foodsAnswer(picked, sizes));
+    if (picked.size) this.saveMeal.emit({ ...foodsAnswer(picked, sizes), ...(note ? { note: note.slice(0, 120) } : {}) });
   }
 
   /** Adds the ticked counts, and puts the ticked foods on the buttons below to change and Done. */
@@ -224,7 +268,7 @@ export class MealPhotoComponent {
     this.error.set('');
     const added: string[] = [];
     const say = () => {
-      const n = added.length ? `Added from the photo: ${added.join(', ')}.` : '';
+      const n = added.length ? `Added from the ${this.described() ? 'meal' : 'photo'}: ${added.join(', ')}.` : '';
       this.note.set(n);
       if (n) this.noted.emit(n);
     };
@@ -247,7 +291,7 @@ export class MealPhotoComponent {
     } finally { this.busy.set(false); }
   }
 
-  private done(): void { this.reading.set(null); this.share.set(null); this.rows.set([]); this.step.set('idle'); }
+  private done(): void { this.reading.set(null); this.share.set(null); this.rows.set([]); this.described.set(''); this.step.set('idle'); }
 
   /** A usual meal onto the buttons below, to check and Done. */
   useUsual(u: UsualMeal): void {

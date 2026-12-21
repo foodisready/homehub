@@ -164,6 +164,8 @@ export interface MealReading {
   dish: string; seen: string; foods: { food: string; grams: number }[]; veg: number; fruit: number;
   /** Each in glasses of 8 oz; `sweet`: soda, juice, milk tea, sweetened coffee. */
   drinks: { drink: string; glasses: number; sweet: boolean }[];
+  /** A meal described in words: read by Claude, or by HomeHub's own food words (one usual serving each). */
+  by?: 'claude' | 'words';
 }
 
 /** "How much of it did you eat?": dishes are often shared. */

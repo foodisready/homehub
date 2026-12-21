@@ -81,7 +81,7 @@ const BALANCING: readonly ActivityKey[] = ['taichi', 'stretch'];
 export const ACTIVITY_TOPICS: readonly Topic[] = ['movement', 'strength', 'balance'];
 
 export type Answer =
-  | { foods: string[]; sizes?: Partial<Record<string, Size>> } | { none: true } | { n: number }
+  | { foods: string[]; sizes?: Partial<Record<string, Size>>; note?: string } | { none: true } | { n: number }
   | { minutes: number; activity?: Activity } | { yes: boolean; activity?: Activity }
   | { sleep: 'well' | 'ok' | 'badly'; hours?: number } | { skipped: true };
 
@@ -377,7 +377,7 @@ export function answerText(q: QuestionDef, a: Answer, lang: Lang = 'en'): string
   if ('none' in a) return say('wellbeing.a.not_really', lang);
   if ('foods' in a) {
     return a.foods.map((f) => label(`wellbeing.food.${f}`, lang) + (a.sizes?.[f] ? ` (${say(`wellbeing.size.${a.sizes[f]}` as MessageId, lang)})` : ''))
-      .join(lang === 'yue' || lang === 'zh' ? '、' : ', ');
+      .join(lang === 'yue' || lang === 'zh' ? '、' : ', ') + (a.note ? ` · ${a.note}` : '');
   }
   if ('minutes' in a) return `${a.minutes} min`;
   if ('yes' in a) return say(a.yes ? 'wellbeing.a.yes' : 'wellbeing.a.no', lang);
@@ -530,13 +530,20 @@ export function readAnswer(q: QuestionDef, input: unknown): Answer {
       }
       const list = [...new Set(foods as string[])];
       // A portion for any protein food that wasn't one serving: { meat: 'small' }. Normal isn't sent.
+      // The meal in the person's own words, when they described it ("Or describe it"): kept with it, shown after it.
+      let note: string | undefined;
+      if (a.note != null) {
+        if (q.topic !== 'protein' || typeof a.note !== 'string') throw new BodyError('note is the meal in a few words');
+        note = a.note.replace(/\s+/g, ' ').trim().slice(0, 120) || undefined;
+      }
+      const withNote = <T extends object>(x: T) => (note ? { ...x, note } : x);
       const sizes = a.sizes;
-      if (sizes == null) return { foods: list };
+      if (sizes == null) return withNote({ foods: list });
       if (q.topic !== 'protein' || typeof sizes !== 'object' || Array.isArray(sizes)
         || !Object.entries(sizes).every(([f, s]) => list.includes(f) && Object.hasOwn(SIZE_TIMES, s as string))) {
         throw new BodyError('sizes must be small or large, for foods in the answer');
       }
-      return Object.keys(sizes).length ? { foods: list, sizes: sizes as Record<string, Size> } : { foods: list };
+      return withNote(Object.keys(sizes).length ? { foods: list, sizes: sizes as Record<string, Size> } : { foods: list });
     }
     case 'count': if (int(a.n, 0, q.max ?? 12)) return { n: a.n as number }; break;
     case 'minutes': if (int(a.minutes, 0, MAX_MINUTES)) return { minutes: a.minutes as number }; break;

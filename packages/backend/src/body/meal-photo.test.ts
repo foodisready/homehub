@@ -47,6 +47,20 @@ describe('meal photo', () => {
     await assert.rejects(m.readMeal([photo], 'user:1'), (e: unknown) => (e as { reason: string }).reason === 'no_claude');
   });
 
+  it('reads a meal described in words: Claude for any dish, HomeHub’s own food words without it', async () => {
+    let sent: any;
+    const client = { messages: { async create(body: unknown) { sent = body; return answer({ ...shrimp, dish: 'Beef brisket noodle soup', foods: [{ food: 'meat', grams: 12 }, { food: 'rice', grams: 3 }], drinks: [] }); } } };
+    const r = await m.readMealText('  beef brisket noodle soup,   half a bowl ', 'user:1', { client });
+    assert.deepEqual(r.foods, [{ food: 'meat', grams: 12 }, { food: 'rice', grams: 3 }]);
+    assert.deepEqual(sent.messages[0].content, [{ type: 'text', text: 'What I had: beef brisket noodle soup, half a bowl' }]);
+    assert.match(sent.system, /^Someone describes/);
+    assert.doesNotMatch(sent.system, /whole plate|photos don/);
+    assert.deepEqual(m.mealFromWords('叉燒飯同菜心'), { dish: '叉燒飯同菜心', seen: '', foods: [{ food: 'meat', grams: 22 }, { food: 'rice', grams: 5 }], veg: 1, fruit: 0, drinks: [] });
+    assert.deepEqual(m.mealFromWords('2 eggs and toast')?.foods, [{ food: 'egg', grams: 12 }]);
+    assert.equal(m.mealFromWords('a burrito'), null, 'no food word: for Claude');
+    await assert.rejects(m.readMealText('   ', 'user:1', { client }), /Say what you had/);
+  });
+
   it('keeps known foods only, each once, with sensible amounts', () => {
     const r = m.readingFrom({
       is_food: true, dish: '  Fruit   bowl ', seen: 'Honeydew and pomegranate',

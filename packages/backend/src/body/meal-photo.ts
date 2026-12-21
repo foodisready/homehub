@@ -10,6 +10,8 @@ import { aiMode, anthropicOptions, CLAUDE_MODEL, claudeErrorText, explainKey, ov
 import { logger } from '../logger';
 import { checkPhotos, type Photo } from '../family/receipts';
 import { PROTEIN_FOODS, PROTEIN_G } from './nutrition';
+import { vegIn } from './said-meal';
+import { foodsNamed } from './spoken';
 
 export class MealPhotoError extends Error {
   constructor(readonly reason: 'no_claude' | 'over_limit' | 'too_many' | 'not_food' | 'bad_photo' | 'failed', message: string = reason) { super(message); }
@@ -133,6 +135,44 @@ export function readingFrom(got: Record<string, unknown>): MealReading {
 
 /** Reads the meal in these photos. `who`: the person asking, for the hourly limit. */
 export async function readMeal(photos: Photo[], who: string, opts: { client?: Client } = {}): Promise<MealReading> {
+  return askClaude(MEAL_SYSTEM, [
+    ...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })),
+    { type: 'text', text: photos.length > 1 ? 'These photos are of the same meal.' : 'What is on this plate?' },
+  ], who, opts, `${photos.length} photo${photos.length === 1 ? '' : 's'}`);
+}
+
+/**
+ * A meal described in words, when the foods to tap don't fit it (2026-12-21): "beef brisket noodle soup, half a
+ * bowl", 叉燒飯, "bún bò Huế". The same reading as a photo, of what the person had (their own portion, so the app
+ * doesn't ask how much of it they ate). Asked only when HomeHub's own food words find nothing in it (mealFromWords).
+ */
+export const MEAL_TEXT_SYSTEM = MEAL_SYSTEM
+  .replace('You look at photos of a meal for a family\'s well-being log and estimate what is on the whole plate or bowl shown.',
+    'Someone describes, in English, Cantonese, Mandarin or Vietnamese, a meal they ate, for their well-being log. Estimate what they had: their own portion, as they describe it (a usual one-person portion when they don\'t say how much).')
+  .replace('If the photos don\'t show food or drink, is_food is false.', 'If it isn\'t a description of food or drink, is_food is false.')
+  .replace(/on the whole plate/g, 'in what they had');
+
+/** The words of a described meal, at most this long. */
+export const MEAL_TEXT_MAX = 200;
+
+export async function readMealText(text: string, who: string, opts: { client?: Client } = {}): Promise<MealReading> {
+  const t = text.replace(/\s+/g, ' ').trim().slice(0, MEAL_TEXT_MAX);
+  if (!t) throw new MealPhotoError('bad_photo', 'Say what you had.');
+  return askClaude(MEAL_TEXT_SYSTEM, [{ type: 'text', text: `What I had: ${t}` }], who, opts, 'words');
+}
+
+/**
+ * A described meal by HomeHub's own food words (body/spoken.ts), in any of the four languages: each protein food
+ * named, at one usual serving, and the vegetables named. Null when none is named, for Claude to read it.
+ */
+export function mealFromWords(text: string): MealReading | null {
+  const t = text.replace(/\s+/g, ' ').trim().slice(0, MEAL_TEXT_MAX);
+  const foods = foodsNamed(t, PROTEIN_FOODS) as ProteinFood[];
+  if (!foods.length) return null;
+  return { dish: t, seen: '', foods: foods.map((food) => ({ food, grams: PROTEIN_G[food] })), veg: vegIn(t), fruit: 0, drinks: [] };
+}
+
+async function askClaude(system: string, content: unknown[], who: string, opts: { client?: Client }, what: string): Promise<MealReading> {
   const apiKey = explainKey();
   if (!apiKey && !opts.client) throw new MealPhotoError('no_claude');
   if (aiMode() !== 'plan' && overLimit()) throw new MealPhotoError('over_limit');
@@ -146,14 +186,8 @@ export async function readMeal(photos: Photo[], who: string, opts: { client?: Cl
     res = await client.messages.create({
       model: CLAUDE_MODEL,
       max_tokens: 4_000,
-      system: MEAL_SYSTEM,
-      messages: [{
-        role: 'user',
-        content: [
-          ...photos.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })),
-          { type: 'text', text: photos.length > 1 ? 'These photos are of the same meal.' : 'What is on this plate?' },
-        ],
-      }],
+      system,
+      messages: [{ role: 'user', content }],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: MEAL_SCHEMA } },
     });
   } catch (err) {
@@ -169,6 +203,6 @@ export async function readMeal(photos: Photo[], who: string, opts: { client?: Cl
   try { got = JSON.parse(text); } catch { throw new MealPhotoError('failed', 'Claude’s answer couldn’t be read.'); }
   const reading = readingFrom(got);
   // No dish names or counts in the log: what someone ate is theirs.
-  logger.info({ ms: Date.now() - t0, photos: photos.length, foods: reading.foods.length }, 'Meal photo read');
+  logger.info({ ms: Date.now() - t0, from: what, foods: reading.foods.length }, 'Meal read');
   return reading;
 }

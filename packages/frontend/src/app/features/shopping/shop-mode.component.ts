@@ -215,9 +215,9 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     <ng-template #ed let-i>
                   <div class="ed">
                     <div class="qty" role="group" [attr.aria-label]="'How many ' + i.name">
-                      <button type="button" (click)="qty(i, -1)" [attr.aria-label]="(lastOne(i) && i.ticked ? 'Back on the list: ' : 'One less ') + i.name">−</button>
+                      <button type="button" (pointerdown)="$event.preventDefault()" (click)="qty(i, -1)" [attr.aria-label]="(lastOne(i) && i.ticked ? 'Back on the list: ' : 'One less ') + i.name">−</button>
                       <span>{{ qtyText(i) }}</span>
-                      <button type="button" (click)="qty(i, 1)" [attr.aria-label]="'One more ' + i.name">+</button>
+                      <button type="button" (pointerdown)="$event.preventDefault()" (click)="qty(i, 1)" [attr.aria-label]="'One more ' + i.name">+</button>
                     </div>
                     <label class="unit">{{ unit(i) }} ▾<select [attr.aria-label]="'Price of ' + i.name + ' is for'" (change)="setUnit(i, $any($event.target).value)">
                       @for (u of units; track u) { <option [value]="u" [selected]="u === unit(i)">{{ u === 'each' ? 'each' : 'per ' + u }}</option> }
@@ -410,20 +410,16 @@ export class ShopModeComponent implements OnInit, OnDestroy {
 
   qtyText(i: ShopItem): string { return quantityText(cartQuantity(i)); }
   lastOne(i: ShopItem): boolean { return stepQuantity(i, -1) === 0; }
-  /** − / + and the unit put the keypad away (the price typed is kept), so the panel and Put in cart can be seen. */
-  private keypadAway(): void {
-    const a = document.activeElement as HTMLElement | null;
-    if (a?.tagName === 'INPUT') a.blur();
-  }
   qty(i: ShopItem, dir: 1 | -1): void {
-    this.keypadAway();
     const quantity = stepQuantity(i, dir);
     // Down to none: back on the list, keeping what it was (one, and its price) for when it goes in again.
     if (quantity === 0) { if (i.ticked) this.takeOut(i); return; }
-    this.cart.emit({ id: i.id, quantity, unit: cartUnit(i) });
+    // − / + keep the keypad up (pointerdown kept from the button); a price being typed counts at once.
+    const box = document.activeElement as HTMLInputElement | null;
+    const typed = box?.id === `price-${i.id}` && box.value.trim() ? parseMoney(box.value) : null;
+    this.cart.emit({ id: i.id, quantity, unit: cartUnit(i), ...(typed !== null && typed !== i.cartPriceCents ? { priceCents: typed } : {}) });
   }
   setUnit(i: ShopItem, unit: CartUnit): void {
-    this.keypadAway();
     if (!CART_UNITS.includes(unit) || unit === cartUnit(i)) return;
     const q = cartQuantity(i);
     this.cart.emit({ id: i.id, unit, quantity: unit === 'each' ? Math.max(1, Math.round(q)) : q });

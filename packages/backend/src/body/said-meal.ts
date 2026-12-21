@@ -37,6 +37,9 @@ const YESTERDAY = /\byesterday\b|琴日|尋日|寻日|昨天|昨日|hôm qua/i;
 /** Vegetables, each named one counted as a serving: the person can say yes, or no and log it on the Body page. */
 const VEG = /菜心|芥蘭|芥兰|白菜|小白菜|生菜|西蘭花|西兰花|青菜|蔬菜|菠菜|通菜|豆苗|唐生菜|沙律|沙拉|rau (?:muống|cải|xanh)|cải (?:ngọt|thìa|bẹ)|bông cải|xà lách|\b(?:choy sum|bok choy|gai lan|greens|vegetables|veggies|broccoli|spinach|salad|kale)\b/gi;
 
+/** Vegetables named, each counted as a serving (four at most). */
+export const vegIn = (t: string): number => Math.min(4, new Set((t.match(VEG) ?? []).map((v) => v.toLowerCase())).size);
+
 export interface SaidMeal { lang: Lang; meal: MealId; yesterday: boolean; foods: string[]; veg: number }
 
 /** The meal it probably is now, home time: breakfast until 10:30, lunch until 3:30 pm, then dinner (as the app's Log a meal). */
@@ -56,7 +59,7 @@ export function readSaidMeal(text: string, now = new Date()): SaidMeal | null {
   const foods = foodsNamed(t, PROTEIN_FOODS);
   if (!foods.length) return null;
   const meal = MEAL_WORDS.find(([, re]) => re.test(t))?.[0] ?? mealAt(now);
-  const veg = Math.min(4, new Set((t.match(VEG) ?? []).map((v) => v.toLowerCase())).size);
+  const veg = vegIn(t);
   return { lang: chinese ? chineseLang(t) : vi ? 'vi' : 'en', meal, yesterday: YESTERDAY.test(t), foods, veg };
 }
 

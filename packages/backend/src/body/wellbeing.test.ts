@@ -350,6 +350,14 @@ describe('well-being goals', () => {
     const lunch = (await j(await bad({ foods: ['meat', 'egg'], sizes: { meat: 'small' } }))).day.items.find((i: { id: string }) => i.id === 'protein_lunch');
     assert.deepEqual([lunch.answer, lunch.answerText], [{ foods: ['meat', 'egg'], sizes: { meat: 'small' } }, 'Meat: pork, beef, lamb, duck (a little), Eggs · about 25 g']);
     assert.equal((await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}`))).counts[1].answered, 3);
+    // A meal described in words keeps the words with it; without Claude, HomeHub's own food words read it.
+    const noted = (await j(await bad({ foods: ['meat', 'rice'], sizes: { meat: 'small' }, note: '  beef brisket   noodle soup ' }))).day.items.find((i: { id: string }) => i.id === 'protein_lunch');
+    assert.deepEqual([noted.answer.note, noted.answerText], ['beef brisket noodle soup', 'Meat: pork, beef, lamb, duck (a little), Rice or noodles · beef brisket noodle soup · about 15 g']);
+    assert.equal((await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/protein_lunch`, { answer: { foods: ['meat'], note: 5 } })).status, 400);
+    const read = await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/meal-text`, { text: '叉燒飯同菜心' });
+    assert.deepEqual(await j(read), { dish: '叉燒飯同菜心', seen: '', foods: [{ food: 'meat', grams: 22 }, { food: 'rice', grams: 5 }], veg: 1, fruit: 0, drinks: [], by: 'words' });
+    assert.equal((await call('dad', 'POST', `/api/body/people/${dadPerson}/wellbeing/meal-text`, { text: 'a burrito' })).status, 409);
+    assert.equal((await call('mum', 'POST', `/api/body/people/${dadPerson}/wellbeing/meal-text`, { text: 'rice' })).status, 404);
     // Sleep, with hours if known (to the half hour), and a line on what one counts as.
     assert.ok(ids.includes('sleep'), ids.join());
     assert.match(day.items.find((i: { id: string }) => i.id === 'sleep').hint, /^Well: you woke up rested/);
