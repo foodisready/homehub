@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
@@ -8,6 +8,9 @@ const SETTINGS_KEY = 'homehub.lock';
 const LOCKED_KEY = 'homehub.lock.locked';
 /** When this screen was last in use, for "lock after being away" across closing the app. */
 const SEEN_KEY = 'homehub.lock.seen';
+/** Whether the login last checked here has a PIN, so a phone opened with no HomeHub still locks (fails closed). */
+const PIN_KEY = 'homehub.lock.pin';
+interface KnownPin { user: number; set: boolean; length: number }
 
 /**
  * Whether this screen locks itself, and after how many minutes: without a touch (a wall tablet),
@@ -45,14 +48,21 @@ export class LockService {
   private readonly _locked = signal(this.readLocked());
   readonly locked = computed(() => this._locked() && this.auth.isLoggedIn() && this.pinSet() !== false);
 
+  /** The login, by id: unchanged by each token refresh. */
+  private readonly userId = computed(() => this.auth.user()?.id ?? null);
   private lastTouch = Date.now();
   private started = false;
 
   constructor() {
-    // Each sign-in: does this login have a PIN? Signing out unlocks.
+    // Each sign-in, and when HomeHub is reached again after opening without it: does this login have a PIN? Signing out unlocks.
     effect(() => {
-      if (this.auth.isLoggedIn()) this.refresh();
-      else { this.pinSet.set(null); this.setLocked(false); }
+      const user = this.userId();
+      const offline = this.auth.offline();
+      if (user === null) { this.pinSet.set(null); this.setLocked(false); return; }
+      untracked(() => {
+        if (offline) this.withoutHomeHub(user);
+        else this.refresh();
+      });
     });
   }
 
@@ -69,11 +79,29 @@ export class LockService {
     this.http.get<{ set: boolean; length: number | null }>('/api/lock').subscribe({ next: (r) => {
         this.pinSet.set(r.set);
         this.pinLength.set(r.length ?? 4);
+        const id = this.auth.user()?.id;
+        if (id !== undefined) store(PIN_KEY, JSON.stringify({ user: id, set: r.set, length: r.length ?? 4 } satisfies KnownPin));
         // No PIN: a lock left over from before means nothing, and mustn't come back with a new PIN.
         if (!r.set) this.setLocked(false);
         // Opening the app: away long enough since it was last used locks it.
         else this.checkAway();
       }, error: () => undefined });
+  }
+
+  /**
+   * Opened with no HomeHub to ask: the PIN as last known for this login on this phone, so the away lock still
+   * works; not known and this phone locks when away, it stays locked until HomeHub answers.
+   */
+  private withoutHomeHub(user: number): void {
+    let known: KnownPin | null = null;
+    try { known = JSON.parse(localStorage.getItem(PIN_KEY) ?? 'null'); } catch { /* unknown */ }
+    if (known && known.user === user) {
+      this.pinSet.set(known.set);
+      this.pinLength.set(known.length || 4);
+      this.checkAway();
+    } else if (this.settings().auto && this.settings().away) {
+      this.setLocked(true);
+    }
   }
 
   /** Watches for touches, and locks after the idle time when this screen locks itself. Once per app. */
@@ -100,7 +128,8 @@ export class LockService {
   }
 
   private seen(): void {
-    if (!this._locked()) store(SEEN_KEY, String(Date.now()));
+    // Not while it's unknown whether there's a PIN: being away still counts once HomeHub says.
+    if (!this._locked() && this.pinSet() !== null) store(SEEN_KEY, String(Date.now()));
   }
 
   /** Locks a phone that's been away (closed or in the background) for its minutes or more. */
