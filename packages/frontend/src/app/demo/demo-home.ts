@@ -23,6 +23,10 @@ export interface DemoState {
   nextId: number; items: DemoItem[]; trips: DemoTrip[];
   /** Running low's Not yet and Don't suggest, by name (sameKey). */
   products?: Record<string, { remind?: 'yes' | 'never'; snoozeUntil?: string }>;
+  /** Moved to another part of the store in Shop mode, by name (sameKey). */
+  aisles?: Record<string, Category>;
+  /** The visitor's store's order of its parts; missing for the usual one. */
+  aisleOrder?: Category[] | null;
 }
 
 export const emptyState = (): DemoState => ({ nextId: 1, items: [], trips: [] });
@@ -51,8 +55,9 @@ export function lastPrice(name: string, trips: readonly DemoTrip[]): LastPrice |
 }
 
 /** Which part of the store: as a trip filed it, else guessed from the name. */
-function aisleOf(name: string, trips: readonly DemoTrip[], guess: Guess): Category {
+function aisleOf(name: string, trips: readonly DemoTrip[], guess: Guess, moved: DemoState['aisles'] = {}): Category {
   const key = sameKey(name);
+  if (moved?.[key]) return moved[key];
   for (const t of trips) for (const i of t.items) if (i.category && sameKey(i.name) === key) return i.category;
   return guess(name) ?? 'other';
 }
@@ -62,7 +67,7 @@ export function view(s: DemoState, guess: Guess, now = new Date()) {
   const items = s.items.map((i) => {
     const last = lastPrice(i.name, s.trips);
     const book = bookOf(pricesOf(sameKey(i.name), s.trips, today(now)), last?.per);
-    return { ...i, addedBy: null, tickedBy: null, reason: null, aisle: aisleOf(i.name, s.trips, guess), lastCents: last?.lineCents ?? null, last, book };
+    return { ...i, addedBy: null, tickedBy: null, reason: null, aisle: aisleOf(i.name, s.trips, guess, s.aisles), lastCents: last?.lineCents ?? null, last, book };
   });
   const open = items.filter((i) => !i.ticked);
   const priced = open.filter((i) => i.lastCents !== null);
@@ -73,6 +78,7 @@ export function view(s: DemoState, guess: Guess, now = new Date()) {
     due: dueItems(s, today(now)),
     estimate: { cents: priced.reduce((a, i) => a + i.lastCents!, 0), priced: priced.length, unpriced: open.length - priced.length },
     receipts: { canRead: false, plan: false, privacy: null },
+    aisleOrder: s.aisleOrder ?? null,
   };
 }
 
@@ -94,8 +100,13 @@ export function addItems(s: DemoState, names: readonly string[], now = new Date(
 }
 
 /** PATCH /api/shopping/items/:id: ticked, a new name, or the cart's quantity, price and unit. */
-export function changeItem(s: DemoState, id: number, c: { ticked?: boolean; name?: string; quantity?: number | null; priceCents?: number | null; unit?: CartUnit | null }, now = new Date()): DemoState {
-  if (!s.items.some((i) => i.id === id)) throw new Error('That item isn’t on the list any more.');
+export function changeItem(s: DemoState, id: number, c: { ticked?: boolean; name?: string; quantity?: number | null; priceCents?: number | null; unit?: CartUnit | null; aisle?: Category }, now = new Date()): DemoState {
+  const it = s.items.find((i) => i.id === id);
+  if (!it) throw new Error('That item isn’t on the list any more.');
+  if (c.aisle !== undefined) {
+    if (!AISLES.includes(c.aisle)) throw new Error('That part of the store isn’t known.');
+    s = { ...s, aisles: { ...s.aisles, [sameKey(it.name)]: c.aisle } };
+  }
   return { ...s, items: s.items.map((i) => (i.id !== id ? i : {
     ...i,
     ...(typeof c.name === 'string' && c.name.trim() ? { name: c.name.trim().slice(0, 80) } : {}),
@@ -104,6 +115,15 @@ export function changeItem(s: DemoState, id: number, c: { ticked?: boolean; name
     ...(c.priceCents !== undefined ? { cartPriceCents: c.priceCents } : {}),
     ...(c.unit !== undefined ? { cartUnit: c.unit } : {}),
   })) };
+}
+
+const AISLES: readonly Category[] = ['produce', 'bakery', 'meat', 'dairy', 'frozen', 'pantry', 'snacks', 'household', 'personal', 'other'];
+
+/** PUT /api/shopping/aisle-order: the visitor's store's order (each part once), or null for the usual one. */
+export function setAisleOrder(s: DemoState, order: unknown): DemoState {
+  if (order === null || order === undefined) return { ...s, aisleOrder: null };
+  if (!Array.isArray(order) || order.length !== AISLES.length || !AISLES.every((a) => order.includes(a))) throw new Error('The order must have each part of the store once.');
+  return { ...s, aisleOrder: order as Category[] };
 }
 
 export function removeItem(s: DemoState, id: number): DemoState {
@@ -127,7 +147,7 @@ export function saveTrip(s: DemoState, b: Record<string, unknown>, now = new Dat
     : onList.map((i) => {
       const q = i.cartQuantity, c = i.cartPriceCents;
       const weighed = i.cartUnit === 'lb' || i.cartUnit === 'oz' || i.cartUnit === 'kg';
-      return { name: i.name, priceCents: c === null ? null : Math.round(c * (q ?? 1)), quantity: q ?? (weighed && c !== null ? 1 : null), category: null, unit: weighed ? i.cartUnit : q !== null && q > 1 ? 'each' : null };
+      return { name: i.name, priceCents: c === null ? null : Math.round(c * (q ?? 1)), quantity: q ?? (weighed && c !== null ? 1 : null), category: s.aisles?.[sameKey(i.name)] ?? null, unit: weighed ? i.cartUnit : q !== null && q > 1 ? 'each' : null };
     });
   const tax = b['taxCents'], tip = b['tipCents'];
   const trip: DemoTrip = {

@@ -4,9 +4,9 @@
  * what the item should become (ticked, this price), not "toggle", so sending it late, or twice, gives the same list.
  * An item added with no signal has a stand-in id below zero until HomeHub gives it its own.
  */
-import type { CartUnit } from './shopping-logic';
+import type { CartUnit, Category } from './shopping-logic';
 
-export interface ItemChange { ticked?: boolean; name?: string; quantity?: number; priceCents?: number | null; unit?: CartUnit }
+export interface ItemChange { ticked?: boolean; name?: string; quantity?: number; priceCents?: number | null; unit?: CartUnit; aisle?: Category }
 
 /** at: when it was done, so "in the cart at" is when it went in, not when it was sent. */
 export type Op =
@@ -61,6 +61,7 @@ export function applyOps<T extends OfflineItem>(items: readonly T[], ops: readon
         ...(c.quantity !== undefined ? { cartQuantity: c.quantity } : {}),
         ...(c.priceCents !== undefined ? { cartPriceCents: c.priceCents } : {}),
         ...(c.unit !== undefined ? { cartUnit: c.unit } : {}),
+        ...(c.aisle !== undefined ? { aisle: c.aisle } : {}),
       }));
     }
   }

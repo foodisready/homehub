@@ -66,6 +66,22 @@ describe('Shop mode aisles', () => {
     assert.deepEqual(t.items.map((i) => [i.name, i.priceCents, i.quantity, i.unit ?? null]), [['Scallion', 200, 3, 'each']]);
   });
 
+  it('keeps a thing where it was moved, and the store’s own order', () => {
+    db.exec('DELETE FROM shopping_items');
+    s.addItems(['Lap cheong'], 'user:1');
+    assert.equal(a.shopInfo('Lap cheong').aisle, 'other');
+    a.setAisle('lap cheong', 'meat');
+    assert.equal(a.shopInfo('Lap Cheong').aisle, 'meat', 'by its name, on every list');
+    assert.throws(() => a.setAisle('lap cheong', 'garden'), /isn’t known/);
+    assert.equal(a.aisleOrder(), null);
+    const order = ['dairy', 'produce', 'bakery', 'meat', 'frozen', 'pantry', 'snacks', 'household', 'personal', 'other'];
+    assert.deepEqual(a.setAisleOrder(order), order);
+    assert.deepEqual(a.aisleOrder(), order);
+    assert.throws(() => a.setAisleOrder(['dairy']), /each part of the store once/);
+    assert.equal(a.setAisleOrder(null), null);
+    assert.equal(a.aisleOrder(), null);
+  });
+
   it('keeps a price book: the lowest paid, the usual range, and the cheapest shop', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
     for (const [n, store, cents] of [[40, 'H Mart', 399], [30, '99 Ranch', 329], [20, 'H Mart', 419], [10, '99 Ranch', 339]] as const) {

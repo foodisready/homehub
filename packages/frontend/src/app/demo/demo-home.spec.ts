@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addItems, changeItem, emptyState, exportFile, lastPrice, productId, productSheet, rhythmOf, setRemind, snooze, removeItem, sampleState, saveTrip, spending, stateFromPlan, view, type DemoState } from './demo-home.ts';
+import { setAisleOrder, addItems, changeItem, emptyState, exportFile, lastPrice, productId, productSheet, rhythmOf, setRemind, snooze, removeItem, sampleState, saveTrip, spending, stateFromPlan, view, type DemoState } from './demo-home.ts';
 import { readImport, type ImportPlan } from '../features/shopping/shopping-import.ts';
 // The page itself uses the backend's family/aisle-words.ts; a stand-in here.
 const guess = (n: string) => (/milk|egg/i.test(n) ? 'dairy' : null) as never;
@@ -103,5 +103,24 @@ describe('the try-out’s price book and running low', () => {
     assert.deepEqual(rhythmOf(['2026-12-01', '2026-12-08', '2026-12-15'], '2026-12-20'), { every: 7, since: 5, steady: true, ratio: 5 / 7 });
     assert.equal(rhythmOf(['2026-12-01', '2026-12-08'], '2026-12-20'), null);
     assert.equal(rhythmOf(['2026-09-01', '2026-12-01', '2026-12-03', '2026-12-05'], '2026-12-20')!.steady, false);
+  });
+});
+
+describe('moving things, and the store’s order, in the try-out', () => {
+  it('keeps a thing where it was moved, by name, and the visitor’s order', () => {
+    let s = addItems(emptyState(), ['Lap cheong', 'Milk'], now).state;
+    assert.equal(view(s, guess, now).items[0].aisle, 'other');
+    s = changeItem(s, 1, { aisle: 'meat' }, now);
+    assert.equal(view(s, guess, now).items[0].aisle, 'meat');
+    assert.throws(() => changeItem(s, 1, { aisle: 'garden' as never }, now), /isn’t known/);
+    s = changeItem(s, 1, { ticked: true, priceCents: 899 }, now);
+    s = saveTrip(s, { day: '2026-12-20', totalCents: 899, bought: [1] }, now).state;
+    assert.equal(s.trips[0].items[0].category, 'meat', 'the trip files it there too');
+    s = addItems(s, ['lap cheong'], now).state;
+    assert.equal(view(s, guess, now).items.find((i) => i.name === 'lap cheong')!.aisle, 'meat', 'on the next list');
+    const order = ['dairy', 'produce', 'bakery', 'meat', 'frozen', 'pantry', 'snacks', 'household', 'personal', 'other'];
+    assert.deepEqual(view(setAisleOrder(s, order), guess, now).aisleOrder, order);
+    assert.throws(() => setAisleOrder(s, ['dairy']), /each part/);
+    assert.equal(view(setAisleOrder(s, null), guess, now).aisleOrder, null);
   });
 });

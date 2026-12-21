@@ -65,3 +65,10 @@ describe('shopping with no signal', () => {
     assert.equal(pendingText(3), '3 changes to send');
   });
 });
+
+describe('moving a thing with no signal', () => {
+  it('shows it in its new part of the store at once, and sends it later', () => {
+    const q = enqueue([], { kind: 'patch', id: 1, change: { aisle: 'meat' }, at });
+    assert.equal((applyOps([item(1, 'Lap cheong', { aisle: 'other' } as never)], q, 'Me')[0] as unknown as { aisle: string }).aisle, 'meat');
+  });
+});

@@ -252,9 +252,9 @@ export interface ShopItem {
 }
 export interface Aisle<T extends ShopItem> { aisle: Category; name: string; icon: string; left: T[]; all: number }
 
-/** What's still to get, by aisle in walking order, each in the list's order; aisles with nothing left are dropped. */
-export function aisleGroups<T extends ShopItem>(items: readonly T[]): Aisle<T>[] {
-  return AISLE_ORDER.map((a) => {
+/** What's still to get, by aisle in walking order (the household's store's, when set), each in the list's order; aisles with nothing left are dropped. */
+export function aisleGroups<T extends ShopItem>(items: readonly T[], order: readonly Category[] | null = null): Aisle<T>[] {
+  return (order?.length === AISLE_ORDER.length ? order : AISLE_ORDER).map((a) => {
     const here = items.filter((i) => (i.aisle ?? 'other') === a);
     return { aisle: a, name: a === 'other' ? 'Anything else' : CATEGORY_NAME[a], icon: AISLE_ICON[a], left: here.filter((i) => !i.ticked), all: here.length };
   }).filter((g) => g.left.length);
@@ -527,4 +527,15 @@ export function tripsCsv(trips: readonly CsvTrip[]): string {
     if (!t.items.length && !t.taxCents && !t.tipCents) rows.push([...base, '', '', null, '', '', dollars(t.totalCents)]);
   }
   return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+/** An aisle's name as Shop mode heads it: "Anything else" for other. */
+export const aisleName = (a: Category): string => (a === 'other' ? 'Anything else' : CATEGORY_NAME[a]);
+
+/** The store's order with one part moved up (-1) or down (1). */
+export function moveAisle(order: readonly Category[], a: Category, dir: -1 | 1): Category[] {
+  const out = [...order], i = out.indexOf(a), j = i + dir;
+  if (i < 0 || j < 0 || j >= out.length) return out;
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
 }

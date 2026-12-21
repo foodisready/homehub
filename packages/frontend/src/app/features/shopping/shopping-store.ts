@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { SocketService } from '../../core/socket/socket.service';
 import type { ShoppingItem } from './done-shopping.component';
 import type { DueItem } from './running-low.component';
+import type { Category } from './shopping-logic';
 import { applyOps, enqueue, renumber, standInId, unreachable, type ItemChange, type Op } from './shopping-offline';
 
 export interface ShoppingView {
@@ -16,6 +17,8 @@ export interface ShoppingView {
   /** What the list will roughly cost: each item's last price. */
   estimate?: { cents: number; priced: number; unpriced: number };
   receipts: { canRead: boolean; plan: boolean; privacy: string | null };
+  /** The household's store's order of its parts, when set (Shop mode's "Your store's order"); null or missing for the usual one. */
+  aisleOrder?: Category[] | null;
 }
 /** Just added, but bought very recently (the backend's family/restock.ts boughtRecently). */
 export interface Recent { name: string; productId: number; day: string; store: string | null; since: number }

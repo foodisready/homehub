@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { shopInfo } from '../family/aisles';
+import { aisleOrder, setAisle, setAisleOrder, shopInfo } from '../family/aisles';
 import {
   addItems, CATEGORIES, deleteItem, deleteTrip, listItems, recentStores, renameItem, setCart, saveTrip, ShoppingError, spending, spendingPace, splitItems,
   tickItem, usualItems,
@@ -53,6 +53,8 @@ function view() {
     freezer: freezer(),
     usual: usualItems().filter((u) => !dueNames.has(u.toLowerCase())),
     stores: recentStores(),
+    // The household's store's order of its parts, when set; null for the usual one.
+    aisleOrder: aisleOrder(),
     categories: CATEGORIES,
     // privacy: the HomeHub plan's privacy policy, which says what happens to receipt photos; with the household's own
     // key they go straight to Anthropic.
@@ -81,15 +83,26 @@ shoppingRouter.post('/items', (req: Request, res: Response) => {
   } catch (err) { bad(res, err); }
 });
 
-// PATCH /api/shopping/items/:id { ticked?: boolean, name?: string, quantity?, priceCents?, unit? (in the cart, typed in the shop) }
+// PATCH /api/shopping/items/:id { ticked?: boolean, name?: string, quantity?, priceCents?, unit? (in the cart, typed in the shop), aisle? (moved in Shop mode) }
 shoppingRouter.patch('/items/:id', (req: Request, res: Response) => {
   try {
-    const { ticked, name, quantity, priceCents, unit } = req.body as { ticked?: unknown; name?: unknown; quantity?: unknown; priceCents?: unknown; unit?: unknown };
+    const { ticked, name, quantity, priceCents, unit, aisle } = req.body as { ticked?: unknown; name?: unknown; quantity?: unknown; priceCents?: unknown; unit?: unknown; aisle?: unknown };
     if (typeof name === 'string') renameItem(id(req), name);
+    // Moved to another part of the store in Shop mode: kept for the thing, by its name.
+    if (aisle !== undefined) {
+      const item = listItems().find((i) => i.id === id(req));
+      if (!item) throw new ShoppingError('That item isn’t on the list.');
+      setAisle(item.name, aisle);
+    }
     if (typeof ticked === 'boolean') tickItem(id(req), ticked, who(req));
     setCart(id(req), { quantity, priceCents, unit });
     res.json(view());
   } catch (err) { bad(res, err); }
+});
+
+// PUT /api/shopping/aisle-order { order: [category × 10] | null }: the household's store's order, or the usual one.
+shoppingRouter.put('/aisle-order', (req: Request, res: Response) => {
+  try { setAisleOrder((req.body as { order?: unknown })?.order ?? null); res.json(view()); } catch (err) { bad(res, err); }
 });
 
 // DELETE /api/shopping/items/:id

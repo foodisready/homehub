@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, type CartUnit, type ShopItem } from './shopping-logic';
+import { AISLE_ICON, aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, aisleName, moveAisle, AISLE_ORDER, type CartUnit, type Category, type ShopItem } from './shopping-logic';
+import { ShoppingStore, type ShoppingView } from './shopping-store';
 import { shrink } from './photo';
 import { readPriceOnPhone, warmReader } from './price-reader';
 
 /** A change to an item in the cart: how many, one's (or a pound's, ounce's or kilogram's) price, or which. */
-export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: CartUnit }
+export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: CartUnit; aisle?: Category }
 
 /** The trip's budget on this phone, in cents: set in Shop mode, forgotten once the trip is saved (forgetBudget). */
 const BUDGET_KEY = 'homehub.shop.budget';
@@ -135,6 +136,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
       @for (g of groups(); track g.aisle) {
         <section [attr.aria-label]="g.name">
           <h2><span>{{ g.icon }} {{ g.name }}</span><span class="n">{{ g.left.length === g.all ? g.all : g.left.length + ' left' }}</span></h2>
+          @if (g.aisle === 'other') { <p style="margin:-0.2rem 0 0.4rem;font-size:0.78rem;color:var(--text-muted)">Somewhere else in your store? Tap its price, then <b>In</b>, to move it there for next time too.</p> }
           <ul>
             @for (i of g.left; track i.id) {
               <li>
@@ -150,7 +152,35 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
           </ul>
         </section>
       }
+      @if (groups().length > 1) {
+        <button type="button" (click)="openOrder()" style="display:block;margin:1rem auto 0.5rem;min-height:40px;padding:0 1rem;border-radius:999px;border:1px dashed var(--border);background:none;color:var(--accent);font-size:0.85rem;font-weight:650">↕ Your store’s order{{ order() ? '' : ': set it' }}</button>
+      }
     </div>
+
+    @if (ordering(); as o) {
+      <div class="scrim" (click)="ordering.set(null)" aria-hidden="true"></div>
+      <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="order-h">
+        <div class="grab">
+          <h2 id="order-h" style="color:var(--text)"><span style="text-transform:none;font-size:1.05rem;letter-spacing:0">Your store’s order</span></h2>
+          <div class="sub">Put the parts in the order you walk your store. Shop mode lists them this way on every phone.</div>
+        </div>
+        <ol style="list-style:none;margin:0 1rem 0.6rem;padding:0;max-height:52vh;overflow:auto">
+          @for (a of o; track a; let first = $first, last = $last) {
+            <li style="display:flex;align-items:center;gap:0.5rem;padding:0.35rem 0;border-top:1px solid var(--border)">
+              <span style="flex:1">{{ icons[a] }} {{ aisleName(a) }}</span>
+              <button type="button" class="btn-ghost" style="width:2.6rem;min-height:2.4rem;padding:0" [disabled]="first" (click)="ordering.set(moveAisle(o, a, -1))" [attr.aria-label]="'Move ' + aisleName(a) + ' up'">↑</button>
+              <button type="button" class="btn-ghost" style="width:2.6rem;min-height:2.4rem;padding:0" [disabled]="last" (click)="ordering.set(moveAisle(o, a, 1))" [attr.aria-label]="'Move ' + aisleName(a) + ' down'">↓</button>
+            </li>
+          }
+        </ol>
+        @if (orderError()) { <p role="alert" style="margin:0 1rem 0.5rem;color:var(--red);font-size:0.85rem">{{ orderError() }}</p> }
+        <div class="foot">
+          <button type="button" class="btn-primary" style="flex:1" (click)="saveOrder(o)">Save</button>
+          @if (order()) { <button type="button" class="btn-ghost" (click)="saveOrder(null)">Usual order</button> }
+          <button type="button" class="btn-ghost" (click)="ordering.set(null)">Cancel</button>
+        </div>
+      </section>
+    }
 
     @if (undoFor(); as u) {
       <div class="toast" role="status"><span>{{ u.text }}</span><span style="display: flex">
@@ -203,6 +233,12 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
         <div class="grab">
           <h2 id="price-h" style="color:var(--text)"><span style="text-transform:none;font-size:1.05rem;letter-spacing:0">{{ cap(i.name) }}</span><span class="n" style="font-size:1rem">{{ line(i) !== null ? money(line(i)!) : '' }}</span></h2>
           @if (i.last; as l) { <div class="sub">{{ priceText(l) }} {{ priceNote(l) }}@if (bookNote(i); as b) {<br />{{ b }}}</div> }
+          <label class="sub" style="display:flex;align-items:center;gap:0.4rem;margin-top:0.3rem">In
+            <select [attr.aria-label]="'Part of the store ' + i.name + ' is in'" (change)="moveTo(i, $any($event.target).value)"
+              style="min-height:2.2rem;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;padding:0 0.4rem">
+              @for (a of allAisles; track a) { <option [value]="a" [selected]="a === (i.aisle ?? 'other')">{{ icons[a] }} {{ aisleName(a) }}</option> }
+            </select>
+          </label>
         </div>
         <ul style="margin:0 1rem 0.5rem"><li style="padding-top:0.6rem"><ng-container *ngTemplateOutlet="ed; context: { $implicit: i }" /></li></ul>
         <div class="foot">
@@ -251,7 +287,9 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly closed = output<void>();
   readonly done = output<void>();
 
-  readonly groups = computed(() => aisleGroups(this.items()));
+  /** The household's store's order of its parts, when set; null for the usual one. */
+  readonly order = input<Category[] | null>(null);
+  readonly groups = computed(() => aisleGroups(this.items(), this.order()));
   readonly inCart = computed(() => cartItems(this.items()));
   readonly left = computed(() => this.items().length - this.inCart().length);
   readonly toGo = computed(() => toGoText(this.items()));
@@ -284,6 +322,30 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly tagNote = signal<{ id: number; text: string } | null>(null);
   readonly tagFile = viewChild<ElementRef<HTMLInputElement>>('tagFile');
   private http = inject(HttpClient);
+  private store = inject(ShoppingStore);
+
+  // ── Moving a thing to another part of the store, and the store's own order (2026-12-21) ──
+  readonly aisleName = aisleName;
+  readonly moveAisle = moveAisle;
+  readonly allAisles = AISLE_ORDER;
+  readonly icons = AISLE_ICON;
+  /** "In": this thing is in that part of the store, here and on every list after (kept for its name). Works with no signal. */
+  moveTo(i: ShopItem, aisle: string): void {
+    if (!AISLE_ORDER.includes(aisle as Category) || aisle === (i.aisle ?? 'other')) return;
+    this.cart.emit({ id: i.id, aisle: aisle as Category });
+  }
+  /** The order being changed, while its sheet is open. */
+  readonly ordering = signal<Category[] | null>(null);
+  readonly orderError = signal('');
+  openOrder(): void { this.orderError.set(''); this.ordering.set([...(this.order() ?? AISLE_ORDER)]); }
+  /** Saves the store's order (null: the usual one), for every phone. Needs HomeHub (or the try-out's stand-in). */
+  saveOrder(order: Category[] | null): void {
+    this.orderError.set('');
+    this.http.put<ShoppingView>('/api/shopping/aisle-order', { order }).subscribe({
+      next: (v) => { this.store.set(v); this.ordering.set(null); },
+      error: () => this.orderError.set(this.offline() ? 'That needs HomeHub: try again when you’re back.' : 'It couldn’t be saved. Try again.'),
+    });
+  }
   private snapFor: ShopItem | null = null;
 
   private lock: WakeLockSentinel | null = null;

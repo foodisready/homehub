@@ -925,6 +925,9 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE shopping_items ADD COLUMN cart_quantity REAL'); } catch {}
   try { db.exec('ALTER TABLE shopping_items ADD COLUMN cart_price_cents INTEGER'); } catch {}
   try { db.exec('ALTER TABLE shopping_items ADD COLUMN cart_unit TEXT'); } catch {}
+  // The part of the store someone moved a thing to in Shop mode (2026-12-21, family/aisles.ts), by its name, so it
+  // stays there on every list after.
+  db.exec('CREATE TABLE IF NOT EXISTS shopping_aisles (name_key TEXT PRIMARY KEY, category TEXT NOT NULL)');
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN product_id INTEGER REFERENCES shopping_products(id) ON DELETE SET NULL'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN unit TEXT'); } catch {}
   try { db.exec('ALTER TABLE shopping_trip_items ADD COLUMN used_at TEXT'); } catch {}

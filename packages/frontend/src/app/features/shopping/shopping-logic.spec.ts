@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck, priceVerdict, bookNote, shareLink, shareText, sharedNames, tripsCsv, parseDeal, dealText } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck, priceVerdict, bookNote, shareLink, shareText, sharedNames, tripsCsv, parseDeal, dealText, moveAisle, AISLE_ORDER } from './shopping-logic.ts';
 import { splitRun } from './aisle-words.ts';
 
 describe('spending pace', () => {
@@ -330,5 +330,16 @@ describe('deals, and Chinese lists run together', () => {
     assert.deepEqual(typedPlan('加雞蛋牛奶落購物清單', splitRun), { names: ['雞蛋牛奶'], split: ['雞蛋', '牛奶'] });
     assert.deepEqual(typedPlan('把鸡蛋加到购物清单', splitRun), { names: ['鸡蛋'], split: null });
     assert.deepEqual(typedPlan('牛肉麵', splitRun), { names: ['牛肉麵'], split: null });
+  });
+});
+
+describe('the store’s own order', () => {
+  it('lists the parts in it, and moves one up or down', () => {
+    const items = [{ id: 1, name: 'Milk', ticked: false, aisle: 'dairy' as const }, { id: 2, name: 'Apples', ticked: false, aisle: 'produce' as const }];
+    assert.deepEqual(aisleGroups(items).map((g) => g.aisle), ['produce', 'dairy']);
+    const order = moveAisle(moveAisle(moveAisle(moveAisle([...AISLE_ORDER], 'dairy', -1), 'dairy', -1), 'dairy', -1), 'dairy', -1);
+    assert.deepEqual(order.slice(0, 2), ['dairy', 'produce']);
+    assert.deepEqual(aisleGroups(items, order).map((g) => g.aisle), ['dairy', 'produce']);
+    assert.deepEqual(moveAisle(order, 'dairy', -1), order, 'already first');
   });
 });
