@@ -12,7 +12,7 @@ It is separate from the app. Nothing here is imported by `packages/`, and nothin
 
 ## The shopping try-out
 
-`shopping/` on the site is HomeHub's own Shopping page (the list, Shop mode, the cart with prices, Done shopping and Spending), built from `packages/frontend` with `npm run build:tryout` (`src/tryout/`, `src/app/demo/`). Its calls to HomeHub are answered in the browser (`demo-api.ts`, `demo-home.ts`) and kept in its storage; it guesses aisles with the backend's own words (`packages/backend/src/family/aisle-words.ts`). **⋯ More → Save my list** writes a file that HomeHub's Shopping page brings in with **Import a saved list**. Unlike the kitchen, it's built from the app, so it changes with it: the workflow rebuilds it when `packages/frontend/src` changes.
+`shopping/` on the site is HomeHub's own Shopping page (the list, Shop mode, the cart with prices, Done shopping and Spending), built from `packages/frontend` with `npm run build:tryout` (`src/tryout/`, `src/app/demo/`). Its calls to HomeHub are answered in the browser (`demo-api.ts`, `demo-home.ts`) and kept in its storage; it guesses aisles with the backend's own words (`packages/backend/src/family/aisle-words.ts`). 📷 in Shop mode reads a price tag on the phone (Tesseract.js, under `ocr/`). **⋯ More → Save my list** writes a file that HomeHub's Shopping page brings in with **Import a saved list**. Unlike the kitchen, it's built from the app, so it changes with it: the workflow rebuilds it when `packages/frontend/src` changes.
 
 To try it locally: `npm run build:tryout` in `packages/frontend`, copy `dist/tryout/browser` to a `homehub/shopping/` folder, and serve the folder above `homehub/`.
 

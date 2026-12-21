@@ -59,7 +59,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
       <section class="welcome" aria-labelledby="welcome-h">
         <div>
           <h2 id="welcome-h">Try HomeHub’s shopping list</h2>
-          <p>The same list and Shop mode HomeHub runs at home: go aisle by aisle, tick things into the cart, type what they cost and see the total. It’s kept only on this phone. Nothing is sent anywhere.</p>
+          <p>The same list and Shop mode HomeHub runs at home: go aisle by aisle, tick things into the cart, type what they cost (or snap the price tag 📷) and see the total. It’s kept only on this phone. Nothing is sent anywhere.</p>
           <div class="btns">
             <button type="button" class="btn-primary" (click)="sample()">Try with a sample list</button>
             <button type="button" class="btn-ghost" (click)="welcome()">Start my own</button>

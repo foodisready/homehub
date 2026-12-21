@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { aisleDone, aisleGroups, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type CartUnit, type ShopItem } from './shopping-logic';
 import { shrink } from './photo';
+import { readPriceOnPhone, warmReader } from './price-reader';
 
 /** A change to an item in the cart: how many, one's (or a pound's, ounce's or kilogram's) price, or which. */
 export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: CartUnit }
@@ -177,7 +178,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
       <div class="scrim" (click)="closePrice()" aria-hidden="true"></div>
       <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="price-h">
         <div class="grab">
-          <h2 id="price-h" style="color:var(--text)"><span style="text-transform:none;font-size:1.05rem;letter-spacing:0">{{ i.name }}</span><span class="n" style="font-size:1rem">{{ line(i) !== null ? money(line(i)!) : '' }}</span></h2>
+          <h2 id="price-h" style="color:var(--text)"><span style="text-transform:none;font-size:1.05rem;letter-spacing:0">{{ cap(i.name) }}</span><span class="n" style="font-size:1rem">{{ line(i) !== null ? money(line(i)!) : '' }}</span></h2>
           @if (i.last; as l) { <div class="sub">{{ priceText(l) }} {{ priceNote(l) }}</div> }
         </div>
         <ul style="margin:0 1rem 0.5rem"><li style="padding-top:0.6rem"><ng-container *ngTemplateOutlet="ed; context: { $implicit: i }" /></li></ul>
@@ -201,9 +202,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                     <label class="price">$<input [id]="'price-' + i.id" inputmode="decimal" autocomplete="off" [value]="priceIn(i)" [placeholder]="pricePlaceholder(i)"
                       (change)="setPrice(i, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()"
                       [attr.aria-label]="(unit(i) === 'each' ? 'Price of one ' : 'Price per ' + unit(i) + ' of ') + i.name" /></label>
-                    @if (canRead()) {
-                      <button type="button" class="unit" (click)="snap(i)" [disabled]="reading() === i.id" [attr.aria-label]="'Take a photo of the price of ' + i.name">{{ reading() === i.id ? '…' : '📷' }}</button>
-                    }
+                    <button type="button" class="unit" (click)="snap(i)" [disabled]="reading() === i.id" [attr.aria-label]="'Take a photo of the price of ' + i.name">{{ reading() === i.id ? '…' : '📷' }}</button>
                   </div>
                   @if (tagNote()?.id === i.id) { <p class="tag-note" role="status" style="margin:0;padding:0 1rem 0.6rem;font-size:0.78rem;color:var(--text-muted)">{{ tagNote()!.text }}</p> }
     </ng-template>
@@ -268,13 +267,18 @@ export class ShopModeComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     void this.keepAwake();
+    // The phone's own price reader, fetched once with a signal, for 📷 where there's none.
+    this.warmTimer = setTimeout(() => warmReader(), 3000);
     document.addEventListener('visibilitychange', this.onVisible);
     // The phone's back button leaves Shop mode, not the Shopping page.
     history.pushState({ shopMode: true }, '');
     addEventListener('popstate', this.onBack);
   }
 
+  private warmTimer: ReturnType<typeof setTimeout> | undefined;
+
   ngOnDestroy(): void {
+    clearTimeout(this.warmTimer);
     clearTimeout(this.undoTimer);
     document.removeEventListener('visibilitychange', this.onVisible);
     removeEventListener('popstate', this.onBack);
@@ -382,30 +386,63 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   /** A photo of the shelf tag or the scale's sticker: Claude reads the price, and its unit, into the cart. */
   snap(i: ShopItem): void {
     this.tagNote.set(null);
-    if (this.offline()) { this.tagNote.set({ id: i.id, text: 'Reading a photo needs a signal. Type the price for now.' }); return; }
     this.snapFor = i;
     this.tagFile()?.nativeElement.click();
   }
+  /**
+   * Claude reads it when HomeHub has it (the plan or the household's key) and can be reached; otherwise, or if
+   * asking fails for no connection, the phone reads it itself (price-reader.ts).
+   */
   async readTag(e: Event): Promise<void> {
     const input = e.target as HTMLInputElement, file = input.files?.[0], i = this.snapFor;
     input.value = '';
     if (!file || !i) return;
     this.reading.set(i.id);
-    try {
-      const p = await shrink(file);
-      this.http.post<{ priceCents: number; unit: CartUnit; quantity: number | null }>('/api/shopping/price-tag', { photo: { data: p.data, type: p.type } }).subscribe({
-        next: (t) => {
-          this.reading.set(null);
-          this.cart.emit({ id: i.id, priceCents: t.priceCents, unit: t.unit, quantity: t.quantity ?? (t.unit === 'each' ? Math.max(1, Math.round(cartQuantity(i))) : cartQuantity(i)) });
-          this.tagNote.set({ id: i.id, text: `Read ${money(t.priceCents)}${t.unit === 'each' ? '' : '/' + t.unit}${t.quantity ? ' · ' + t.quantity + ' ' + t.unit : ''} from the photo. Check it.` });
-        },
-        error: (err) => { this.reading.set(null); this.tagNote.set({ id: i.id, text: err?.error?.error ?? 'The price couldn’t be read. Type it instead.' }); },
-      });
-    } catch {
+    let p: { data: string; type: string };
+    try { p = await shrink(file); } catch {
       this.reading.set(null);
       this.tagNote.set({ id: i.id, text: 'The photo couldn’t be opened. Type the price instead.' });
+      return;
+    }
+    if (this.canRead() && !this.offline()) {
+      this.http.post<{ priceCents: number; unit: CartUnit; quantity: number | null }>('/api/shopping/price-tag', { photo: { data: p.data, type: p.type } }).subscribe({
+        next: (t) => this.gotTag(i, t),
+        error: (err) => {
+          if (err?.status === 0) { void this.readOnPhone(i, p); return; }
+          this.reading.set(null);
+          this.tagNote.set({ id: i.id, text: err?.error?.error ?? 'The price couldn’t be read. Type it instead.' });
+        },
+      });
+    } else {
+      await this.readOnPhone(i, p);
     }
   }
+
+  private async readOnPhone(i: ShopItem, p: { data: string; type: string }): Promise<void> {
+    this.tagNote.set({ id: i.id, text: 'Reading the price on this phone…' });
+    try {
+      const t = await readPriceOnPhone(`data:${p.type};base64,${p.data}`, (pr) => {
+        if (pr < 1) this.tagNote.set({ id: i.id, text: `Getting the price reader ready, the first time only… ${Math.round(pr * 100)}%` });
+      });
+      if (t) this.gotTag(i, t);
+      else { this.reading.set(null); this.tagNote.set({ id: i.id, text: 'No price found in the photo. Try closer, with the price filling more of it, or type it.' }); }
+    } catch {
+      this.reading.set(null);
+      this.tagNote.set({ id: i.id, text: this.offline() || !navigator.onLine
+        ? 'The price reader isn’t on this phone yet: use 📷 once with a signal. Type the price for now.'
+        : 'The price couldn’t be read. Type it instead.' });
+    }
+  }
+
+  private gotTag(i: ShopItem, t: { priceCents: number; unit: CartUnit; quantity: number | null }): void {
+    this.reading.set(null);
+    this.cart.emit({ id: i.id, priceCents: t.priceCents, unit: t.unit, quantity: t.quantity ?? (t.unit === 'each' ? Math.max(1, Math.round(cartQuantity(i))) : cartQuantity(i)) });
+    this.tagNote.set({ id: i.id, text: `Read ${money(t.priceCents)}${t.unit === 'each' ? '' : '/' + t.unit}${t.quantity ? ' · ' + t.quantity + ' ' + t.unit : ''} from the photo. Check it.` });
+  }
+
+  /** "lime" as "Lime", as the list shows it. */
+  cap(s: string): string { return s.charAt(0).toUpperCase() + s.slice(1); }
+
   priceIn(i: ShopItem): string { return i.cartPriceCents == null ? '' : moneyInput(i.cartPriceCents); }
   /** Last time's price for one (or a pound, ounce or kilogram), as a hint to type over. */
   pricePlaceholder(i: ShopItem): string {

@@ -63,7 +63,7 @@ self.addEventListener('notificationclick', (event) => {
 
 /** Contents-named build files: main-ABC123.js, chunk-ABC123.js, styles-ABC123.css. */
 const NAMED = /-[A-Z0-9]{8,}\.(?:js|css)$/;
-const STATIC = /\.(?:js|css|svg|png|jpe?g|webp|ico|woff2?|ttf|webmanifest|glb)$/;
+const STATIC = /\.(?:js|css|svg|png|jpe?g|webp|ico|woff2?|ttf|webmanifest|glb|gz)$/;
 
 function withTimeout(promise, ms) {
   return new Promise((resolve, reject) => {
