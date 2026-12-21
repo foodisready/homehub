@@ -79,8 +79,7 @@ export class LockService {
     this.http.get<{ set: boolean; length: number | null }>('/api/lock').subscribe({ next: (r) => {
         this.pinSet.set(r.set);
         this.pinLength.set(r.length ?? 4);
-        const id = this.auth.user()?.id;
-        if (id !== undefined) store(PIN_KEY, JSON.stringify({ user: id, set: r.set, length: r.length ?? 4 } satisfies KnownPin));
+        this.rememberPin(r.set, r.length ?? 4);
         // No PIN: a lock left over from before means nothing, and mustn't come back with a new PIN.
         if (!r.set) this.setLocked(false);
         // Opening the app: away long enough since it was last used locks it.
@@ -95,13 +94,20 @@ export class LockService {
   private withoutHomeHub(user: number): void {
     let known: KnownPin | null = null;
     try { known = JSON.parse(localStorage.getItem(PIN_KEY) ?? 'null'); } catch { /* unknown */ }
-    if (known && known.user === user) {
+    // A screen already locked stays locked whatever was kept: only HomeHub can say there's no PIN now.
+    if (known && known.user === user && !(this._locked() && !known.set)) {
       this.pinSet.set(known.set);
       this.pinLength.set(known.length || 4);
       this.checkAway();
     } else if (this.settings().auto && this.settings().away) {
       this.setLocked(true);
     }
+  }
+
+  /** Kept in step with every change to the PIN, for opening with no HomeHub (withoutHomeHub). */
+  private rememberPin(set: boolean, length: number): void {
+    const id = this.auth.user()?.id;
+    if (id !== undefined) store(PIN_KEY, JSON.stringify({ user: id, set, length } satisfies KnownPin));
   }
 
   /** Watches for touches, and locks after the idle time when this screen locks itself. Once per app. */
@@ -192,6 +198,7 @@ export class LockService {
       const first = !this.pinSet();
       this.pinSet.set(true);
       this.pinLength.set(pin.length);
+      this.rememberPin(true, pin.length);
       this.setLocked(false);
       // A new PIN on this screen: lock itself after 5 minutes, unless already chosen.
       if (first && !this.settings().auto) this.saveSettings({ ...this.settings(), auto: true, idleMinutes: this.settings().idleMinutes || 5 });
@@ -199,6 +206,6 @@ export class LockService {
   }
 
   removePin(current: string): Observable<unknown> {
-    return this.http.request('DELETE', '/api/lock', { body: { current } }).pipe(tap(() => { this.pinSet.set(false); this.setLocked(false); }));
+    return this.http.request('DELETE', '/api/lock', { body: { current } }).pipe(tap(() => { this.pinSet.set(false); this.rememberPin(false, 4); this.setLocked(false); }));
   }
 }
