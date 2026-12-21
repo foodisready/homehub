@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan } from './shopping-logic.ts';
+import { splitRun } from './aisle-words.ts';
 
 describe('spending pace', () => {
   it('rounds to $10 from $100, and says how the month compares', () => {
@@ -231,5 +232,17 @@ describe('Shop mode: the receipt against the cart', () => {
     const kg = [{ id: 1, name: 'Shrimp', ticked: true, cartPriceCents: 1500, cartUnit: 'kg' as const }];
     assert.deepEqual(cartCheck(kg, [line('Shrimp', 1361, 1, 2, 'lb')]).issues, [], '$6.80/lb is $15/kg');
     assert.deepEqual(cartCheck(kg, [line('Shrimp', 1361, 1)]), { issues: [], checked: 0 });
+  });
+});
+
+describe('the add box', () => {
+  it('offers to split what dictation ran together, without "add … to the list"', () => {
+    assert.deepEqual(typedPlan('Lemon onion, lime scallion garlic bell pepper tomato to the list.', splitRun), {
+      names: ['Lemon onion', 'lime scallion garlic bell pepper tomato'],
+      split: ['Lemon', 'onion', 'lime', 'scallion', 'garlic', 'bell pepper', 'tomato'],
+    });
+    assert.deepEqual(typedPlan('add milk, eggs', splitRun), { names: ['milk', 'eggs'], split: null });
+    assert.deepEqual(typedPlan('pork belly', splitRun), { names: ['pork belly'], split: null });
+    assert.deepEqual(typedPlan('Add rice to my shopping list', splitRun), { names: ['rice'], split: null });
   });
 });

@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     paths: ['demo/**', '.github/workflows/demo-pages.yml', 'packages/frontend/src/**', 'packages/frontend/angular.json',
-      'packages/frontend/package-lock.json', 'packages/backend/src/family/aisle-words.ts']
+      'packages/frontend/package-lock.json']
   workflow_dispatch:
 
 permissions:

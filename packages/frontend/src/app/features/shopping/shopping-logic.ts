@@ -91,6 +91,21 @@ export function typedItems(typed: string): string[] {
   return typed.split(/[,，、;\n]/).map((s) => s.trim()).filter(Boolean);
 }
 
+/**
+ * What's typed or dictated in the add box, as items (2026-12-21): "add … to the list" left off, split at commas and
+ * new lines; and when dictation ran several together with no commas ("lemon onion lime bell pepper"), that split too
+ * (`run`: aisle-words.ts splitRun), offered before adding since a name like "cream cheese" may be one thing. split is
+ * null when it's no different.
+ */
+export function typedPlan(typed: string, run: (s: string) => string[] | null): { names: string[]; split: string[] | null } {
+  const t = typed.trim().replace(/[.!?。]+$/u, '')
+    .replace(/^(?:please\s+)?(?:add|put)\s+/i, '')
+    .replace(/\s+(?:to|on|onto)\s+(?:the|my|our)\s+(?:shopping\s+|grocery\s+)?list$/i, '');
+  const names = typedItems(t).map((n) => n.replace(/[.!?。]+$/u, '').trim()).filter(Boolean);
+  const split = names.flatMap((n) => run(n) ?? [n]);
+  return { names, split: split.length > names.length ? split : null };
+}
+
 /** How often something is bought: "every ~5 days", "every ~3 weeks", "every ~2 months". */
 export function everyText(days: number): string {
   if (days <= 1) return 'every day or so';

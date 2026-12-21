@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpResponse, type HttpInterceptorFn } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
-// HomeHub's own words for which part of the store something is in, so the try-out guesses the same.
-import { guessAisle } from '../../../../backend/src/family/aisle-words';
+// HomeHub's own words for which part of the store something is in (a copy of the backend's), so the try-out guesses the same.
+import { guessAisle } from '../features/shopping/aisle-words';
 import type { Category } from '../features/shopping/shopping-logic';
 import { addItems, changeItem, deleteTrip, emptyState, removeItem, saveTrip, spending, view, type DemoState } from './demo-home';
 

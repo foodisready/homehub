@@ -14,9 +14,10 @@ import { UseSoonReminderComponent } from './use-soon-reminder.component';
 import { ShopModeComponent, type CartChange } from './shop-mode.component';
 import { SHOPPING_TRYOUT, ShoppingStore, type Recent, type ShoppingView } from './shopping-store';
 import { pendingText } from './shopping-offline';
+import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
 import { firstValueFrom } from 'rxjs';
-import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedItems, type Category, type SpendingPace } from './shopping-logic';
+import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace } from './shopping-logic';
 
 type View = ShoppingView;
 interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
@@ -167,10 +168,20 @@ const TAB_KEY = 'homehub.shopping.tab';
         </div>
         @if (tab() === 'list') {
           <form class="add" (submit)="$event.preventDefault(); add()">
-            <input #addBox [(ngModel)]="typed" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="enter" aria-label="Add to the list" />
+            <input #addBox [(ngModel)]="typed" (ngModelChange)="splitOffer.set(null)" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="enter" aria-label="Add to the list" />
             <!-- pointerdown kept from the button so the typing box keeps the cursor and the phone keeps its keyboard -->
             <button type="submit" class="btn-primary" [disabled]="!typed.trim()" (pointerdown)="$event.preventDefault()">Add</button>
           </form>
+          @if (splitOffer(); as o) {
+            <div role="status" style="margin-top:0.6rem;padding:0.7rem 0.85rem;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:0.92rem;line-height:1.5">
+              <strong>Add {{ o.split!.length }} items?</strong>
+              <div style="color:var(--text-muted)">{{ o.split!.join(' · ') }}</div>
+              <div style="display:flex;gap:0.5rem;margin-top:0.55rem;flex-wrap:wrap">
+                <button type="button" class="btn-primary" (click)="addNames(o.split!)">Add {{ o.split!.length }}</button>
+                <button type="button" class="btn-ghost" (click)="addNames(o.names)">Add as typed{{ o.names.length > 1 ? ' (' + o.names.length + ')' : '' }}</button>
+              </div>
+            </div>
+          }
         } @else if (tab() === 'spending') {
           <div class="month-nav">
             <button type="button" class="arrow" (click)="go(-1)" aria-label="The month before">‹</button>
@@ -467,11 +478,20 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   private readonly addBox = viewChild<ElementRef<HTMLInputElement>>('addBox');
 
+  /** Several dictated with no commas: the split offered before adding (typedPlan). */
+  readonly splitOffer = signal<{ names: string[]; split: string[] | null } | null>(null);
+
   /** Adds what's typed, then puts the cursor back in the box for the next one. */
   add(): void {
-    const names = typedItems(this.typed);
-    if (!names.length) return;
+    const plan = typedPlan(this.typed, splitRun);
+    if (!plan.names.length) return;
+    if (plan.split) { this.splitOffer.set(plan); return; }
+    this.addNames(plan.names);
+  }
+
+  addNames(names: string[]): void {
     this.error.set(null);
+    this.splitOffer.set(null);
     this.addBox()?.nativeElement.focus();
     for (const n of names) this.store.add(n);
     this.typed = '';
