@@ -1,13 +1,20 @@
-import { ChangeDetectionStrategy, Component, HostListener, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
 import { ShoppingComponent } from '../features/shopping/shopping.component';
 import { sampleState, emptyState, stateFromPlan } from './demo-home';
-import { loadState, markSaved, saveState } from './demo-store';
+import { changed, loadState, markSaved, saveState } from './demo-store';
+import { TryoutTourComponent } from './tryout-tour.component';
 import { TryoutKeepingService } from './tryout-keeping';
 import { importText, readImport } from '../features/shopping/shopping-import';
 import { TRYOUT_URL } from '../features/shopping/shopping-logic';
 import { ShareQrComponent } from '../shared/share-qr.component';
 
 const WELCOMED_KEY = 'homehub.tryout.welcomed';
+/** Show me around after the sample list is put in (the page reloads in between). */
+const TOUR_KEY = 'homehub.tryout.tour';
+/** Why HomeHub? was shown, after the fifth trip of their own. */
+const WHY_KEY = 'homehub.tryout.why';
+/** Trips of their own before Why HomeHub? is said. */
+const WHY_AFTER = 5;
 /** The Shopping page's own copy of the list (shopping-store.ts), so a fresh start doesn't flash the old one. */
 const forgetPageCopy = () => { try { localStorage.removeItem('homehub.shopping.offline'); } catch { /* none */ } };
 /** What 🔊 Listen says: about 45 seconds. */
@@ -18,7 +25,7 @@ const LISTEN_TEXT = 'This is HomeHub’s shopping list, and you can use it right
   + 'At the till, type the receipt’s total, and it tells you if something doesn’t match, so you can ask before you leave. '
   + 'Next time, it shows what each thing cost last time. '
   + 'Everything stays on your phone, and it works with no signal. Save a copy now and then, so you don’t lose it. '
-  + 'To see it in action, tap More, then Try with a sample list. '
+  + 'To see it in action, tap More, then Show me around. '
   + 'And when you set up HomeHub at home, the whole family shares one list, and a photo of the receipt fills everything in.';
 
 const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING_STARTED.md';
@@ -31,7 +38,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
 @Component({
   selector: 'app-tryout',
   standalone: true,
-  imports: [ShoppingComponent, ShareQrComponent],
+  imports: [ShoppingComponent, ShareQrComponent, TryoutTourComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
@@ -52,6 +59,11 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     .welcome p { margin: 0 0 0.8rem; color: var(--text-muted); font-size: 0.92rem; }
     .welcome .btns { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     .welcome .btns button { min-height: 2.8rem; padding: 0 1.1rem; }
+    .welcome ul { list-style: none; margin: 0 0 0.9rem; padding: 0; display: grid; gap: 0.35rem; }
+    .welcome li { display: flex; gap: 0.55rem; align-items: baseline; font-size: 0.95rem; }
+    .welcome li span { width: 1.4rem; flex: none; text-align: center; }
+    .welcome .small { margin: 0.7rem 0 0; font-size: 0.8rem; }
+    .welcome .link { background: none; border: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; min-height: 0; }
     .after { max-width: 720px; margin: -5rem auto 9rem; padding: 0 1rem; color: var(--text-muted); font-size: 0.88rem; line-height: 1.55; }
     .after a { color: var(--accent); }
   `],
@@ -65,6 +77,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
         <button type="button" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">⋯ More</button>
         @if (menu()) {
           <div class="menu" role="menu">
+            <button type="button" role="menuitem" (click)="showMe()">▶ Show me around (20 seconds)</button>
             <button type="button" role="menuitem" (click)="sample()">Try with a sample list</button>
             <button type="button" role="menuitem" (click)="save()">Save a copy</button>
             <button type="button" role="menuitem" (click)="openBox.click()">Open a saved copy</button>
@@ -81,15 +94,37 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     @if (!welcomed()) {
       <section class="welcome" aria-labelledby="welcome-h">
         <div>
-          <h2 id="welcome-h">Try HomeHub’s shopping list</h2>
-          <p>The same list and Shop mode HomeHub runs at home: go aisle by aisle, tick things into the cart, type what they cost (or snap the price tag 📷) and see the total. It’s kept only on this phone. Nothing is sent anywhere.</p>
+          <h2 id="welcome-h">A shopping list that does the sums</h2>
+          <ul>
+            <li><span aria-hidden="true">🧮</span>Know your total before the till</li>
+            <li><span aria-hidden="true">✓</span>Catch checkout mistakes</li>
+            <li><span aria-hidden="true">🏷️</span>Know a good price when you see one</li>
+            <li><span aria-hidden="true">📵</span>Works with no signal</li>
+            <li><span aria-hidden="true">🔒</span>Private: kept on your phone, nothing sent anywhere</li>
+          </ul>
           <div class="btns">
-            <button type="button" class="btn-primary" (click)="sample()">Try with a sample list</button>
-            <button type="button" class="btn-ghost" (click)="welcome()">Start my own</button>
+            <button type="button" class="btn-primary" (click)="showMe()">▶ Show me (20 seconds)</button>
+            <button type="button" class="btn-ghost" (click)="welcome()">Start my own list</button>
+          </div>
+          <p class="small">Free, nothing to sign up for. Or <button type="button" class="link" (click)="sample()">try a sample list</button> on your own.</p>
+        </div>
+      </section>
+    }
+
+    @if (why()) {
+      <section class="welcome" aria-labelledby="why-h">
+        <div>
+          <h2 id="why-h">{{ ownTrips() }} trips kept. Why HomeHub?</h2>
+          <p>With HomeHub at home, a photo of the receipt fills all of this in, the whole family shares one list (by phone, Chat or voice), and it reminds you what to use up before it spoils. It runs on a small box in your home, free and open source.</p>
+          <div class="btns">
+            <a class="btn-primary" [href]="setupUrl" target="_blank" rel="noopener" (click)="whySeen()" style="display:inline-flex;align-items:center;min-height:2.8rem;padding:0 1.1rem;text-decoration:none;border-radius:var(--radius)">How to set it up</a>
+            <button type="button" class="btn-ghost" (click)="whySeen()">Not now</button>
           </div>
         </div>
       </section>
     }
+
+    @if (touring()) { <app-tryout-tour (closed)="touring.set(false)" (ownList)="ownList()" /> }
 
     @if (sharing()) {
       <app-share-qr [url]="shareUrl" title="Try HomeHub’s shopping list" note="Scan with a phone’s camera to open it. Free, nothing to sign up for, and the list stays on that phone." (closed)="sharing.set(false)" />
@@ -138,6 +173,35 @@ export class TryoutComponent {
     speechSynthesis.speak(u);
   }
   readonly welcomed = signal(this.wasWelcomed());
+
+  /** Show me around: on the sample list, so put that in first (the page reloads), then the tour. */
+  readonly touring = signal(this.tourNext());
+  private tourNext(): boolean {
+    try { const t = sessionStorage.getItem(TOUR_KEY) === '1'; sessionStorage.removeItem(TOUR_KEY); return t; } catch { return false; }
+  }
+  showMe(): void {
+    this.menu.set(false);
+    try { sessionStorage.setItem(TOUR_KEY, '1'); } catch { /* the tour starts without the reload */ }
+    if (!this.sample()) try { sessionStorage.removeItem(TOUR_KEY); } catch { /* none */ }
+  }
+  /** Start my own list, from the tour's last card: the sample cleared, no question asked (it was only the sample). */
+  ownList(): void {
+    this.touring.set(false);
+    void saveState(emptyState()).then(() => { forgetPageCopy(); location.reload(); });
+  }
+
+  /** Trips of the visitor's own (not the sample's). */
+  readonly ownTrips = computed(() => { changed(); return loadState().trips.filter((t) => !t.sample).length; });
+  private readonly whyDone = signal(this.seen(WHY_KEY));
+  /** After the fifth trip: what HomeHub at home would add, said once. */
+  readonly why = computed(() => !this.whyDone() && this.ownTrips() >= WHY_AFTER);
+  whySeen(): void {
+    try { localStorage.setItem(WHY_KEY, '1'); } catch { /* this visit only */ }
+    this.whyDone.set(true);
+  }
+  private seen(key: string): boolean {
+    try { return localStorage.getItem(key) === '1'; } catch { return false; }
+  }
   readonly setupUrl = SETUP_URL;
 
   private wasWelcomed(): boolean {
@@ -149,12 +213,13 @@ export class TryoutComponent {
     this.welcomed.set(true);
   }
 
-  /** A week's groceries and two earlier trips with prices, in place of what's here. */
-  sample(): void {
+  /** A week's groceries and four earlier trips with prices, in place of what's here. False when they'd rather keep theirs. */
+  sample(): boolean {
     const s = loadState();
-    if ((s.items.length || s.trips.some((t) => !t.sample)) && !confirm('Put a sample list in place of yours?')) { this.menu.set(false); return; }
+    if ((s.items.length || s.trips.some((t) => !t.sample)) && !confirm('Put a sample list in place of yours?')) { this.menu.set(false); return false; }
     this.welcome();
     void saveState(sampleState()).then(() => { forgetPageCopy(); location.reload(); });
+    return true;
   }
 
   startOver(): void {
