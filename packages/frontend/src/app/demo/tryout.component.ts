@@ -1,11 +1,24 @@
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, inject, signal } from '@angular/core';
 import { ShoppingComponent } from '../features/shopping/shopping.component';
-import { exportFile, sampleState, emptyState } from './demo-home';
-import { loadState, saveState } from './demo-api';
+import { sampleState, emptyState, stateFromPlan } from './demo-home';
+import { loadState, markSaved, saveState } from './demo-store';
+import { TryoutKeepingService } from './tryout-keeping';
+import { importText, readImport } from '../features/shopping/shopping-import';
 
 const WELCOMED_KEY = 'homehub.tryout.welcomed';
 /** The Shopping page's own copy of the list (shopping-store.ts), so a fresh start doesn't flash the old one. */
 const forgetPageCopy = () => { try { localStorage.removeItem('homehub.shopping.offline'); } catch { /* none */ } };
+/** What 🔊 Listen says: about 45 seconds. */
+const LISTEN_TEXT = 'This is HomeHub’s shopping list, and you can use it right now, on this phone. '
+  + 'Make your list by typing, or by talking to your phone’s keyboard. In the store, tap Start shopping: your list is sorted aisle by aisle. '
+  + 'Tap each thing as it goes in your cart, and type its price, or take a photo of the price tag. '
+  + 'You’ll see your total before you reach the till, and if you set a budget, how much is left. '
+  + 'At the till, type the receipt’s total, and it tells you if something doesn’t match, so you can ask before you leave. '
+  + 'Next time, it shows what each thing cost last time. '
+  + 'Everything stays on your phone, and it works with no signal. Save a copy now and then, so you don’t lose it. '
+  + 'To see it in action, tap More, then Try with a sample list. '
+  + 'And when you set up HomeHub at home, the whole family shares one list, and a photo of the receipt fills everything in.';
+
 const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING_STARTED.md';
 
 /**
@@ -25,6 +38,8 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     .top img { width: 1.6rem; height: 1.6rem; }
     .top small { color: var(--text-muted); font-weight: 500; }
     .more { position: relative; }
+    .listen { min-height: 2.4rem; padding: 0 0.85rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 0.85rem; white-space: nowrap; }
+    .listen[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
     .more > button { min-height: 2.4rem; padding: 0 0.9rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 0.85rem; }
     .menu { position: absolute; right: 0; top: calc(100% + 0.35rem); z-index: 30; min-width: 14rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.3rem; box-shadow: 0 12px 30px rgba(0,0,0,0.45); }
     .menu button, .menu a { display: block; width: 100%; text-align: left; padding: 0.7rem 0.8rem; border-radius: 8px; background: none; border: none; color: var(--text); font-size: 0.95rem; text-decoration: none; }
@@ -40,13 +55,17 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
   `],
   template: `
     <header class="top">
-      <a class="home" href="../" aria-label="HomeHub: about it"><img src="icons/icon.svg" alt="" /><span>HomeHub <small>· shopping try-out</small></span></a>
+      <a class="home" href="../" aria-label="HomeHub: about it"><img src="icons/icon.svg" alt="" /><span style="display:flex;flex-direction:column;line-height:1.15">HomeHub <small>shopping try-out</small></span></a>
+      @if (canSpeak) {
+        <button type="button" class="listen" (click)="listen()" [attr.aria-pressed]="speaking()" [attr.aria-label]="speaking() ? 'Stop' : 'Listen to what this does'">{{ speaking() ? '■ Stop' : '🔊 Listen' }}</button>
+      }
       <div class="more">
         <button type="button" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">⋯ More</button>
         @if (menu()) {
           <div class="menu" role="menu">
             <button type="button" role="menuitem" (click)="sample()">Try with a sample list</button>
-            <button type="button" role="menuitem" (click)="save()">Save my list</button>
+            <button type="button" role="menuitem" (click)="save()">Save a copy</button>
+            <button type="button" role="menuitem" (click)="openBox.click()">Open a saved copy</button>
             <button type="button" role="menuitem" (click)="startOver()">Start over</button>
             <a role="menuitem" href="../">What is HomeHub?</a>
             <a role="menuitem" [href]="setupUrl" target="_blank" rel="noopener">Set up HomeHub at home</a>
@@ -68,15 +87,42 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
       </section>
     }
 
+    <input #openBox type="file" accept=".json,application/json" hidden (change)="open($event)" />
+    @if (note()) { <p role="status" style="max-width:720px;margin:0.6rem auto 0;padding:0 1rem;color:var(--green);font-size:0.9rem">{{ note() }}</p> }
+
     <app-shopping />
 
     <p class="after">With HomeHub at home, the whole family shares one list, by phone, Chat or voice, and it learns prices from your receipts.
-      Tap <b>⋯ More → Save my list</b>, then <b>Import a saved list</b> on HomeHub’s Shopping page brings it in.
+      Tap <b>⋯ More → Save a copy</b>, then <b>Import a saved list</b> on HomeHub’s Shopping page brings it in.
       <a [href]="setupUrl" target="_blank" rel="noopener">How to set up HomeHub</a></p>
   `,
 })
 export class TryoutComponent {
+  /** The menu closes on a tap anywhere outside it, or Escape. */
+  @HostListener('document:pointerdown', ['$event'])
+  outside(e: Event): void {
+    if (this.menu() && !(e.target as Element | null)?.closest?.('.more')) this.menu.set(false);
+  }
+  @HostListener('document:keydown.escape')
+  escape(): void { this.menu.set(false); }
+
   readonly menu = signal(false);
+
+  /** 🔊 Listen: what the try-out does, said by the phone's own voice (the Web Speech API; nothing to download). */
+  readonly canSpeak = typeof speechSynthesis !== 'undefined';
+  readonly speaking = signal(false);
+  listen(): void {
+    if (this.speaking()) { speechSynthesis.cancel(); this.speaking.set(false); return; }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(LISTEN_TEXT);
+    const voices = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('en'));
+    u.voice = voices.find((v) => /natural|google|samantha|neural/i.test(v.name) && v.lang.toLowerCase() === 'en-us') ?? voices.find((v) => v.lang.toLowerCase() === 'en-us') ?? voices[0] ?? null;
+    u.lang = u.voice?.lang ?? 'en-US';
+    u.rate = 1;
+    u.onend = u.onerror = () => this.speaking.set(false);
+    this.speaking.set(true);
+    speechSynthesis.speak(u);
+  }
   readonly welcomed = signal(this.wasWelcomed());
   readonly setupUrl = SETUP_URL;
 
@@ -93,28 +139,39 @@ export class TryoutComponent {
   sample(): void {
     const s = loadState();
     if ((s.items.length || s.trips.some((t) => !t.sample)) && !confirm('Put a sample list in place of yours?')) { this.menu.set(false); return; }
-    saveState(sampleState());
-    forgetPageCopy();
     this.welcome();
-    location.reload();
+    void saveState(sampleState()).then(() => { forgetPageCopy(); location.reload(); });
   }
 
   startOver(): void {
     this.menu.set(false);
     if (!confirm('Clear the list and the trips on this phone?')) return;
-    saveState(emptyState());
-    forgetPageCopy();
-    location.reload();
+    void saveState(emptyState()).then(() => { forgetPageCopy(); location.reload(); });
   }
 
-  /** The file HomeHub's Import a saved list reads. */
+  private keeping = inject(TryoutKeepingService);
+  readonly note = signal<string | null>(null);
+
+  /** The file HomeHub's Import a saved list reads, and Open a saved copy here. */
   save(): void {
     this.menu.set(false);
-    const blob = new Blob([JSON.stringify(exportFile(loadState()), null, 1)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `homehub-shopping-list-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    void this.keeping.save();
+  }
+
+  /** Open a saved copy: on a new phone, or after the browser cleared it. */
+  async open(e: Event): Promise<void> {
+    this.menu.set(false);
+    const input = e.target as HTMLInputElement, file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const plan = readImport(await file.text());
+    if (typeof plan === 'string') { alert(plan); return; }
+    const s = loadState();
+    if ((s.items.length || s.trips.some((t) => !t.sample)) && !confirm(`Put the copy (${importText(plan)}) in place of what’s on this phone?`)) return;
+    this.welcome();
+    await saveState(stateFromPlan(plan));
+    await markSaved();
+    forgetPageCopy();
+    location.reload();
   }
 }

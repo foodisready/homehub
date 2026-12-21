@@ -6,6 +6,7 @@
  * "Save my list" writes it to a file (`exportFile`) that HomeHub's Shopping page imports (features/shopping/shopping-import.ts).
  */
 import type { Category, CartUnit, LastPrice } from '../features/shopping/shopping-logic';
+import type { ImportPlan } from '../features/shopping/shopping-import';
 
 export interface DemoItem {
   id: number; name: string; addedAt: string; ticked: boolean; tickedAt: string | null;
@@ -211,4 +212,18 @@ export function sampleState(now = new Date()): DemoState {
   const names = ['Bananas', 'Bok choy', 'Tomatoes', 'Eggs', 'Milk', 'Tofu', 'Chicken thighs', 'Salmon', 'Bread', 'Coffee', 'Dish soap'];
   const added = addItems({ nextId: 3, items: [], trips }, names, now).state;
   return added;
+}
+
+/** Open a saved copy: what a Save my list file holds (checked by shopping-import.ts readImport), as the try-out's own. */
+export function stateFromPlan(p: ImportPlan, now = new Date()): DemoState {
+  let id = 1;
+  const items: DemoItem[] = p.items.map((i) => ({
+    id: id++, name: i.name, addedAt: now.toISOString(), ticked: i.ticked, tickedAt: i.ticked ? now.toISOString() : null,
+    cartQuantity: i.quantity, cartPriceCents: i.priceCents, cartUnit: i.unit,
+  }));
+  const trips: DemoTrip[] = p.trips.map((t) => ({
+    id: id++, day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, source: 'typed', kind: t.kind, tipCents: t.tipCents,
+    items: t.items.map((i) => ({ name: i.name, priceCents: i.priceCents, quantity: i.quantity, category: i.category, unit: i.unit })),
+  }));
+  return { nextId: id, items, trips };
 }

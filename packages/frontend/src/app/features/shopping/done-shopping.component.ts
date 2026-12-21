@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNext
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { CATEGORY_NAME, cartCheck, cartSubtotal, money, moneyInput, parseMoney, receiptCheck, today, type CartUnit, type Category, type LastPrice } from './shopping-logic';
+import { CATEGORY_NAME, cartCheck, cartSubtotal, tillCheck, money, moneyInput, parseMoney, receiptCheck, today, type CartUnit, type Category, type LastPrice } from './shopping-logic';
 import { shrink, type Photo } from './photo';
 import { CloseXComponent } from '../../shared/close-x.component';
 
@@ -165,12 +165,15 @@ const MAX_PHOTOS = 4;
                   <datalist id="shops">@for (s of stores(); track s) { <option [value]="s"></option> }</datalist>
                 </label>
                 <label class="f">Total
-                  <span class="money"><input [(ngModel)]="total" name="total" inputmode="decimal" placeholder="0.00" autocomplete="off" /></span>
+                  <span class="money"><input [(ngModel)]="total" (ngModelChange)="totalTyped = true" name="total" inputmode="decimal" placeholder="0.00" autocomplete="off" /></span>
                 </label>
                 <label class="f">Day
                   <input type="date" [(ngModel)]="day" name="day" [max]="todayIs" />
                 </label>
               </div>
+              @if (kind() === 'groceries' && till(); as t) {
+                <p role="status" [style.color]="t.ok ? 'var(--green)' : 'var(--amber, #f59e0b)'" style="margin:0.5rem 0 0;font-size:0.88rem;line-height:1.45">{{ t.text }}</p>
+              }
               @if (kind() === 'dining') {
                 <p class="sub">Kept for spending, apart from groceries. Nothing is added to prices, the kitchen or the list.</p>
               } @else if (tickedIds().length) {
@@ -354,6 +357,17 @@ export class DoneShoppingComponent {
   tip = '';
   day = today();
   clearTicked = true;
+  /** The total was typed over (the receipt's), not just started at the cart's. */
+  totalTyped = false;
+
+  /** The receipt's total against the cart's, once it's typed and the cart had prices (tillCheck). */
+  till(): { text: string; ok: boolean } | null {
+    if (!this.totalTyped) return null;
+    const cart = cartSubtotal(this.listItems());
+    const typed = parseMoney(this.total);
+    if (typed === null || cart.cents <= 0) return null;
+    return tillCheck(cart.cents, typed, this.listItems().filter((i) => i.ticked && i.cartPriceCents == null).map((i) => i.name));
+  }
 
   readonly card = viewChild<ElementRef<HTMLElement>>('card');
   readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('file');

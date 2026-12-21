@@ -267,6 +267,42 @@ export function toGoText(items: readonly ShopItem[]): string {
   return priced.length ? `about ${money(priced.reduce((s, i) => s + cost(i)!, 0))} left` : '';
 }
 
+/** What's still to get should roughly cost: a price typed ahead, else last time's; null when none has a price. */
+export function toGoCents(items: readonly ShopItem[]): number | null {
+  const cost = (i: ShopItem) => (i.cartPriceCents != null ? cartLine(i) : i.last?.lineCents ?? i.lastCents ?? null);
+  const priced = items.filter((i) => !i.ticked && cost(i) !== null);
+  return priced.length ? priced.reduce((s, i) => s + cost(i)!, 0) : null;
+}
+
+/**
+ * The trip's budget in Shop mode (2026-12-21): what's left of it after what's in the cart, and whether the rest of
+ * the list (at last time's prices) looks like going over. ok: false once it's over, or heading over.
+ */
+export function budgetText(budgetCents: number, cartCents: number, toGo: number | null): { text: string; ok: boolean } {
+  const left = budgetCents - cartCents;
+  if (left < 0) return { text: `${money(-left)} over your ${money(budgetCents)} budget`, ok: false };
+  const head = `${money(left)} left of ${money(budgetCents)}`;
+  if (toGo !== null && toGo > left) return { text: `${head} · the rest is about ${money(toGo)}`, ok: false };
+  return { text: head, ok: true };
+}
+
+/**
+ * Checking the till without reading the receipt (2026-12-21): the receipt's total, typed at Done shopping, against
+ * what the cart came to. A few cents (or 1%) either way is the same. unpriced: names in the cart with no price, which
+ * may explain a receipt that's more.
+ */
+export function tillCheck(cartCents: number, receiptCents: number, unpriced: readonly string[]): { text: string; ok: boolean } {
+  const diff = receiptCents - cartCents;
+  if (Math.abs(diff) <= Math.max(5, Math.round(cartCents / 100))) return { text: `✓ Matches your cart (${money(cartCents)}).`, ok: true };
+  if (diff > 0) {
+    const why = unpriced.length
+      ? `Not priced in the cart: ${unpriced.slice(0, 4).join(', ')}${unpriced.length > 4 ? ` and ${unpriced.length - 4} more` : ''}.`
+      : 'Tax, or something rung up twice? Check the receipt.';
+    return { text: `The receipt is ${money(diff)} more than your cart (${money(cartCents)}). ${why}`, ok: false };
+  }
+  return { text: `The receipt is ${money(-diff)} less than your cart (${money(cartCents)}): a sale, or something not rung up?`, ok: false };
+}
+
 /** "$3.49/lb", "$0.99 each", "$1.99": a last price as Shop mode shows it. */
 export function lastPriceText(l: LastPrice): string {
   return l.per === 'lb' ? `${money(l.cents)}/lb` : l.per === 'each' ? `${money(l.cents)} each` : `${money(l.cents)} total`;

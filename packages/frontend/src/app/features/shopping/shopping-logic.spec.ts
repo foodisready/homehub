@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck } from './shopping-logic.ts';
 import { splitRun } from './aisle-words.ts';
 
 describe('spending pace', () => {
@@ -244,5 +244,20 @@ describe('the add box', () => {
     assert.deepEqual(typedPlan('add milk, eggs', splitRun), { names: ['milk', 'eggs'], split: null });
     assert.deepEqual(typedPlan('pork belly', splitRun), { names: ['pork belly'], split: null });
     assert.deepEqual(typedPlan('Add rice to my shopping list', splitRun), { names: ['rice'], split: null });
+  });
+});
+
+describe('the trip budget and the till', () => {
+  it('says what’s left, and when the rest looks like going over', () => {
+    assert.deepEqual(budgetText(8000, 5700, 1500), { text: '$23.00 left of $80.00', ok: true });
+    assert.deepEqual(budgetText(8000, 5700, 3500), { text: '$23.00 left of $80.00 · the rest is about $35.00', ok: false });
+    assert.deepEqual(budgetText(8000, 9250, null), { text: '$12.50 over your $80.00 budget', ok: false });
+  });
+
+  it('compares the receipt’s total with the cart', () => {
+    assert.deepEqual(tillCheck(6140, 6150, []), { text: '✓ Matches your cart ($61.40).', ok: true });
+    assert.deepEqual(tillCheck(6140, 6490, ['Tofu', 'Milk']), { text: 'The receipt is $3.50 more than your cart ($61.40). Not priced in the cart: Tofu, Milk.', ok: false });
+    assert.match(tillCheck(6140, 6490, []).text, /Tax, or something rung up twice/);
+    assert.match(tillCheck(6140, 5900, []).text, /\$2\.40 less than your cart/);
   });
 });

@@ -3,22 +3,10 @@ import { of, throwError } from 'rxjs';
 // HomeHub's own words for which part of the store something is in (a copy of the backend's), so the try-out guesses the same.
 import { guessAisle } from '../features/shopping/aisle-words';
 import type { Category } from '../features/shopping/shopping-logic';
-import { addItems, changeItem, deleteTrip, emptyState, removeItem, saveTrip, spending, view, type DemoState } from './demo-home';
+import { addItems, changeItem, deleteTrip, removeItem, saveTrip, spending, view } from './demo-home';
+import { loadState, saveState } from './demo-store';
 
-/** The try-out's list, cart and trips, in this browser only. */
-export const TRYOUT_KEY = 'homehub.tryout';
 const guess = guessAisle as (n: string) => Category | null;
-
-export function loadState(): DemoState {
-  try {
-    const s = JSON.parse(localStorage.getItem(TRYOUT_KEY) ?? 'null') as DemoState | null;
-    if (s && Array.isArray(s.items) && Array.isArray(s.trips) && Number.isInteger(s.nextId)) return s;
-  } catch { /* start over */ }
-  return emptyState();
-}
-export function saveState(s: DemoState): void {
-  try { localStorage.setItem(TRYOUT_KEY, JSON.stringify(s)); } catch { /* full or private: this visit only */ }
-}
 
 /** What the parts of the Shopping page the try-out doesn't have ask for: nothing. */
 const EMPTY: Record<string, unknown> = {
@@ -52,23 +40,23 @@ export const demoApi: HttpInterceptorFn = (req) => {
       const names = Array.isArray(body['names']) ? (body['names'] as unknown[]).filter((n): n is string => typeof n === 'string') : [];
       if (!names.length) return no('Say what to add.');
       const r = addItems(s, names);
-      saveState(r.state);
+      void saveState(r.state);
       return ok({ added: r.added, already: r.already, recent: [], ...view(r.state, guess) });
     }
     const item = /^(PATCH|DELETE) \/api\/shopping\/items\/(\d+)$/.exec(key);
     if (item) {
       const id = Number(item[2]);
       s = item[1] === 'DELETE' ? removeItem(s, id) : changeItem(s, id, body as never);
-      saveState(s);
+      void saveState(s);
       return ok(view(s, guess));
     }
     if (key === 'POST /api/shopping/trips') {
       const r = saveTrip(s, body);
-      saveState(r.state);
+      void saveState(r.state);
       return ok({ trip: { id: r.trip.id, day: r.trip.day }, ...view(r.state, guess) }, 201);
     }
     const trip = /^DELETE \/api\/shopping\/trips\/(\d+)$/.exec(key);
-    if (trip) { saveState(deleteTrip(s, Number(trip[1]))); return ok({ ok: true }); }
+    if (trip) { void saveState(deleteTrip(s, Number(trip[1]))); return ok({ ok: true }); }
     if (key in EMPTY) return ok(EMPTY[key]);
     return no('That needs HomeHub: it isn’t in the try-out.', 404);
   } catch (e) {

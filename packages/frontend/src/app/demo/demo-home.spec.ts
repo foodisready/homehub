@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addItems, changeItem, emptyState, exportFile, lastPrice, removeItem, sampleState, saveTrip, spending, view, type DemoState } from './demo-home.ts';
+import { addItems, changeItem, emptyState, exportFile, lastPrice, removeItem, sampleState, saveTrip, spending, stateFromPlan, view, type DemoState } from './demo-home.ts';
+import { readImport, type ImportPlan } from '../features/shopping/shopping-import.ts';
 // The page itself uses the backend's family/aisle-words.ts; a stand-in here.
 const guess = (n: string) => (/milk|egg/i.test(n) ? 'dairy' : null) as never;
 const now = new Date('2026-12-20T15:00:00');
@@ -62,5 +63,17 @@ describe('the shopping try-out', () => {
     assert.equal(f.homehub, 'shopping-list');
     assert.equal(f.items.length, 11);
     assert.deepEqual(f.trips, []);
+  });
+
+  it('opens a saved copy as it was', () => {
+    let s = addItems(emptyState(), ['Salmon', 'Rice', 'Eggs'], now).state;
+    s = changeItem(s, 1, { ticked: true, priceCents: 1299, unit: 'lb', quantity: 1.4 }, now);
+    s = changeItem(s, 3, { ticked: true, priceCents: 449 }, now);
+    s = saveTrip(s, { day: '2026-12-18', store: 'Fresh Foods', totalCents: 449, source: 'typed', bought: [3] }, now).state;
+    const back = stateFromPlan(readImport(JSON.stringify(exportFile(s, now))) as ImportPlan, now);
+    assert.deepEqual(back.items.map((i) => [i.name, i.ticked, i.cartPriceCents, i.cartUnit, i.cartQuantity]), [['Salmon', true, 1299, 'lb', 1.4], ['Rice', false, null, null, null]]);
+    assert.deepEqual(back.trips.map((t) => [t.day, t.store, t.totalCents, t.items.length]), [['2026-12-18', 'Fresh Foods', 449, 1]]);
+    assert.equal(back.nextId, 4);
+    assert.equal(lastPrice('eggs', back.trips)!.cents, 449);
   });
 });

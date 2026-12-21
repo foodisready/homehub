@@ -11,9 +11,10 @@ import { FreezerComponent } from './freezer.component';
 import { RecipeBookComponent } from './recipe-book.component';
 import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
-import { ShopModeComponent, type CartChange } from './shop-mode.component';
+import { ShopModeComponent, forgetBudget, type CartChange } from './shop-mode.component';
 import { SHOPPING_TRYOUT, ShoppingStore, type Recent, type ShoppingView } from './shopping-store';
 import { pendingText } from './shopping-offline';
+import { TRYOUT_KEEPING } from './tryout-keeping';
 import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
 import { firstValueFrom } from 'rxjs';
@@ -264,6 +265,20 @@ const TAB_KEY = 'homehub.shopping.tab';
       @if (tab() === 'recipes') { <app-recipe-book /> }
 
       @if (tab() === 'spending') {
+        @if (keeping; as k) {
+          <div role="note" [style.border-color]="k.unsaved() ? '#f59e0b' : null" style="margin:0 0 1rem;padding:0.8rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:0.88rem;line-height:1.5;color:var(--text-muted)">
+            <strong style="color:var(--text)">Kept in this browser only.</strong>
+            Clearing the browser’s data{{ k.iphoneTip ? ', or not opening it for 7 days on an iPhone,' : '' }} erases it.
+            @if (k.unsaved()) { <strong style="color:#f59e0b">{{ k.unsaved() }} trip{{ k.unsaved() === 1 ? ' isn’t' : 's aren’t' }} saved anywhere else.</strong> }
+            @else if (k.lastSaved()) { Last saved {{ ago(k.lastSaved()!) }}. }
+            @if (k.iphoneTip) { <br>On an iPhone, add it to your Home Screen (Share → Add to Home Screen) and Safari keeps it. }
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin:0.6rem 0 0.5rem">
+              <button type="button" class="btn-primary" style="min-height:2.5rem;padding:0 1rem" (click)="k.save()">Save a copy</button>
+              @if (k.canInstall()) { <button type="button" class="btn-ghost" style="min-height:2.5rem;padding:0 1rem" (click)="k.install()">Add to home screen</button> }
+            </div>
+            With HomeHub at home, it’s kept for good, shared with your family, and filled in from a photo of the receipt.
+          </div>
+        }
         @if (spending(); as s) {
           @let shops = groceryTrips(s);
           <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ shops }} trip{{ shops === 1 ? '' : 's' }}{{ s.dining?.trips ? ', groceries' : '' }}</span>
@@ -286,7 +301,7 @@ const TAB_KEY = 'homehub.shopping.tab';
           @if (s.trips.length) {
             @if (s.byCategory.length) {
               <div class="card">
-                <h3>By kind, from receipts</h3>
+                <h3>{{ tryout ? 'By kind' : 'By kind, from receipts' }}</h3>
                 <div class="rows">
                   @for (c of s.byCategory; track c.category) {
                     <div class="row"><span>{{ categoryName[c.category] }}</span><span class="amt">{{ money(c.cents) }}</span>
@@ -409,6 +424,8 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   readonly store = inject(ShoppingStore);
   /** The try-out on GitHub Pages: no Recipes, kitchen cards or voice. */
   readonly tryout = inject(SHOPPING_TRYOUT, { optional: true }) ?? false;
+  /** The try-out's records, kept in the browser: the note on Spending (tryout-keeping.ts). */
+  readonly keeping = inject(TRYOUT_KEEPING, { optional: true });
   readonly ago = ago;
   readonly pending = pendingText;
 
@@ -608,6 +625,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
    */
   saved(trip: { id: number; day: string } | null): void {
     this.done.set(null);
+    forgetBudget();
     this.load();
     const m = trip?.day.slice(0, 7) ?? this.thisMonth;
     this.month.set(m <= this.thisMonth ? m : this.thisMonth);

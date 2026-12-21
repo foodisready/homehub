@@ -1,12 +1,20 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { aisleDone, aisleGroups, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type CartUnit, type ShopItem } from './shopping-logic';
+import { aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, type CartUnit, type ShopItem } from './shopping-logic';
 import { shrink } from './photo';
 import { readPriceOnPhone, warmReader } from './price-reader';
 
 /** A change to an item in the cart: how many, one's (or a pound's, ounce's or kilogram's) price, or which. */
 export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: CartUnit }
+
+/** The trip's budget on this phone, in cents: set in Shop mode, forgotten once the trip is saved (forgetBudget). */
+const BUDGET_KEY = 'homehub.shop.budget';
+function loadBudget(): number | null {
+  try { const c = Number(localStorage.getItem(BUDGET_KEY)); return Number.isInteger(c) && c > 0 ? c : null; } catch { return null; }
+}
+/** After Done shopping saves the trip: the next one starts without a budget. */
+export function forgetBudget(): void { try { localStorage.removeItem(BUDGET_KEY); } catch { /* none */ } }
 
 /** Long enough to notice a mis-tap while walking: 10 seconds, or until the next tap. */
 const UNDO_MS = 10_000;
@@ -95,6 +103,21 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
         <div>
           <h1 aria-live="polite">{{ inCart().length }} of {{ items().length }} in the cart</h1>
           <div class="sub">{{ toGo() || 'Shopping' }}{{ awake() ? ' · screen on' : '' }}</div>
+          @if (budget(); as b) {
+            <button type="button" class="sub" (click)="editBudget.set(true)" [style.color]="budgetLine()!.ok ? null : '#f59e0b'"
+              style="background:none;border:none;padding:0;font:inherit;text-align:left;display:block" aria-label="Change the budget">💰 {{ budgetLine()!.text }}</button>
+          } @else if (!editBudget()) {
+            <button type="button" class="sub" (click)="editBudget.set(true)" style="background:none;border:none;padding:0;font:inherit;color:var(--accent);display:block">＋ Set a budget</button>
+          }
+          @if (editBudget()) {
+            <form (submit)="$event.preventDefault(); setBudget(budgetBox.value)" style="display:flex;gap:0.4rem;align-items:center;margin-top:0.35rem">
+              <label style="display:flex;align-items:center;gap:0.2rem;padding:0 0.6rem;border:1px solid var(--border);border-radius:8px;min-height:2.3rem">$<input #budgetBox inputmode="decimal" autocomplete="off"
+                [value]="budget() ? moneyIn(budget()!) : ''" placeholder="80" aria-label="Budget for this trip" style="width:4.5rem;border:none;background:none;padding:0;font-size:1rem" /></label>
+              <button type="submit" class="btn-primary" style="min-height:2.3rem;padding:0 0.9rem">Set</button>
+              @if (budget()) { <button type="button" class="btn-ghost" style="min-height:2.3rem;padding:0 0.8rem" (click)="setBudget('')">No budget</button> }
+              <button type="button" class="btn-ghost" style="min-height:2.3rem;padding:0 0.8rem" (click)="editBudget.set(false)" aria-label="Cancel">✕</button>
+            </form>
+          }
           @if (offline()) { <div class="sub" role="status">📵 Offline · kept on this phone{{ waiting() ? ', ' + waiting() + ' to send' : '' }}</div> }
         </div>
       </div>
@@ -226,6 +249,18 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly inCart = computed(() => cartItems(this.items()));
   readonly left = computed(() => this.items().length - this.inCart().length);
   readonly toGo = computed(() => toGoText(this.items()));
+  /** A budget for this trip, kept on this phone until the trip's saved (budgetText). */
+  readonly budget = signal<number | null>(loadBudget());
+  readonly editBudget = signal(false);
+  readonly budgetLine = computed(() => { const b = this.budget(); return b === null ? null : budgetText(b, cartSubtotal(this.items()).cents, toGoCents(this.items())); });
+  readonly moneyIn = moneyInput;
+  setBudget(typed: string): void {
+    const t = typed.trim(), c = t ? parseMoney(t) : null;
+    if (t && (c === null || c <= 0)) return;
+    this.budget.set(c);
+    try { if (c === null) localStorage.removeItem(BUDGET_KEY); else localStorage.setItem(BUDGET_KEY, String(c)); } catch { /* this visit only */ }
+    this.editBudget.set(false);
+  }
   readonly sub = computed(() => cartSubtotal(this.items()));
   readonly priceText = lastPriceText;
   readonly priceNote = lastPriceNote;
