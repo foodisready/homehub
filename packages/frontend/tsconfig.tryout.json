@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/tryout",
+    "types": []
+  },
+  "files": [
+    "src/tryout/main.ts"
+  ],
+  "include": [
+    "src/**/*.d.ts"
+  ]
+}

@@ -2,7 +2,7 @@ import { HttpInterceptorFn, HttpRequest, HttpErrorResponse } from '@angular/comm
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, switchMap, throwError } from 'rxjs';
-import { AuthService } from './auth.service';
+import { AuthService, unreachableError } from './auth.service';
 
 function withBearer(req: HttpRequest<unknown>, token: string | null): HttpRequest<unknown> {
   return token
@@ -32,6 +32,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       return auth.refresh().pipe(
         switchMap((newToken) => next(withBearer(req, newToken))),
         catchError((refreshErr) => {
+          // HomeHub went out of reach meanwhile (a phone in a store): still signed in, tried again later.
+          if (unreachableError(refreshErr)) return throwError(() => refreshErr);
           auth.clear();
           router.navigate(['/login'], isHomeOnly(refreshErr) ? { queryParams: { why: 'home-only' } } : {});
           return throwError(() => refreshErr);

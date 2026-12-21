@@ -1,3 +1,4 @@
+import { SHOPPING_TRYOUT } from './shopping-store';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNextRender, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -144,7 +145,9 @@ const MAX_PHOTOS = 4;
                 <span>Just the shop and what it cost.</span>
               </button>
             </div>
-            @if (!canRead()) {
+            @if (tryout) {
+              <p class="needs">With HomeHub at home, a photo of the receipt fills in the shop, the total and every item, and HomeHub remembers the prices.</p>
+            } @else if (!canRead()) {
               <p class="needs">Reading receipts uses Claude: it needs the HomeHub plan or your own Claude key, in
                 <a routerLink="/settings" (click)="close()">Settings → AI for Chat and voice</a>.</p>
             }
@@ -313,6 +316,8 @@ const MAX_PHOTOS = 4;
   `,
 })
 export class DoneShoppingComponent {
+  /** The try-out on GitHub Pages: no receipts, and no Settings to point to. */
+  readonly tryout = inject(SHOPPING_TRYOUT, { optional: true }) ?? false;
   private http = inject(HttpClient);
 
   readonly listItems = input.required<ShoppingItem[]>();

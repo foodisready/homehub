@@ -1,0 +1,72 @@
+/**
+ * Import a saved list (2026-12-20): a file from the shopping try-out's Save my list (app/demo/demo-home.ts
+ * exportFile), read and checked before anything is added. The Shopping page then adds the items, puts what was in the
+ * cart back in it with its prices, and saves the trips as typed trips, through the usual API.
+ */
+import type { CartUnit, Category } from './shopping-logic';
+
+export interface ImportItem { name: string; ticked: boolean; quantity: number | null; priceCents: number | null; unit: CartUnit | null }
+export interface ImportTrip {
+  day: string; store: string | null; totalCents: number; taxCents: number | null; kind: 'groceries' | 'dining'; tipCents: number | null;
+  items: { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit: string | null }[];
+}
+export interface ImportPlan { items: ImportItem[]; trips: ImportTrip[] }
+
+const UNITS = ['each', 'lb', 'oz', 'kg'];
+const CATEGORIES = ['produce', 'meat', 'dairy', 'bakery', 'pantry', 'frozen', 'snacks', 'household', 'personal', 'other'];
+const cents = (v: unknown): number | null => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10_000_000 ? (v as number) : null);
+const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+
+/** What's in the file, checked; a sentence when it isn't a saved list. */
+export function readImport(text: string): ImportPlan | string {
+  let f: Record<string, unknown>;
+  try { f = JSON.parse(text); } catch { return 'That file isn’t a saved shopping list.'; }
+  if (!f || f['homehub'] !== 'shopping-list' || f['version'] !== 1) return 'That file isn’t a saved shopping list.';
+  const items: ImportItem[] = [];
+  for (const raw of Array.isArray(f['items']) ? (f['items'] as Record<string, unknown>[]).slice(0, 200) : []) {
+    const name = str(raw?.['name'], 80);
+    if (!name) continue;
+    const q = Number(raw['cartQuantity']);
+    items.push({
+      name, ticked: raw['ticked'] === true,
+      quantity: raw['cartQuantity'] != null && Number.isFinite(q) && q >= 0.1 && q <= 99 ? q : null,
+      priceCents: cents(raw['cartPriceCents']),
+      unit: UNITS.includes(raw['cartUnit'] as string) ? (raw['cartUnit'] as CartUnit) : null,
+    });
+  }
+  const trips: ImportTrip[] = [];
+  for (const raw of Array.isArray(f['trips']) ? (f['trips'] as Record<string, unknown>[]).slice(0, 500) : []) {
+    const day = typeof raw?.['day'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw['day']) ? raw['day'] : null;
+    const total = cents(raw?.['totalCents']);
+    if (!day || total === null) continue;
+    const kind = raw['kind'] === 'dining' ? 'dining' : 'groceries';
+    trips.push({
+      day, store: str(raw['store'], 60), totalCents: total, taxCents: cents(raw['taxCents']), kind, tipCents: kind === 'dining' ? cents(raw['tipCents']) : null,
+      items: kind === 'dining' ? [] : (Array.isArray(raw['items']) ? (raw['items'] as Record<string, unknown>[]) : []).slice(0, 200).flatMap((i) => {
+        const name = str(i?.['name'], 80);
+        if (!name) return [];
+        const q = Number(i['quantity']);
+        return [{ name, priceCents: cents(i['priceCents']), quantity: i['quantity'] != null && Number.isFinite(q) && q > 0 && q < 10_000 ? q : null,
+          category: CATEGORIES.includes(i['category'] as string) ? (i['category'] as Category) : null, unit: typeof i['unit'] === 'string' ? i['unit'].slice(0, 8) : null }];
+      }),
+    });
+  }
+  if (!items.length && !trips.length) return 'There’s nothing in that file to bring in.';
+  return { items, trips };
+}
+
+/** The change to an item that puts it in the cart as it was saved; null when it was only on the list. */
+export function cartChange(i: ImportItem): Record<string, unknown> | null {
+  const c: Record<string, unknown> = {};
+  if (i.ticked) c['ticked'] = true;
+  if (i.quantity !== null) c['quantity'] = i.quantity;
+  if (i.priceCents !== null) c['priceCents'] = i.priceCents;
+  if (i.unit !== null) c['unit'] = i.unit;
+  return Object.keys(c).length ? c : null;
+}
+
+/** "11 items and 2 trips" */
+export function importText(p: ImportPlan): string {
+  const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  return [p.items.length ? n(p.items.length, 'item') : '', p.trips.length ? n(p.trips.length, 'trip') : ''].filter(Boolean).join(' and ');
+}

@@ -272,3 +272,12 @@ a { color: #93c5fd; }
 @media (prefers-reduced-motion: reduce) {
   .fx, #person, #sensor-led, .toast, .switch, .switch::after { transition: none !important; }
 }
+
+/* The shopping try-out (shopping/: HomeHub's own Shopping page, built from packages/frontend). */
+.try-shop { display: flex; align-items: center; gap: 16px; margin: 4px auto 14px; max-width: 1288px; padding: 16px 18px; border-radius: var(--radius);
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.22), rgba(34, 197, 94, 0.12)); border: 1px solid var(--line); }
+.try-shop h2 { font-size: 18px; margin: 0 0 6px; }
+.try-shop p { margin: 0; color: var(--text-muted); font-size: 14px; line-height: 1.5; }
+.try-btn { flex: none; padding: 12px 22px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+.try-btn:hover { background: var(--accent-hover); }
+@media (max-width: 640px) { .try-shop { flex-direction: column; align-items: stretch; margin: 0 12px 16px; } .try-btn { text-align: center; } }

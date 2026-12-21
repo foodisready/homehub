@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy } from '@angular/core';
+import { Injectable, OnDestroy, signal } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
 import { AuthService } from '../auth/auth.service';
 import type { VacuumRoom, VacuumStatus } from '../../shared/vacuum';
@@ -41,6 +41,8 @@ export interface SensorAlertEvent {
 @Injectable({ providedIn: 'root' })
 export class SocketService implements OnDestroy {
   private socket: Socket | null = null;
+  /** Counts each time the connection comes up, the first time included: listeners added before there was a socket can add themselves again. */
+  readonly connects = signal(0);
 
   constructor(private auth: AuthService) {}
 
@@ -54,7 +56,7 @@ export class SocketService implements OnDestroy {
       transports: ['websocket', 'polling'],
     });
 
-    this.socket.on('connect', () => console.log('[socket] connected'));
+    this.socket.on('connect', () => { console.log('[socket] connected'); this.connects.update((n) => n + 1); });
     this.socket.on('disconnect', () => console.log('[socket] disconnected'));
     this.socket.on('connect_error', (err) => {
       console.warn('[socket] error', err.message);

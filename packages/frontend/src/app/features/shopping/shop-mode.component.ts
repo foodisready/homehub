@@ -94,6 +94,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
         <div>
           <h1 aria-live="polite">{{ inCart().length }} of {{ items().length }} in the cart</h1>
           <div class="sub">{{ toGo() || 'Shopping' }}{{ awake() ? ' · screen on' : '' }}</div>
+          @if (offline()) { <div class="sub" role="status">📵 Offline · kept on this phone{{ waiting() ? ', ' + waiting() + ' to send' : '' }}</div> }
         </div>
       </div>
       <div class="meter" aria-hidden="true"><span [style.width.%]="items().length ? (inCart().length / items().length) * 100 : 0"></span></div>
@@ -213,6 +214,10 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly items = input.required<readonly ShopItem[]>();
   /** Whether Claude can read a price from a photo (the HomeHub plan or the household's own key). */
   readonly canRead = input(false);
+  /** HomeHub can't be reached: everything still works, kept on the phone (shopping-store.ts), but a price photo needs it. */
+  readonly offline = input(false);
+  /** Changes made here not sent yet. */
+  readonly waiting = input(0);
   readonly tick = output<ShopItem>();
   readonly cart = output<CartChange>();
   readonly closed = output<void>();
@@ -376,8 +381,9 @@ export class ShopModeComponent implements OnInit, OnDestroy {
 
   /** A photo of the shelf tag or the scale's sticker: Claude reads the price, and its unit, into the cart. */
   snap(i: ShopItem): void {
-    this.snapFor = i;
     this.tagNote.set(null);
+    if (this.offline()) { this.tagNote.set({ id: i.id, text: 'Reading a photo needs a signal. Type the price for now.' }); return; }
+    this.snapFor = i;
     this.tagFile()?.nativeElement.click();
   }
   async readTag(e: Event): Promise<void> {

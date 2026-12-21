@@ -10,6 +10,12 @@ A pretend kitchen that runs entirely in the browser, for showing what HomeHub do
 
 It is separate from the app. Nothing here is imported by `packages/`, and nothing in `packages/` is imported here. It has no build step and no dependencies, and it sends nothing anywhere. Reloading starts over.
 
+## The shopping try-out
+
+`shopping/` on the site is HomeHub's own Shopping page (the list, Shop mode, the cart with prices, Done shopping and Spending), built from `packages/frontend` with `npm run build:tryout` (`src/tryout/`, `src/app/demo/`). Its calls to HomeHub are answered in the browser (`demo-api.ts`, `demo-home.ts`) and kept in its storage; it guesses aisles with the backend's own words (`packages/backend/src/family/aisle-words.ts`). **⋯ More → Save my list** writes a file that HomeHub's Shopping page brings in with **Import a saved list**. Unlike the kitchen, it's built from the app, so it changes with it: the workflow rebuilds it when `packages/frontend/src` changes.
+
+To try it locally: `npm run build:tryout` in `packages/frontend`, copy `dist/tryout/browser` to a `homehub/shopping/` folder, and serve the folder above `homehub/`.
+
 ## Run it
 
 The page uses JavaScript modules, which browsers won't load from a `file://` address, so serve the folder:
@@ -50,4 +56,4 @@ The kitchen is drawn as it looks in daylight. A night-blue layer covers it, as s
 
 ## Published on GitHub Pages
 
-`.github/workflows/demo-pages.yml` runs the tests and publishes the page files to https://foodisready.github.io/homehub/ whenever `demo/` changes on `main`. It can also be run by hand from the Actions tab.
+`.github/workflows/demo-pages.yml` runs the tests, builds the shopping try-out, and publishes the page files to https://foodisready.github.io/homehub/ (the try-out at `shopping/`) whenever `demo/`, `packages/frontend/src` or the aisle words change on `main`. It can also be run by hand from the Actions tab.

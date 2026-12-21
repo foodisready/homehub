@@ -5,25 +5,20 @@ import { FormsModule } from '@angular/forms';
 import { SocketService } from '../../core/socket/socket.service';
 import { DoneShoppingComponent, type ShoppingItem } from './done-shopping.component';
 import { ItemSheetComponent } from './item-sheet.component';
-import { RunningLowComponent, type DueItem } from './running-low.component';
+import { RunningLowComponent } from './running-low.component';
 import { UseSoonCardComponent } from './use-soon-card.component';
 import { FreezerComponent } from './freezer.component';
 import { RecipeBookComponent } from './recipe-book.component';
 import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
 import { ShopModeComponent, type CartChange } from './shop-mode.component';
+import { SHOPPING_TRYOUT, ShoppingStore, type Recent, type ShoppingView } from './shopping-store';
+import { pendingText } from './shopping-offline';
+import { cartChange, importText, readImport } from './shopping-import';
+import { firstValueFrom } from 'rxjs';
 import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedItems, type Category, type SpendingPace } from './shopping-logic';
 
-interface View {
-  items: ShoppingItem[];
-  usual: string[];
-  stores: string[];
-  /** Running low: bought at a steady pace, and about due again. */
-  due?: DueItem[];
-  /** What the list will roughly cost: each item's last price. */
-  estimate?: { cents: number; priced: number; unpriced: number };
-  receipts: { canRead: boolean; plan: boolean; privacy: string | null };
-}
+type View = ShoppingView;
 interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
 interface Trip {
   id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[];
@@ -45,8 +40,6 @@ interface Spending {
 }
 
 type Tab = 'list' | 'spending' | 'recipes';
-/** Just added, but bought very recently (the backend's family/restock.ts boughtRecently). */
-interface Recent { name: string; productId: number; day: string; store: string | null; since: number }
 const TAB_KEY = 'homehub.shopping.tab';
 
 /**
@@ -169,7 +162,7 @@ const TAB_KEY = 'homehub.shopping.tab';
           <div class="tabs" role="tablist" aria-label="Shopping">
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">List</button>
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">Spending</button>
-            <button type="button" role="tab" [attr.aria-selected]="tab() === 'recipes'" (click)="setTab('recipes')">Recipes</button>
+            @if (!tryout) { <button type="button" role="tab" [attr.aria-selected]="tab() === 'recipes'" (click)="setTab('recipes')">Recipes</button> }
           </div>
         </div>
         @if (tab() === 'list') {
@@ -191,7 +184,11 @@ const TAB_KEY = 'homehub.shopping.tab';
         @for (r of recent(); track r.productId) {
           <p class="recent" role="status"><span class="cap">{{ r.name }}</span>: {{ boughtText(r.day) }}{{ r.store ? ' at ' + r.store : '' }}. Added anyway. <button type="button" (click)="removeRecent(r)">Remove</button></p>
         }
-        @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
+        @if (error() || store.error(); as e) { <p class="err" role="alert">{{ e }}</p> }
+        @if (notice()) { <p role="status" style="margin:0.6rem 0 0;font-size:0.88rem;color:var(--green)">✓ {{ notice() }}</p> }
+        @if (store.offline() && view()) {
+          <p role="status" style="font-size:0.85rem;color:var(--text-muted);margin:0.6rem 0 0;padding:0.55rem 0.8rem;border-radius:10px;background:var(--surface);border:1px solid var(--border);line-height:1.45">📵 No connection to HomeHub. Changes are kept on this phone and sent when you’re back{{ store.waiting() ? ' · ' + pending(store.waiting()) : '' }}.</p>
+        }
 
         @if (view(); as v) {
           <h2 class="list-h" id="list-title">Shopping list{{ v.items.length ? ' · ' + v.items.length : '' }}</h2>
@@ -215,11 +212,13 @@ const TAB_KEY = 'homehub.shopping.tab';
               <p class="estimate">About <strong>{{ money(v.estimate!.cents) }}</strong> for {{ v.estimate!.priced }} item{{ v.estimate!.priced === 1 ? '' : 's' }}, from what {{ v.estimate!.priced === 1 ? 'it' : 'each' }} last cost{{ v.estimate!.unpriced ? '; ' + v.estimate!.unpriced + ' with no price yet' : '' }}.</p>
             }
           } @else {
-            <div class="empty"><strong>The list is empty</strong>Add what you need above, or say it to a voice speaker.</div>
+            <div class="empty"><strong>The list is empty</strong>Add what you need above{{ tryout ? '.' : ', or say it to a voice speaker.' }}</div>
           }
+          @if (!tryout) {
           <app-use-soon-card />
           <app-freezer />
           <app-dinner-ideas />
+          }
           @if (view()?.due?.length) {
             <app-running-low [due]="view()!.due!" (add)="addOne($event, true)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
           }
@@ -229,8 +228,12 @@ const TAB_KEY = 'homehub.shopping.tab';
               @for (u of view()!.usual; track u) { <button type="button" class="chip" (click)="addOne(u)" [attr.aria-label]="'Add ' + u"><b>+</b><span class="cap">{{ u }}</span></button> }
             </div>
           }
+          @if (!tryout) {
           <p class="voice">By voice or in Chat: <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, and <q>what’s on the shopping list?</q>. Prices: <q>how much was milk last time?</q>, <q>上次牛奶幾錢？</q>, <q>哪里买鸡蛋最便宜？</q>, <q>sữa lần trước bao nhiêu?</q></p>
           <app-use-soon-reminder />
+          <p class="voice">Kept a list in the shopping try-out? <button type="button" (click)="importBox.click()" [disabled]="importing()" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ importing() ? 'Bringing it in…' : 'Import a saved list' }}</button>
+            <input #importBox type="file" accept=".json,application/json" hidden (change)="importList($event)" /></p>
+          }
         } @else {
           <p class="muted" style="margin-top:1rem">Loading…</p>
         }
@@ -242,7 +245,7 @@ const TAB_KEY = 'homehub.shopping.tab';
               @else if (open().length) { {{ open().length }} to get. Tap each as it goes in the cart. }
               @else { Back from the shops? }
             </span>
-            <button type="button" class="btn-primary" (click)="openDone('choose')">Done shopping</button>
+            <button type="button" class="btn-primary" (click)="doneShopping()">Done shopping</button>
           </div>
         </div>
       }
@@ -378,7 +381,7 @@ const TAB_KEY = 'homehub.shopping.tab';
     </ng-template>
 
     @if (shopping() && view(); as v) {
-      <app-shop-mode [items]="v.items" [canRead]="!!v.receipts.canRead" (tick)="tick($any($event))" (cart)="setCart($event)" (closed)="shopping.set(false)" (done)="shopping.set(false); openDone('choose')" />
+      <app-shop-mode [items]="v.items" [canRead]="!!v.receipts.canRead" [offline]="store.offline()" [waiting]="store.waiting()" (tick)="tick($any($event))" (cart)="setCart($event)" (closed)="shopping.set(false)" (done)="doneShopping()" />
     }
     @if (done(); as start) {
       <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead"
@@ -392,6 +395,11 @@ const TAB_KEY = 'homehub.shopping.tab';
 export class ShoppingComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private socket = inject(SocketService);
+  readonly store = inject(ShoppingStore);
+  /** The try-out on GitHub Pages: no Recipes, kitchen cards or voice. */
+  readonly tryout = inject(SHOPPING_TRYOUT, { optional: true }) ?? false;
+  readonly ago = ago;
+  readonly pending = pendingText;
 
   readonly money = money;
   /** Shopping trips this month, not meals out. */
@@ -403,7 +411,8 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   readonly thisMonth = today().slice(0, 7);
 
   readonly tab = signal<Tab>(this.savedTab());
-  readonly view = signal<View | null>(null);
+  /** The list as it is on this phone: works with no signal (shopping-store.ts). */
+  readonly view = this.store.view;
   readonly spending = signal<Spending | null>(null);
   readonly month = signal(this.thisMonth);
   readonly error = signal<string | null>(null);
@@ -423,15 +432,16 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.load();
     if (this.tab() === 'spending') this.loadSpending();
-    // Another phone, Chat or a voice speaker changed it.
-    this.offs.push(this.socket.onShopping(() => { this.load(); if (this.tab() === 'spending') this.loadSpending(); }));
-    this.offs.push(this.socket.onReconnect(() => { this.load(); if (this.tab() === 'spending') this.loadSpending(); }));
+    this.store.onRecent = (r) => this.noteRecent(r);
+    // Another phone, Chat or a voice speaker changed it: the list itself is the store's (shopping-store.ts).
+    this.offs.push(this.socket.onShopping(() => { if (this.tab() === 'spending') this.loadSpending(); }));
+    this.offs.push(this.socket.onReconnect(() => { if (this.tab() === 'spending') this.loadSpending(); }));
   }
 
-  ngOnDestroy(): void { this.offs.forEach((off) => off()); }
+  ngOnDestroy(): void { this.offs.forEach((off) => off()); this.store.onRecent = null; }
 
   private savedTab(): Tab {
-    try { const t = localStorage.getItem(TAB_KEY); return t === 'spending' || t === 'recipes' ? t : 'list'; } catch { return 'list'; }
+    try { const t = localStorage.getItem(TAB_KEY); return t === 'spending' || (t === 'recipes' && !this.tryout) ? t : 'list'; } catch { return 'list'; }
   }
 
   setTab(t: Tab): void {
@@ -441,12 +451,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     if (t === 'spending') this.loadSpending();
   }
 
-  load(): void {
-    this.http.get<View>('/api/shopping').subscribe({
-      next: (v) => this.view.set(v),
-      error: () => this.error.set('The list couldn’t be loaded. Is HomeHub running?'),
-    });
-  }
+  load(): void { this.store.load(); }
 
   loadSpending(): void {
     this.http.get<Spending>(`/api/shopping/spending?month=${this.month()}`).subscribe({
@@ -456,7 +461,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   }
 
   private fail = (e: unknown) => {
-    this.error.set((e as { error?: { error?: string } })?.error?.error ?? 'That didn’t work. Try again.');
+    this.error.set(this.store.offline() ? 'That needs HomeHub: try again when you’re back.' : (e as { error?: { error?: string } })?.error?.error ?? 'That didn’t work. Try again.');
     this.load();
   };
 
@@ -468,10 +473,8 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     if (!names.length) return;
     this.error.set(null);
     this.addBox()?.nativeElement.focus();
-    this.http.post<View & { recent?: Recent[] }>('/api/shopping/items', { names }).subscribe({
-      next: (v) => { this.view.set(v); this.typed = ''; this.noteRecent(v.recent); this.addBox()?.nativeElement.focus(); },
-      error: this.fail,
-    });
+    for (const n of names) this.store.add(n);
+    this.typed = '';
   }
 
   /** "Already got it?": something just added that was bought very recently. Added all the same; Remove undoes it. */
@@ -490,23 +493,21 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   }
 
   notYet(productId: number): void {
-    this.http.post<View>(`/api/shopping/products/${productId}/snooze`, {}).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+    this.http.post<View>(`/api/shopping/products/${productId}/snooze`, {}).subscribe({ next: (v) => this.store.set(v), error: this.fail });
   }
 
   dontSuggest(productId: number): void {
-    this.http.post<View>(`/api/shopping/products/${productId}/remind`, { remind: 'never' }).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+    this.http.post<View>(`/api/shopping/products/${productId}/remind`, { remind: 'never' }).subscribe({ next: (v) => this.store.set(v), error: this.fail });
   }
 
   /** low: from Running low, so the list says why it's there. */
   addOne(name: string, low = false): void {
-    this.http.post<View & { recent?: Recent[] }>('/api/shopping/items', { names: [name], ...(low ? { low: true } : {}) })
-      .subscribe({ next: (v) => { this.view.set(v); this.noteRecent(v.recent); }, error: this.fail });
+    this.store.add(name, low);
   }
 
   tick(i: ShoppingItem): void {
-    // At once on screen: in the shop, a tap shouldn't wait for the network.
-    this.view.update((v) => v && { ...v, items: v.items.map((x) => (x.id === i.id ? { ...x, ticked: !i.ticked, tickedAt: i.ticked ? null : new Date().toISOString() } : x)) });
-    this.http.patch<View>(`/api/shopping/items/${i.id}`, { ticked: !i.ticked }).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+    // At once on screen, and kept with no signal: in the shop, a tap shouldn't wait for the network.
+    this.store.change(i.id, { ticked: !i.ticked });
   }
 
   untickAll(): void {
@@ -518,12 +519,11 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     this.renaming.set(null);
     const n = name.trim();
     if (!n || n === i.name) return;
-    this.http.patch<View>(`/api/shopping/items/${i.id}`, { name: n }).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+    this.store.change(i.id, { name: n });
   }
 
   remove(i: ShoppingItem): void {
-    this.view.update((v) => v && { ...v, items: v.items.filter((x) => x.id !== i.id) });
-    this.http.delete<View>(`/api/shopping/items/${i.id}`).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+    this.store.remove(i.id);
   }
 
   meta(i: ShoppingItem): string {
@@ -538,12 +538,47 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   /** How many and the price, typed in the cart in Shop mode: shown at once, saved for every phone. */
   setCart(c: CartChange): void {
     const { id, ...change } = c;
-    this.view.update((v) => v && { ...v, items: v.items.map((x) => (x.id !== id ? x : {
-      ...x, ...(change.quantity !== undefined ? { cartQuantity: change.quantity } : {}),
-      ...(change.priceCents !== undefined ? { cartPriceCents: change.priceCents } : {}), ...(change.unit ? { cartUnit: change.unit } : {}),
-    })) });
-    this.http.patch<View>(`/api/shopping/items/${id}`, change).subscribe({ next: (v) => this.view.set(v), error: this.fail });
+    this.store.change(id, change);
   }
+
+  /** Done shopping in Shop mode: saving the trip needs HomeHub, so with no signal the cart waits on the phone. */
+  doneShopping(): void {
+    this.shopping.set(false);
+    if (this.store.offline()) this.error.set('Your cart is kept on this phone. Tap Done shopping when HomeHub can be reached, to save the trip.');
+    else this.openDone('choose');
+  }
+
+  /** Import a saved list: a file from the shopping try-out's Save my list (shopping-import.ts). */
+  readonly importing = signal(false);
+  async importList(e: Event): Promise<void> {
+    const input = e.target as HTMLInputElement, file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.error.set(null);
+    const plan = readImport(await file.text());
+    if (typeof plan === 'string') { this.error.set(plan); return; }
+    if (!confirm(`Add ${importText(plan)} from the file?`)) return;
+    this.importing.set(true);
+    try {
+      if (plan.items.length) {
+        const v = await firstValueFrom(this.http.post<View>('/api/shopping/items', { names: plan.items.map((i) => i.name) }));
+        for (const i of plan.items) {
+          const change = cartChange(i);
+          const on = v.items.find((x) => x.name.toLowerCase() === i.name.toLowerCase());
+          if (change && on) await firstValueFrom(this.http.patch<View>(`/api/shopping/items/${on.id}`, change));
+        }
+      }
+      for (const t of plan.trips) await firstValueFrom(this.http.post('/api/shopping/trips', { ...t, source: 'typed' }));
+      this.notice.set(`Brought in ${importText(plan)}.`);
+    } catch (err) {
+      this.error.set((err as { error?: { error?: string } })?.error?.error ?? 'Some of it couldn’t be brought in. What was added is on the list.');
+    } finally {
+      this.importing.set(false);
+      this.load();
+      this.loadSpending();
+    }
+  }
+  readonly notice = signal<string | null>(null);
 
   openDone(start: 'choose' | 'photos' | 'typed'): void { this.error.set(null); this.done.set(start); }
 

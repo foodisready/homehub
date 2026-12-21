@@ -57,16 +57,18 @@ describe('Shop mode aisles', () => {
 
   it('keeps what was typed in the shop, and a trip without a receipt saves it as the prices', () => {
     db.exec('DELETE FROM shopping_items');
-    s.addItems(['Bok choy', 'Pork belly', 'Tofu', 'Shrimp'], 'user:1');
-    const [bok, pork, tofu, shrimp] = s.listItems();
+    s.addItems(['Bok choy', 'Pork belly', 'Tofu', 'Shrimp', 'Salmon'], 'user:1');
+    const [bok, pork, tofu, shrimp, salmon] = s.listItems();
     s.setCart(bok.id, { quantity: 2, priceCents: 129 });
     s.setCart(pork.id, { quantity: 1.5, priceCents: 499, unit: 'lb' });
     assert.throws(() => s.setCart(tofu.id, { quantity: 0 }), /0\.1 to 99/);
     assert.throws(() => s.setCart(tofu.id, { unit: 'g' }), /each, lb, oz or kg/);
     s.setCart(shrimp.id, { quantity: 0.8, priceCents: 1500, unit: 'kg' });
-    assert.deepEqual(s.listItems().map((i) => [i.cartQuantity, i.cartPriceCents, i.cartUnit]), [[2, 129, null], [1.5, 499, 'lb'], [null, null, null], [0.8, 1500, 'kg']]);
-    const t = s.saveTrip({ day: new Date().toISOString().slice(0, 10), store: 'H Mart', totalCents: 2207, source: 'typed', bought: [bok.id, pork.id, tofu.id, shrimp.id] } as never, 'user:1');
-    assert.deepEqual(t.items.map((i) => [i.name, i.priceCents, i.quantity, i.unit ?? null]), [['Bok choy', 258, 2, 'each'], ['Pork belly', 749, 1.5, 'lb'], ['Tofu', null, null, null], ['Shrimp', 1200, 0.8, 'kg']]);
+    s.setCart(salmon.id, { priceCents: 1299, unit: 'lb' });
+    assert.deepEqual(s.listItems().map((i) => [i.cartQuantity, i.cartPriceCents, i.cartUnit]), [[2, 129, null], [1.5, 499, 'lb'], [null, null, null], [0.8, 1500, 'kg'], [null, 1299, 'lb']]);
+    const t = s.saveTrip({ day: new Date().toISOString().slice(0, 10), store: 'H Mart', totalCents: 3506, source: 'typed', bought: [bok.id, pork.id, tofu.id, shrimp.id, salmon.id] } as never, 'user:1');
+    assert.deepEqual(t.items.map((i) => [i.name, i.priceCents, i.quantity, i.unit ?? null]), [['Bok choy', 258, 2, 'each'], ['Pork belly', 749, 1.5, 'lb'], ['Tofu', null, null, null], ['Shrimp', 1200, 0.8, 'kg'], ['Salmon', 1299, 1, 'lb']]);
+    assert.equal(a.shopInfo('salmon').last?.per, 'lb', 'a pound price left at 1 lb is learned by the pound');
     assert.equal(a.shopInfo('shrimp').last?.per, 'lb', 'a kilogram price is learned by the pound');
     assert.equal(a.shopInfo('shrimp').last?.unit, 'kg', 'and the cart starts in kilograms');
     assert.equal(s.listItems().length, 0);

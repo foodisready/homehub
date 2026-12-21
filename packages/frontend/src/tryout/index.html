@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>HomeHub shopping list: try it</title>
+  <base href="/">
+  <meta name="description" content="Try HomeHub's shopping list and Shop mode on your phone: go aisle by aisle, type prices, see the total. Kept on your phone only.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Shopping">
+  <style>
+    /* No tab bar in the try-out: the Shopping page's bottom bar sits at the bottom of the screen. */
+    app-shopping .bar { bottom: 0 !important; padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px)) !important; }
+  </style>
+</head>
+<body>
+  <app-tryout></app-tryout>
+</body>
+</html>

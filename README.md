@@ -2,6 +2,8 @@
 
 HomeHub is a free smart home hub that runs on your own hardware, such as a Raspberry Pi. It controls your plugs and lights over your home network, with no HomeHub account.
 
+Try it in your browser, with nothing to install: [a pretend kitchen](https://foodisready.github.io/homehub/) and [the shopping list with Shop mode](https://foodisready.github.io/homehub/shopping/), kept on your phone only.
+
 ## What it does
 
 - Controls TP-Link Kasa, Shelly, Tuya, Meross and Matter devices from one dashboard

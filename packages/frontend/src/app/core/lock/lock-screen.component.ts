@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
-import { AuthService } from '../auth/auth.service';
+import { AuthService, unreachableError } from '../auth/auth.service';
 import { LockService } from './lock.service';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
@@ -156,7 +156,8 @@ export class LockScreenComponent implements OnInit, OnDestroy {
         const retry = Number(e?.error?.retryAfterSeconds) || 0;
         if (retry) { this.entry.set(''); this.waiting.set(retry); this.message.set(`Too many wrong tries. Try again in ${this.waitText()}.`); return; }
         this.entry.set('');
-        this.message.set(e?.error?.error ?? 'That didn’t work. Try again.');
+        // The PIN is checked by HomeHub: with no signal the screen stays locked, and says why.
+        this.message.set(unreachableError(e) ? 'HomeHub checks the PIN, and can’t be reached. Try again with a signal.' : e?.error?.error ?? 'That didn’t work. Try again.');
       },
     });
   }

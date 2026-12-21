@@ -38,6 +38,22 @@
               ],
               "outputHashing": "all"
             },
+            "tryout": {
+              "browser": "src/tryout/main.ts",
+              "index": "src/tryout/index.html",
+              "tsConfig": "tsconfig.tryout.json",
+              "outputPath": "dist/tryout",
+              "baseHref": "/homehub/shopping/",
+              "assets": [
+                { "glob": "**/*", "input": "src/tryout/public" },
+                { "glob": "icon*", "input": "public/icons", "output": "icons" }
+              ],
+              "budgets": [
+                { "type": "initial", "maximumWarning": "800kB", "maximumError": "1MB" },
+                { "type": "anyComponentStyle", "maximumWarning": "6kB", "maximumError": "8kB" }
+              ],
+              "outputHashing": "all"
+            },
             "development": {
               "optimization": false,
               "extractLicenses": false,

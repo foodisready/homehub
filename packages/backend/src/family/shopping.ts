@@ -298,7 +298,8 @@ export function saveTrip(trip: NewTrip, who: string): Trip {
     const q = r.cart_quantity ?? null, c = r.cart_price_cents ?? null;
     const weighed = r.cart_unit === 'lb' || r.cart_unit === 'oz' || r.cart_unit === 'kg';
     const unit: Unit | null = weighed ? r.cart_unit as Unit : q !== null && q > 1 ? 'each' : null;
-    return { name: r.name, priceCents: c === null ? null : Math.round(c * (q ?? 1)), quantity: q, category: null, unit };
+    // A weighed price left at Shop mode's 1 lb (or oz, kg) is for 1 of it, so it's learned by the pound.
+    return { name: r.name, priceCents: c === null ? null : Math.round(c * (q ?? 1)), quantity: q ?? (weighed && c !== null ? 1 : null), category: null, unit };
   });
   const by = byWho(who);
   const id = db.transaction(() => {

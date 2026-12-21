@@ -49,6 +49,12 @@ import { watchContentZoom } from './core/content-zoom';
   template: `
     @if (!wall()) {
     <app-nav />
+    @if (auth.offline() && !onShopping()) {
+      <div class="paused standby" role="status">
+        <span><strong>Can’t reach HomeHub.</strong> The shopping list still works on this phone, and is sent when HomeHub can be reached.</span>
+        <a routerLink="/shopping">Shopping</a>
+      </div>
+    }
     @if (auth.isLoggedIn() && automations.role(); as r) {
       @if (r.role !== 'active') {
         <div class="paused standby" role="status">
@@ -154,6 +160,11 @@ export class AppComponent implements AfterViewInit {
     filter((e): e is NavigationEnd => e instanceof NavigationEnd),
     map((e) => e.urlAfterRedirects.split('?')[0] === '/wall'),
   ), { initialValue: location.pathname === '/wall' });
+  /** The Shopping page says itself that it's working with no signal. */
+  readonly onShopping = toSignal(this.router.events.pipe(
+    filter((e): e is NavigationEnd => e instanceof NavigationEnd),
+    map((e) => e.urlAfterRedirects.split('?')[0] === '/shopping'),
+  ), { initialValue: location.pathname === '/shopping' });
 
   constructor() {
     inject(AppUpdateService).start();
@@ -161,6 +172,17 @@ export class AppComponent implements AfterViewInit {
     watchKeyboard();
     this.topOfEachPage();
     this.shortcutLaunches();
+    this.keepShoppingForNoSignal();
+  }
+
+  /**
+   * Loads the Shopping page's files a little after opening, so the service worker (public/sw.js) keeps them
+   * and Shop mode opens in a store with no signal even if Shopping wasn't opened since the last update.
+   */
+  private keepShoppingForNoSignal(): void {
+    setTimeout(() => {
+      if (this.auth.isLoggedIn() && !this.wall() && navigator.onLine) void import('./features/shopping/shopping.component').catch(() => undefined);
+    }, 8000);
   }
 
   /**
