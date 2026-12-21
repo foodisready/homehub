@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck, priceVerdict, bookNote, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck, priceVerdict, bookNote, shareLink, shareText, sharedNames, tripsCsv, parseDeal, dealText } from './shopping-logic.ts';
 import { splitRun } from './aisle-words.ts';
 
 describe('spending pace', () => {
@@ -310,5 +310,25 @@ describe('sending the list, and spending as a spreadsheet', () => {
       '2026-12-14,Fresh Foods,Groceries,Salmon,Meat & fish,1.2,lb,15.48,16.47',
       '2026-12-14,Fresh Foods,Groceries,Tax,,,,0.99,16.47',
     ]);
+  });
+});
+
+describe('deals, and Chinese lists run together', () => {
+  it('reads a deal typed in the price box, so the line is its total', () => {
+    assert.deepEqual(parseDeal('3/2'), { count: 3, totalCents: 200, eachCents: 66.67 });
+    assert.deepEqual(parseDeal('3 for $2.00'), { count: 3, totalCents: 200, eachCents: 66.67 });
+    assert.deepEqual(parseDeal('2 for 5'), { count: 2, totalCents: 500, eachCents: 250 });
+    assert.deepEqual(parseDeal('3個$10'), { count: 3, totalCents: 1000, eachCents: 333.33 });
+    for (const no of ['2.00', '1/2', '0/5', '3 for', 'abc']) assert.equal(parseDeal(no), null, no);
+    const scallion = { id: 1, name: 'Scallion', ticked: true, cartQuantity: 3, cartPriceCents: 66.67, cartUnit: 'each' as const };
+    assert.equal(cartLine(scallion), 200);
+    assert.equal(dealText(scallion), '3 for $2.00');
+    assert.equal(dealText({ ...scallion, cartPriceCents: 67 }), '');
+  });
+  it('splits a Chinese list with nothing between the things, and leaves off 加…落購物清單', () => {
+    assert.deepEqual(typedPlan('臘腸豉油麻油冬菇', splitRun), { names: ['臘腸豉油麻油冬菇'], split: ['臘腸', '豉油', '麻油', '冬菇'] });
+    assert.deepEqual(typedPlan('加雞蛋牛奶落購物清單', splitRun), { names: ['雞蛋牛奶'], split: ['雞蛋', '牛奶'] });
+    assert.deepEqual(typedPlan('把鸡蛋加到购物清单', splitRun), { names: ['鸡蛋'], split: null });
+    assert.deepEqual(typedPlan('牛肉麵', splitRun), { names: ['牛肉麵'], split: null });
   });
 });

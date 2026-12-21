@@ -12,6 +12,12 @@ describe('Grocery words', () => {
   it('splits things dictated with no commas, keeping two-word things together', () => {
     assert.deepEqual(splitRun('lime scallion garlic bell pepper tomato'), ['lime', 'scallion', 'garlic', 'bell pepper', 'tomato']);
     assert.deepEqual(splitRun('chicken thighs soy sauce eggs'), ['chicken thighs', 'soy sauce', 'eggs']);
+    // Chinese with nothing between the things: by the grocery names, the longest first.
+    assert.deepEqual(splitRun('臘腸豉油麻油冬菇'), ['臘腸', '豉油', '麻油', '冬菇']);
+    assert.deepEqual(splitRun('牛肉丸菜心豆腐'), ['牛肉丸', '菜心', '豆腐']);
+    assert.deepEqual(splitRun('鸡蛋牛奶面包'), ['鸡蛋', '牛奶', '面包'], 'simplified too');
+    assert.deepEqual(splitRun('有機雞蛋菜心'), ['有機雞蛋', '菜心'], 'a word it doesn’t know joins the name after it');
+    for (const one of ['牛肉麵', '叉燒飯', '菜心', '有機雞蛋']) assert.equal(splitRun(one), null, one);
     assert.deepEqual(splitRun('beef bone broth milk and olive oil'), ['beef bone broth', 'milk', 'olive oil']);
     assert.deepEqual(splitRun('paper towels dish soap bananas'), ['paper towels', 'dish soap', 'bananas']);
     assert.deepEqual(splitRun('green onion bok choy jasmine rice'), ['green onion', 'bok choy', 'jasmine rice']);

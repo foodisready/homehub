@@ -174,9 +174,10 @@ export function setCart(id: number, change: { quantity?: unknown; priceCents?: u
     sets.push('cart_quantity = ?'); vals.push(q === null ? null : Math.round(q * 100) / 100);
   }
   if (change.priceCents !== undefined) {
+    // One's price; to a hundredth of a cent for a deal, "3 for $2" is 66.67¢ each, so the line comes to $2.00.
     const c = change.priceCents === null ? null : Number(change.priceCents);
-    if (c !== null && !(Number.isInteger(c) && c >= 0 && c <= 100_000)) throw new ShoppingError('The price must be 0 to $1,000.');
-    sets.push('cart_price_cents = ?'); vals.push(c);
+    if (c !== null && !(Number.isFinite(c) && c >= 0 && c <= 100_000)) throw new ShoppingError('The price must be 0 to $1,000.');
+    sets.push('cart_price_cents = ?'); vals.push(c === null ? null : Math.round(c * 100) / 100);
   }
   if (!sets.length) return;
   const r = getDb().prepare(`UPDATE shopping_items SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);

@@ -30,7 +30,8 @@ export function readImport(text: string): ImportPlan | string {
     items.push({
       name, ticked: raw['ticked'] === true,
       quantity: raw['cartQuantity'] != null && Number.isFinite(q) && q >= 0.1 && q <= 99 ? q : null,
-      priceCents: cents(raw['cartPriceCents']),
+      // A deal's one price may be to a hundredth of a cent (3 for $2: 66.67).
+      priceCents: typeof raw['cartPriceCents'] === 'number' && raw['cartPriceCents'] >= 0 && raw['cartPriceCents'] <= 100_000 ? Math.round(raw['cartPriceCents'] * 100) / 100 : null,
       unit: UNITS.includes(raw['cartUnit'] as string) ? (raw['cartUnit'] as CartUnit) : null,
     });
   }

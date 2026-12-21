@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, type CartUnit, type ShopItem } from './shopping-logic';
+import { aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, type CartUnit, type ShopItem } from './shopping-logic';
 import { shrink } from './photo';
 import { readPriceOnPhone, warmReader } from './price-reader';
 
@@ -141,7 +141,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                 <button type="button" class="it" (click)="put(i)" [attr.aria-label]="'Put ' + i.name + ' in the cart'">
                   <span class="ring" aria-hidden="true"></span>
                   <span class="nm"><b>{{ i.name }}</b>@if (i.reason) {<small>{{ i.reason }}</small>}</span>
-                  @if (i.cartPriceCents != null) { <span class="pr" (click)="openPrice(i, $event)">{{ unitPrice(i.cartPriceCents, unit(i)) }}<small>your price</small></span> }
+                  @if (i.cartPriceCents != null) { <span class="pr" (click)="openPrice(i, $event)">{{ dealText(i) || unitPrice(i.cartPriceCents, unit(i)) }}<small>your price</small></span> }
                   @else if (i.last; as l) { <span class="pr" (click)="openPrice(i, $event)">{{ priceText(l) }}<small>{{ priceNote(l) }}</small></span> }
                   @else { <span class="pr" (click)="openPrice(i, $event)" style="padding:0.35rem 0.6rem;border:1px dashed var(--border);border-radius:8px;color:var(--text-muted)">+ price</span> }
                 </button>
@@ -227,7 +227,12 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                       [attr.aria-label]="(unit(i) === 'each' ? 'Price of one ' : 'Price per ' + unit(i) + ' of ') + i.name" /></label>
                     <button type="button" class="unit" (click)="snap(i)" [disabled]="reading() === i.id" [attr.aria-label]="'Take a photo of the price of ' + i.name">{{ reading() === i.id ? '…' : '📷' }}</button>
                   </div>
-                  @if (verdict(i); as v) { <p role="status" [style.color]="v.good ? 'var(--green)' : '#f59e0b'" style="margin:0;padding:0 1rem 0.5rem;font-size:0.8rem">{{ v.text }}</p> }
+                  @if (dealText(i); as d) { <p style="margin:0;padding:0 1rem 0.5rem;font-size:0.8rem;color:var(--text-muted)">{{ d }}</p> }
+                  @else if (canBeForAll(i)) {
+                    <button type="button" (pointerdown)="$event.preventDefault()" (click)="forAll(i)"
+                      style="margin:0 1rem 0.55rem;min-height:36px;padding:0 0.8rem;border-radius:999px;border:1px dashed var(--border);background:none;color:var(--accent);font-size:0.8rem;font-weight:650">Price is for all {{ qtyText(i) }}</button>
+                  }
+                                    @if (verdict(i); as v) { <p role="status" [style.color]="v.good ? 'var(--green)' : '#f59e0b'" style="margin:0;padding:0 1rem 0.5rem;font-size:0.8rem">{{ v.text }}</p> }
                   @if (tagNote()?.id === i.id) { <p class="tag-note" role="status" style="margin:0;padding:0 1rem 0.6rem;font-size:0.78rem;color:var(--text-muted)">{{ tagNote()!.text }}</p> }
     </ng-template>
     <input #tagFile type="file" accept="image/*" capture="environment" hidden (change)="readTag($event)" />
@@ -416,7 +421,8 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     if (quantity === 0) { if (i.ticked) this.takeOut(i); return; }
     // − / + keep the keypad up (pointerdown kept from the button); a price being typed counts at once.
     const box = document.activeElement as HTMLInputElement | null;
-    const typed = box?.id === `price-${i.id}` && box.value.trim() ? parseMoney(box.value) : null;
+    // As shown already (a deal's 66.67¢ shows as 0.67) isn't a new price.
+    const typed = box?.id === `price-${i.id}` && box.value.trim() && box.value.trim() !== this.priceIn(i) ? parseMoney(box.value) : null;
     this.cart.emit({ id: i.id, quantity, unit: cartUnit(i), ...(typed !== null && typed !== i.cartPriceCents ? { priceCents: typed } : {}) });
   }
   setUnit(i: ShopItem, unit: CartUnit): void {
@@ -491,8 +497,24 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     const c = lastIn(i.last, cartUnit(i));
     return c === null ? '0.00' : `last ${moneyInput(c)}`;
   }
+  readonly dealText = dealText;
+  /** Several of one, each: the price typed may be for all of them ("3 for $2"). */
+  canBeForAll(i: ShopItem): boolean { const q = i.cartQuantity ?? 1; return cartUnit(i) === 'each' && Number.isInteger(q) && q >= 2; }
+  /** "Price is for all 3": the price in the box (still being typed, or kept) is the line's, so one's is a third of it. */
+  forAll(i: ShopItem): void {
+    const box = document.getElementById(`price-${i.id}`) as HTMLInputElement | null;
+    // What's in the box, typed now or kept, taken as all of them.
+    const total = box?.value.trim() && box.value.trim() !== this.priceIn(i) ? parseMoney(box.value) : i.cartPriceCents;
+    const q = i.cartQuantity ?? 1;
+    if (total == null || total <= 0) { this.tagNote.set({ id: i.id, text: 'Type what all ' + q + ' cost, then tap it.' }); box?.focus(); return; }
+    this.cart.emit({ id: i.id, quantity: q, unit: 'each', priceCents: Math.round((total / q) * 100) / 100 });
+  }
   setPrice(i: ShopItem, typed: string): void {
+    // A deal typed in ("3/2", "3 for $2"): how many, and one's price so the line is the deal's total.
+    const deal = parseDeal(typed);
+    if (deal) { this.cart.emit({ id: i.id, quantity: deal.count, unit: 'each', priceCents: deal.eachCents }); return; }
     const t = typed.trim();
+    if (t && t === this.priceIn(i)) return;
     const c = t ? parseMoney(t) : null;
     if (t && c === null) return;
     this.cart.emit({ id: i.id, priceCents: c, unit: cartUnit(i) });

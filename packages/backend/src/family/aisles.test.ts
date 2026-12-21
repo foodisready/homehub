@@ -56,6 +56,16 @@ describe('Shop mode aisles', () => {
     assert.deepEqual(a.shopInfo('scallion').last, { cents: 99, per: 'each', lineCents: 198, store: 'H Mart', day, unit: 'each' });
   });
 
+  it('keeps a deal’s price to a hundredth of a cent, so 3 for $2 comes to $2.00', () => {
+    db.exec('DELETE FROM shopping_items');
+    s.addItems(['Scallion'], 'user:1');
+    const [sc] = s.listItems();
+    s.setCart(sc.id, { quantity: 3, priceCents: 66.666666, unit: 'each' });
+    assert.equal(s.listItems()[0].cartPriceCents, 66.67);
+    const t = s.saveTrip({ day: new Date().toISOString().slice(0, 10), store: 'H Mart', totalCents: 200, source: 'typed', bought: [sc.id] } as never, 'user:1');
+    assert.deepEqual(t.items.map((i) => [i.name, i.priceCents, i.quantity, i.unit ?? null]), [['Scallion', 200, 3, 'each']]);
+  });
+
   it('keeps a price book: the lowest paid, the usual range, and the cheapest shop', () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
     for (const [n, store, cents] of [[40, 'H Mart', 399], [30, '99 Ranch', 329], [20, 'H Mart', 419], [10, '99 Ranch', 339]] as const) {
@@ -74,6 +84,7 @@ describe('Shop mode aisles', () => {
     assert.throws(() => s.setCart(tofu.id, { unit: 'g' }), /each, lb, oz or kg/);
     s.setCart(shrimp.id, { quantity: 0.8, priceCents: 1500, unit: 'kg' });
     s.setCart(salmon.id, { priceCents: 1299, unit: 'lb' });
+    assert.throws(() => s.setCart(salmon.id, { priceCents: -1 }), /0 to \$1,000/);
     assert.deepEqual(s.listItems().map((i) => [i.cartQuantity, i.cartPriceCents, i.cartUnit]), [[2, 129, null], [1.5, 499, 'lb'], [null, null, null], [0.8, 1500, 'kg'], [null, 1299, 'lb']]);
     const t = s.saveTrip({ day: new Date().toISOString().slice(0, 10), store: 'H Mart', totalCents: 3506, source: 'typed', bought: [bok.id, pork.id, tofu.id, shrimp.id, salmon.id] } as never, 'user:1');
     assert.deepEqual(t.items.map((i) => [i.name, i.priceCents, i.quantity, i.unit ?? null]), [['Bok choy', 258, 2, 'each'], ['Pork belly', 749, 1.5, 'lb'], ['Tofu', null, null, null], ['Shrimp', 1200, 0.8, 'kg'], ['Salmon', 1299, 1, 'lb']]);

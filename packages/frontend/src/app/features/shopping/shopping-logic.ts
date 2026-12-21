@@ -100,7 +100,9 @@ export function typedItems(typed: string): string[] {
 export function typedPlan(typed: string, run: (s: string) => string[] | null): { names: string[]; split: string[] | null } {
   const t = typed.trim().replace(/[.!?。]+$/u, '')
     .replace(/^(?:please\s+)?(?:add|put)\s+/i, '')
-    .replace(/\s+(?:to|on|onto)\s+(?:the|my|our)\s+(?:shopping\s+|grocery\s+)?list$/i, '');
+    .replace(/\s+(?:to|on|onto)\s+(?:the|my|our)\s+(?:shopping\s+|grocery\s+)?list$/i, '')
+    // 加臘腸豉油落購物清單, 把鸡蛋加到购物清单
+    .replace(/^(?:請|请)?(?:把|將|将|加|買|买)(?=\p{Script=Han})/u, '').replace(/(?:加)?(?:落|到|入|進|进)?(?:個|个)?(?:購物|购物|買餸|买菜|街市)(?:清單|清单|單|单|車|车)$/u, '');
   const names = typedItems(t).map((n) => n.replace(/[.!?。]+$/u, '').trim()).filter(Boolean);
   const split = names.flatMap((n) => run(n) ?? [n]);
   return { names, split: split.length > names.length ? split : null };
@@ -363,6 +365,26 @@ export function lastIn(l: LastPrice | null | undefined, unit: CartUnit): number 
   if (!l) return null;
   if (l.per === 'lb') return weighed(unit) ? Math.round(l.cents * POUNDS[unit]) : null;
   return unit === 'each' ? l.cents : null;
+}
+
+/**
+ * A deal typed in the price box (2026-12-21): "3/2", "3 for 2", "3 for $2.00", "3/$5" is 3 for $2, and so on. One's
+ * price is kept to a hundredth of a cent so the line comes to the deal's total exactly ($2.00, not $2.01). Null when
+ * it isn't a deal.
+ */
+export function parseDeal(typed: string): { count: number; totalCents: number; eachCents: number } | null {
+  const m = /^\s*(\d{1,2})\s*(?:\/|for|個|个|隻|只|cho)\s*\$?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|蚊)?\s*$/i.exec(typed);
+  if (!m) return null;
+  const count = Number(m[1]), totalCents = parseMoney(m[2]);
+  if (count < 2 || totalCents === null || totalCents <= 0) return null;
+  return { count, totalCents, eachCents: Math.round((totalCents / count) * 100) / 100 };
+}
+
+/** "3 for $2.00" under a line priced by a deal (one's price not whole cents); '' otherwise. */
+export function dealText(i: ShopItem): string {
+  const c = i.cartPriceCents, q = i.cartQuantity ?? 1;
+  if (c == null || Number.isInteger(c) || !Number.isInteger(q) || q < 2) return '';
+  return `${q} for ${money(Math.round(c * q))}`;
 }
 
 /** "$3.99/lb", "$1.29": a price in the cart's unit. */
