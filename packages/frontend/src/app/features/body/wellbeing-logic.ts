@@ -97,7 +97,9 @@ export interface UsualMeal { foods: string[]; sizes?: Partial<Record<string, Siz
 /** `value`: the answer itself ({ sleep: 'ok', hours: 6 }), to add hours to. */
 export interface Answered { questionId: string; topic: Topic; text: string; answer: string; value: Record<string, unknown>; reply: string }
 /** `day`: home's today; `water`: glasses drunk today so far (null when the goal doesn't ask about water). */
-export interface Today { question: Question | null; answered: Answered[]; skipped: boolean; day: string; water: { n: number; max: number } | null }
+export interface Today { question: Question | null; answered: Answered[]; skipped: boolean; day: string; water: { n: number; max: number } | null; progress?: Progress[] }
+/** One target, as far as today (or this week) has gone: the backend's body/daily.ts progressFor. */
+export interface Progress { key: TargetKey; now: number | null; of: number | null; unit: Target['unit']; per: 'day' | 'week'; today?: boolean; sleep?: 'well' | 'ok' | 'badly' }
 export interface RingRow {
   topic: Topic;
   marks: (boolean | null)[];
@@ -448,4 +450,41 @@ export function withUsual(picked: ReadonlySet<string>, sizes: Partial<Record<str
   const next = { ...sizes };
   for (const f of u.foods) { if (u.sizes?.[f]) next[f] = u.sizes[f]; else if (!picked.has(f)) delete next[f]; }
   return { picked: new Set([...picked, ...u.foods]), sizes: next };
+}
+
+// ── The Today card (2026-12-21) ──────────────────────────────────
+
+export const TARGET_ICON: Record<TargetKey, string> = {
+  protein: '🍳', water: '💧', movement: '🚶', strength: '💪', balance: '🧘', veg: '🥦', sleep: '😴',
+};
+const SLEPT: Record<'well' | 'ok' | 'badly', string> = { well: 'Slept well', ok: 'Slept OK', badly: 'Slept badly' };
+
+/** A row of the Today card: what it says, how full its bar is (0–1, null for none), and whether it's reached. */
+export interface ProgressRow { key: TargetKey; icon: string; title: string; text: string; when: string; part: number | null; done: boolean }
+
+const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+export function progressRows(items: readonly Progress[]): ProgressRow[] {
+  return items.map((p) => {
+    const week = p.per === 'week';
+    let text: string, part: number | null = null;
+    if (p.key === 'sleep' && p.now === null && p.sleep) {
+      text = SLEPT[p.sleep];
+      part = p.sleep === 'well' ? 1 : p.sleep === 'ok' ? 0.6 : 0.3;
+    } else if (p.of === null) {
+      text = p.now === null ? 'Not yet' : `${num(p.now)} ${unitWord(p.unit, p.now)}`;
+    } else {
+      text = `${num(p.now ?? 0)} of ${num(p.of)} ${unitWord(p.unit, p.of)}`;
+      part = Math.min(1, (p.now ?? 0) / p.of);
+    }
+    const when = p.key === 'sleep' ? 'last night'
+      : week ? (p.today ? 'this week · ✓ today' : 'this week') : 'today';
+    return { key: p.key, icon: TARGET_ICON[p.key], title: TARGET_TITLE[p.key], text, when, part, done: part !== null && part >= 1 };
+  });
+}
+
+/** The line at the top of the card: "3 of 5 reached". */
+export function progressSummary(rows: readonly ProgressRow[]): string {
+  const counted = rows.filter((r) => r.part !== null);
+  return counted.length ? `${counted.filter((r) => r.done).length} of ${counted.length} reached` : '';
 }

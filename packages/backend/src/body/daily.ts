@@ -125,6 +125,25 @@ export interface Today {
   day: string;
   /** Glasses of water today so far, added to as they're drunk (+1); null when the goal doesn't ask about water. */
   water: { n: number; max: number } | null;
+  /** The person's own targets, how far along today (or this week, for weekly ones): the Body page's Today card. */
+  progress: Progress[];
+}
+
+/**
+ * One target's progress (2026-12-21). `now` is what's been answered about today (protein from the meals logged,
+ * glasses of water, servings of vegetables, last night's sleep in hours), or this week so far for a weekly target
+ * (minutes moving, days of strength or balance); null when nothing's been said yet. `of` is the target's low end.
+ */
+export interface Progress {
+  key: TargetKey;
+  now: number | null;
+  of: number | null;
+  unit: Target['unit'];
+  per: 'day' | 'week';
+  /** Weekly targets: whether today has counted yet (moved, or did strength or balance today). */
+  today?: boolean;
+  /** Sleep: how it went, when said without hours. */
+  sleep?: 'well' | 'ok' | 'badly';
 }
 
 export interface RingRow {
@@ -510,7 +529,53 @@ export function todayFor(ctx: DailyContext, lang: Lang = 'en'): Today {
   return {
     question: next ? questionView(next, ctx, lang) : null, answered, skipped, day: ctx.today,
     water: water ? { n: n && 'n' in n ? n.n : 0, max: water.max ?? 12 } : null,
+    progress: progressFor(ctx, rows),
   };
+}
+
+/** Each of the person's targets, as far as today (or this week) has gone, in the order of the Goal card. */
+export function progressFor(ctx: DailyContext, rows: AnswerRow[]): Progress[] {
+  const answers = (topic: Topic, from: string) => rows.flatMap((r) => {
+    const a = r.topic === topic && r.day >= from && r.day <= ctx.today ? parse(r.answer) : null;
+    return a && !('skipped' in a) ? [{ day: r.day, a }] : [];
+  });
+  const todays = (topic: Topic) => answers(topic, ctx.today);
+  const week = (topic: Topic) => answers(topic, mondayOf(ctx.today));
+  const out: Progress[] = [];
+  for (const t of [...ctx.targets].sort((x, y) => Number(y.main) - Number(x.main))) {
+    const base = { key: t.key, of: t.lo, unit: t.unit, per: t.per };
+    switch (t.key) {
+      case 'protein': {
+        const meals = todays('protein');
+        out.push({ ...base, now: meals.length ? meals.reduce((g, { a }) => g + ('foods' in a ? proteinGrams(a.foods, a.sizes) : 0), 0) : null });
+        break;
+      }
+      case 'water': case 'veg': {
+        // The latest count about today (water's +1 keeps one answer up to date).
+        const last = todays(t.key).at(-1)?.a;
+        out.push({ ...base, now: last && 'n' in last ? last.n : null });
+        break;
+      }
+      case 'sleep': {
+        const last = todays('sleep').at(-1)?.a;
+        out.push({ ...base, now: last && 'sleep' in last ? last.hours ?? null : null, ...(last && 'sleep' in last ? { sleep: last.sleep } : {}) });
+        break;
+      }
+      case 'movement': {
+        const mins = (xs: { a: Answer }[]) => xs.reduce((m, { a }) => m + ('minutes' in a ? a.minutes : 0), 0);
+        const all = t.per === 'day' ? todays('movement') : week('movement');
+        out.push({ ...base, now: all.length ? mins(all) : null, ...(t.per === 'week' ? { today: mins(todays('movement')) > 0 } : {}) });
+        break;
+      }
+      case 'strength': case 'balance': {
+        const yes = week(t.key).filter(({ a }) => 'yes' in a && a.yes);
+        const days = new Set(yes.map((x) => x.day));
+        out.push({ ...base, now: week(t.key).length ? days.size : null, today: days.has(ctx.today) });
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 // ── Answering ────────────────────────────────────────────────────

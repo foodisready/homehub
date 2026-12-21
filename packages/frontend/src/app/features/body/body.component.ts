@@ -4,6 +4,8 @@ import { AuthService } from '../../core/auth/auth.service';
 import { SocketService } from '../../core/socket/socket.service';
 import { BodyChartComponent } from './body-chart.component';
 import { BodyGoalComponent } from './body-goal.component';
+import { BodyProgressComponent } from './body-progress.component';
+import type { Progress } from './wellbeing-logic';
 import { BodyQuickAction } from './body-quick';
 import { BodyHistoryComponent } from './body-history.component';
 import { BodyMeasuresComponent } from './body-measures.component';
@@ -23,7 +25,7 @@ const UNDO_MS = 10_000;
 @Component({
   selector: 'app-body',
   standalone: true,
-  imports: [RouterLink, BodyChartComponent, BodyGoalComponent, BodyHistoryComponent, BodyMeasuresComponent, BodyProfileSheetComponent],
+  imports: [RouterLink, BodyChartComponent, BodyGoalComponent, BodyProgressComponent, BodyHistoryComponent, BodyMeasuresComponent, BodyProfileSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 6rem; }
@@ -165,6 +167,7 @@ const UNDO_MS = 10_000;
             </div>
           </div>
         } @else if (person(); as p) {
+          @if (progress(); as pr) { <app-body-progress [items]="pr" /> }
           @let latest = shown();
           @let past = !!viewing();
           @if (readings().length > 1 && latest) {
@@ -202,7 +205,7 @@ const UNDO_MS = 10_000;
             }
           </section>
 
-          <app-body-goal [person]="p" [mine]="p.id === s.me.personId" />
+          <app-body-goal [person]="p" [mine]="p.id === s.me.personId" (progress)="progress.set($event)" />
 
           @if (latest && p.age >= 18) {
             <app-body-measures [person]="p" [latest]="latest" [readings]="readings()" [before]="past" />
@@ -265,6 +268,8 @@ export class BodyComponent implements OnInit, OnDestroy {
 
 
   readonly state = signal<BodyState | null>(null);
+  /** The Today card at the top: the person's targets and how far today has gone (from app-body-goal, which loads them). */
+  readonly progress = signal<Progress[] | null>(null);
   readonly selectedId = signal<number | null>(this.savedPerson());
   readonly readings = signal<Reading[]>([]);
   /** The weigh-in picked to look at (from the list or the chart); null shows the latest. */

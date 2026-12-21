@@ -397,12 +397,51 @@ describe('well-being goals', () => {
       assert.deepEqual(r.wellbeing.today.water, { n: 0, max: 12 });
       r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${today}/water`, { answer: { n: 3 } }));
       assert.deepEqual(r.wellbeing.today.water, { n: 3, max: 12 });
+      // The Today card counts them too.
+      assert.equal(r.wellbeing.today.progress.find((x: { key: string }) => x.key === 'water').now, 3);
       // Yesterday's glasses aren't today's.
       r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/water`, { answer: { n: 7 } }));
       assert.equal(r.wellbeing.today.water.n, 3);
     } else {
       assert.equal(r.wellbeing.today.water, null);
     }
+  });
+
+  it('adds up each target for the Today card: today’s meals, water and sleep, and the week’s moving and strength', async () => {
+    const { progressFor } = await import('./daily');
+    const row = (day: string, topic: string, question_id: string, answer: object) =>
+      ({ id: 0, person_id: 1, asked_day: day, day, topic, question_id, answer: JSON.stringify(answer), via: 'app', at: `${day}T12:00:00Z` });
+    // Wednesday 2026-12-23: Monday and Tuesday are this week, Sunday the week before.
+    const ctx = { personId: 1, age: 40, goal: 'recomp' as const, today: '2026-12-23', targets: [
+      { key: 'protein', lo: 120, hi: 150, unit: 'g', per: 'day', main: true, perMeal: [40, 50], basis: { kind: 'own' } },
+      { key: 'strength', lo: 2, hi: null, unit: 'days', per: 'week', main: true, basis: { kind: 'own' } },
+      { key: 'movement', lo: 150, hi: null, unit: 'min', per: 'week', main: true, basis: { kind: 'own' } },
+      { key: 'water', lo: 8, hi: 9, unit: 'glasses', per: 'day', main: false, basis: { kind: 'own' } },
+      { key: 'sleep', lo: 7, hi: 9, unit: 'hours', per: 'day', main: false, basis: { kind: 'own' } },
+      { key: 'veg', lo: 5, hi: null, unit: 'servings', per: 'day', main: false, basis: { kind: 'own' } },
+    ] as never };
+    const rows = [
+      row('2026-12-20', 'movement', 'movement', { minutes: 90 }),
+      row('2026-12-21', 'movement', 'movement', { minutes: 30 }),
+      row('2026-12-22', 'strength', 'strength', { yes: true }),
+      row('2026-12-22', 'protein', 'protein_dinner', { foods: ['fish'] }),
+      row('2026-12-23', 'protein', 'protein_breakfast', { foods: ['egg'] }),
+      row('2026-12-23', 'protein', 'protein_lunch', { none: true }),
+      row('2026-12-23', 'water', 'water', { n: 2 }),
+      row('2026-12-23', 'water', 'water', { n: 4 }),
+      row('2026-12-23', 'sleep', 'sleep', { sleep: 'well', hours: 7.5 }),
+      row('2026-12-23', 'movement', 'movement', { skipped: true }),
+    ];
+    const p = Object.fromEntries(progressFor(ctx, rows as never).map((x) => [x.key, x]));
+    assert.deepEqual(Object.keys(p), ['protein', 'strength', 'movement', 'water', 'sleep', 'veg'], 'the goal’s own first');
+    assert.ok((p.protein.now ?? 0) > 0 && p.protein.of === 120, 'today’s meals only, not last night’s');
+    const { proteinGrams } = await import('./nutrition');
+    assert.equal(p.protein.now, proteinGrams(['egg']));
+    assert.deepEqual([p.water.now, p.water.of], [4, 8], 'the latest count');
+    assert.deepEqual([p.sleep.now, p.sleep.sleep], [7.5, 'well']);
+    assert.equal(p.veg.now, null, 'nothing said yet');
+    assert.deepEqual([p.movement.now, p.movement.of, p.movement.today], [30, 150, false], 'this week from Monday; a skip isn’t moving');
+    assert.deepEqual([p.strength.now, p.strength.today, p.strength.per], [1, false, 'week']);
   });
 
   it('counts water said in Chat or on a speaker: "I drank a glass of water", 飲咗兩杯水', async () => {

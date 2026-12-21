@@ -247,3 +247,25 @@ describe('what did you do yesterday', () => {
     assert.equal(activityAnswer({}), null);
   });
 });
+
+describe('The Today card', () => {
+  it('says each target’s day or week so far, with a bar, and how many are reached', async () => {
+    const { progressRows, progressSummary } = await import('./wellbeing-logic.ts');
+    const rows = progressRows([
+      { key: 'protein', now: 62, of: 120, unit: 'g', per: 'day' },
+      { key: 'movement', now: 150, of: 150, unit: 'min', per: 'week', today: true },
+      { key: 'strength', now: null, of: 2, unit: 'days', per: 'week', today: false },
+      { key: 'water', now: 1, of: 8, unit: 'glasses', per: 'day' },
+      { key: 'sleep', now: null, of: 7, unit: 'hours', per: 'day', sleep: 'well' },
+      { key: 'veg', now: null, of: null, unit: 'servings', per: 'day' },
+    ]);
+    assert.deepEqual(rows.map((r) => [r.text, r.when]), [
+      ['62 of 120 g', 'today'], ['150 of 150 min', 'this week · ✓ today'], ['0 of 2 days', 'this week'],
+      ['1 of 8 glasses', 'today'], ['Slept well', 'last night'], ['Not yet', 'today'],
+    ]);
+    assert.deepEqual(rows.map((r) => r.done), [false, true, false, false, true, false]);
+    assert.equal(rows[0].part, 62 / 120);
+    assert.equal(rows[5].part, null, 'no number to reach: no bar');
+    assert.equal(progressSummary(rows), '2 of 5 reached');
+  });
+});

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { BodyGoalSheetComponent } from './body-goal-sheet.component';
@@ -9,7 +9,7 @@ import { BodyLogMealComponent } from './body-log-meal.component';
 import { BodyTodayComponent } from './body-today.component';
 import { BodyQuickAction } from './body-quick';
 import { weightText, type Person } from './body-logic';
-import { GOAL_TEXT, TARGET_TITLE, sinceText, targetText, unitWord, whyText, type Goal, type Target, type TargetKey, type Wellbeing } from './wellbeing-logic';
+import { GOAL_TEXT, TARGET_TITLE, sinceText, targetText, unitWord, whyText, type Goal, type Progress, type Target, type TargetKey, type Wellbeing } from './wellbeing-logic';
 
 const LATER_KEY = 'homehub.body.goalLater.';
 
@@ -162,6 +162,9 @@ export class BodyGoalComponent {
   readonly mine = input(false);
 
   readonly w = signal<Wellbeing | null>(null);
+  /** Today's progress on each target, for the Today card at the top of the Body page (body.component.ts); null while loading. */
+  readonly progress = output<Progress[] | null>();
+  private readonly sendProgress = effect(() => { const w = this.w(); this.progress.emit(w?.goal && w.personId === this.person().id ? w.today?.progress ?? null : null); });
   readonly sheet = signal<{ w: Wellbeing; goal: Goal | null } | null>(null);
   /** "Fill in a day" is open on this day. */
   readonly filling = signal<string | null>(null);
