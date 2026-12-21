@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { CATEGORY_NAME, cartCheck, cartSubtotal, tillCheck, money, moneyInput, parseMoney, receiptCheck, today, type CartUnit, type Category, type LastPrice } from './shopping-logic';
 import { shrink, type Photo } from './photo';
 import { CloseXComponent } from '../../shared/close-x.component';
+import { t } from '../../shared/ui-lang';
 
 export interface ShoppingItem {
   id: number; name: string; addedBy: string | null; addedAt: string; ticked: boolean; tickedBy: string | null;
@@ -132,21 +133,21 @@ const MAX_PHOTOS = 4;
 
         @switch (step()) {
           @case ('choose') {
-            <p class="sub">Record what it cost{{ tickedIds().length ? ', and take what you bought off the list' : '' }}.</p>
+            <p class="sub">{{ tickedIds().length ? t('Record what it cost, and take what you bought off the list.') : t('Record what it cost.') }}</p>
             <div class="ways">
               <button type="button" class="way" (click)="pickPhotos()" [disabled]="!canRead()">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>
-                <strong>Read the receipt</strong>
-                <span>Take a photo: the shop, total and every item are filled in for you to check.</span>
+                <strong>{{ t('Read the receipt') }}</strong>
+                <span>{{ t('Take a photo: the shop, total and every item are filled in for you to check.') }}</span>
               </button>
               <button type="button" class="way" (click)="step.set('typed')">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7M17 14v6M14 17h6"/></svg>
-                <strong>Type the total</strong>
-                <span>Just the shop and what it cost.</span>
+                <strong>{{ t('Type the total') }}</strong>
+                <span>{{ t('Just the shop and what it cost.') }}</span>
               </button>
             </div>
             @if (tryout) {
-              <p class="needs">With HomeHub at home, a photo of the receipt fills in the shop, the total and every item, and HomeHub remembers the prices.</p>
+              <p class="needs">{{ t('With HomeHub at home, a photo of the receipt fills in the shop, the total and every item, and HomeHub remembers the prices.') }}</p>
             } @else if (!canRead()) {
               <p class="needs">Reading receipts uses Claude: it needs the HomeHub plan or your own Claude key, in
                 <a routerLink="/settings" (click)="close()">Settings → AI for Chat and voice</a>.</p>
@@ -155,34 +156,34 @@ const MAX_PHOTOS = 4;
 
           @case ('typed') {
             <form (submit)="$event.preventDefault(); saveTyped()">
-              <div class="kind" role="group" aria-label="What kind of receipt">
-                <button type="button" [class.on]="kind() === 'groceries'" [attr.aria-pressed]="kind() === 'groceries'" (click)="kind.set('groceries')">🛒 Groceries</button>
-                <button type="button" [class.on]="kind() === 'dining'" [attr.aria-pressed]="kind() === 'dining'" (click)="kind.set('dining')">🍽 Dining out</button>
+              <div class="kind" role="group" [attr.aria-label]="t('What kind of receipt')">
+                <button type="button" [class.on]="kind() === 'groceries'" [attr.aria-pressed]="kind() === 'groceries'" (click)="kind.set('groceries')">🛒 {{ t('Groceries') }}</button>
+                <button type="button" [class.on]="kind() === 'dining'" [attr.aria-pressed]="kind() === 'dining'" (click)="kind.set('dining')">🍽 {{ t('Dining out') }}</button>
               </div>
               <div class="grid">
-                <label class="f">{{ kind() === 'dining' ? 'Restaurant' : 'Shop' }}
-                  <input [(ngModel)]="store" name="store" [attr.list]="kind() === 'dining' ? null : 'shops'" maxlength="60" [placeholder]="kind() === 'dining' ? 'e.g. Pho 24' : 'e.g. Kroger'" autocomplete="off" #first />
+                <label class="f">{{ kind() === 'dining' ? t('Restaurant') : t('Shop') }}
+                  <input [(ngModel)]="store" name="store" [attr.list]="kind() === 'dining' ? null : 'shops'" maxlength="60" [placeholder]="t('e.g. {name}', { name: kind() === 'dining' ? 'Pho 24' : 'Kroger' })" autocomplete="off" #first />
                   <datalist id="shops">@for (s of stores(); track s) { <option [value]="s"></option> }</datalist>
                 </label>
-                <label class="f">Total
+                <label class="f">{{ t('Total') }}
                   <span class="money"><input [(ngModel)]="total" (ngModelChange)="totalTyped = true" name="total" inputmode="decimal" placeholder="0.00" autocomplete="off" /></span>
                 </label>
-                <label class="f">Day
+                <label class="f">{{ t('Day') }}
                   <input type="date" [(ngModel)]="day" name="day" [max]="todayIs" />
                 </label>
               </div>
-              @if (kind() === 'groceries' && till(); as t) {
-                <p role="status" [style.color]="t.ok ? 'var(--green)' : 'var(--amber, #f59e0b)'" style="margin:0.5rem 0 0;font-size:0.88rem;line-height:1.45">{{ t.text }}</p>
+              @if (kind() === 'groceries' && till(); as tc) {
+                <p role="status" [style.color]="tc.ok ? 'var(--green)' : 'var(--amber, #f59e0b)'" style="margin:0.5rem 0 0;font-size:0.88rem;line-height:1.45">{{ tc.text }}</p>
               }
               @if (kind() === 'dining') {
-                <p class="sub">Kept for spending, apart from groceries. Nothing is added to prices, the kitchen or the list.</p>
+                <p class="sub">{{ t('Kept for spending, apart from groceries. Nothing is added to prices, the kitchen or the list.') }}</p>
               } @else if (tickedIds().length) {
-                <label class="check"><input type="checkbox" [(ngModel)]="clearTicked" name="clear" /> Take the {{ tickedIds().length }} item{{ tickedIds().length === 1 ? '' : 's' }} in the cart off the list</label>
+                <label class="check"><input type="checkbox" [(ngModel)]="clearTicked" name="clear" /> {{ tickedIds().length === 1 ? t('Take the 1 item in the cart off the list') : t('Take the {n} items in the cart off the list', { n: tickedIds().length }) }}</label>
               }
               @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
               <div class="form-foot">
-                <button type="submit" class="btn-primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
-                <button type="button" class="btn-ghost" (click)="back()">Back</button>
+                <button type="submit" class="btn-primary" [disabled]="saving()">{{ saving() ? t('Saving…') : t('Save') }}</button>
+                <button type="button" class="btn-ghost" (click)="back()">{{ t('Back') }}</button>
               </div>
             </form>
           }
@@ -225,12 +226,12 @@ const MAX_PHOTOS = 4;
           @case ('review') {
             <form (submit)="$event.preventDefault(); saveReceipt()">
               <p class="sub">Check what was read, and fix anything that’s wrong before saving.</p>
-              <div class="kind" role="group" aria-label="What kind of receipt">
-                <button type="button" [class.on]="kind() === 'groceries'" [attr.aria-pressed]="kind() === 'groceries'" (click)="kind.set('groceries')">🛒 Groceries</button>
-                <button type="button" [class.on]="kind() === 'dining'" [attr.aria-pressed]="kind() === 'dining'" (click)="kind.set('dining')">🍽 Dining out</button>
+              <div class="kind" role="group" [attr.aria-label]="t('What kind of receipt')">
+                <button type="button" [class.on]="kind() === 'groceries'" [attr.aria-pressed]="kind() === 'groceries'" (click)="kind.set('groceries')">🛒 {{ t('Groceries') }}</button>
+                <button type="button" [class.on]="kind() === 'dining'" [attr.aria-pressed]="kind() === 'dining'" (click)="kind.set('dining')">🍽 {{ t('Dining out') }}</button>
               </div>
               <div class="grid">
-                <label class="f">{{ kind() === 'dining' ? 'Restaurant' : 'Shop' }}
+                <label class="f">{{ kind() === 'dining' ? t('Restaurant') : t('Shop') }}
                   <input [(ngModel)]="store" name="store" [attr.list]="kind() === 'dining' ? null : 'shops2'" maxlength="60" autocomplete="off" />
                   <datalist id="shops2">@for (s of stores(); track s) { <option [value]="s"></option> }</datalist>
                 </label>
@@ -269,7 +270,7 @@ const MAX_PHOTOS = 4;
                     <input [(ngModel)]="l.name" [name]="'n' + i" maxlength="80" [attr.aria-label]="'Item ' + (i + 1)" />
                     <span class="money"><input [(ngModel)]="l.price" [name]="'p' + i" inputmode="decimal" [attr.aria-label]="'Price of ' + l.name" (ngModelChange)="touch()" /></span>
                     <select [(ngModel)]="l.category" [name]="'c' + i" [attr.aria-label]="'Kind of ' + l.name">
-                      @for (c of categories; track c) { <option [value]="c">{{ categoryName[c] }}</option> }
+                      @for (c of categories; track c) { <option [value]="c">{{ t(categoryName[c]) }}</option> }
                     </select>
                     <button type="button" class="x" (click)="removeLine(i)" [attr.aria-label]="'Remove ' + l.name">×</button>
                     @if (l.priceFlag && l.price === l.readPrice) {
@@ -308,8 +309,8 @@ const MAX_PHOTOS = 4;
               }
               @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
               <div class="form-foot">
-                <button type="submit" class="btn-primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save' }}</button>
-                <button type="button" class="btn-ghost" (click)="close()">Cancel</button>
+                <button type="submit" class="btn-primary" [disabled]="saving()">{{ saving() ? t('Saving…') : t('Save') }}</button>
+                <button type="button" class="btn-ghost" (click)="close()">{{ t('Cancel') }}</button>
               </div>
             </form>
           }
@@ -335,6 +336,7 @@ export class DoneShoppingComponent {
 
   readonly categories = Object.keys(CATEGORY_NAME) as Category[];
   readonly categoryName = CATEGORY_NAME;
+  readonly t = t;
   readonly money = money;
   readonly maxPhotos = MAX_PHOTOS;
   readonly todayIs = today();
@@ -374,7 +376,7 @@ export class DoneShoppingComponent {
   readonly first = viewChild<ElementRef<HTMLInputElement>>('first');
 
   readonly tickedIds = computed(() => this.listItems().filter((i) => i.ticked).map((i) => i.id));
-  readonly title = computed(() => ({ choose: 'Done shopping', typed: 'What did it cost?', photos: 'Photos of the receipt', reading: 'Reading the receipt', review: 'Check the receipt' })[this.step()]);
+  readonly title = computed(() => ({ choose: t('Done shopping'), typed: t('What did it cost?'), photos: t('Photos of the receipt'), reading: t('Reading the receipt'), review: t('Check the receipt') })[this.step()]);
   /** The receipt against the prices typed in the shop (Shop mode's cart): only what differs. */
   readonly cart = computed(() => {
     this.edits();
@@ -476,8 +478,8 @@ export class DoneShoppingComponent {
 
   saveTyped(): void {
     const totalCents = this.totalCents();
-    if (totalCents === null) { this.error.set('Enter the total, such as 42.50.'); return; }
-    if (!this.day) { this.error.set('Choose the day.'); return; }
+    if (totalCents === null) { this.error.set(t('Enter the total, such as 42.50.')); return; }
+    if (!this.day) { this.error.set(t('Choose the day.')); return; }
     if (this.kind() === 'dining') { this.post({ day: this.day, store: this.store.trim() || null, totalCents, source: 'typed', kind: 'dining' }); return; }
     this.post({ day: this.day, store: this.store.trim() || null, totalCents, source: 'typed', bought: this.clearTicked ? this.tickedIds() : [] });
   }
@@ -485,7 +487,7 @@ export class DoneShoppingComponent {
   saveReceipt(): void {
     const totalCents = this.totalCents();
     if (totalCents === null) { this.error.set('Enter the receipt’s total, such as 42.50.'); return; }
-    if (!this.day) { this.error.set('Choose the day.'); return; }
+    if (!this.day) { this.error.set(t('Choose the day.')); return; }
     const tax = this.tax.trim() ? parseMoney(this.tax) : null;
     if (this.tax.trim() && tax === null) { this.error.set('The tax isn’t an amount.'); return; }
     if (this.kind() === 'dining') {
@@ -514,7 +516,7 @@ export class DoneShoppingComponent {
     this.error.set(null);
     this.http.post<{ trip?: { id: number; day: string } }>('/api/shopping/trips', body).subscribe({
       next: (r) => { this.saving.set(false); this.saved.emit(r?.trip ? { id: r.trip.id, day: r.trip.day } : null); },
-      error: (e) => { this.saving.set(false); this.error.set(e?.error?.error ?? 'It couldn’t be saved. Try again.'); },
+      error: (e) => { this.saving.set(false); this.error.set(e?.error?.error ?? t('It couldn’t be saved. Try again.')); },
     });
   }
 }

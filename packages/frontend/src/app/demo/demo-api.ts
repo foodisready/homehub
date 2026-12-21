@@ -6,6 +6,7 @@ import type { Category } from '../features/shopping/shopping-logic';
 import { addItems, changeItem, deleteTrip, removeItem, saveTrip, setAisleOrder, spending, view } from './demo-home';
 import { productSheet, setRemind, snooze } from './demo-home';
 import { loadState, saveState } from './demo-store';
+import { t } from '../shared/ui-lang';
 
 const guess = guessAisle as (n: string) => Category | null;
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -39,7 +40,7 @@ export const demoApi: HttpInterceptorFn = (req) => {
     }
     if (key === 'POST /api/shopping/items') {
       const names = Array.isArray(body['names']) ? (body['names'] as unknown[]).filter((n): n is string => typeof n === 'string') : [];
-      if (!names.length) return no('Say what to add.');
+      if (!names.length) return no(t('Say what to add.'));
       const r = addItems(s, names);
       void saveState(r.state);
       return ok({ added: r.added, already: r.already, recent: [], ...view(r.state, guess) });
@@ -71,8 +72,8 @@ export const demoApi: HttpInterceptorFn = (req) => {
     }
     if (key === 'GET /api/shopping/running-low') return ok({ items: view(s, guess).due });
     if (key in EMPTY) return ok(EMPTY[key]);
-    return no('That needs HomeHub: it isn’t in the try-out.', 404);
+    return no(t('That needs HomeHub: it isn’t in the try-out.'), 404);
   } catch (e) {
-    return no(e instanceof Error ? e.message : 'That didn’t work.');
+    return no(e instanceof Error ? e.message : t('That didn’t work.'));
   }
 };

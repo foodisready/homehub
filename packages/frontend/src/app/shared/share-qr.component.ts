@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, input, output, signal } from '@angular/core';
 import qrcode from 'qrcode-generator';
 import { CloseXComponent } from './close-x.component';
+import { t } from './ui-lang';
 
 const QUIET_ZONE = 4;   // blank modules around the code, which scanners need
 
@@ -30,11 +31,11 @@ const QUIET_ZONE = 4;   // blank modules around the code, which scanners need
         <app-close-x (closed)="closed.emit()" />
         <h2>{{ title() }}</h2>
         @if (note()) { <p class="note">{{ note() }}</p> }
-        <svg class="qr" [attr.viewBox]="viewBox()" role="img" [attr.aria-label]="'QR code for ' + url()"><path [attr.d]="path()" fill="#000" /></svg>
+        <svg class="qr" [attr.viewBox]="viewBox()" role="img" [attr.aria-label]="t('QR code for {url}', { url: url() })"><path [attr.d]="path()" fill="#000" /></svg>
         <span class="url">{{ url() }}</span>
         <div class="acts">
-          @if (canShare) { <button type="button" class="btn-primary" (click)="share()">Share…</button> }
-          <button type="button" [class]="canShare ? 'btn-ghost' : 'btn-primary'" (click)="copy()">Copy the address</button>
+          @if (canShare) { <button type="button" class="btn-primary" (click)="share()">{{ t('Share…') }}</button> }
+          <button type="button" [class]="canShare ? 'btn-ghost' : 'btn-primary'" (click)="copy()">{{ t('Copy the address') }}</button>
         </div>
         <p class="done" role="status">{{ said() }}</p>
       </div>
@@ -43,10 +44,11 @@ const QUIET_ZONE = 4;   // blank modules around the code, which scanners need
 })
 export class ShareQrComponent {
   readonly url = input.required<string>();
-  readonly title = input('Share');
+  readonly title = input(t('Share'));
   readonly note = input('');
   readonly closed = output<void>();
   readonly said = signal('');
+  readonly t = t;
   readonly canShare = typeof navigator !== 'undefined' && !!navigator.share;
 
   @HostListener('document:keydown.escape') onEscape(): void { this.closed.emit(); }
@@ -66,8 +68,8 @@ export class ShareQrComponent {
   }
 
   async copy(): Promise<void> {
-    try { await navigator.clipboard.writeText(this.url()); this.said.set('Copied'); }
-    catch { this.said.set('Press and hold the address to copy it'); }
+    try { await navigator.clipboard.writeText(this.url()); this.said.set(t('Copied')); }
+    catch { this.said.set(t('Press and hold the address to copy it')); }
     setTimeout(() => this.said.set(''), 2500);
   }
 }

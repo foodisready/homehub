@@ -5,6 +5,7 @@
  * An item added with no signal has a stand-in id below zero until HomeHub gives it its own.
  */
 import type { CartUnit, Category } from './shopping-logic';
+import { t } from '../../shared/ui-lang';
 
 export interface ItemChange { ticked?: boolean; name?: string; quantity?: number; priceCents?: number | null; unit?: CartUnit; aisle?: Category }
 
@@ -85,5 +86,5 @@ export function unreachable(status: number): boolean {
 
 /** "3 changes not sent yet" in Shop mode's offline line. */
 export function pendingText(n: number): string {
-  return n ? `${n} change${n === 1 ? '' : 's'} to send` : 'nothing to send';
+  return !n ? t('nothing to send') : n === 1 ? t('1 change to send') : t('{n} changes to send', { n });
 }

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { CATEGORY_NAME, dayName, daysAgoText, everyText, money, type Category } from './shopping-logic';
 import { CloseXComponent } from '../../shared/close-x.component';
 import { SHOPPING_TRYOUT } from './shopping-store';
+import { t } from '../../shared/ui-lang';
 
 interface Product {
   id: number; slug: string; name: string; yue: string | null; zh: string | null; vi: string | null;
@@ -66,7 +67,7 @@ interface Sheet {
     .stores li span:first-child { overflow-wrap: anywhere; }
     .stores li span:nth-child(2) { font-variant-numeric: tabular-nums; }
     .stores small { color: var(--text-muted); text-align: right; }
-    .stores li.best span:first-child::after { content: ' · cheapest'; color: var(--green); font-size: 0.78rem; }
+    .stores li.best span:first-child::after { content: ' · ' attr(data-cheapest); color: var(--green); font-size: 0.78rem; }
     @media (max-width: 599px) { .grid { grid-template-columns: 1fr; } }
   `],
   template: `
@@ -75,7 +76,7 @@ interface Sheet {
         <app-close-x (closed)="close()" />
         <div class="form-head">
           <div>
-            <h2 id="item-title">{{ sheet()?.product?.name ?? 'Item' }}</h2>
+            <h2 id="item-title">{{ sheet()?.product?.name ?? t('Item') }}</h2>
             @if (otherNames()) { <p class="names">{{ otherNames() }}</p> }
           </div>
         </div>
@@ -83,37 +84,37 @@ interface Sheet {
         @if (sheet(); as s) {
           @if (!editing()) {
             <dl class="facts">
-              <dt>Kind</dt><dd>{{ s.product.category ? categoryName[s.product.category] : 'Not known yet' }}</dd>
-              @if (!tryout) { <dt>Keeps</dt><dd>{{ s.product.keepsDays ? 'About ' + s.product.keepsDays + ' day' + (s.product.keepsDays === 1 ? '' : 's') + ' once bought' : 'It keeps' }}</dd> }
-              <dt>Bought</dt><dd>{{ bought(s) }}</dd>
+              <dt>{{ t('Kind') }}</dt><dd>{{ s.product.category ? t(categoryName[s.product.category]) : t('Not known yet') }}</dd>
+              @if (!tryout) { <dt>{{ t('Keeps') }}</dt><dd>{{ s.product.keepsDays ? (s.product.keepsDays === 1 ? t('About 1 day once bought') : t('About {n} days once bought', { n: s.product.keepsDays })) : t('It keeps') }}</dd> }
+              <dt>{{ t('Bought') }}</dt><dd>{{ bought(s) }}</dd>
               @if (s.rhythm; as r) {
-                <dt>Rhythm</dt><dd>{{ everyText(r.every) }}, last {{ daysAgoText(r.since) }}{{ r.steady ? '' : ' (not steady enough to suggest)' }}</dd>
+                <dt>{{ t('Rhythm') }}</dt><dd>{{ r.steady ? t('{every}, last {ago}', { every: everyText(r.every), ago: daysAgoText(r.since) }) : t('{every}, last {ago} (not steady enough to suggest)', { every: everyText(r.every), ago: daysAgoText(r.since) }) }}</dd>
               }
             </dl>
             <label class="remind">
               <input type="checkbox" [checked]="s.product.remind !== 'never'" (change)="setRemind($any($event.target).checked)" [disabled]="busy()" />
-              Suggest it when it’s running low
+              {{ t('Suggest it when it’s running low') }}
             </label>
             @if (s.prices; as pr) {
               <div class="prices">
                 <div class="last">
                   <strong>{{ price(pr.last.value, pr.basis) }}</strong>
-                  <span>last{{ pr.last.store ? ', ' + pr.last.store : '' }}, {{ dayName(pr.last.day) }}</span>
+                  <span>{{ pr.last.store ? t('last, {store}, {day}', { store: pr.last.store, day: dayName(pr.last.day) }) : t('last, {day}', { day: dayName(pr.last.day) }) }}</span>
                 </div>
                 @if (spark(pr); as sp) {
-                  <svg class="spark" viewBox="0 0 120 30" preserveAspectRatio="none" role="img" [attr.aria-label]="'Prices over the last year, from ' + price(sp.min, pr.basis) + ' to ' + price(sp.max, pr.basis)">
+                  <svg class="spark" viewBox="0 0 120 30" preserveAspectRatio="none" role="img" [attr.aria-label]="t('Prices over the last year, from {low} to {high}', { low: price(sp.min, pr.basis), high: price(sp.max, pr.basis) })">
                     <polyline [attr.points]="sp.points" />
                     <circle [attr.cx]="sp.lastX" [attr.cy]="sp.lastY" r="2.2" />
                   </svg>
                 }
-                @if (pr.usual) { <p class="usual">Usually {{ price(pr.usual.low, pr.basis) }}{{ pr.usual.low !== pr.usual.high ? ' to ' + price(pr.usual.high, pr.basis) : '' }}</p> }
+                @if (pr.usual) { <p class="usual">{{ pr.usual.low !== pr.usual.high ? t('Usually {low} to {high}', { low: price(pr.usual.low, pr.basis), high: price(pr.usual.high, pr.basis) }) : t('Usually {price}', { price: price(pr.usual.low, pr.basis) }) }}</p> }
                 @if (pr.stores.length > 1 || (pr.stores.length === 1 && pr.stores[0].times > 1)) {
                   <ul class="stores">
                     @for (st of pr.stores; track st.store; let first = $first) {
-                      <li [class.best]="first && pr.stores.length > 1">
+                      <li [class.best]="first && pr.stores.length > 1" [attr.data-cheapest]="t('cheapest')">
                         <span>{{ st.store }}</span>
                         <span>{{ price(st.low, pr.basis) }}{{ st.low !== st.high ? '–' + price(st.high, pr.basis) : '' }}</span>
-                        <small>{{ st.times }} time{{ st.times === 1 ? '' : 's' }}</small>
+                        <small>{{ st.times === 1 ? t('1 time') : t('{n} times', { n: st.times }) }}</small>
                       </li>
                     }
                   </ul>
@@ -121,63 +122,63 @@ interface Sheet {
               </div>
             }
             <div class="form-foot">
-              @if (!tryout) { <button type="button" class="btn-primary" (click)="edit()">Edit</button> }
-              <button type="button" [class]="tryout ? 'btn-primary' : 'btn-ghost'" (click)="close()">Close</button>
+              @if (!tryout) { <button type="button" class="btn-primary" (click)="edit()">{{ t('Edit') }}</button> }
+              <button type="button" [class]="tryout ? 'btn-primary' : 'btn-ghost'" (click)="close()">{{ t('Close') }}</button>
             </div>
           } @else {
             <form (submit)="$event.preventDefault(); save()">
               <div class="grid">
-                <label class="f wide">Name
+                <label class="f wide">{{ t('Name') }}
                   <input #first [(ngModel)]="name" name="name" maxlength="80" autocomplete="off" required />
                 </label>
-                <label class="f">Cantonese
+                <label class="f">{{ t('Cantonese') }}
                   <input [(ngModel)]="yue" name="yue" maxlength="80" autocomplete="off" lang="zh-Hant" placeholder="牛奶" />
                 </label>
-                <label class="f">Mandarin
+                <label class="f">{{ t('Mandarin') }}
                   <input [(ngModel)]="zh" name="zh" maxlength="80" autocomplete="off" lang="zh-Hans" placeholder="牛奶" />
                 </label>
-                <label class="f">Vietnamese
+                <label class="f">{{ t('Vietnamese') }}
                   <input [(ngModel)]="vi" name="vi" maxlength="80" autocomplete="off" lang="vi" placeholder="Sữa" />
                 </label>
-                <label class="f">Kind
+                <label class="f">{{ t('Kind') }}
                   <select [(ngModel)]="category" name="category">
-                    <option [ngValue]="null">Not set</option>
-                    @for (c of categories; track c) { <option [ngValue]="c">{{ categoryName[c] }}</option> }
+                    <option [ngValue]="null">{{ t('Not set') }}</option>
+                    @for (c of categories; track c) { <option [ngValue]="c">{{ t(categoryName[c]) }}</option> }
                   </select>
                 </label>
-                <label class="f wide">Fresh food: keeps about
-                  <span class="days"><input [(ngModel)]="keeps" name="keeps" inputmode="numeric" placeholder="—" autocomplete="off" /> days once bought</span>
+                <label class="f wide">{{ t('Fresh food: keeps about') }}
+                  <span class="days"><input [(ngModel)]="keeps" name="keeps" inputmode="numeric" placeholder="—" autocomplete="off" /> {{ t('days once bought') }}</span>
                 </label>
               </div>
-              <p class="note">Leave the days empty for things that keep, such as rice or soap. Each name finds it when said or written in Chat, by voice, or on the list.</p>
+              <p class="note">{{ t('Leave the days empty for things that keep, such as rice or soap. Each name finds it when said or written in Chat, by voice, or on the list.') }}</p>
 
-              <h3>Same as another item?</h3>
+              <h3>{{ t('Same as another item?') }}</h3>
               <div class="merge">
-                <input [(ngModel)]="mergeName" name="merge" list="all-items" placeholder="Choose an item" autocomplete="off" aria-label="The same as" />
+                <input [(ngModel)]="mergeName" name="merge" list="all-items" [placeholder]="t('Choose an item')" autocomplete="off" [attr.aria-label]="t('The same as')" />
                 <datalist id="all-items">@for (o of others(); track o.id) { <option [value]="o.name"></option> }</datalist>
-                <button type="button" class="btn-ghost" (click)="askMerge()" [disabled]="!mergeName.trim()">Make one</button>
+                <button type="button" class="btn-ghost" (click)="askMerge()" [disabled]="!mergeName.trim()">{{ t('Make one') }}</button>
               </div>
               @if (mergeInto(); as into) {
                 <div class="confirm" role="alert">
-                  Everything bought as {{ s.product.name }} becomes {{ into.name }}, and its names find {{ into.name }}.
+                  {{ t('Everything bought as {name} becomes {into}, and its names find {into}.', { name: s.product.name, into: into.name }) }}
                   <div>
-                    <button type="button" class="btn-primary" (click)="merge(into.id)" [disabled]="busy()">Make one</button>
-                    <button type="button" class="btn-ghost" (click)="mergeInto.set(null)">Keep both</button>
+                    <button type="button" class="btn-primary" (click)="merge(into.id)" [disabled]="busy()">{{ t('Make one') }}</button>
+                    <button type="button" class="btn-ghost" (click)="mergeInto.set(null)">{{ t('Keep both') }}</button>
                   </div>
                 </div>
               }
 
               @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
               <div class="form-foot">
-                <button type="submit" class="btn-primary" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Save' }}</button>
-                <button type="button" class="btn-ghost" (click)="editing.set(false)">Cancel</button>
+                <button type="submit" class="btn-primary" [disabled]="busy()">{{ busy() ? t('Saving…') : t('Save') }}</button>
+                <button type="button" class="btn-ghost" (click)="editing.set(false)">{{ t('Cancel') }}</button>
               </div>
             </form>
           }
         } @else if (error()) {
           <p class="err" role="alert">{{ error() }}</p>
         } @else {
-          <p class="loading">Loading…</p>
+          <p class="loading">{{ t('Loading…') }}</p>
         }
       </div>
     </div>
@@ -195,6 +196,7 @@ export class ItemSheetComponent {
 
   readonly categories = Object.keys(CATEGORY_NAME) as Category[];
   readonly categoryName = CATEGORY_NAME;
+  readonly t = t;
 
   readonly sheet = signal<Sheet | null>(null);
   readonly editing = signal(false);
@@ -231,14 +233,14 @@ export class ItemSheetComponent {
   private load(): void {
     this.http.get<Sheet>(`/api/shopping/products/${this.productId()}`).subscribe({
       next: (s) => this.sheet.set(s),
-      error: (e) => this.error.set(e?.error?.error ?? 'This item couldn’t be loaded.'),
+      error: (e) => this.error.set(e?.error?.error ?? t('This item couldn’t be loaded.')),
     });
   }
 
   readonly dayName = dayName;
 
   /** "$3.29", or "$1.29/lb" for something weighed. */
-  price(cents: number, basis: 'lb' | 'item'): string { return basis === 'lb' ? `${money(cents)}/lb` : money(cents); }
+  price(cents: number, basis: 'lb' | 'item'): string { return basis === 'lb' ? t('{price}/lb', { price: money(cents) }) : money(cents); }
 
   /** The last year's prices as a line, when there are a few. */
   spark(p: Prices): { points: string; min: number; max: number; lastX: number; lastY: number } | null {
@@ -257,14 +259,16 @@ export class ItemSheetComponent {
     this.busy.set(true);
     this.http.post(`/api/shopping/products/${this.sheet()!.product.id}/remind`, { remind: on ? 'yes' : 'never' }).subscribe({
       next: () => { this.busy.set(false); this.sheet.update((s) => s && { ...s, product: { ...s.product, remind: on ? 'yes' : 'never' } }); this.changed.emit(); },
-      error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? 'It couldn’t be changed. Try again.'); },
+      error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? t('It couldn’t be changed. Try again.')); },
     });
   }
 
   bought(s: Sheet): string {
     const h = s.history;
-    if (!h.trips || !h.lastDay) return 'Not yet';
-    return `${h.trips === 1 ? 'Once' : `${h.trips} times`}, last on ${dayName(h.lastDay)}${h.lastStore ? ` at ${h.lastStore}` : ''}`;
+    if (!h.trips || !h.lastDay) return t('Not yet|bought');
+    const day = dayName(h.lastDay);
+    if (h.trips === 1) return h.lastStore ? t('Once, last on {day} at {store}', { day, store: h.lastStore }) : t('Once, last on {day}', { day });
+    return h.lastStore ? t('{n} times, last on {day} at {store}', { n: h.trips, day, store: h.lastStore }) : t('{n} times, last on {day}', { n: h.trips, day });
   }
 
   edit(): void {
@@ -279,8 +283,8 @@ export class ItemSheetComponent {
 
   save(): void {
     const keeps = this.keeps.trim();
-    if (!this.name.trim()) { this.error.set('Give it a name.'); return; }
-    if (keeps && !/^\d{1,3}$/.test(keeps)) { this.error.set('Keeps is a number of days, such as 5.'); return; }
+    if (!this.name.trim()) { this.error.set(t('Give it a name.')); return; }
+    if (keeps && !/^\d{1,3}$/.test(keeps)) { this.error.set(t('Keeps is a number of days, such as 5.')); return; }
     this.busy.set(true);
     this.error.set(null);
     this.http.patch<Sheet>(`/api/shopping/products/${this.sheet()!.product.id}`, {
@@ -288,14 +292,14 @@ export class ItemSheetComponent {
       category: this.category, keepsDays: keeps ? Number(keeps) : null,
     }).subscribe({
       next: (s) => { this.busy.set(false); this.sheet.set(s); this.editing.set(false); this.changed.emit(); },
-      error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? 'It couldn’t be saved. Try again.'); },
+      error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? t('It couldn’t be saved. Try again.')); },
     });
   }
 
   askMerge(): void {
     const want = this.mergeName.trim().toLowerCase();
     const into = this.others().find((o) => o.name.toLowerCase() === want);
-    if (!into) { this.error.set('Choose an item from the list.'); return; }
+    if (!into) { this.error.set(t('Choose an item from the list.')); return; }
     this.error.set(null);
     this.mergeInto.set(into);
   }
@@ -304,7 +308,7 @@ export class ItemSheetComponent {
     this.busy.set(true);
     this.http.post<Sheet>(`/api/shopping/products/${this.sheet()!.product.id}/merge`, { into }).subscribe({
       next: (s) => { this.busy.set(false); this.changed.emit(); this.sheet.set(s); this.editing.set(false); this.mergeInto.set(null); },
-      error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? 'They couldn’t be made one. Try again.'); },
+      error: (e) => { this.busy.set(false); this.error.set(e?.error?.error ?? t('They couldn’t be made one. Try again.')); },
     });
   }
 }

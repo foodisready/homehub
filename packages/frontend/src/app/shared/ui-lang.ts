@@ -1,0 +1,57 @@
+/**
+ * The words on screen in Cantonese, Mandarin or Vietnamese (2026-12-21), first for the shopping try-out. Text is
+ * written in English in the code as t('Start shopping') or t('{n} of {total} in the cart', { n, total }), and the
+ * English is the key to its other languages (ui-words/). Until setUiLang is called, as in HomeHub's own app, t gives
+ * the English back, so the word lists are only in the build that sets them (src/tryout/main.ts).
+ *
+ * The language is chosen once, before the page starts; changing it reloads the page, so nothing on screen has to
+ * follow it. Cantonese is written in traditional characters as it's spoken (咗, 嘅, 冇), Mandarin in simplified,
+ * as HomeHub's message catalog does (packages/backend/src/messages/catalog).
+ */
+export type UiLang = 'en' | 'yue' | 'zh' | 'vi';
+export type OtherLang = Exclude<UiLang, 'en'>;
+export type Words = Record<string, Record<OtherLang, string>>;
+
+/** In the order they're always listed: English, then Cantonese, Mandarin and Vietnamese. */
+export const UI_LANGS: readonly { id: UiLang; name: string; short: string; speech: string }[] = [
+  { id: 'en', name: 'English', short: 'EN', speech: 'en-US' },
+  { id: 'yue', name: '廣東話', short: '粵', speech: 'zh-HK' },
+  { id: 'zh', name: '普通话', short: '普', speech: 'zh-CN' },
+  { id: 'vi', name: 'Tiếng Việt', short: 'VI', speech: 'vi-VN' },
+];
+
+let lang: UiLang = 'en';
+let words: Words = {};
+
+export function setUiLang(l: UiLang, w: Words): void { lang = l; words = w; }
+export function uiLang(): UiLang { return lang; }
+
+/**
+ * The text in the language chosen, with {name} filled in; English when there's no word for it. When one English
+ * means two things, a context after "|" tells them apart and isn't shown: t('Not yet|bought') is "Not yet".
+ */
+export function t(en: string, params?: Record<string, string | number>): string {
+  const s = (lang === 'en' ? null : words[en]?.[lang]) ?? en.split('|')[0];
+  return params ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m)) : s;
+}
+
+/** Chinese runs words together: no space between a list's things, and its own comma. */
+export function listJoin(parts: readonly string[]): string {
+  if (lang === 'yue' || lang === 'zh') return parts.join('、');
+  return parts.join(', ');
+}
+
+const KEY = 'homehub.ui.lang';
+/** What was chosen before, else the phone's own language: Hong Kong, Macau or Cantonese → Cantonese, other Chinese → Mandarin. */
+export function pickUiLang(saved: string | null, phone: readonly string[]): UiLang {
+  if (saved && UI_LANGS.some((l) => l.id === saved)) return saved as UiLang;
+  for (const p of phone.map((x) => x.toLowerCase())) {
+    if (p.startsWith('en')) return 'en';
+    if (p.startsWith('yue') || p === 'zh-hk' || p === 'zh-mo' || p.startsWith('zh-hant-hk') || p.startsWith('zh-hant-mo')) return 'yue';
+    if (p.startsWith('zh')) return 'zh';
+    if (p.startsWith('vi')) return 'vi';
+  }
+  return 'en';
+}
+export function savedUiLang(): string | null { try { return localStorage.getItem(KEY); } catch { return null; } }
+export function saveUiLang(l: UiLang): void { try { localStorage.setItem(KEY, l); } catch { /* this visit only */ } }

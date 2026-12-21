@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
 import { daysAgoText, everyText } from './shopping-logic';
+import { t } from '../../shared/ui-lang';
 
 /** Something bought at a steady pace and about due again (the backend's family/restock.ts). */
 export interface DueItem { productId: number; name: string; every: number; since: number }
@@ -31,21 +32,21 @@ export interface DueItem { productId: number; name: string; every: number; since
   `],
   template: `
     <section class="low" [attr.aria-labelledby]="embedded() ? null : 'low-title'">
-      @if (!embedded()) { <h2 id="low-title">Running low?</h2> }
+      @if (!embedded()) { <h2 id="low-title">{{ t('Running low?') }}</h2> }
       <ul>
         @for (d of due(); track d.productId) {
           <li>
-            <button type="button" class="low-name cap" (click)="open.emit(d.productId)" [attr.aria-label]="'About ' + d.name">{{ d.name }}</button>
+            <button type="button" class="low-name cap" (click)="open.emit(d.productId)" [attr.aria-label]="t('About {name}', { name: d.name })">{{ d.name }}</button>
             <span class="low-when">{{ everyText(d.every) }} · {{ daysAgoText(d.since) }}</span>
             @if (menu() === d.productId) {
               <span class="low-acts">
-                <button type="button" (click)="menu.set(null); notYet.emit(d.productId)">Not yet</button>
-                <button type="button" (click)="menu.set(null); dontSuggest.emit(d.productId)">Don’t suggest</button>
+                <button type="button" (click)="menu.set(null); notYet.emit(d.productId)">{{ t('Not yet') }}</button>
+                <button type="button" (click)="menu.set(null); dontSuggest.emit(d.productId)">{{ t('Don’t suggest') }}</button>
               </span>
             } @else {
-              <button type="button" class="low-more" (click)="menu.set(d.productId)" [attr.aria-label]="'More for ' + d.name">⋯</button>
+              <button type="button" class="low-more" (click)="menu.set(d.productId)" [attr.aria-label]="t('More for {name}', { name: d.name })">⋯</button>
             }
-            <button type="button" class="low-add" (click)="add.emit(d.name)" [attr.aria-label]="'Add ' + d.name">＋</button>
+            <button type="button" class="low-add" (click)="add.emit(d.name)" [attr.aria-label]="t('Add {name}', { name: d.name })">＋</button>
           </li>
         }
       </ul>
@@ -64,4 +65,5 @@ export class RunningLowComponent {
   readonly menu = signal<number | null>(null);
   readonly everyText = everyText;
   readonly daysAgoText = daysAgoText;
+  readonly t = t;
 }

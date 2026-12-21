@@ -72,6 +72,9 @@ A plain `docker compose up` also applies `docker-compose.override.yml`, which ru
 
 ## What HomeHub says, and device kinds
 
+- **Words on screen** in the Shopping page, Shop mode and the try-out (`app/demo`) go through `t('English', {…})`
+  (`packages/frontend/src/app/shared/ui-lang.ts`), with Cantonese, Mandarin and Vietnamese in `src/app/ui-words/`;
+  `ui-words.spec.ts` (`npm run test:unit`) fails until each has all three.
 - **Words:** a new reply or message goes in `packages/backend/src/messages/catalog/` (the file for its area), in all four
   languages, with its values declared, and is said with `say(id, lang, {…})` or `answered(id, {…})`. Don't
   write user-facing sentences inline. See `docs/MESSAGE_CATALOG_PLAN.md`.

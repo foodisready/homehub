@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { AISLE_ICON, aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, aisleName, moveAisle, AISLE_ORDER, type CartUnit, type Category, type ShopItem } from './shopping-logic';
+import { AISLE_ICON, aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, aisleName, moveAisle, AISLE_ORDER, reasonText, unitWord, unitChoice, type CartUnit, type Category, type ShopItem } from './shopping-logic';
 import { ShoppingStore, type ShoppingView } from './shopping-store';
 import { shrink } from './photo';
 import { readPriceOnPhone, warmReader } from './price-reader';
+import { t } from '../../shared/ui-lang';
 
 /** A change to an item in the cart: how many, one's (or a pound's, ounce's or kilogram's) price, or which. */
 export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: CartUnit; aisle?: Category }
@@ -100,26 +101,26 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
   template: `
     <div class="head">
       <div class="row1">
-        <button type="button" class="back" (click)="leave()" aria-label="Back to the list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button type="button" class="back" (click)="leave()" [attr.aria-label]="t('Back to the list')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
         <div>
-          <h1 aria-live="polite">{{ inCart().length }} of {{ items().length }} in the cart</h1>
-          <div class="sub">{{ toGo() || 'Shopping' }}{{ awake() ? ' · screen on' : '' }}</div>
+          <h1 aria-live="polite">{{ t('{n} of {total} in the cart', { n: inCart().length, total: items().length }) }}</h1>
+          <div class="sub">{{ toGo() || t('Shopping') }}{{ awake() ? ' · ' + t('screen on') : '' }}</div>
           @if (budget(); as b) {
             <button type="button" class="sub" (click)="editBudget.set(true)" [style.color]="budgetLine()!.ok ? null : '#f59e0b'"
-              style="background:none;border:none;padding:0;font:inherit;text-align:left;display:block" aria-label="Change the budget">💰 {{ budgetLine()!.text }}</button>
+              style="background:none;border:none;padding:0;font:inherit;text-align:left;display:block" [attr.aria-label]="t('Change the budget')">💰 {{ budgetLine()!.text }}</button>
           } @else if (!editBudget()) {
-            <button type="button" class="sub" (click)="editBudget.set(true)" style="background:none;border:none;padding:0;font:inherit;color:var(--accent);display:block">＋ Set a budget</button>
+            <button type="button" class="sub" (click)="editBudget.set(true)" style="background:none;border:none;padding:0;font:inherit;color:var(--accent);display:block">＋ {{ t('Set a budget') }}</button>
           }
           @if (editBudget()) {
             <form (submit)="$event.preventDefault(); setBudget(budgetBox.value)" style="display:flex;gap:0.4rem;align-items:center;margin-top:0.35rem">
               <label style="display:flex;align-items:center;gap:0.2rem;padding:0 0.6rem;border:1px solid var(--border);border-radius:8px;min-height:2.3rem">$<input #budgetBox inputmode="decimal" autocomplete="off"
-                [value]="budget() ? moneyIn(budget()!) : ''" placeholder="80" aria-label="Budget for this trip" style="width:4.5rem;border:none;background:none;padding:0;font-size:1rem" /></label>
-              <button type="submit" class="btn-primary" style="min-height:2.3rem;padding:0 0.9rem">Set</button>
-              @if (budget()) { <button type="button" class="btn-ghost" style="min-height:2.3rem;padding:0 0.8rem" (click)="setBudget('')">No budget</button> }
-              <button type="button" class="btn-ghost" style="min-height:2.3rem;padding:0 0.8rem" (click)="editBudget.set(false)" aria-label="Cancel">✕</button>
+                [value]="budget() ? moneyIn(budget()!) : ''" placeholder="80" [attr.aria-label]="t('Budget for this trip')" style="width:4.5rem;border:none;background:none;padding:0;font-size:1rem" /></label>
+              <button type="submit" class="btn-primary" style="min-height:2.3rem;padding:0 0.9rem">{{ t('Set') }}</button>
+              @if (budget()) { <button type="button" class="btn-ghost" style="min-height:2.3rem;padding:0 0.8rem" (click)="setBudget('')">{{ t('No budget') }}</button> }
+              <button type="button" class="btn-ghost" style="min-height:2.3rem;padding:0 0.8rem" (click)="editBudget.set(false)" [attr.aria-label]="t('Cancel')">✕</button>
             </form>
           }
-          @if (offline()) { <div class="sub" role="status">📵 Offline · kept on this phone{{ waiting() ? ', ' + waiting() + ' to send' : '' }}</div> }
+          @if (offline()) { <div class="sub" role="status">📵 {{ waiting() ? t('Offline · kept on this phone, {n} to send', { n: waiting() }) : t('Offline · kept on this phone') }}</div> }
         </div>
       </div>
       <div class="meter" aria-hidden="true"><span [style.width.%]="items().length ? (inCart().length / items().length) * 100 : 0"></span></div>
@@ -129,23 +130,23 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
       @if (!groups().length) {
         <div class="all">
           <div class="big" aria-hidden="true">🛒</div>
-          <strong>Everything’s in the cart</strong>
-          <p>Done shopping saves the trip. With the receipt, HomeHub keeps the prices.</p>
+          <strong>{{ t('Everything’s in the cart') }}</strong>
+          <p>{{ t('Done shopping saves the trip. With the receipt, HomeHub keeps the prices.') }}</p>
         </div>
       }
       @for (g of groups(); track g.aisle) {
         <section [attr.aria-label]="g.name">
-          <h2><span>{{ g.icon }} {{ g.name }}</span><span class="n">{{ g.left.length === g.all ? g.all : g.left.length + ' left' }}</span></h2>
-          @if (g.aisle === 'other') { <p style="margin:-0.2rem 0 0.4rem;font-size:0.78rem;color:var(--text-muted)">Somewhere else in your store? Tap its price, then <b>In</b>, to move it there for next time too.</p> }
+          <h2><span>{{ g.icon }} {{ g.name }}</span><span class="n">{{ g.left.length === g.all ? g.all : t('{n} left', { n: g.left.length }) }}</span></h2>
+          @if (g.aisle === 'other') { <p style="margin:-0.2rem 0 0.4rem;font-size:0.78rem;color:var(--text-muted)">{{ t('Somewhere else in your store? Tap its price, then') }} <b>{{ t('In') }}</b>{{ t(', to move it there for next time too.') }}</p> }
           <ul>
             @for (i of g.left; track i.id) {
               <li>
-                <button type="button" class="it" (click)="put(i)" [attr.aria-label]="'Put ' + i.name + ' in the cart'">
+                <button type="button" class="it" (click)="put(i)" [attr.aria-label]="t('Put {name} in the cart', { name: i.name })">
                   <span class="ring" aria-hidden="true"></span>
-                  <span class="nm"><b>{{ i.name }}</b>@if (i.reason) {<small>{{ i.reason }}</small>}</span>
-                  @if (i.cartPriceCents != null) { <span class="pr" (click)="openPrice(i, $event)">{{ dealText(i) || unitPrice(i.cartPriceCents, unit(i)) }}<small>your price</small></span> }
+                  <span class="nm"><b>{{ i.name }}</b>@if (i.reason) {<small>{{ reasonText(i.reason) }}</small>}</span>
+                  @if (i.cartPriceCents != null) { <span class="pr" (click)="openPrice(i, $event)">{{ dealText(i) || unitPrice(i.cartPriceCents, unit(i)) }}<small>{{ t('your price') }}</small></span> }
                   @else if (i.last; as l) { <span class="pr" (click)="openPrice(i, $event)">{{ priceText(l) }}<small>{{ priceNote(l) }}</small></span> }
-                  @else { <span class="pr" (click)="openPrice(i, $event)" style="padding:0.35rem 0.6rem;border:1px dashed var(--border);border-radius:8px;color:var(--text-muted)">+ price</span> }
+                  @else { <span class="pr" (click)="openPrice(i, $event)" style="padding:0.35rem 0.6rem;border:1px dashed var(--border);border-radius:8px;color:var(--text-muted)">{{ t('+ price') }}</span> }
                 </button>
               </li>
             }
@@ -153,7 +154,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
         </section>
       }
       @if (groups().length > 1) {
-        <button type="button" (click)="openOrder()" style="display:block;margin:1rem auto 0.5rem;min-height:40px;padding:0 1rem;border-radius:999px;border:1px dashed var(--border);background:none;color:var(--accent);font-size:0.85rem;font-weight:650">↕ Your store’s order{{ order() ? '' : ': set it' }}</button>
+        <button type="button" (click)="openOrder()" style="display:block;margin:1rem auto 0.5rem;min-height:40px;padding:0 1rem;border-radius:999px;border:1px dashed var(--border);background:none;color:var(--accent);font-size:0.85rem;font-weight:650">↕ {{ order() ? t('Your store’s order') : t('Your store’s order: set it') }}</button>
       }
     </div>
 
@@ -161,59 +162,59 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
       <div class="scrim" (click)="ordering.set(null)" aria-hidden="true"></div>
       <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="order-h">
         <div class="grab">
-          <h2 id="order-h" style="color:var(--text)"><span style="text-transform:none;font-size:1.05rem;letter-spacing:0">Your store’s order</span></h2>
-          <div class="sub">Put the parts in the order you walk your store. Shop mode lists them this way on every phone.</div>
+          <h2 id="order-h" style="color:var(--text)"><span style="text-transform:none;font-size:1.05rem;letter-spacing:0">{{ t('Your store’s order') }}</span></h2>
+          <div class="sub">{{ t('Put the parts in the order you walk your store. Shop mode lists them this way on every phone.') }}</div>
         </div>
         <ol style="list-style:none;margin:0 1rem 0.6rem;padding:0;max-height:52vh;overflow:auto">
           @for (a of o; track a; let first = $first, last = $last) {
             <li style="display:flex;align-items:center;gap:0.5rem;padding:0.35rem 0;border-top:1px solid var(--border)">
               <span style="flex:1">{{ icons[a] }} {{ aisleName(a) }}</span>
-              <button type="button" class="btn-ghost" style="width:2.6rem;min-height:2.4rem;padding:0" [disabled]="first" (click)="ordering.set(moveAisle(o, a, -1))" [attr.aria-label]="'Move ' + aisleName(a) + ' up'">↑</button>
-              <button type="button" class="btn-ghost" style="width:2.6rem;min-height:2.4rem;padding:0" [disabled]="last" (click)="ordering.set(moveAisle(o, a, 1))" [attr.aria-label]="'Move ' + aisleName(a) + ' down'">↓</button>
+              <button type="button" class="btn-ghost" style="width:2.6rem;min-height:2.4rem;padding:0" [disabled]="first" (click)="ordering.set(moveAisle(o, a, -1))" [attr.aria-label]="t('Move {aisle} up', { aisle: aisleName(a) })">↑</button>
+              <button type="button" class="btn-ghost" style="width:2.6rem;min-height:2.4rem;padding:0" [disabled]="last" (click)="ordering.set(moveAisle(o, a, 1))" [attr.aria-label]="t('Move {aisle} down', { aisle: aisleName(a) })">↓</button>
             </li>
           }
         </ol>
         @if (orderError()) { <p role="alert" style="margin:0 1rem 0.5rem;color:var(--red);font-size:0.85rem">{{ orderError() }}</p> }
         <div class="foot">
-          <button type="button" class="btn-primary" style="flex:1" (click)="saveOrder(o)">Save</button>
-          @if (order()) { <button type="button" class="btn-ghost" (click)="saveOrder(null)">Usual order</button> }
-          <button type="button" class="btn-ghost" (click)="ordering.set(null)">Cancel</button>
+          <button type="button" class="btn-primary" style="flex:1" (click)="saveOrder(o)">{{ t('Save') }}</button>
+          @if (order()) { <button type="button" class="btn-ghost" (click)="saveOrder(null)">{{ t('Usual order') }}</button> }
+          <button type="button" class="btn-ghost" (click)="ordering.set(null)">{{ t('Cancel') }}</button>
         </div>
       </section>
     }
 
     @if (undoFor(); as u) {
       <div class="toast" role="status"><span>{{ u.text }}</span><span style="display: flex">
-        <button type="button" (click)="openCart(u.item.id)">Add price</button><button type="button" (click)="undo()">Undo</button></span></div>
+        <button type="button" (click)="openCart(u.item.id)">{{ t('Add price') }}</button><button type="button" (click)="undo()">{{ t('Undo') }}</button></span></div>
     }
 
     <div class="foot">
       @if (inCart().length) {
-        <button type="button" class="carts" (click)="openCart()" [attr.aria-label]="'See the cart: ' + inCart().length + ' in it, ' + money(sub().cents) + ' so far'">
+        <button type="button" class="carts" (click)="openCart()" [attr.aria-label]="t('See the cart: {n} in it, {amount} so far', { n: inCart().length, amount: money(sub().cents) })">
           🛒 {{ inCart().length }} · {{ money(sub().cents) }}<span class="go" aria-hidden="true">›</span>
         </button>
       } @else {
-        <span>{{ left() }} to get. Tap a row as it goes in the cart.</span>
+        <span>{{ t('{n} to get. Tap a row as it goes in the cart.', { n: left() }) }}</span>
       }
-      <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">Done shopping</button>
+      <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">{{ t('Done shopping') }}</button>
     </div>
 
     @if (cartOpen() && inCart().length) {
       <div class="scrim" (click)="closeCart()" aria-hidden="true"></div>
       <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="cart-h" [style.transform]="drag() > 0 ? 'translateY(' + drag() + 'px)' : null">
         <div class="grab" (touchstart)="dragStart($event)" (touchmove)="dragMove($event)" (touchend)="dragEnd()" (touchcancel)="drag.set(0)">
-          <h2 id="cart-h"><span>🛒 In the cart · {{ inCart().length }}</span><span class="n">{{ money(sub().cents) }} so far{{ sub().unpriced ? ' · ' + sub().unpriced + ' without a price' : '' }}</span></h2>
+          <h2 id="cart-h"><span>🛒 {{ t('In the cart') }} · {{ inCart().length }}</span><span class="n">{{ t('{amount} so far', { amount: money(sub().cents) }) }}{{ sub().unpriced ? ' · ' + t('{n} without a price', { n: sub().unpriced }) : '' }}</span></h2>
         </div>
         <div class="list">
             <ul>
               @for (i of inCart(); track i.id) {
                 <li>
                   <div class="cl">
-                    <button type="button" class="out" (click)="takeOut(i)" [attr.aria-label]="'Take ' + i.name + ' out of the cart'">
+                    <button type="button" class="out" (click)="takeOut(i)" [attr.aria-label]="t('Take {name} out of the cart', { name: i.name })">
                       <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
                     </button>
                     <span class="nm"><b>{{ i.name }}</b></span>
-                    @if (line(i); as c) { <span class="lt">{{ money(c) }}</span> } @else { <span class="lt none">no price</span> }
+                    @if (line(i); as c) { <span class="lt">{{ money(c) }}</span> } @else { <span class="lt none">{{ t('no price') }}</span> }
                   </div>
                   <ng-container *ngTemplateOutlet="ed; context: { $implicit: i }" />
                 </li>
@@ -221,8 +222,8 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
             </ul>
         </div>
         <div class="foot">
-          <button type="button" class="carts" (click)="closeCart()">Back to the list</button>
-          <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">Done shopping</button>
+          <button type="button" class="carts" (click)="closeCart()">{{ t('Back to the list') }}</button>
+          <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">{{ t('Done shopping') }}</button>
         </div>
       </section>
     }
@@ -233,8 +234,8 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
         <div class="grab">
           <h2 id="price-h" style="color:var(--text)"><span style="text-transform:none;font-size:1.05rem;letter-spacing:0">{{ cap(i.name) }}</span><span class="n" style="font-size:1rem">{{ line(i) !== null ? money(line(i)!) : '' }}</span></h2>
           @if (i.last; as l) { <div class="sub">{{ priceText(l) }} {{ priceNote(l) }}@if (bookNote(i); as b) {<br />{{ b }}}</div> }
-          <label class="sub" style="display:flex;align-items:center;gap:0.4rem;margin-top:0.3rem">In
-            <select [attr.aria-label]="'Part of the store ' + i.name + ' is in'" (change)="moveTo(i, $any($event.target).value)"
+          <label class="sub" style="display:flex;align-items:center;gap:0.4rem;margin-top:0.3rem">{{ t('In') }}
+            <select [attr.aria-label]="t('Part of the store {name} is in', { name: i.name })" (change)="moveTo(i, $any($event.target).value)"
               style="min-height:2.2rem;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;padding:0 0.4rem">
               @for (a of allAisles; track a) { <option [value]="a" [selected]="a === (i.aisle ?? 'other')">{{ icons[a] }} {{ aisleName(a) }}</option> }
             </select>
@@ -242,31 +243,31 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
         </div>
         <ul style="margin:0 1rem 0.5rem"><li style="padding-top:0.6rem"><ng-container *ngTemplateOutlet="ed; context: { $implicit: i }" /></li></ul>
         <div class="foot">
-          <button type="button" class="btn-primary" style="flex:1" (click)="putFromPrice(i)">Put in cart</button>
-          <button type="button" class="btn-ghost" (click)="closePrice()">Not now</button>
+          <button type="button" class="btn-primary" style="flex:1" (click)="putFromPrice(i)">{{ t('Put in cart') }}</button>
+          <button type="button" class="btn-ghost" (click)="closePrice()">{{ t('Not now') }}</button>
         </div>
       </section>
     }
 
     <ng-template #ed let-i>
                   <div class="ed">
-                    <div class="qty" role="group" [attr.aria-label]="'How many ' + i.name">
-                      <button type="button" (pointerdown)="$event.preventDefault()" (click)="qty(i, -1)" [attr.aria-label]="(lastOne(i) && i.ticked ? 'Back on the list: ' : 'One less ') + i.name">−</button>
+                    <div class="qty" role="group" [attr.aria-label]="t('How many {name}', { name: i.name })">
+                      <button type="button" (pointerdown)="$event.preventDefault()" (click)="qty(i, -1)" [attr.aria-label]="lastOne(i) && i.ticked ? t('Back on the list: {name}', { name: i.name }) : t('One less {name}', { name: i.name })">−</button>
                       <span>{{ qtyText(i) }}</span>
-                      <button type="button" (pointerdown)="$event.preventDefault()" (click)="qty(i, 1)" [attr.aria-label]="'One more ' + i.name">+</button>
+                      <button type="button" (pointerdown)="$event.preventDefault()" (click)="qty(i, 1)" [attr.aria-label]="t('One more {name}', { name: i.name })">+</button>
                     </div>
-                    <label class="unit">{{ unit(i) }} ▾<select [attr.aria-label]="'Price of ' + i.name + ' is for'" (change)="setUnit(i, $any($event.target).value)">
-                      @for (u of units; track u) { <option [value]="u" [selected]="u === unit(i)">{{ u === 'each' ? 'each' : 'per ' + u }}</option> }
+                    <label class="unit">{{ unitWord(unit(i)) }} ▾<select [attr.aria-label]="t('Price of {name} is for', { name: i.name })" (change)="setUnit(i, $any($event.target).value)">
+                      @for (u of units; track u) { <option [value]="u" [selected]="u === unit(i)">{{ unitChoice(u) }}</option> }
                     </select></label>
                     <label class="price">$<input [id]="'price-' + i.id" inputmode="decimal" autocomplete="off" [value]="priceIn(i)" [placeholder]="pricePlaceholder(i)"
                       (change)="setPrice(i, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()"
-                      [attr.aria-label]="(unit(i) === 'each' ? 'Price of one ' : 'Price per ' + unit(i) + ' of ') + i.name" /></label>
-                    <button type="button" class="unit" (click)="snap(i)" [disabled]="reading() === i.id" [attr.aria-label]="'Take a photo of the price of ' + i.name">{{ reading() === i.id ? '…' : '📷' }}</button>
+                      [attr.aria-label]="unit(i) === 'each' ? t('Price of one {name}', { name: i.name }) : t('Price per {unit} of {name}', { unit: unitWord(unit(i)), name: i.name })" /></label>
+                    <button type="button" class="unit" (click)="snap(i)" [disabled]="reading() === i.id" [attr.aria-label]="t('Take a photo of the price of {name}', { name: i.name })">{{ reading() === i.id ? '…' : '📷' }}</button>
                   </div>
                   @if (dealText(i); as d) { <p style="margin:0;padding:0 1rem 0.5rem;font-size:0.8rem;color:var(--text-muted)">{{ d }}</p> }
                   @else if (canBeForAll(i)) {
                     <button type="button" (pointerdown)="$event.preventDefault()" (click)="forAll(i)"
-                      style="margin:0 1rem 0.55rem;min-height:36px;padding:0 0.8rem;border-radius:999px;border:1px dashed var(--border);background:none;color:var(--accent);font-size:0.8rem;font-weight:650">Price is for all {{ qtyText(i) }}</button>
+                      style="margin:0 1rem 0.55rem;min-height:36px;padding:0 0.8rem;border-radius:999px;border:1px dashed var(--border);background:none;color:var(--accent);font-size:0.8rem;font-weight:650">{{ t('Price is for all {n}', { n: qtyText(i) }) }}</button>
                   }
                                     @if (verdict(i); as v) { <p role="status" [style.color]="v.good ? 'var(--green)' : '#f59e0b'" style="margin:0;padding:0 1rem 0.5rem;font-size:0.8rem">{{ v.text }}</p> }
                   @if (tagNote()?.id === i.id) { <p class="tag-note" role="status" style="margin:0;padding:0 1rem 0.6rem;font-size:0.78rem;color:var(--text-muted)">{{ tagNote()!.text }}</p> }
@@ -275,6 +276,10 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
   `,
 })
 export class ShopModeComponent implements OnInit, OnDestroy {
+  readonly t = t;
+  readonly reasonText = reasonText;
+  readonly unitWord = unitWord;
+  readonly unitChoice = unitChoice;
   readonly items = input.required<readonly ShopItem[]>();
   /** Whether Claude can read a price from a photo (the HomeHub plan or the household's own key). */
   readonly canRead = input(false);
@@ -343,7 +348,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     this.orderError.set('');
     this.http.put<ShoppingView>('/api/shopping/aisle-order', { order }).subscribe({
       next: (v) => { this.store.set(v); this.ordering.set(null); },
-      error: () => this.orderError.set(this.offline() ? 'That needs HomeHub: try again when you’re back.' : 'It couldn’t be saved. Try again.'),
+      error: () => this.orderError.set(this.offline() ? t('That needs HomeHub: try again when you’re back.') : t('It couldn’t be saved. Try again.')),
     });
   }
   private snapFor: ShopItem | null = null;
@@ -405,7 +410,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     const finished = aisleDone(this.items(), i);
     this.tick.emit(i);
     clearTimeout(this.undoTimer);
-    this.undoFor.set({ item: i, text: `${i.name.charAt(0).toUpperCase()}${i.name.slice(1)} in the cart${finished ? ' · ' + finished : ''}` });
+    this.undoFor.set({ item: i, text: `${t('{name} in the cart', { name: this.cap(i.name) })}${finished ? ' · ' + finished : ''}` });
     this.undoTimer = setTimeout(() => this.undoFor.set(null), UNDO_MS);
   }
 
@@ -511,7 +516,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     let p: { data: string; type: string };
     try { p = await shrink(file); } catch {
       this.reading.set(null);
-      this.tagNote.set({ id: i.id, text: 'The photo couldn’t be opened. Type the price instead.' });
+      this.tagNote.set({ id: i.id, text: t('The photo couldn’t be opened. Type the price instead.') });
       return;
     }
     if (this.canRead() && !this.offline()) {
@@ -520,7 +525,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
         error: (err) => {
           if (err?.status === 0) { void this.readOnPhone(i, p); return; }
           this.reading.set(null);
-          this.tagNote.set({ id: i.id, text: err?.error?.error ?? 'The price couldn’t be read. Type it instead.' });
+          this.tagNote.set({ id: i.id, text: err?.error?.error ?? t('The price couldn’t be read. Type it instead.') });
         },
       });
     } else {
@@ -529,25 +534,28 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   }
 
   private async readOnPhone(i: ShopItem, p: { data: string; type: string }): Promise<void> {
-    this.tagNote.set({ id: i.id, text: 'Reading the price on this phone…' });
+    this.tagNote.set({ id: i.id, text: t('Reading the price on this phone…') });
     try {
-      const t = await readPriceOnPhone(`data:${p.type};base64,${p.data}`, (pr) => {
-        if (pr < 1) this.tagNote.set({ id: i.id, text: `Getting the price reader ready, the first time only… ${Math.round(pr * 100)}%` });
+      const got = await readPriceOnPhone(`data:${p.type};base64,${p.data}`, (pr) => {
+        if (pr < 1) this.tagNote.set({ id: i.id, text: t('Getting the price reader ready, the first time only… {n}%', { n: Math.round(pr * 100) }) });
       });
-      if (t) this.gotTag(i, t);
-      else { this.reading.set(null); this.tagNote.set({ id: i.id, text: 'No price found in the photo. Try closer, with the price filling more of it, or type it.' }); }
+      if (got) this.gotTag(i, got);
+      else { this.reading.set(null); this.tagNote.set({ id: i.id, text: t('No price found in the photo. Try closer, with the price filling more of it, or type it.') }); }
     } catch {
       this.reading.set(null);
       this.tagNote.set({ id: i.id, text: this.offline() || !navigator.onLine
-        ? 'The price reader isn’t on this phone yet: use 📷 once with a signal. Type the price for now.'
-        : 'The price couldn’t be read. Type it instead.' });
+        ? t('The price reader isn’t on this phone yet: use 📷 once with a signal. Type the price for now.')
+        : t('The price couldn’t be read. Type it instead.') });
     }
   }
 
-  private gotTag(i: ShopItem, t: { priceCents: number; unit: CartUnit; quantity: number | null }): void {
+  private gotTag(i: ShopItem, tag: { priceCents: number; unit: CartUnit; quantity: number | null }): void {
     this.reading.set(null);
-    this.cart.emit({ id: i.id, priceCents: t.priceCents, unit: t.unit, quantity: t.quantity ?? (t.unit === 'each' ? Math.max(1, Math.round(cartQuantity(i))) : cartQuantity(i)) });
-    this.tagNote.set({ id: i.id, text: `Read ${money(t.priceCents)}${t.unit === 'each' ? '' : '/' + t.unit}${t.quantity ? ' · ' + t.quantity + ' ' + t.unit : ''} from the photo. Check it.` });
+    this.cart.emit({ id: i.id, priceCents: tag.priceCents, unit: tag.unit, quantity: tag.quantity ?? (tag.unit === 'each' ? Math.max(1, Math.round(cartQuantity(i))) : cartQuantity(i)) });
+    const price = unitPriceText(tag.priceCents, tag.unit);
+    this.tagNote.set({ id: i.id, text: tag.quantity
+      ? t('Read {price} · {n} {unit} from the photo. Check it.', { price, n: tag.quantity, unit: unitWord(tag.unit) })
+      : t('Read {price} from the photo. Check it.', { price }) });
   }
 
   /** "lime" as "Lime", as the list shows it. */
@@ -557,7 +565,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   /** Last time's price for one (or a pound, ounce or kilogram), as a hint to type over. */
   pricePlaceholder(i: ShopItem): string {
     const c = lastIn(i.last, cartUnit(i));
-    return c === null ? '0.00' : `last ${moneyInput(c)}`;
+    return c === null ? '0.00' : t('last {price}', { price: moneyInput(c) });
   }
   readonly dealText = dealText;
   /** Several of one, each: the price typed may be for all of them ("3 for $2"). */
@@ -568,7 +576,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     // What's in the box, typed now or kept, taken as all of them.
     const total = box?.value.trim() && box.value.trim() !== this.priceIn(i) ? parseMoney(box.value) : i.cartPriceCents;
     const q = i.cartQuantity ?? 1;
-    if (total == null || total <= 0) { this.tagNote.set({ id: i.id, text: 'Type what all ' + q + ' cost, then tap it.' }); box?.focus(); return; }
+    if (total == null || total <= 0) { this.tagNote.set({ id: i.id, text: t('Type what all {n} cost, then tap it.', { n: q }) }); box?.focus(); return; }
     this.cart.emit({ id: i.id, quantity: q, unit: 'each', priceCents: Math.round((total / q) * 100) / 100 });
   }
   setPrice(i: ShopItem, typed: string): void {

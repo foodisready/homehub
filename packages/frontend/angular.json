@@ -54,7 +54,7 @@
                 { "glob": "eng.traineddata.gz", "input": "node_modules/@tesseract.js-data/eng/4.0.0_best_int", "output": "ocr" }
               ],
               "budgets": [
-                { "type": "initial", "maximumWarning": "800kB", "maximumError": "1MB" },
+                { "type": "initial", "maximumWarning": "900kB", "maximumError": "1MB" },
                 { "type": "anyComponentStyle", "maximumWarning": "6kB", "maximumError": "8kB" }
               ],
               "outputHashing": "all"

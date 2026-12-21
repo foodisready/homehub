@@ -6,6 +6,7 @@ import { SocketService } from '../../core/socket/socket.service';
 import type { ShoppingItem } from './done-shopping.component';
 import type { DueItem } from './running-low.component';
 import type { Category } from './shopping-logic';
+import { t } from '../../shared/ui-lang';
 import { applyOps, enqueue, renumber, standInId, unreachable, type ItemChange, type Op } from './shopping-offline';
 
 export interface ShoppingView {
@@ -114,7 +115,7 @@ export class ShoppingStore {
     const seen = this.acks;
     this.http.get<ShoppingView>('/api/shopping').subscribe({
       next: (v) => { if (seen === this.acks) this.fromHomeHub(v); },
-      error: (e) => this.failed(e, 'The list couldn’t be loaded. Is HomeHub running?'),
+      error: (e) => this.failed(e, t('The list couldn’t be loaded. Is HomeHub running?')),
     });
   }
 
@@ -131,7 +132,7 @@ export class ShoppingStore {
     if (unreachable((e as HttpErrorResponse)?.status ?? 0)) {
       this.offline.set(true);
       // With a list kept on the phone, no signal isn't an error: Shop mode says so quietly.
-      this.error.set(this.server() ? null : 'The list couldn’t be loaded: HomeHub can’t be reached.');
+      this.error.set(this.server() ? null : t('The list couldn’t be loaded: HomeHub can’t be reached.'));
     } else {
       this.error.set((e as { error?: { error?: string } })?.error?.error ?? text);
     }
@@ -191,8 +192,8 @@ export class ShoppingStore {
           // HomeHub said no: an item someone else already removed is just gone; anything else is said.
           this.sending.set(null);
           if (op.kind === 'add') this.ops.update((q) => q.filter((o) => o.id !== op.id));
-          const text = (e as { error?: { error?: string } })?.error?.error ?? 'That didn’t work. Try again.';
-          if (!/isn’t on the list any more/.test(text)) this.error.set(text);
+          const text = (e as { error?: { error?: string } })?.error?.error ?? t('That didn’t work. Try again.');
+          if (!/isn’t on the list any more/.test(text) && text !== t('That item isn’t on the list any more.')) this.error.set(text);
         }
       }
     } finally {

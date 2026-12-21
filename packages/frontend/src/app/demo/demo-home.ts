@@ -7,6 +7,7 @@
  */
 import type { Category, CartUnit, LastPrice, PriceBook } from '../features/shopping/shopping-logic';
 import type { ImportPlan } from '../features/shopping/shopping-import';
+import { t } from '../shared/ui-lang';
 
 export interface DemoItem {
   id: number; name: string; addedAt: string; ticked: boolean; tickedAt: string | null;
@@ -92,7 +93,7 @@ export function addItems(s: DemoState, names: readonly string[], now = new Date(
     if (!name) continue;
     const on = items.find((i) => sameKey(i.name) === sameKey(name));
     if (on) { already.push(on.name); continue; }
-    if (items.length >= 200) throw new Error('The list can hold 200 items.');
+    if (items.length >= 200) throw new Error(t('The list can hold 200 items.'));
     items.push({ id: nextId++, name, addedAt: now.toISOString(), ticked: false, tickedAt: null, cartQuantity: null, cartPriceCents: null, cartUnit: null });
     added.push(name);
   }
@@ -102,9 +103,9 @@ export function addItems(s: DemoState, names: readonly string[], now = new Date(
 /** PATCH /api/shopping/items/:id: ticked, a new name, or the cart's quantity, price and unit. */
 export function changeItem(s: DemoState, id: number, c: { ticked?: boolean; name?: string; quantity?: number | null; priceCents?: number | null; unit?: CartUnit | null; aisle?: Category }, now = new Date()): DemoState {
   const it = s.items.find((i) => i.id === id);
-  if (!it) throw new Error('That item isn’t on the list any more.');
+  if (!it) throw new Error(t('That item isn’t on the list any more.'));
   if (c.aisle !== undefined) {
-    if (!AISLES.includes(c.aisle)) throw new Error('That part of the store isn’t known.');
+    if (!AISLES.includes(c.aisle)) throw new Error(t('That part of the store isn’t known.'));
     s = { ...s, aisles: { ...s.aisles, [sameKey(it.name)]: c.aisle } };
   }
   return { ...s, items: s.items.map((i) => (i.id !== id ? i : {
@@ -122,7 +123,7 @@ const AISLES: readonly Category[] = ['produce', 'bakery', 'meat', 'dairy', 'froz
 /** PUT /api/shopping/aisle-order: the visitor's store's order (each part once), or null for the usual one. */
 export function setAisleOrder(s: DemoState, order: unknown): DemoState {
   if (order === null || order === undefined) return { ...s, aisleOrder: null };
-  if (!Array.isArray(order) || order.length !== AISLES.length || !AISLES.every((a) => order.includes(a))) throw new Error('The order must have each part of the store once.');
+  if (!Array.isArray(order) || order.length !== AISLES.length || !AISLES.every((a) => order.includes(a))) throw new Error(t('The order must have each part of the store once.'));
   return { ...s, aisleOrder: order as Category[] };
 }
 
@@ -133,10 +134,10 @@ export function removeItem(s: DemoState, id: number): DemoState {
 /** POST /api/shopping/trips: what Done shopping saves. Without lines, the cart's typed prices are its lines. What was bought comes off the list. */
 export function saveTrip(s: DemoState, b: Record<string, unknown>, now = new Date()): { state: DemoState; trip: DemoTrip } {
   const day = String(b['day'] ?? '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) throw new Error('The day isn’t a date.');
-  if (day > today(new Date(now.getTime() + 86_400_000))) throw new Error('The day is in the future.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) throw new Error(t('The day isn’t a date.'));
+  if (day > today(new Date(now.getTime() + 86_400_000))) throw new Error(t('The day is in the future.'));
   const totalCents = Number(b['totalCents']);
-  if (!Number.isInteger(totalCents) || totalCents < 0) throw new Error('The total isn’t an amount.');
+  if (!Number.isInteger(totalCents) || totalCents < 0) throw new Error(t('The total isn’t an amount.'));
   const kind = b['kind'] === 'dining' ? 'dining' : 'groceries';
   const bought = kind === 'groceries' && Array.isArray(b['bought']) ? new Set((b['bought'] as unknown[]).map(Number)) : new Set<number>();
   const onList = s.items.filter((i) => bought.has(i.id));
@@ -213,28 +214,31 @@ export function exportFile(s: DemoState, now = new Date()) {
   };
 }
 
+/** A sample thing's name in the language on screen (ui-words/tryout.ts), so the sample list reads as theirs would. */
+export const sampleName = (en: string): string => t(en + '|sample');
+
 /**
  * Try with a sample list: a week's groceries to get, and four earlier trips with prices (Greek yogurt every week, so it's running low), so Shop mode shows what each
  * cost last time and Spending has something in it. The trips are marked as the sample's and kept out of the file.
  */
 export function sampleState(now = new Date()): DemoState {
   const day = (n: number) => today(new Date(now.getTime() - n * 86_400_000));
-  const t = (id: number, d: number, store: string, lines: [string, number, number | null, string | null, Category][]): DemoTrip => {
-    const items = lines.map(([name, priceCents, quantity, unit, category]) => ({ name, priceCents, quantity, unit, category }));
+  const trip = (id: number, d: number, store: string, lines: [string, number, number | null, string | null, Category][]): DemoTrip => {
+    const items = lines.map(([name, priceCents, quantity, unit, category]) => ({ name: sampleName(name), priceCents, quantity, unit, category }));
     return { id, day: day(d), store, totalCents: items.reduce((a, i) => a + i.priceCents, 0), taxCents: null, source: 'typed', kind: 'groceries', tipCents: null, items, sample: true };
   };
   const trips = [
-    t(3, 27, 'Fresh Foods', [['Bananas', 155, 2.5, 'lb', 'produce'], ['Eggs', 399, null, null, 'dairy'], ['Greek yogurt', 549, null, null, 'dairy'], ['Salmon', 1299, 1, 'lb', 'meat'],
+    trip(3, 27, 'Fresh Foods', [['Bananas', 155, 2.5, 'lb', 'produce'], ['Eggs', 399, null, null, 'dairy'], ['Greek yogurt', 549, null, null, 'dairy'], ['Salmon', 1299, 1, 'lb', 'meat'],
       ['Jasmine rice', 1799, null, null, 'pantry']]),
-    t(4, 20, 'Corner Market', [['Bananas', 166, 2.4, 'lb', 'produce'], ['Eggs', 479, null, null, 'dairy'], ['Greek yogurt', 599, null, null, 'dairy'], ['Milk', 389, null, null, 'dairy'],
+    trip(4, 20, 'Corner Market', [['Bananas', 166, 2.4, 'lb', 'produce'], ['Eggs', 479, null, null, 'dairy'], ['Greek yogurt', 599, null, null, 'dairy'], ['Milk', 389, null, null, 'dairy'],
       ['Tofu', 249, null, null, 'dairy']]),
-    t(1, 13, 'Corner Market', [['Bananas', 158, 2.4, 'lb', 'produce'], ['Eggs', 449, null, null, 'dairy'], ['Milk', 389, null, null, 'dairy'], ['Bread', 349, null, null, 'bakery'],
+    trip(1, 13, 'Corner Market', [['Bananas', 158, 2.4, 'lb', 'produce'], ['Eggs', 449, null, null, 'dairy'], ['Milk', 389, null, null, 'dairy'], ['Bread', 349, null, null, 'bakery'],
       ['Chicken thighs', 1196, 3.2, 'lb', 'meat'], ['Coffee', 999, null, null, 'pantry'], ['Greek yogurt', 579, null, null, 'dairy']]),
-    t(2, 6, 'Fresh Foods', [['Bananas', 149, 2.3, 'lb', 'produce'], ['Bok choy', 398, 2, 'each', 'produce'], ['Tofu', 229, null, null, 'dairy'], ['Jasmine rice', 1899, null, null, 'pantry'],
+    trip(2, 6, 'Fresh Foods', [['Bananas', 149, 2.3, 'lb', 'produce'], ['Bok choy', 398, 2, 'each', 'produce'], ['Tofu', 229, null, null, 'dairy'], ['Jasmine rice', 1899, null, null, 'pantry'],
       ['Salmon', 1548, 1.2, 'lb', 'meat'], ['Paper towels', 899, null, null, 'household']]),
   ];
   const names = ['Bananas', 'Bok choy', 'Tomatoes', 'Eggs', 'Milk', 'Tofu', 'Chicken thighs', 'Salmon', 'Bread', 'Coffee', 'Dish soap'];
-  const added = addItems({ nextId: 5, items: [], trips }, names, now).state;
+  const added = addItems({ nextId: 5, items: [], trips }, names.map(sampleName), now).state;
   return added;
 }
 
@@ -383,7 +387,7 @@ export function nameOf(s: DemoState, id: number): string | null {
 /** GET /api/shopping/products/:id: the item sheet, as HomeHub's (read-only in the try-out). */
 export function productSheet(s: DemoState, id: number, guess: (n: string) => string | null, today: string) {
   const name = nameOf(s, id);
-  if (!name) throw new Error('That item isn’t known.');
+  if (!name) throw new Error(t('That item isn’t known.'));
   const key = sameKey(name);
   const bought = boughtOf(key, s.trips);
   const lastBuy = bought[bought.length - 1];
@@ -400,7 +404,7 @@ export function productSheet(s: DemoState, id: number, guess: (n: string) => str
 /** "Not yet": not suggested for half its rhythm (two days at least). */
 export function snooze(s: DemoState, id: number, today: string): DemoState {
   const name = nameOf(s, id);
-  if (!name) throw new Error('That item isn’t known.');
+  if (!name) throw new Error(t('That item isn’t known.'));
   const key = sameKey(name);
   const r = rhythmOf(boughtOf(key, s.trips).map((p) => p.day), today);
   const until = daysAgo(today, -Math.max(2, Math.round((r?.every ?? 4) / 2)));
@@ -411,7 +415,7 @@ export function snooze(s: DemoState, id: number, today: string): DemoState {
 export function setRemind(s: DemoState, id: number, remind: unknown): DemoState {
   if (remind !== 'yes' && remind !== 'never') throw new Error('remind is yes or never.');
   const name = nameOf(s, id);
-  if (!name) throw new Error('That item isn’t known.');
+  if (!name) throw new Error(t('That item isn’t known.'));
   const key = sameKey(name);
   return { ...s, products: { ...s.products, [key]: { remind, snoozeUntil: undefined } } };
 }

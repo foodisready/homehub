@@ -4,6 +4,7 @@
  * cart back in it with its prices, and saves the trips as typed trips, through the usual API.
  */
 import type { CartUnit, Category } from './shopping-logic';
+import { t } from '../../shared/ui-lang';
 
 export interface ImportItem { name: string; ticked: boolean; quantity: number | null; priceCents: number | null; unit: CartUnit | null }
 export interface ImportTrip {
@@ -20,8 +21,8 @@ const str = (v: unknown, max: number): string | null => (typeof v === 'string' &
 /** What's in the file, checked; a sentence when it isn't a saved list. */
 export function readImport(text: string): ImportPlan | string {
   let f: Record<string, unknown>;
-  try { f = JSON.parse(text); } catch { return 'That file isn’t a saved shopping list.'; }
-  if (!f || f['homehub'] !== 'shopping-list' || f['version'] !== 1) return 'That file isn’t a saved shopping list.';
+  try { f = JSON.parse(text); } catch { return t('That file isn’t a saved shopping list.'); }
+  if (!f || f['homehub'] !== 'shopping-list' || f['version'] !== 1) return t('That file isn’t a saved shopping list.');
   const items: ImportItem[] = [];
   for (const raw of Array.isArray(f['items']) ? (f['items'] as Record<string, unknown>[]).slice(0, 200) : []) {
     const name = str(raw?.['name'], 80);
@@ -52,7 +53,7 @@ export function readImport(text: string): ImportPlan | string {
       }),
     });
   }
-  if (!items.length && !trips.length) return 'There’s nothing in that file to bring in.';
+  if (!items.length && !trips.length) return t('There’s nothing in that file to bring in.');
   return { items, trips };
 }
 
@@ -68,6 +69,8 @@ export function cartChange(i: ImportItem): Record<string, unknown> | null {
 
 /** "11 items and 2 trips" */
 export function importText(p: ImportPlan): string {
-  const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
-  return [p.items.length ? n(p.items.length, 'item') : '', p.trips.length ? n(p.trips.length, 'trip') : ''].filter(Boolean).join(' and ');
+  const items = p.items.length === 1 ? t('1 item') : t('{n} items', { n: p.items.length });
+  const trips = p.trips.length === 1 ? t('1 trip') : t('{n} trips', { n: p.trips.length });
+  if (p.items.length && p.trips.length) return t('{items} and {trips}', { items, trips });
+  return p.items.length ? items : p.trips.length ? trips : '';
 }

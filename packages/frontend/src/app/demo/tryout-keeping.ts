@@ -2,6 +2,7 @@ import { Injectable, computed, signal } from '@angular/core';
 import type { TryoutKeeping } from '../features/shopping/tryout-keeping';
 import { exportFile } from './demo-home';
 import { changed, loadState, markSaved, savedCopy, unsavedTrips } from './demo-store';
+import { t } from '../shared/ui-lang';
 
 type InstallPrompt = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
 
@@ -37,7 +38,7 @@ export class TryoutKeepingService implements TryoutKeeping {
     const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean };
     if (nav.canShare?.({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: 'HomeHub shopping copy' });
+        await navigator.share({ files: [file], title: t('HomeHub shopping copy') });
         markSaved();
         return;
       } catch (e) {

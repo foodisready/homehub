@@ -14,9 +14,19 @@ import { TryoutComponent } from '../app/demo/tryout.component';
 import { startStore } from '../app/demo/demo-store';
 import { TryoutKeepingService } from '../app/demo/tryout-keeping';
 import { TRYOUT_KEEPING } from '../app/features/shopping/tryout-keeping';
+import { UI_LANGS, pickUiLang, saveUiLang, savedUiLang, setUiLang, t, type UiLang } from '../app/shared/ui-lang';
+import { WORDS } from '../app/ui-words';
+
+// The language on screen: a link's ?lang= (a flyer or post for one community), else chosen in the try-out, else the
+// phone's own (English, Cantonese, Mandarin or Vietnamese). A link's is kept, as if chosen.
+const linked = new URLSearchParams(location.search).get('lang');
+if (linked && UI_LANGS.some((l) => l.id === linked)) saveUiLang(linked as UiLang);
+const lang = pickUiLang(savedUiLang(), navigator.languages ?? [navigator.language]);
+setUiLang(lang, WORDS);
+document.documentElement.lang = UI_LANGS.find((l) => l.id === lang)!.speech;
 
 /** Whoever's on this phone: no sign-in in the try-out. */
-const you = { id: 0, name: 'You', role: 'member' as const };
+const you = { id: 0, name: t('You'), role: 'member' as const };
 
 // What's kept in this browser (IndexedDB) is loaded first, so the list is there as the page opens.
 startStore().then(() => bootstrapApplication(TryoutComponent, {

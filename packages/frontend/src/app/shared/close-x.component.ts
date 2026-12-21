@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { t } from './ui-lang';
 
 /**
  * The ✕ in a popup's top-right corner. Put it first inside the part of the popup that scrolls: it stays
@@ -16,7 +17,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
   `,
 })
 export class CloseXComponent {
-  readonly label = input('Close');
+  readonly label = input(t('Close'));
   readonly disabled = input(false);
   readonly closed = output<void>();
 }

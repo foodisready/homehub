@@ -7,6 +7,7 @@ import { TryoutKeepingService } from './tryout-keeping';
 import { importText, readImport } from '../features/shopping/shopping-import';
 import { TRYOUT_URL } from '../features/shopping/shopping-logic';
 import { ShareQrComponent } from '../shared/share-qr.component';
+import { UI_LANGS, saveUiLang, t, uiLang, type UiLang } from '../shared/ui-lang';
 
 const WELCOMED_KEY = 'homehub.tryout.welcomed';
 /** Show me around after the sample list is put in (the page reloads in between). */
@@ -18,15 +19,7 @@ const WHY_AFTER = 5;
 /** The Shopping page's own copy of the list (shopping-store.ts), so a fresh start doesn't flash the old one. */
 const forgetPageCopy = () => { try { localStorage.removeItem('homehub.shopping.offline'); } catch { /* none */ } };
 /** What 🔊 Listen says: about 45 seconds. */
-const LISTEN_TEXT = 'This is HomeHub’s shopping list, and you can use it right now, on this phone. '
-  + 'Make your list by typing, or by talking to your phone’s keyboard. In the store, tap Start shopping: your list is sorted aisle by aisle. '
-  + 'Tap each thing as it goes in your cart, and type its price, or take a photo of the price tag. '
-  + 'You’ll see your total before you reach the till, and if you set a budget, how much is left. '
-  + 'At the till, type the receipt’s total, and it tells you if something doesn’t match, so you can ask before you leave. '
-  + 'Next time, it shows what each thing cost last time. '
-  + 'Everything stays on your phone, and it works with no signal. Save a copy now and then, so you don’t lose it. '
-  + 'To see it in action, tap More, then Show me around. '
-  + 'And when you set up HomeHub at home, the whole family shares one list, and a photo of the receipt fills everything in.';
+const LISTEN_TEXT = 'This is HomeHub’s shopping list, and you can use it right now, on this phone. Make your list by typing, or by talking to your phone’s keyboard. In the store, tap Start shopping: your list is sorted aisle by aisle. Tap each thing as it goes in your cart, and type its price, or take a photo of the price tag. You’ll see your total before you reach the till, and if you set a budget, how much is left. At the till, type the receipt’s total, and it tells you if something doesn’t match, so you can ask before you leave. Next time, it shows what each thing cost last time. Everything stays on your phone, and it works with no signal. Save a copy now and then, so you don’t lose it. To see it in action, tap More, then Show me around. And when you set up HomeHub at home, the whole family shares one list, and a photo of the receipt fills everything in.';
 
 const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING_STARTED.md';
 
@@ -66,26 +59,40 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     .welcome .link { background: none; border: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; min-height: 0; }
     .after { max-width: 720px; margin: -5rem auto 9rem; padding: 0 1rem; color: var(--text-muted); font-size: 0.88rem; line-height: 1.55; }
     .after a { color: var(--accent); }
+    .langs .menu { min-width: 11rem; }
+    .lang-row { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0.8rem; }
+    .lang-row button { min-height: 2.2rem; padding: 0 0.75rem; border-radius: 999px; background: none; border: 1px solid var(--border); color: var(--text-muted); font-size: 0.85rem; }
+    .lang-row button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 650; }
   `],
   template: `
     <header class="top">
-      <a class="home" href="../" aria-label="HomeHub: about it"><img src="icons/icon.svg" alt="" /><span style="display:flex;flex-direction:column;line-height:1.15">HomeHub <small>shopping try-out</small></span></a>
+      <a class="home" href="../" [attr.aria-label]="t('HomeHub: about it')"><img src="icons/icon.svg" alt="" /><span style="display:flex;flex-direction:column;line-height:1.15">HomeHub <small>{{ t('shopping try-out') }}</small></span></a>
       @if (canSpeak) {
-        <button type="button" class="listen" (click)="listen()" [attr.aria-pressed]="speaking()" [attr.aria-label]="speaking() ? 'Stop' : 'Listen to what this does'">{{ speaking() ? '■ Stop' : '🔊 Listen' }}</button>
+        <button type="button" class="listen" (click)="listen()" [attr.aria-pressed]="speaking()" [attr.aria-label]="speaking() ? t('Stop') : t('Listen to what this does')">{{ speaking() ? t('■ Stop') : t('🔊 Listen') }}</button>
       }
+      <div class="more langs">
+        <button type="button" class="listen" (click)="langMenu.set(!langMenu())" [attr.aria-expanded]="langMenu()" [attr.aria-label]="t('Language') + ': ' + langName">🌐 {{ langShort }}</button>
+        @if (langMenu()) {
+          <div class="menu" role="menu">
+            @for (l of langs; track l.id) {
+              <button type="button" role="menuitemradio" [attr.aria-checked]="l.id === lang" [attr.lang]="l.speech" (click)="setLang(l.id)">{{ l.id === lang ? '✓ ' : '' }}{{ l.name }}</button>
+            }
+          </div>
+        }
+      </div>
       <div class="more">
-        <button type="button" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">⋯ More</button>
+        <button type="button" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">{{ t('⋯ More') }}</button>
         @if (menu()) {
           <div class="menu" role="menu">
-            <button type="button" role="menuitem" (click)="showMe()">▶ Show me around (20 seconds)</button>
-            <button type="button" role="menuitem" (click)="sample()">Try with a sample list</button>
-            <button type="button" role="menuitem" (click)="save()">Save a copy</button>
-            <button type="button" role="menuitem" (click)="openBox.click()">Open a saved copy</button>
-            <button type="button" role="menuitem" (click)="startOver()">Start over</button>
-            <button type="button" role="menuitem" (click)="menu.set(false); sharing.set(true)">Share with a friend (QR code)</button>
-            <a role="menuitem" href="../">What is HomeHub?</a>
-            <a role="menuitem" [href]="setupUrl" target="_blank" rel="noopener">Set up HomeHub at home</a>
-            <a role="menuitem" [href]="donateUrl" target="_blank" rel="noopener">♥ Support HomeHub</a>
+            <button type="button" role="menuitem" (click)="showMe()">{{ t('▶ Show me around (20 seconds)') }}</button>
+            <button type="button" role="menuitem" (click)="sample()">{{ t('Try with a sample list') }}</button>
+            <button type="button" role="menuitem" (click)="save()">{{ t('Save a copy') }}</button>
+            <button type="button" role="menuitem" (click)="openBox.click()">{{ t('Open a saved copy') }}</button>
+            <button type="button" role="menuitem" (click)="startOver()">{{ t('Start over') }}</button>
+            <button type="button" role="menuitem" (click)="menu.set(false); sharing.set(true)">{{ t('Share with a friend (QR code)') }}</button>
+            <a role="menuitem" href="../">{{ t('What is HomeHub?') }}</a>
+            <a role="menuitem" [href]="setupUrl" target="_blank" rel="noopener">{{ t('Set up HomeHub at home') }}</a>
+            <a role="menuitem" [href]="donateUrl" target="_blank" rel="noopener">{{ t('♥ Support HomeHub') }}</a>
           </div>
         }
       </div>
@@ -94,19 +101,24 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     @if (!welcomed()) {
       <section class="welcome" aria-labelledby="welcome-h">
         <div>
-          <h2 id="welcome-h">A shopping list that does the sums</h2>
+          <div class="lang-row" role="group" [attr.aria-label]="t('Language')">
+            @for (l of langs; track l.id) {
+              <button type="button" [attr.lang]="l.speech" [attr.aria-pressed]="l.id === lang" (click)="setLang(l.id)">{{ l.name }}</button>
+            }
+          </div>
+          <h2 id="welcome-h">{{ t('A shopping list that does the sums') }}</h2>
           <ul>
-            <li><span aria-hidden="true">🧮</span>Know your total before the till</li>
-            <li><span aria-hidden="true">✓</span>Catch checkout mistakes</li>
-            <li><span aria-hidden="true">🏷️</span>Know a good price when you see one</li>
-            <li><span aria-hidden="true">📵</span>Works with no signal</li>
-            <li><span aria-hidden="true">🔒</span>Private: kept on your phone, nothing sent anywhere</li>
+            <li><span aria-hidden="true">🧮</span>{{ t('Know your total before the till') }}</li>
+            <li><span aria-hidden="true">✓</span>{{ t('Catch checkout mistakes') }}</li>
+            <li><span aria-hidden="true">🏷️</span>{{ t('Know a good price when you see one') }}</li>
+            <li><span aria-hidden="true">📵</span>{{ t('Works with no signal') }}</li>
+            <li><span aria-hidden="true">🔒</span>{{ t('Private: kept on your phone, nothing sent anywhere') }}</li>
           </ul>
           <div class="btns">
-            <button type="button" class="btn-primary" (click)="showMe()">▶ Show me (20 seconds)</button>
-            <button type="button" class="btn-ghost" (click)="welcome()">Start my own list</button>
+            <button type="button" class="btn-primary" (click)="showMe()">{{ t('▶ Show me (20 seconds)') }}</button>
+            <button type="button" class="btn-ghost" (click)="welcome()">{{ t('Start my own list') }}</button>
           </div>
-          <p class="small">Free, nothing to sign up for. Or <button type="button" class="link" (click)="sample()">try a sample list</button> on your own.</p>
+          <p class="small">{{ t('Free, nothing to sign up for.') }} <button type="button" class="link" (click)="sample()">{{ t('Or try a sample list on your own') }}</button></p>
         </div>
       </section>
     }
@@ -114,11 +126,11 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     @if (why()) {
       <section class="welcome" aria-labelledby="why-h">
         <div>
-          <h2 id="why-h">{{ ownTrips() }} trips kept. Why HomeHub?</h2>
-          <p>With HomeHub at home, a photo of the receipt fills all of this in, the whole family shares one list (by phone, Chat or voice), and it reminds you what to use up before it spoils. It runs on a small box in your home, free and open source.</p>
+          <h2 id="why-h">{{ t('{n} trips kept. Why HomeHub?', { n: ownTrips() }) }}</h2>
+          <p>{{ t('With HomeHub at home, a photo of the receipt fills all of this in, the whole family shares one list (by phone, Chat or voice), and it reminds you what to use up before it spoils. It runs on a small box in your home, free and open source.') }}</p>
           <div class="btns">
-            <a class="btn-primary" [href]="setupUrl" target="_blank" rel="noopener" (click)="whySeen()" style="display:inline-flex;align-items:center;min-height:2.8rem;padding:0 1.1rem;text-decoration:none;border-radius:var(--radius)">How to set it up</a>
-            <button type="button" class="btn-ghost" (click)="whySeen()">Not now</button>
+            <a class="btn-primary" [href]="setupUrl" target="_blank" rel="noopener" (click)="whySeen()" style="display:inline-flex;align-items:center;min-height:2.8rem;padding:0 1.1rem;text-decoration:none;border-radius:var(--radius)">{{ t('How to set it up') }}</a>
+            <button type="button" class="btn-ghost" (click)="whySeen()">{{ t('Not now') }}</button>
           </div>
         </div>
       </section>
@@ -127,30 +139,46 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     @if (touring()) { <app-tryout-tour (closed)="touring.set(false)" (ownList)="ownList()" /> }
 
     @if (sharing()) {
-      <app-share-qr [url]="shareUrl" title="Try HomeHub’s shopping list" note="Scan with a phone’s camera to open it. Free, nothing to sign up for, and the list stays on that phone." (closed)="sharing.set(false)" />
+      <app-share-qr [url]="shareUrl" [title]="t('Try HomeHub’s shopping list')" [note]="t('Scan with a phone’s camera to open it. Free, nothing to sign up for, and the list stays on that phone.')" (closed)="sharing.set(false)" />
     }
     <input #openBox type="file" accept=".json,application/json" hidden (change)="open($event)" />
     @if (note()) { <p role="status" style="max-width:720px;margin:0.6rem auto 0;padding:0 1rem;color:var(--green);font-size:0.9rem">{{ note() }}</p> }
 
     <app-shopping />
 
-    <p class="after">With HomeHub at home, the whole family shares one list, by phone, Chat or voice, and it learns prices from your receipts.
-      Tap <b>⋯ More → Save a copy</b>, then <b>Import a saved list</b> on HomeHub’s Shopping page brings it in.
-      <a [href]="setupUrl" target="_blank" rel="noopener">How to set up HomeHub</a>
-      <span style="display:block;margin-top:0.8rem">This try-out and HomeHub are free and open source. If it’s useful to you,
-      <a [href]="donateUrl" target="_blank" rel="noopener">a donation</a> helps keep it going (any amount from $3, through Stripe; it doesn’t buy anything extra).</span></p>
+    <p class="after">{{ t('With HomeHub at home, the whole family shares one list, by phone, Chat or voice, and it learns prices from your receipts.') }}
+      {{ t('To bring this list in, tap ⋯ More → Save a copy here, then Import a saved list on HomeHub’s Shopping page.') }}
+      <a [href]="setupUrl" target="_blank" rel="noopener">{{ t('How to set up HomeHub') }}</a>
+      <span style="display:block;margin-top:0.8rem">{{ t('This try-out and HomeHub are free and open source. If it’s useful to you, a donation helps keep it going (any amount from $3, through Stripe; it doesn’t buy anything extra).') }}
+      <a [href]="donateUrl" target="_blank" rel="noopener">{{ t('Donate') }}</a></span></p>
   `,
 })
 export class TryoutComponent {
   /** The menu closes on a tap anywhere outside it, or Escape. */
   @HostListener('document:pointerdown', ['$event'])
   outside(e: Event): void {
-    if (this.menu() && !(e.target as Element | null)?.closest?.('.more')) this.menu.set(false);
+    const at = e.target as Element | null;
+    if (this.menu() && !at?.closest?.('.more:not(.langs)')) this.menu.set(false);
+    if (this.langMenu() && !at?.closest?.('.langs')) this.langMenu.set(false);
   }
   @HostListener('document:keydown.escape')
-  escape(): void { this.menu.set(false); }
+  escape(): void { this.menu.set(false); this.langMenu.set(false); }
 
+  readonly t = t;
   readonly menu = signal(false);
+  /** The language on screen (shared/ui-lang.ts): chosen here, kept on this phone; the page reloads in it. */
+  readonly langMenu = signal(false);
+  readonly langs = UI_LANGS;
+  readonly lang = uiLang();
+  readonly langShort = UI_LANGS.find((l) => l.id === this.lang)!.short;
+  readonly langName = UI_LANGS.find((l) => l.id === this.lang)!.name;
+  setLang(l: UiLang): void {
+    this.langMenu.set(false);
+    if (l === this.lang) return;
+    saveUiLang(l);
+    if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+    location.reload();
+  }
   /** The QR code to pass the try-out on (ShareQrComponent). */
   readonly sharing = signal(false);
   readonly shareUrl = TRYOUT_URL;
@@ -163,10 +191,16 @@ export class TryoutComponent {
   listen(): void {
     if (this.speaking()) { speechSynthesis.cancel(); this.speaking.set(false); return; }
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(LISTEN_TEXT);
-    const voices = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('en'));
-    u.voice = voices.find((v) => /natural|google|samantha|neural/i.test(v.name) && v.lang.toLowerCase() === 'en-us') ?? voices.find((v) => v.lang.toLowerCase() === 'en-us') ?? voices[0] ?? null;
-    u.lang = u.voice?.lang ?? 'en-US';
+    const u = new SpeechSynthesisUtterance(t(LISTEN_TEXT));
+    // The phone's own voice for the language on screen: Cantonese (zh-HK), Mandarin (zh-CN) or Vietnamese.
+    const want = UI_LANGS.find((l) => l.id === this.lang)!.speech.toLowerCase(), base = want.slice(0, 2);
+    const norm = (x: string) => x.toLowerCase().replace('_', '-');
+    const exact = speechSynthesis.getVoices().filter((v) => norm(v.lang) === want);
+    const near = this.lang === 'yue' ? speechSynthesis.getVoices().filter((v) => /yue|zh-hk|cantonese/i.test(norm(v.lang) + ' ' + v.name))
+      : speechSynthesis.getVoices().filter((v) => norm(v.lang).startsWith(base));
+    const voices = exact.length ? exact : near;
+    u.voice = voices.find((v) => /natural|google|samantha|neural|premium|enhanced/i.test(v.name)) ?? voices[0] ?? null;
+    u.lang = u.voice?.lang ?? want;
     u.rate = 1;
     u.onend = u.onerror = () => this.speaking.set(false);
     this.speaking.set(true);
@@ -216,7 +250,7 @@ export class TryoutComponent {
   /** A week's groceries and four earlier trips with prices, in place of what's here. False when they'd rather keep theirs. */
   sample(): boolean {
     const s = loadState();
-    if ((s.items.length || s.trips.some((t) => !t.sample)) && !confirm('Put a sample list in place of yours?')) { this.menu.set(false); return false; }
+    if ((s.items.length || s.trips.some((t) => !t.sample)) && !confirm(t('Put a sample list in place of yours?'))) { this.menu.set(false); return false; }
     this.welcome();
     void saveState(sampleState()).then(() => { forgetPageCopy(); location.reload(); });
     return true;
@@ -224,7 +258,7 @@ export class TryoutComponent {
 
   startOver(): void {
     this.menu.set(false);
-    if (!confirm('Clear the list and the trips on this phone?')) return;
+    if (!confirm(t('Clear the list and the trips on this phone?'))) return;
     void saveState(emptyState()).then(() => { forgetPageCopy(); location.reload(); });
   }
 
@@ -246,7 +280,7 @@ export class TryoutComponent {
     const plan = readImport(await file.text());
     if (typeof plan === 'string') { alert(plan); return; }
     const s = loadState();
-    if ((s.items.length || s.trips.some((t) => !t.sample)) && !confirm(`Put the copy (${importText(plan)}) in place of what’s on this phone?`)) return;
+    if ((s.items.length || s.trips.some((t) => !t.sample)) && !confirm(t('Put the copy ({what}) in place of what’s on this phone?', { what: importText(plan) }))) return;
     this.welcome();
     await saveState(stateFromPlan(plan));
     await markSaved();

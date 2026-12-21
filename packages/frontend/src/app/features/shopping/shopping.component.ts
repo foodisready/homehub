@@ -19,7 +19,8 @@ import { TRYOUT_KEEPING } from './tryout-keeping';
 import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
 import { firstValueFrom } from 'rxjs';
-import { CATEGORY_NAME, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace, TRYOUT_URL, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic';
+import { listJoin, t } from '../../shared/ui-lang';
+import { CATEGORY_NAME, reasonText, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace, TRYOUT_URL, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic';
 
 type View = ShoppingView;
 interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
@@ -161,56 +162,56 @@ const TAB_KEY = 'homehub.shopping.tab';
       <!-- Kept at the top on a phone: the title with List, Spending or Recipes, and under it Add, or the month. -->
       <div class="top hh-sticky">
         <div class="head">
-          <h1>Shopping</h1>
-          <div class="tabs" role="tablist" aria-label="Shopping">
-            <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">List</button>
-            <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">Spending</button>
+          <h1>{{ t('Shopping') }}</h1>
+          <div class="tabs" role="tablist" [attr.aria-label]="t('Shopping')">
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">{{ t('List') }}</button>
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">{{ t('Spending') }}</button>
             @if (!tryout) { <button type="button" role="tab" [attr.aria-selected]="tab() === 'recipes'" (click)="setTab('recipes')">Recipes</button> }
           </div>
         </div>
         @if (tab() === 'list') {
           <form class="add" (submit)="$event.preventDefault(); add()">
-            <input #addBox [(ngModel)]="typed" (ngModelChange)="splitOffer.set(null)" name="typed" placeholder="Add an item, or a few: milk, eggs" maxlength="300" autocomplete="off" enterkeyhint="enter" aria-label="Add to the list" />
+            <input #addBox [(ngModel)]="typed" (ngModelChange)="splitOffer.set(null)" name="typed" [placeholder]="t('Add an item, or a few: milk, eggs')" maxlength="300" autocomplete="off" enterkeyhint="enter" [attr.aria-label]="t('Add to the list')" />
             <!-- pointerdown kept from the button so the typing box keeps the cursor and the phone keeps its keyboard -->
-            <button type="submit" class="btn-primary" [disabled]="!typed.trim()" (pointerdown)="$event.preventDefault()">Add</button>
+            <button type="submit" class="btn-primary" [disabled]="!typed.trim()" (pointerdown)="$event.preventDefault()">{{ t('Add') }}</button>
           </form>
           @if (splitOffer(); as o) {
             <div role="status" style="margin-top:0.6rem;padding:0.7rem 0.85rem;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:0.92rem;line-height:1.5">
-              <strong>Add {{ o.split!.length }} item{{ o.split!.length === 1 ? '' : 's' }}{{ o.shared ? ' from a shared list' : '' }}?</strong>
+              <strong>{{ offerTitle(o.split!.length, !!o.shared) }}</strong>
               <div style="color:var(--text-muted)">{{ o.split!.join(' · ') }}</div>
               <div style="display:flex;gap:0.5rem;margin-top:0.55rem;flex-wrap:wrap">
-                <button type="button" class="btn-primary" (click)="addNames(o.split!)">Add {{ o.split!.length }}</button>
-                @if (o.shared) { <button type="button" class="btn-ghost" (click)="splitOffer.set(null)">No thanks</button> }
-                @else { <button type="button" class="btn-ghost" (click)="addNames(o.names)">Add as typed{{ o.names.length > 1 ? ' (' + o.names.length + ')' : '' }}</button> }
+                <button type="button" class="btn-primary" (click)="addNames(o.split!)">{{ t('Add {n}', { n: o.split!.length }) }}</button>
+                @if (o.shared) { <button type="button" class="btn-ghost" (click)="splitOffer.set(null)">{{ t('No thanks') }}</button> }
+                @else { <button type="button" class="btn-ghost" (click)="addNames(o.names)">{{ o.names.length > 1 ? t('Add as typed ({n})', { n: o.names.length }) : t('Add as typed') }}</button> }
               </div>
             </div>
           }
         } @else if (tab() === 'spending') {
           <div class="month-nav">
-            <button type="button" class="arrow" (click)="go(-1)" aria-label="The month before">‹</button>
+            <button type="button" class="arrow" (click)="go(-1)" [attr.aria-label]="t('The month before')">‹</button>
             <h2>{{ monthName(month()) }}</h2>
-            <button type="button" class="arrow" (click)="go(1)" [disabled]="month() >= thisMonth" aria-label="The month after">›</button>
+            <button type="button" class="arrow" (click)="go(1)" [disabled]="month() >= thisMonth" [attr.aria-label]="t('The month after')">›</button>
           </div>
         }
       </div>
 
       @if (tab() === 'list') {
         @for (r of recent(); track r.productId) {
-          <p class="recent" role="status"><span class="cap">{{ r.name }}</span>: {{ boughtText(r.day) }}{{ r.store ? ' at ' + r.store : '' }}. Added anyway. <button type="button" (click)="removeRecent(r)">Remove</button></p>
+          <p class="recent" role="status"><span class="cap">{{ r.name }}</span>{{ r.store ? t(': {when} at {store}. Added anyway.', { when: boughtText(r.day), store: r.store }) : t(': {when}. Added anyway.', { when: boughtText(r.day) }) }} <button type="button" (click)="removeRecent(r)">{{ t('Remove') }}</button></p>
         }
         @if (error() || store.error(); as e) { <p class="err" role="alert">{{ e }}</p> }
         @if (notice()) { <p role="status" style="margin:0.6rem 0 0;font-size:0.88rem;color:var(--green)">✓ {{ notice() }}</p> }
         @if (store.offline() && view()) {
-          <p role="status" style="font-size:0.85rem;color:var(--text-muted);margin:0.6rem 0 0;padding:0.55rem 0.8rem;border-radius:10px;background:var(--surface);border:1px solid var(--border);line-height:1.45">📵 No connection to HomeHub. Changes are kept on this phone and sent when you’re back{{ store.waiting() ? ' · ' + pending(store.waiting()) : '' }}.</p>
+          <p role="status" style="font-size:0.85rem;color:var(--text-muted);margin:0.6rem 0 0;padding:0.55rem 0.8rem;border-radius:10px;background:var(--surface);border:1px solid var(--border);line-height:1.45">📵 {{ store.waiting() ? t('No connection to HomeHub. Changes are kept on this phone and sent when you’re back · {waiting}.', { waiting: pending(store.waiting()) }) : t('No connection to HomeHub. Changes are kept on this phone and sent when you’re back.') }}</p>
         }
 
         @if (view(); as v) {
-          <h2 class="list-h" id="list-title">Shopping list{{ v.items.length ? ' · ' + v.items.length : '' }}</h2>
+          <h2 class="list-h" id="list-title">{{ t('Shopping list') }}{{ v.items.length ? ' · ' + v.items.length : '' }}</h2>
           @if (open().length) {
             <button type="button" class="btn-primary" (click)="shopping.set(true)"
                     style="width: 100%; min-height: 3.6rem; margin: 0 0 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0 1rem; text-align: left">
-              <span style="display: flex; flex-direction: column; gap: 0.1rem"><span style="font-size: 1rem; font-weight: 700">Start shopping</span>
-                <span style="font-size: 0.75rem; font-weight: 500; opacity: 0.85">By aisle, tap a row as it goes in the cart</span></span>
+              <span style="display: flex; flex-direction: column; gap: 0.1rem"><span style="font-size: 1rem; font-weight: 700">{{ t('Start shopping') }}</span>
+                <span style="font-size: 0.75rem; font-weight: 500; opacity: 0.85">{{ t('By aisle, tap a row as it goes in the cart') }}</span></span>
               <span aria-hidden="true" style="font-weight: 700">{{ open().length }} ›</span>
             </button>
           }
@@ -218,18 +219,19 @@ const TAB_KEY = 'homehub.shopping.tab';
             <ul class="list" aria-labelledby="list-title">
               @for (i of open(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
               @if (inCart().length) {
-                <li class="cart-head"><span>In the cart · {{ inCart().length }}</span><button type="button" (click)="untickAll()">Untick all</button></li>
+                <li class="cart-head"><span>{{ t('In the cart') }} · {{ inCart().length }}</span><button type="button" (click)="untickAll()">{{ t('Untick all') }}</button></li>
                 @for (i of inCart(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
               }
             </ul>
             @if (v.estimate?.priced && open().length) {
-              <p class="estimate">About <strong>{{ money(v.estimate!.cents) }}</strong> for {{ v.estimate!.priced }} item{{ v.estimate!.priced === 1 ? '' : 's' }}, from what {{ v.estimate!.priced === 1 ? 'it' : 'each' }} last cost{{ v.estimate!.unpriced ? '; ' + v.estimate!.unpriced + ' with no price yet' : '' }}.</p>
+              @let e = estimateText(v.estimate!);
+              <p class="estimate">{{ e[0] }}<strong>{{ money(v.estimate!.cents) }}</strong>{{ e[1] }}</p>
             }
             @if (open().length) {
-              <button type="button" class="btn-ghost" (click)="sendList()" style="margin-top:0.7rem;font-size:0.88rem">📤 Send list</button>
+              <button type="button" class="btn-ghost" (click)="sendList()" style="margin-top:0.7rem;font-size:0.88rem">📤 {{ t('Send list') }}</button>
             }
           } @else {
-            <div class="empty"><strong>The list is empty</strong>Add what you need above{{ tryout ? '.' : ', or say it to a voice speaker.' }}</div>
+            <div class="empty"><strong>{{ t('The list is empty') }}</strong>{{ tryout ? t('Add what you need above.') : t('Add what you need above, or say it to a voice speaker.') }}</div>
           }
           @if (!tryout) {
           <app-use-soon-card />
@@ -240,9 +242,9 @@ const TAB_KEY = 'homehub.shopping.tab';
             <app-running-low [due]="view()!.due!" (add)="addOne($event, true)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
           }
           @if (view()?.usual?.length) {
-            <div class="usual" aria-label="Often bought">
-              <span class="usual-label">Often bought</span>
-              @for (u of view()!.usual; track u) { <button type="button" class="chip" (click)="addOne(u)" [attr.aria-label]="'Add ' + u"><b>+</b><span class="cap">{{ u }}</span></button> }
+            <div class="usual" [attr.aria-label]="t('Often bought')">
+              <span class="usual-label">{{ t('Often bought') }}</span>
+              @for (u of view()!.usual; track u) { <button type="button" class="chip" (click)="addOne(u)" [attr.aria-label]="t('Add {name}', { name: u })"><b>+</b><span class="cap">{{ u }}</span></button> }
             </div>
           }
           @if (!tryout) {
@@ -253,17 +255,17 @@ const TAB_KEY = 'homehub.shopping.tab';
             <input #importBox type="file" accept=".json,application/json" hidden (change)="importList($event)" /></p>
           }
         } @else {
-          <p class="muted" style="margin-top:1rem">Loading…</p>
+          <p class="muted" style="margin-top:1rem">{{ t('Loading…') }}</p>
         }
 
         <div class="bar">
           <div class="bar-inner">
             <span class="count">
-              @if (inCart().length) { <strong>{{ inCart().length }}</strong> in the cart{{ open().length ? ', ' + open().length + ' to get' : '' }} }
-              @else if (open().length) { {{ open().length }} to get. Tap each as it goes in the cart. }
-              @else { Back from the shops? }
+              @if (inCart().length) { @let c = cartCount(); {{ c[0] }}<strong>{{ inCart().length }}</strong>{{ c[1] }} }
+              @else if (open().length) { {{ t('{n} to get. Tap each as it goes in the cart.', { n: open().length }) }} }
+              @else { {{ t('Back from the shops?') }} }
             </span>
-            <button type="button" class="btn-primary" (click)="doneShopping()">Done shopping</button>
+            <button type="button" class="btn-primary" (click)="doneShopping()">{{ t('Done shopping') }}</button>
           </div>
         </div>
       }
@@ -273,23 +275,23 @@ const TAB_KEY = 'homehub.shopping.tab';
       @if (tab() === 'spending') {
         @if (keeping; as k) {
           <div role="note" [style.border-color]="k.unsaved() ? '#f59e0b' : null" style="margin:0 0 1rem;padding:0.8rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:0.88rem;line-height:1.5;color:var(--text-muted)">
-            <strong style="color:var(--text)">Kept in this browser only.</strong>
-            Clearing the browser’s data{{ k.iphoneTip ? ', or not opening it for 7 days on an iPhone,' : '' }} erases it.
-            @if (k.unsaved()) { <strong style="color:#f59e0b">{{ k.unsaved() }} trip{{ k.unsaved() === 1 ? ' isn’t' : 's aren’t' }} saved anywhere else.</strong> }
-            @else if (k.lastSaved()) { Last saved {{ ago(k.lastSaved()!) }}. }
-            @if (k.iphoneTip) { <br>On an iPhone, add it to your Home Screen (Share → Add to Home Screen) and Safari keeps it. }
+            <strong style="color:var(--text)">{{ t('Kept in this browser only.') }}</strong>
+            {{ k.iphoneTip ? t('Clearing the browser’s data, or not opening it for 7 days on an iPhone, erases it.') : t('Clearing the browser’s data erases it.') }}
+            @if (k.unsaved()) { <strong style="color:#f59e0b">{{ k.unsaved() === 1 ? t('1 trip isn’t saved anywhere else.') : t('{n} trips aren’t saved anywhere else.', { n: k.unsaved() }) }}</strong> }
+            @else if (k.lastSaved()) { {{ t('Last saved {when}.', { when: ago(k.lastSaved()!) }) }} }
+            @if (k.iphoneTip) { <br>{{ t('On an iPhone, add it to your Home Screen (Share → Add to Home Screen) and Safari keeps it.') }} }
             <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin:0.6rem 0 0.5rem">
-              <button type="button" class="btn-primary" style="min-height:2.5rem;padding:0 1rem" (click)="k.save()">Save a copy</button>
-              @if (k.canInstall()) { <button type="button" class="btn-ghost" style="min-height:2.5rem;padding:0 1rem" (click)="k.install()">Add to home screen</button> }
+              <button type="button" class="btn-primary" style="min-height:2.5rem;padding:0 1rem" (click)="k.save()">{{ t('Save a copy') }}</button>
+              @if (k.canInstall()) { <button type="button" class="btn-ghost" style="min-height:2.5rem;padding:0 1rem" (click)="k.install()">{{ t('Add to home screen') }}</button> }
             </div>
-            With HomeHub at home, it’s kept for good, shared with your family, and filled in from a photo of the receipt.
+            {{ t('With HomeHub at home, it’s kept for good, shared with your family, and filled in from a photo of the receipt.') }}
           </div>
         }
         @if (spending(); as s) {
           @let shops = groceryTrips(s);
-          <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ shops }} trip{{ shops === 1 ? '' : 's' }}{{ s.dining?.trips ? ', groceries' : '' }}</span>
+          <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ s.dining?.trips ? (shops === 1 ? t('1 trip, groceries') : t('{n} trips, groceries', { n: shops })) : (shops === 1 ? t('1 trip') : t('{n} trips', { n: shops })) }}</span>
             @if (s.dining?.trips) {
-              <span class="eat">🍽 {{ money(s.dining!.cents) }} eating out, {{ s.dining!.trips }} meal{{ s.dining!.trips === 1 ? '' : 's' }} · {{ money(s.totalCents + s.dining!.cents) }} in all</span>
+              <span class="eat">🍽 {{ s.dining!.trips === 1 ? t('{amount} eating out, 1 meal · {all} in all', { amount: money(s.dining!.cents), all: money(s.totalCents + s.dining!.cents) }) : t('{amount} eating out, {n} meals · {all} in all', { amount: money(s.dining!.cents), n: s.dining!.trips, all: money(s.totalCents + s.dining!.cents) }) }}</span>
             }
           </div>
           @if (s.pace) { <p class="pace">{{ paceText(s.pace) }}</p> }
@@ -307,67 +309,67 @@ const TAB_KEY = 'homehub.shopping.tab';
           @if (s.trips.length) {
             @if (s.byCategory.length) {
               <div class="card">
-                <h3>{{ tryout ? 'By kind' : 'By kind, from receipts' }}</h3>
+                <h3>{{ tryout ? t('By kind') : t('By kind, from receipts') }}</h3>
                 <div class="rows">
                   @for (c of s.byCategory; track c.category) {
-                    <div class="row"><span>{{ categoryName[c.category] }}</span><span class="amt">{{ money(c.cents) }}</span>
+                    <div class="row"><span>{{ t(categoryName[c.category]) }}</span><span class="amt">{{ money(c.cents) }}</span>
                       <span class="meter"><i [style.width.%]="share(c.cents, s.byCategory[0].cents)"></i></span></div>
                   }
-                  @if (s.taxCents) { <div class="row plain"><span>Tax</span><span class="amt">{{ money(s.taxCents) }}</span></div> }
-                  @if (s.notItemizedCents) { <div class="row plain"><span>Trips without a receipt</span><span class="amt">{{ money(s.notItemizedCents) }}</span></div> }
-                  @if (s.thrownOut?.items) { <div class="row plain"><span>Thrown out this month · {{ s.thrownOut!.items }} item{{ s.thrownOut!.items === 1 ? '' : 's' }}</span><span class="amt">{{ money(s.thrownOut!.cents) }}</span></div> }
+                  @if (s.taxCents) { <div class="row plain"><span>{{ t('Tax') }}</span><span class="amt">{{ money(s.taxCents) }}</span></div> }
+                  @if (s.notItemizedCents) { <div class="row plain"><span>{{ t('Trips without a receipt') }}</span><span class="amt">{{ money(s.notItemizedCents) }}</span></div> }
+                  @if (s.thrownOut?.items) { <div class="row plain"><span>{{ s.thrownOut!.items === 1 ? t('Thrown out this month · 1 item') : t('Thrown out this month · {n} items', { n: s.thrownOut!.items }) }}</span><span class="amt">{{ money(s.thrownOut!.cents) }}</span></div> }
                 </div>
               </div>
             }
             @if (s.dining?.trips) {
               <div class="card">
-                <h3>Eating out</h3>
+                <h3>{{ t('Eating out') }}</h3>
                 <div class="rows">
-                  <div class="row plain"><span>🍽 {{ s.dining!.trips }} meal{{ s.dining!.trips === 1 ? '' : 's' }} out, not in the total above</span><span class="amt">{{ money(s.dining!.cents) }}</span></div>
-                  @if (s.dining!.tipCents) { <div class="row plain"><span>Tips</span><span class="amt">{{ money(s.dining!.tipCents) }}</span></div> }
+                  <div class="row plain"><span>🍽 {{ s.dining!.trips === 1 ? t('1 meal out, not in the total above') : t('{n} meals out, not in the total above', { n: s.dining!.trips }) }}</span><span class="amt">{{ money(s.dining!.cents) }}</span></div>
+                  @if (s.dining!.tipCents) { <div class="row plain"><span>{{ t('Tips') }}</span><span class="amt">{{ money(s.dining!.tipCents) }}</span></div> }
                 </div>
               </div>
             }
             <div class="card">
-              <h3>By shop</h3>
+              <h3>{{ t('By shop') }}</h3>
               <div class="rows">
                 @for (b of s.byStore; track $index) {
-                  <div class="row"><span>{{ b.store || 'Shop not given' }} <small>· {{ b.trips }} trip{{ b.trips === 1 ? '' : 's' }}</small></span><span class="amt">{{ money(b.cents) }}</span>
+                  <div class="row"><span>{{ b.store || t('Shop not given') }} <small>· {{ b.trips === 1 ? t('1 trip') : t('{n} trips', { n: b.trips }) }}</small></span><span class="amt">{{ money(b.cents) }}</span>
                     <span class="meter"><i [style.width.%]="share(b.cents, s.byStore[0].cents)"></i></span></div>
                 }
               </div>
             </div>
             <div class="card">
-              <h3>Trips</h3>
+              <h3>{{ t('Trips') }}</h3>
               <ul class="trips">
-                @for (t of s.trips; track t.id) {
+                @for (trip of s.trips; track trip.id) {
                   <li class="trip">
-                    <button type="button" (click)="toggleTrip(t.id)" [attr.aria-expanded]="openTrip() === t.id">
-                      <span class="shop">{{ t.store || 'Shop not given' }}</span><span class="amt">{{ money(t.totalCents) }}</span>
-                      <small>{{ dayName(t.day) }} · {{ t.kind === 'dining' ? '🍽 Eating out' + (t.tipCents ? ', tip ' + money(t.tipCents) : '') : t.source === 'receipt' ? t.items.length + ' items from the receipt' : t.items.length ? t.items.length + ' from the list' : 'total only' }}{{ t.addedBy ? ' · ' + t.addedBy : '' }}</small>
+                    <button type="button" (click)="toggleTrip(trip.id)" [attr.aria-expanded]="openTrip() === trip.id">
+                      <span class="shop">{{ trip.store || t('Shop not given') }}</span><span class="amt">{{ money(trip.totalCents) }}</span>
+                      <small>{{ dayName(trip.day) }} · {{ trip.kind === 'dining' ? '🍽 ' + (trip.tipCents ? t('Eating out, tip {amount}', { amount: money(trip.tipCents) }) : t('Eating out')) : trip.source === 'receipt' ? t('{n} items from the receipt', { n: trip.items.length }) : trip.items.length ? t('{n} from the list', { n: trip.items.length }) : t('total only') }}{{ trip.addedBy ? ' · ' + trip.addedBy : '' }}</small>
                     </button>
-                    @if (openTrip() === t.id) {
-                      @if (t.items.length) {
+                    @if (openTrip() === trip.id) {
+                      @if (trip.items.length) {
                         <ul class="trip-items">
-                          @for (i of t.items; track $index) {
+                          @for (i of trip.items; track $index) {
                             <li>
                               @if (i.productId) {
-                                <button type="button" class="item-link cap" (click)="sheetFor.set(i.productId)" [attr.aria-label]="'About ' + i.name">{{ i.name }}</button>
+                                <button type="button" class="item-link cap" (click)="sheetFor.set(i.productId)" [attr.aria-label]="t('About {name}', { name: i.name })">{{ i.name }}</button>
                               } @else {
                                 <span class="cap">{{ i.name }}</span>
                               }
                               <span>{{ i.priceCents === null ? '' : money(i.priceCents) }}</span>
                             </li>
                           }
-                          @if (t.taxCents) { <li><span>Tax</span><span>{{ money(t.taxCents) }}</span></li> }
+                          @if (trip.taxCents) { <li><span>{{ t('Tax') }}</span><span>{{ money(trip.taxCents) }}</span></li> }
                         </ul>
                       }
                       <div class="trip-foot">
                         <span class="muted"></span>
-                        @if (confirmDelete() === t.id) {
-                          <span><button type="button" class="danger" (click)="deleteTrip(t.id)">Delete this trip</button> <button type="button" (click)="confirmDelete.set(null)">Keep</button></span>
+                        @if (confirmDelete() === trip.id) {
+                          <span><button type="button" class="danger" (click)="deleteTrip(trip.id)">{{ t('Delete this trip') }}</button> <button type="button" (click)="confirmDelete.set(null)">{{ t('Keep') }}</button></span>
                         } @else {
-                          <button type="button" (click)="confirmDelete.set(t.id)">Delete</button>
+                          <button type="button" (click)="confirmDelete.set(trip.id)">{{ t('Delete') }}</button>
                         }
                       </div>
                     }
@@ -376,40 +378,41 @@ const TAB_KEY = 'homehub.shopping.tab';
               </ul>
             </div>
           } @else {
-            <div class="empty"><strong>Nothing recorded {{ month() === thisMonth ? 'this month yet' : 'that month' }}</strong>
-              After shopping, tap <b>Done shopping</b> on the list, or add a trip here.</div>
+            <div class="empty"><strong>{{ month() === thisMonth ? t('Nothing recorded this month yet') : t('Nothing recorded that month') }}</strong>
+              @let a = afterShopping();
+              {{ a[0] }}<b>{{ t('Done shopping') }}</b>{{ a[1] }}</div>
           }
         } @else {
-          <p class="muted" style="margin-top:1rem">Loading…</p>
+          <p class="muted" style="margin-top:1rem">{{ t('Loading…') }}</p>
         }
         @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
         <div class="actions">
           @if (view()?.receipts?.canRead) {
             <button type="button" class="btn-primary" (click)="openDone('photos')">Add a receipt</button>
-            <button type="button" class="btn-ghost" (click)="openDone('typed')">Add a trip</button>
+            <button type="button" class="btn-ghost" (click)="openDone('typed')">{{ t('Add a trip') }}</button>
           } @else {
-            <button type="button" class="btn-primary" (click)="openDone('typed')">Add a trip</button>
+            <button type="button" class="btn-primary" (click)="openDone('typed')">{{ t('Add a trip') }}</button>
           }
-          @if (spending()?.trips?.length) { <button type="button" class="btn-ghost" (click)="downloadCsv()">⬇ Spreadsheet (.csv)</button> }
+          @if (spending()?.trips?.length) { <button type="button" class="btn-ghost" (click)="downloadCsv()">⬇ {{ t('Spreadsheet (.csv)') }}</button> }
         </div>
       }
     </div>
 
     <ng-template #row let-i>
       <li class="item" [class.done]="i.ticked">
-        <button type="button" class="tick" (click)="tick(i)" [attr.aria-pressed]="i.ticked" [attr.aria-label]="(i.ticked ? 'Take ' : 'Put ') + i.name + (i.ticked ? ' out of the cart' : ' in the cart')">
+        <button type="button" class="tick" (click)="tick(i)" [attr.aria-pressed]="i.ticked" [attr.aria-label]="i.ticked ? t('Take {name} out of the cart', { name: i.name }) : t('Put {name} in the cart', { name: i.name })">
           <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
         </button>
         <div class="what">
           @if (renaming() === i.id) {
             <input class="rename" [value]="i.name" (keydown.enter)="rename(i, $any($event.target).value)" (keydown.escape)="renaming.set(null)"
-                   (blur)="rename(i, $any($event.target).value)" maxlength="80" aria-label="Item name" autofocus />
+                   (blur)="rename(i, $any($event.target).value)" maxlength="80" [attr.aria-label]="t('Item name')" autofocus />
           } @else {
-            <button type="button" class="name cap" (click)="renaming.set(i.id)" [attr.aria-label]="'Rename ' + i.name">{{ i.name }}</button>
+            <button type="button" class="name cap" (click)="renaming.set(i.id)" [attr.aria-label]="t('Rename {name}', { name: i.name })">{{ i.name }}</button>
             <span class="meta">{{ meta(i) }}</span>
           }
         </div>
-        <button type="button" class="del" (click)="remove(i)" [attr.aria-label]="'Remove ' + i.name">×</button>
+        <button type="button" class="del" (click)="remove(i)" [attr.aria-label]="t('Remove {name}', { name: i.name })">×</button>
       </li>
     </ng-template>
 
@@ -421,7 +424,7 @@ const TAB_KEY = 'homehub.shopping.tab';
         [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null)" (saved)="saved($event)" />
     }
     @if (sharingTryout()) {
-      <app-share-qr [url]="tryoutUrl" title="HomeHub’s shopping try-out" note="Scan with a phone’s camera: the shopping list and Shop mode, free, kept on that phone, with no HomeHub needed." (closed)="sharingTryout.set(false)" />
+      <app-share-qr [url]="tryoutUrl" [title]="t('HomeHub’s shopping try-out')" [note]="t('Scan with a phone’s camera: the shopping list and Shop mode, free, kept on that phone, with no HomeHub needed.')" (closed)="sharingTryout.set(false)" />
     }
     @if (sheetFor(); as pid) {
       <app-item-sheet [productId]="pid" (closed)="sheetFor.set(null)" (changed)="load(); loadSpending()" />
@@ -440,6 +443,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   /** The try-out's records, kept in the browser: the note on Spending (tryout-keeping.ts). */
   readonly keeping = inject(TRYOUT_KEEPING, { optional: true });
   readonly ago = ago;
+  readonly t = t;
   readonly pending = pendingText;
 
   readonly money = money;
@@ -511,19 +515,19 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     const already = this.sharedOffer.length - fresh.length;
     this.sharedOffer = null;
     if (fresh.length) this.splitOffer.set({ names: fresh, split: fresh, shared: true });
-    else this.notice.set(`Everything on the shared list is on yours already.`);
-    if (fresh.length && already) this.notice.set(`${already} on the shared list ${already === 1 ? 'is' : 'are'} on yours already.`);
+    else this.notice.set(t('Everything on the shared list is on yours already.'));
+    if (fresh.length && already) this.notice.set(already === 1 ? t('1 on the shared list is on yours already.') : t('{n} on the shared list are on yours already.', { n: already }));
   });
 
   loadSpending(): void {
     this.http.get<Spending>(`/api/shopping/spending?month=${this.month()}`).subscribe({
       next: (s) => this.spending.set(s),
-      error: () => this.error.set('Spending couldn’t be loaded.'),
+      error: () => this.error.set(t('Spending couldn’t be loaded.')),
     });
   }
 
   private fail = (e: unknown) => {
-    this.error.set(this.store.offline() ? 'That needs HomeHub: try again when you’re back.' : (e as { error?: { error?: string } })?.error?.error ?? 'That didn’t work. Try again.');
+    this.error.set(this.store.offline() ? t('That needs HomeHub: try again when you’re back.') : (e as { error?: { error?: string } })?.error?.error ?? t('That didn’t work. Try again.'));
     this.load();
   };
 
@@ -558,10 +562,10 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     const base = this.tryout ? new URL('.', document.baseURI).href : TRYOUT_URL;
     const text = shareText(names, shareLink(base, names));
     try {
-      if (navigator.share) { await navigator.share({ title: 'Shopping list', text }); return; }
+      if (navigator.share) { await navigator.share({ title: t('Shopping list'), text }); return; }
     } catch (e) { if ((e as Error)?.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(text); this.notice.set('Copied the list: paste it into a message.'); }
-    catch { this.error.set('It couldn’t be shared from this browser.'); }
+    try { await navigator.clipboard.writeText(text); this.notice.set(t('Copied the list: paste it into a message.')); }
+    catch { this.error.set(t('It couldn’t be shared from this browser.')); }
   }
 
   /** The month shown as a spreadsheet (.csv), for Excel, Numbers or Google Sheets. */
@@ -626,9 +630,9 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   }
 
   meta(i: ShoppingItem): string {
-    const by = i.addedBy === 'voice' ? 'by voice' : i.addedBy ?? '';
-    if (i.ticked) return `In the cart${i.tickedBy ? ` · ${i.tickedBy}` : ''}`;
-    return [by, ago(i.addedAt), i.reason].filter(Boolean).join(' · ');
+    const by = i.addedBy === 'voice' ? t('by voice') : i.addedBy ?? '';
+    if (i.ticked) return `${t('In the cart')}${i.tickedBy ? ` · ${i.tickedBy}` : ''}`;
+    return [by, ago(i.addedAt), reasonText(i.reason)].filter(Boolean).join(' · ');
   }
 
   /** Shop mode: the list by aisle over the whole screen, while shopping. */
@@ -643,7 +647,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   /** Done shopping in Shop mode: saving the trip needs HomeHub, so with no signal the cart waits on the phone. */
   doneShopping(): void {
     this.shopping.set(false);
-    if (this.store.offline()) this.error.set('Your cart is kept on this phone. Tap Done shopping when HomeHub can be reached, to save the trip.');
+    if (this.store.offline()) this.error.set(t('Your cart is kept on this phone. Tap Done shopping when HomeHub can be reached, to save the trip.'));
     else this.openDone('choose');
   }
 
@@ -712,7 +716,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   deleteTrip(id: number): void {
     this.http.delete(`/api/shopping/trips/${id}`).subscribe({
       next: () => { this.confirmDelete.set(null); this.openTrip.set(null); this.loadSpending(); },
-      error: () => this.error.set('The trip couldn’t be deleted.'),
+      error: () => this.error.set(t('The trip couldn’t be deleted.')),
     });
   }
 
@@ -724,6 +728,41 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   share(cents: number, top: number): number { return top > 0 ? Math.max(2, (cents / top) * 100) : 0; }
 
   chartLabel(s: Spending): string {
-    return `Spending by month: ${s.months.map((m) => `${monthName(m.month)} ${money(m.totalCents)}`).join(', ')}`;
+    return t('Spending by month: {months}', { months: listJoin(s.months.map((m) => `${monthName(m.month)} ${money(m.totalCents)}`)) });
   }
+
+  /** "Add 3 items?", or "…from a shared list?". */
+  offerTitle(n: number, shared: boolean): string {
+    if (shared) return n === 1 ? t('Add 1 item from a shared list?') : t('Add {n} items from a shared list?', { n });
+    return n === 1 ? t('Add 1 item?') : t('Add {n} items?', { n });
+  }
+
+  /** What's before and after the estimate's amount, shown in bold between them. */
+  estimateText(e: { priced: number; unpriced: number }): [string, string] {
+    const one = e.priced === 1, m = e.unpriced;
+    const s = m
+      ? (one ? t('About {amount} for 1 item, from what it last cost; {m} with no price yet.', { amount: CUT, m })
+             : t('About {amount} for {n} items, from what each last cost; {m} with no price yet.', { amount: CUT, n: e.priced, m }))
+      : (one ? t('About {amount} for 1 item, from what it last cost.', { amount: CUT })
+             : t('About {amount} for {n} items, from what each last cost.', { amount: CUT, n: e.priced }));
+    return around(s);
+  }
+
+  /** The bar's "3 in the cart, 2 to get", around the bold number. */
+  cartCount(): [string, string] {
+    const m = this.open().length;
+    return around(m ? t('{n} in the cart, {m} to get', { n: CUT, m }) : t('{n} in the cart', { n: CUT }));
+  }
+
+  /** "After shopping, tap Done shopping on the list…", around the bold button name. */
+  afterShopping(): [string, string] {
+    return around(t('After shopping, tap {button} on the list, or add a trip here.', { button: CUT }));
+  }
+}
+
+/** Where a bold value goes in a sentence, so each language can put it where its words need it. */
+const CUT = '\u0000';
+function around(s: string): [string, string] {
+  const i = s.indexOf(CUT);
+  return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + CUT.length)];
 }

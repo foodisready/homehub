@@ -1,5 +1,11 @@
 /** The Shopping page's plain logic: money, months, a receipt's sums and photo sizes. No Angular, so Node tests it. */
 
+import { t, listJoin, uiLang, type UiLang } from '../../shared/ui-lang';
+
+/** The dates' locale for the language on screen: en-US, as ever, in HomeHub's own app. */
+const LOCALE: Record<UiLang, string> = { en: 'en-US', yue: 'zh-HK', zh: 'zh-CN', vi: 'vi-VN' };
+const locale = (): string => LOCALE[uiLang()];
+
 export type Category = 'produce' | 'meat' | 'dairy' | 'bakery' | 'pantry' | 'frozen' | 'snacks' | 'household' | 'personal' | 'other';
 
 export const CATEGORY_NAME: Record<Category, string> = {
@@ -31,6 +37,9 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 /** "December 2026" from "2026-12"; short: "Dec". */
 export function monthName(month: string, short = false): string {
   const [y, m] = month.split('-').map(Number);
+  if (uiLang() !== 'en' && m >= 1 && m <= 12) {
+    return new Date(y, m - 1, 1).toLocaleDateString(locale(), short ? { month: 'short' } : { year: 'numeric', month: 'long' });
+  }
   const name = MONTHS[m - 1] ?? month;
   return short ? name.slice(0, 3) : `${name} ${y}`;
 }
@@ -50,20 +59,20 @@ export function today(now = new Date()): string {
 /** "Fri, Dec 5" from "2026-12-05". */
 export function dayName(day: string): string {
   const [y, m, d] = day.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return new Date(y, m - 1, d).toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago", or the day. */
 export function ago(iso: string, now = Date.now()): string {
   const min = Math.floor((now - Date.parse(iso)) / 60_000);
-  if (!Number.isFinite(min) || min < 1) return 'just now';
-  if (min < 60) return `${min} min ago`;
+  if (!Number.isFinite(min) || min < 1) return t('just now');
+  if (min < 60) return t('{n} min ago', { n: min });
   const h = Math.floor(min / 60);
-  if (h < 24) return `${h} h ago`;
+  if (h < 24) return t('{n} h ago', { n: h });
   const days = Math.floor(h / 24);
-  if (days === 1) return 'yesterday';
-  if (days < 7) return `${days} days ago`;
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (days === 1) return t('yesterday');
+  if (days < 7) return t('{n} days ago', { n: days });
+  return new Date(iso).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 }
 
 /**
@@ -110,23 +119,23 @@ export function typedPlan(typed: string, run: (s: string) => string[] | null): {
 
 /** How often something is bought: "every ~5 days", "every ~3 weeks", "every ~2 months". */
 export function everyText(days: number): string {
-  if (days <= 1) return 'every day or so';
-  if (days < 12) return `every ~${days} days`;
-  if (days < 56) { const w = Math.round(days / 7); return `every ~${w} week${w === 1 ? '' : 's'}`; }
+  if (days <= 1) return t('every day or so');
+  if (days < 12) return t('every ~{n} days', { n: days });
+  if (days < 56) { const w = Math.round(days / 7); return w === 1 ? t('every ~1 week') : t('every ~{n} weeks', { n: w }); }
   const m = Math.round(days / 30);
-  return `every ~${m} month${m === 1 ? '' : 's'}`;
+  return m === 1 ? t('every ~1 month') : t('every ~{n} months', { n: m });
 }
 
 /** "today", "yesterday", "9 days ago". */
 export function daysAgoText(days: number): string {
-  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+  return days <= 0 ? t('today') : days === 1 ? t('yesterday') : t('{n} days ago', { n: days });
 }
 
 /** "today", "1 day left", "3 days left", "may be past its best". */
 export function leftText(daysLeft: number): string {
-  if (daysLeft < 0) return 'may be past its best';
-  if (daysLeft === 0) return 'use today';
-  return `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`;
+  if (daysLeft < 0) return t('may be past its best');
+  if (daysLeft === 0) return t('use today');
+  return daysLeft === 1 ? t('1 day left') : t('{n} days left', { n: daysLeft });
 }
 
 /** "bought today", "bought yesterday", "bought Mon", "bought Dec 1". */
@@ -134,10 +143,10 @@ export function boughtText(day: string, now = new Date()): string {
   const [y, m, d] = day.split('-').map(Number);
   const then = new Date(y, m - 1, d);
   const n = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - then.getTime()) / 86_400_000);
-  if (n <= 0) return 'bought today';
-  if (n === 1) return 'bought yesterday';
-  if (n < 7) return `bought ${then.toLocaleDateString('en-US', { weekday: 'short' })}`;
-  return `bought ${then.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+  if (n <= 0) return t('bought today');
+  if (n === 1) return t('bought yesterday');
+  if (n < 7) return t('bought {day}', { day: then.toLocaleDateString(locale(), { weekday: 'short' }) });
+  return t('bought {day}', { day: then.toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) });
 }
 
 /**
@@ -148,14 +157,14 @@ export function runningLowText(names: string[], show = 2): string {
   const low = (n: string, i: number) => (i > 0 && /^[\x00-\x7f]+$/.test(n) ? n.toLowerCase() : n);
   const first = names.slice(0, names.length === show + 1 ? show + 1 : show).map(low);
   const more = names.length - first.length;
-  if (more > 0) return `${first.join(', ')} and ${more} more`;
-  return first.length > 1 ? `${first.slice(0, -1).join(', ')} and ${first[first.length - 1]}` : first.join('');
+  if (more > 0) return t('{list} and {n} more', { list: listJoin(first), n: more });
+  return first.length > 1 ? t('{list} and {last}', { list: listJoin(first.slice(0, -1)), last: first[first.length - 1] }) : first.join('');
 }
 
 /** The Kitchen card's Use soon line: "Fish fillet today and tofu tomorrow", two named, the rest counted. */
 export function useSoonText(items: { name: string; daysLeft: number }[]): string {
-  const when = (d: number) => (d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`);
-  return runningLowText(items.map((i) => `${i.name} ${when(i.daysLeft)}`));
+  const when = (name: string, d: number) => (d <= 0 ? t('{name} today', { name }) : d === 1 ? t('{name} tomorrow', { name }) : t('{name} in {n} days', { name, n: d }));
+  return runningLowText(items.map((i) => when(i.name, i.daysLeft)));
 }
 
 /** Fresh food to eat first (the backend's family/use-soon.ts). thawed: the day it came out of the freezer. */
@@ -180,11 +189,11 @@ export interface FreezerItem { productId: number; name: string; ids: number[]; c
 
 /** How long it's been in: "frozen today", "frozen 5 days ago", "frozen 3 weeks ago", "frozen 3 months ago". */
 export function freezerAgeText(days: number): string {
-  if (days <= 0) return 'frozen today';
-  if (days === 1) return 'frozen yesterday';
-  if (days < 14) return `frozen ${days} days ago`;
-  if (days < 60) return `frozen ${Math.round(days / 7)} weeks ago`;
-  return `frozen ${Math.round(days / 30)} months ago`;
+  if (days <= 0) return t('frozen today');
+  if (days === 1) return t('frozen yesterday');
+  if (days < 14) return t('frozen {n} days ago', { n: days });
+  if (days < 60) return t('frozen {n} weeks ago', { n: Math.round(days / 7) });
+  return t('frozen {n} months ago', { n: Math.round(days / 30) });
 }
 
 /** The Kitchen card's Freezer line: "Pork belly ×2, beef shank and chicken". */
@@ -195,16 +204,16 @@ export function freezerText(items: { name: string; count: number }[]): string {
 /** The Kitchen card's Dinner line: "Beef stew · 2 more ideas". */
 export function dinnerText(dishes: string[]): string {
   const more = dishes.length - 1;
-  return more > 0 ? `${dishes[0]} · ${more} more idea${more > 1 ? 's' : ''}` : dishes[0] ?? '';
+  return more > 0 ? (more > 1 ? t('{dish} · {n} more ideas', { dish: dishes[0], n: more }) : t('{dish} · 1 more idea', { dish: dishes[0] })) : dishes[0] ?? '';
 }
 
 /** The backend's spending pace (family/shopping.ts spendingPace). */
 export interface SpendingPace { paceCents: number; usualCents: number; compared: 'much-less' | 'less' | 'same' | 'more' | 'much-more' }
 
-const PACE_WORDS: Record<SpendingPace['compared'], string> = {
-  'much-less': 'a lot less than usual', less: 'a little less than usual', same: 'about usual',
-  more: 'a little more than usual', 'much-more': 'a lot more than usual',
-};
+const paceWords = (c: SpendingPace['compared']): string => ({
+  'much-less': t('a lot less than usual'), less: t('a little less than usual'), same: t('about usual'),
+  more: t('a little more than usual'), 'much-more': t('a lot more than usual'),
+})[c];
 
 /** "$450" for a rough amount: to the nearest $10 from $100, the nearest dollar below. */
 export function roughMoney(cents: number): string {
@@ -214,7 +223,7 @@ export function roughMoney(cents: number): string {
 
 /** "On pace for about $450 this month, a little more than usual ($410)." */
 export function paceText(p: SpendingPace): string {
-  return `On pace for about ${roughMoney(p.paceCents)} this month, ${PACE_WORDS[p.compared]} (${roughMoney(p.usualCents)}).`;
+  return t('On pace for about {pace} this month, {compared} ({usual}).', { pace: roughMoney(p.paceCents), compared: paceWords(p.compared), usual: roughMoney(p.usualCents) });
 }
 
 // ── Shop mode: the list by part of the store (2026-12-19) ──────────────────────────
@@ -256,7 +265,7 @@ export interface Aisle<T extends ShopItem> { aisle: Category; name: string; icon
 export function aisleGroups<T extends ShopItem>(items: readonly T[], order: readonly Category[] | null = null): Aisle<T>[] {
   return (order?.length === AISLE_ORDER.length ? order : AISLE_ORDER).map((a) => {
     const here = items.filter((i) => (i.aisle ?? 'other') === a);
-    return { aisle: a, name: a === 'other' ? 'Anything else' : CATEGORY_NAME[a], icon: AISLE_ICON[a], left: here.filter((i) => !i.ticked), all: here.length };
+    return { aisle: a, name: aisleName(a), icon: AISLE_ICON[a], left: here.filter((i) => !i.ticked), all: here.length };
   }).filter((g) => g.left.length);
 }
 
@@ -264,7 +273,7 @@ export function aisleGroups<T extends ShopItem>(items: readonly T[], order: read
 export function aisleDone(items: readonly ShopItem[], ticked: ShopItem): string | null {
   const a = ticked.aisle ?? 'other';
   const here = items.filter((i) => (i.aisle ?? 'other') === a);
-  return here.length > 1 && here.every((i) => i.ticked || i.id === ticked.id) ? `${a === 'other' ? 'Anything else' : CATEGORY_NAME[a]} done ✓` : null;
+  return here.length > 1 && here.every((i) => i.ticked || i.id === ticked.id) ? t('{aisle} done ✓', { aisle: aisleName(a) }) : null;
 }
 
 /** "about $28.74 left" from the last prices of what's left; '' when none has a price. */
@@ -272,7 +281,7 @@ export function toGoText(items: readonly ShopItem[]): string {
   // A price typed ahead (the price panel) counts over last time's.
   const cost = (i: ShopItem) => (i.cartPriceCents != null ? cartLine(i) : i.last?.lineCents ?? i.lastCents ?? null);
   const priced = items.filter((i) => !i.ticked && cost(i) !== null);
-  return priced.length ? `about ${money(priced.reduce((s, i) => s + cost(i)!, 0))} left` : '';
+  return priced.length ? t('about {amount} left', { amount: money(priced.reduce((s, i) => s + cost(i)!, 0)) }) : '';
 }
 
 /** What's still to get should roughly cost: a price typed ahead, else last time's; null when none has a price. */
@@ -288,10 +297,9 @@ export function toGoCents(items: readonly ShopItem[]): number | null {
  */
 export function budgetText(budgetCents: number, cartCents: number, toGo: number | null): { text: string; ok: boolean } {
   const left = budgetCents - cartCents;
-  if (left < 0) return { text: `${money(-left)} over your ${money(budgetCents)} budget`, ok: false };
-  const head = `${money(left)} left of ${money(budgetCents)}`;
-  if (toGo !== null && toGo > left) return { text: `${head} · the rest is about ${money(toGo)}`, ok: false };
-  return { text: head, ok: true };
+  if (left < 0) return { text: t('{over} over your {budget} budget', { over: money(-left), budget: money(budgetCents) }), ok: false };
+  if (toGo !== null && toGo > left) return { text: t('{left} left of {budget} · the rest is about {rest}', { left: money(left), budget: money(budgetCents), rest: money(toGo) }), ok: false };
+  return { text: t('{left} left of {budget}', { left: money(left), budget: money(budgetCents) }), ok: true };
 }
 
 /**
@@ -301,28 +309,30 @@ export function budgetText(budgetCents: number, cartCents: number, toGo: number 
  */
 export function tillCheck(cartCents: number, receiptCents: number, unpriced: readonly string[]): { text: string; ok: boolean } {
   const diff = receiptCents - cartCents;
-  if (Math.abs(diff) <= Math.max(5, Math.round(cartCents / 100))) return { text: `✓ Matches your cart (${money(cartCents)}).`, ok: true };
+  if (Math.abs(diff) <= Math.max(5, Math.round(cartCents / 100))) return { text: t('✓ Matches your cart ({cart}).', { cart: money(cartCents) }), ok: true };
   if (diff > 0) {
+    const names = listJoin(unpriced.slice(0, 4));
     const why = unpriced.length
-      ? `Not priced in the cart: ${unpriced.slice(0, 4).join(', ')}${unpriced.length > 4 ? ` and ${unpriced.length - 4} more` : ''}.`
-      : 'Tax, or something rung up twice? Check the receipt.';
-    return { text: `The receipt is ${money(diff)} more than your cart (${money(cartCents)}). ${why}`, ok: false };
+      ? (unpriced.length > 4 ? t('Not priced in the cart: {names} and {n} more.', { names, n: unpriced.length - 4 }) : t('Not priced in the cart: {names}.', { names }))
+      : t('Tax, or something rung up twice? Check the receipt.');
+    return { text: t('The receipt is {diff} more than your cart ({cart}). {why}', { diff: money(diff), cart: money(cartCents), why }), ok: false };
   }
-  return { text: `The receipt is ${money(-diff)} less than your cart (${money(cartCents)}): a sale, or something not rung up?`, ok: false };
+  return { text: t('The receipt is {diff} less than your cart ({cart}): a sale, or something not rung up?', { diff: money(-diff), cart: money(cartCents) }), ok: false };
 }
 
 /** "$3.49/lb", "$0.99 each", "$1.99": a last price as Shop mode shows it. */
 export function lastPriceText(l: LastPrice): string {
-  return l.per === 'lb' ? `${money(l.cents)}/lb` : l.per === 'each' ? `${money(l.cents)} each` : `${money(l.cents)} total`;
+  const price = money(l.cents);
+  return l.per === 'lb' ? t('{price}/lb', { price }) : l.per === 'each' ? t('{price} each', { price }) : t('{price} total', { price });
 }
 
 /** "last time at H Mart": under a last price. */
 export function lastPriceNote(l: LastPrice): string {
-  return `last time${l.store ? ` at ${l.store}` : ''}`;
+  return l.store ? t('last time at {store}', { store: l.store }) : t('last time');
 }
 
 /** A price in the unit the price book keeps it in: a pound's, or one's. */
-const bookPrice = (cents: number, l: LastPrice) => (l.per === 'lb' ? `${money(cents)}/lb` : money(cents));
+const bookPrice = (cents: number, l: LastPrice) => (l.per === 'lb' ? t('{price}/lb', { price: money(cents) }) : money(cents));
 
 /**
  * Is it a good price? (2026-12-21) A price typed in the shop against what this household has paid: the lowest yet,
@@ -335,24 +345,25 @@ export function priceVerdict(i: ShopItem, unit: CartUnit, cents: number): { text
   const v = l.per === 'lb' ? (weighed(unit) ? Math.round(cents / POUNDS[unit]) : null) : unit === 'each' ? cents : null;
   if (v === null) return null;
   let text = '', good = false;
-  if (b && b.times >= 2 && v < b.low) { text = '👍 The lowest you’ve paid'; good = true; }
-  else if (b && b.times >= 2 && v === b.low) { text = '👍 As low as you’ve paid'; good = true; }
-  else if (b?.usual && v < b.usual.low) { text = `👍 A good price: you usually pay ${range(b.usual, l)}`; good = true; }
-  else if (b?.usual && v > Math.round(b.usual.high * 1.1)) text = `More than usual: you usually pay ${range(b.usual, l)}`;
-  else if (!b?.usual && v >= Math.round(l.cents * 1.15)) text = `${Math.round((v / l.cents - 1) * 100)}% more than last time (${bookPrice(l.cents, l)})`;
-  else if (!b?.usual && v <= Math.round(l.cents * 0.9)) { text = `👍 Less than last time (${bookPrice(l.cents, l)})`; good = true; }
+  if (b && b.times >= 2 && v < b.low) { text = t('👍 The lowest you’ve paid'); good = true; }
+  else if (b && b.times >= 2 && v === b.low) { text = t('👍 As low as you’ve paid'); good = true; }
+  else if (b?.usual && v < b.usual.low) { text = t('👍 A good price: you usually pay {range}', { range: range(b.usual, l) }); good = true; }
+  else if (b?.usual && v > Math.round(b.usual.high * 1.1)) text = t('More than usual: you usually pay {range}', { range: range(b.usual, l) });
+  else if (!b?.usual && v >= Math.round(l.cents * 1.15)) text = t('{n}% more than last time ({price})', { n: Math.round((v / l.cents - 1) * 100), price: bookPrice(l.cents, l) });
+  else if (!b?.usual && v <= Math.round(l.cents * 0.9)) { text = t('👍 Less than last time ({price})', { price: bookPrice(l.cents, l) }); good = true; }
   const c = b?.cheapest;
-  if (c && c.cents <= v * 0.9) text = `${text ? `${text} · ` : ''}cheaper at ${c.store} (${bookPrice(c.cents, l)})`;
+  if (c && c.cents <= v * 0.9) text = `${text ? `${text} · ` : ''}${t('cheaper at {store} ({price})', { store: c.store, price: bookPrice(c.cents, l) })}`;
   return text ? { text, good } : null;
 }
-const range = (u: { low: number; high: number }, l: LastPrice) => (u.low === u.high ? bookPrice(u.low, l) : `${money(u.low)}–${bookPrice(u.high, l)}`);
+const range = (u: { low: number; high: number }, l: LastPrice) => (u.low === u.high ? bookPrice(u.low, l)
+  : l.per === 'lb' ? t('{low}–{high}/lb', { low: money(u.low), high: money(u.high) }) : `${money(u.low)}–${money(u.high)}`);
 
 /** "usually $3.29–$3.49 · cheapest at 99 Ranch ($3.29)": under a last price, before one's typed. '' when there's nothing. */
 export function bookNote(i: ShopItem): string {
   const l = i.last, b = i.book;
   if (!l || !b) return '';
-  const parts = [b.usual ? `usually ${range(b.usual, l)}` : ''];
-  if (b.cheapest && b.cheapest.cents < l.cents) parts.push(`cheaper at ${b.cheapest.store} (${bookPrice(b.cheapest.cents, l)})`);
+  const parts = [b.usual ? t('usually {range}', { range: range(b.usual, l) }) : ''];
+  if (b.cheapest && b.cheapest.cents < l.cents) parts.push(t('cheaper at {store} ({price})', { store: b.cheapest.store, price: bookPrice(b.cheapest.cents, l) }));
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -384,11 +395,28 @@ export function parseDeal(typed: string): { count: number; totalCents: number; e
 export function dealText(i: ShopItem): string {
   const c = i.cartPriceCents, q = i.cartQuantity ?? 1;
   if (c == null || Number.isInteger(c) || !Number.isInteger(q) || q < 2) return '';
-  return `${q} for ${money(Math.round(c * q))}`;
+  return t('{n} for {total}', { n: q, total: money(Math.round(c * q)) });
 }
 
 /** "$3.99/lb", "$1.29": a price in the cart's unit. */
-export const unitPriceText = (cents: number, unit: CartUnit): string => (unit === 'each' ? money(cents) : `${money(cents)}/${unit}`);
+export const unitPriceText = (cents: number, unit: CartUnit): string => {
+  const price = money(cents);
+  return unit === 'each' ? price : unit === 'lb' ? t('{price}/lb', { price }) : unit === 'oz' ? t('{price}/oz', { price }) : t('{price}/kg', { price });
+};
+
+/** A cart unit as Shop mode's unit button shows it: "each", "lb", "oz", "kg". */
+export const unitWord = (unit: CartUnit): string => (unit === 'each' ? t('each') : unit === 'lb' ? t('lb') : unit === 'oz' ? t('oz') : t('kg'));
+
+/** What a price is for, in the unit menu: "each", "per lb". */
+export const unitChoice = (unit: CartUnit): string => (unit === 'each' ? t('each') : unit === 'lb' ? t('per lb') : unit === 'oz' ? t('per oz') : t('per kg'));
+
+/** Why something's on the list, as HomeHub sends it ("running low", "for Beef stew"), in the language on screen. */
+export function reasonText(reason: string | null | undefined): string {
+  if (!reason) return '';
+  if (reason === 'running low') return t('running low');
+  const dish = /^for (.+)$/.exec(reason);
+  return dish ? t('for {dish}', { dish: dish[1] }) : reason;
+}
 
 /** How many, as typed or 1; pounds start at 1 too. */
 export const cartQuantity = (i: ShopItem): number => i.cartQuantity ?? 1;
@@ -443,10 +471,10 @@ export function cartCheck(items: readonly ShopItem[], lines: readonly CheckLine[
     const saw = c.cartPriceCents!, u = cartUnit(c), q = cartQuantity(c);
     const issue = (kind: CartIssue['kind'], text: string) => issues.push({ id: c.id, name: c.name, kind, text });
     const l = lines.find((x) => x.listItemId === c.id && x.priceCents !== null);
-    if (!l) { issue('missing', 'Not found on the receipt'); continue; }
+    if (!l) { issue('missing', t('Not found on the receipt')); continue; }
     const charged = l.priceCents!;
     if (lines.some((x) => x !== l && x.priceCents === charged && key(x.name) === key(l.name)) && !(u === 'each' && q > 1)) {
-      issue('twice', `Rang up twice (${money(charged)} each time)`);
+      issue('twice', t('Rang up twice ({price} each time)', { price: money(charged) }));
       continue;
     }
     let mine: number | null = null, theirs: number | null = null;
@@ -455,14 +483,14 @@ export function cartCheck(items: readonly ShopItem[], lines: readonly CheckLine[
       if (l.quantity && weighed(l.unit)) { mine = saw; theirs = Math.round(charged / (l.quantity * POUNDS[l.unit]) * POUNDS[u]); }
     } else if (l.quantity && l.unit !== null && !weighed(l.unit) && Math.round(l.quantity) !== q) {
       checked++;
-      issue('count', `Charged for ${l.quantity}, you have ${q}`);
+      issue('count', t('Charged for {n}, you have {q}', { n: l.quantity, q }));
       continue;
     } else { mine = saw * q; theirs = charged; }
     if (mine === null || theirs === null) continue;
     checked++;
     if (!off(theirs, mine)) continue;
     const say = (c: number) => (weighed(u) ? unitPriceText(c, u) : money(c));
-    issue(theirs > mine ? 'more' : 'less', `Charged ${say(theirs)}, you saw ${say(mine)}`);
+    issue(theirs > mine ? 'more' : 'less', t('Charged {theirs}, you saw {mine}', { theirs: say(theirs), mine: say(mine) }));
   }
   return { issues, checked };
 }
@@ -480,7 +508,7 @@ export function shareLink(base: string, names: readonly string[]): string {
 
 /** What Send list sends: the names on one line, so pasting it into HomeHub's add box adds each, and the link. */
 export function shareText(names: readonly string[], link: string): string {
-  return `Shopping list: ${names.slice(0, SHARE_MOST).join(', ')}\n\nTick it off on your phone: ${link}`;
+  return `${t('Shopping list: {names}', { names: listJoin(names.slice(0, SHARE_MOST)) })}\n\n${t('Tick it off on your phone: {link}', { link })}`;
 }
 
 /** The names in a shared link's "#add=…", or null when it isn't one. */
@@ -530,7 +558,7 @@ export function tripsCsv(trips: readonly CsvTrip[]): string {
 }
 
 /** An aisle's name as Shop mode heads it: "Anything else" for other. */
-export const aisleName = (a: Category): string => (a === 'other' ? 'Anything else' : CATEGORY_NAME[a]);
+export const aisleName = (a: Category): string => (a === 'other' ? t('Anything else') : t(CATEGORY_NAME[a]));
 
 /** The store's order with one part moved up (-1) or down (1). */
 export function moveAisle(order: readonly Category[], a: Category, dir: -1 | 1): Category[] {
