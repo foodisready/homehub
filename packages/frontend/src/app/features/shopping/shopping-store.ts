@@ -138,9 +138,12 @@ export class ShoppingStore {
     }
   }
 
-  add(name: string, low = false): void {
+  /** Adds it; the id to change it by meanwhile (a stand-in until HomeHub gives it one). */
+  add(name: string, low = false): number {
     const s = this.server();
-    this.do({ kind: 'add', id: standInId(s?.items ?? [], this.ops()), name, ...(low ? { low: true } : {}), at: new Date().toISOString() });
+    const id = standInId(s?.items ?? [], this.ops());
+    this.do({ kind: 'add', id, name, ...(low ? { low: true } : {}), at: new Date().toISOString() });
+    return id;
   }
   change(id: number, change: ItemChange): void { this.do({ kind: 'patch', id, change, at: new Date().toISOString() }); }
   remove(id: number): void { this.do({ kind: 'delete', id, at: new Date().toISOString() }); }

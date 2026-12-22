@@ -5,7 +5,7 @@
  * first time 📷 is used here, then kept (the service worker, and the reader's own store for the English data), so it
  * works with no signal after that.
  */
-import { priceFromLines, type ReadLine, type ReadPrice } from './price-tag-text';
+import { nameFromLines, priceFromLines, type ReadLine, type ReadPrice } from './price-tag-text';
 
 type Worker = { recognize(image: string, opts: object, output: object): Promise<{ data: { blocks: Block[] | null } }> };
 interface Block { paragraphs: { lines: { text: string; bbox: { y0: number; y1: number } }[] }[] }
@@ -42,11 +42,12 @@ export function warmReader(): void {
   reader(() => undefined).then(() => { try { localStorage.setItem(READY_KEY, '7.0.0'); } catch { /* next time */ } }, () => undefined);
 }
 
-/** The price in this photo (a data: URL), or null when none could be found. Throws when the reader can't be loaded. */
+/** The price in this photo (a data: URL), with the thing's name when the tag gives one, or null when no price could be found. Throws when the reader can't be loaded. */
 export async function readPriceOnPhone(image: string, progress: (p: number) => void = () => undefined): Promise<ReadPrice | null> {
   const w = await reader(progress);
   const { data } = await w.recognize(image, {}, { blocks: true });
   const lines: ReadLine[] = [];
   for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) lines.push({ text: l.text, height: l.bbox.y1 - l.bbox.y0 });
-  return priceFromLines(lines);
+  const price = priceFromLines(lines);
+  return price ? { ...price, name: nameFromLines(lines) } : null;
 }

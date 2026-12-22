@@ -213,4 +213,19 @@ export const SHOP_MODE_WORDS: Words = {
   '1 trip': { yue: '買咗1次', zh: '购物1次', vi: '1 lần đi chợ' },
   '{n} trips': { yue: '買咗{n}次', zh: '购物{n}次', vi: '{n} lần đi chợ' },
   '{items} and {trips}': { yue: '{items}同{trips}', zh: '{items}和{trips}', vi: '{items} và {trips}' },
+
+  // Scanning a price tag to add something not on the list (scan-tag.component.ts).
+  'Scan a price tag to add it': { yue: '影價錢牌嚟加入', zh: '拍价签来添加', vi: 'Chụp nhãn giá để thêm' },
+  'Not on the list? Scan its price tag': { yue: '清單冇？影佢個價錢牌', zh: '清单上没有？拍它的价签', vi: 'Không có trong danh sách? Chụp nhãn giá' },
+  'From the price tag': { yue: '價錢牌上面', zh: '价签上的', vi: 'Từ nhãn giá' },
+  'What it is': { yue: '係乜嘢', zh: '是什么', vi: 'Món gì' },
+  'Name, as on the list': { yue: '名，好似清單咁寫', zh: '名称，像清单上那样写', vi: 'Tên, như trong danh sách' },
+  'Price': { yue: '價錢', zh: '价格', vi: 'Giá' },
+  'Price is for': { yue: '價錢係計', zh: '价格按', vi: 'Giá tính theo' },
+  '{name} is on the list already: this gives it the price.': { yue: '{name}已經喺清單：會俾佢呢個價錢。', zh: '{name}已在清单上：会给它这个价格。', vi: '{name} đã có trong danh sách: sẽ ghi giá này cho nó.' },
+  'Take another photo': { yue: '再影一張', zh: '再拍一张', vi: 'Chụp lại' },
+  'Reading the tag…': { yue: '讀緊價錢牌…', zh: '正在读取价签…', vi: 'Đang đọc nhãn giá…' },
+  'Or type it below.': { yue: '或者喺下面打入。', zh: '或者在下面输入。', vi: 'Hoặc nhập bên dưới.' },
+  'Check what it read, then add it.': { yue: '睇吓讀得啱唔啱，再加入。', zh: '看看读得对不对，再添加。', vi: 'Kiểm tra những gì đã đọc, rồi thêm vào.' },
+  'Read the price. Type what it is.': { yue: '讀到價錢。打入係乜嘢。', zh: '读到了价格。输入是什么。', vi: 'Đã đọc được giá. Nhập tên món.' },
 };

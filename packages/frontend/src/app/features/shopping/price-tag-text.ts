@@ -8,7 +8,7 @@
 import type { CartUnit } from './shopping-logic';
 
 export interface ReadLine { text: string; height: number }
-export interface ReadPrice { priceCents: number; unit: CartUnit; quantity: number | null }
+export interface ReadPrice { priceCents: number; unit: CartUnit; quantity: number | null; name?: string | null }
 
 const UNIT_WORD: Record<string, CartUnit> = { lb: 'lb', lbs: 'lb', pound: 'lb', kg: 'kg', oz: 'oz', ea: 'each', each: 'each' };
 /** The unit just after a price: "/lb", "per lb", "lb", "ea". */
@@ -112,4 +112,32 @@ export function priceFromLines(lines: readonly ReadLine[]): ReadPrice | null {
   from.sort((a, b) => b.height - a.height || Number(b.sure) - Number(a.sure) || a.cents - b.cents);
   const best = from[0];
   return { priceCents: best.cents, unit: best.unit ?? 'each', quantity: null };
+}
+
+// Words on a tag that aren't the thing's name.
+// Not "low", "free" or "new": low fat, gluten free.
+const NOT_NAME = /\b(?:unit\s+price|price|reg(?:ular)?|was|you\s+save|save|sale|special|member|club\s+card|card|limit|each|ea|per|lbs?|oz|kg|net\s*wt|weight|total|sku|upc|plu|sell\s+by|use\s+by|pack\s+date|packed\s+on|tare)\b/gi;
+
+/**
+ * The thing's name on a shelf tag or sticker, from the lines read off the photo (2026-12-22), for scanning a tag to
+ * add something not on the list: the biggest line that's mostly words and not a price, a deal or the tag's own words
+ * ("SALE", "UNIT PRICE", "NET WT"), without its size ("32 OZ"). "ORGANIC BANANAS" becomes "Organic bananas". Null when there's none; the shopper
+ * checks it and can type it.
+ */
+export function nameFromLines(lines: readonly ReadLine[]): string | null {
+  const found = lines.map((l, k) => {
+    const text = tidyLine(l.text)
+      // Prices, deals, item numbers, sizes ("32 OZ", "2L", "1 GAL") and marks.
+      .replace(/\$\s*[\d.,]+|\b\d+\s*(?:for|\/)\s*\$?[\d.,]+|\b\d{5,}\b|\b\d+(?:[.,]\d+)?\s*(?:fl\s*oz|oz|lbs?|kg|g|ml|l|gal|ct|pk|pack)\b|[^\p{L}\p{N}\s&'’%.-]/giu, ' ')
+      .replace(/\s+/g, ' ').trim();
+    const words = text.replace(NOT_NAME, ' ').replace(/\s+/g, ' ').trim();
+    const letters = (words.match(/\p{L}/gu) ?? []).length;
+    return { text: words, height: l.height, k, letters };
+  }).filter((l) => l.letters >= 3 && l.letters >= l.text.replace(/\s/g, '').length * 0.6);
+  if (!found.length) return null;
+  found.sort((a, b) => b.height - a.height || a.k - b.k);
+  let name = found[0].text.replace(/^[\s.&'’%-]+|[\s.&'’%-]+$/g, '').slice(0, 60).trim();
+  if (!name) return null;
+  if (name === name.toUpperCase() && /\p{Lu}/u.test(name)) name = name.charAt(0) + name.slice(1).toLowerCase();
+  return name;
 }

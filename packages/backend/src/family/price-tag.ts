@@ -1,6 +1,7 @@
 /**
  * A price from a photo in the shop, with Claude: a shelf tag, a sign or a scale's sticker, read into what one costs
- * (or a pound, ounce or kilogram) for Shop mode's cart. The photo goes to Claude to be read and isn't kept.
+ * (or a pound, ounce or kilogram) for Shop mode's cart, and the thing's name, for scanning a tag to add something
+ * that isn't on the list (2026-12-22). The photo goes to Claude to be read and isn't kept.
  */
 import { aiMode, anthropicOptions, CLAUDE_MODEL, claudeErrorText, explainKey, overLimit, recordClaudeFailure, recordClaudeUse } from '../nlp/ai-choice';
 import { logger } from '../logger';
@@ -13,6 +14,8 @@ export interface PriceTag {
   unit: CartUnit;
   /** How much a scale's sticker weighed, in unit; null for a shelf tag. */
   quantity: number | null;
+  /** The thing's name as the tag gives it, in plain words ("Organic bananas"); null when it gives none. */
+  name: string | null;
 }
 
 export const PRICE_TAG_PER_HOUR = 60;
@@ -38,6 +41,7 @@ Fill in:
   - A deal for several ("2 for $5", "3/$10"): the price of one (2.50), unit "each".
   - A sale or member price shown beside the regular one: the lower price.
 - quantity: for a scale's label that prints a weight ("NET WT 1.23 LB"), that weight in unit; else null.
+- name: what the thing is, from the tag's words, as a shopper would write it on a list: plain words with a capital first letter, abbreviations written out when they're clear ("ORG BNNA" is "Organic bananas", "KRGR 2% MLK GAL" is "2% milk, gallon"), with the brand only when it's part of what it is. Not the store's words (sale, unit price, item numbers). null if the tag doesn't say what it is.
 - is_price: false if no price can be read in the photo; then price is 0.`;
 
 export const PRICE_TAG_SCHEMA = {
@@ -47,21 +51,23 @@ export const PRICE_TAG_SCHEMA = {
     price: { type: 'number' },
     unit: { type: 'string', enum: [...CART_UNITS] },
     quantity: { type: ['number', 'null'] },
+    name: { type: ['string', 'null'] },
   },
-  required: ['is_price', 'price', 'unit', 'quantity'],
+  required: ['is_price', 'price', 'unit', 'quantity', 'name'],
   additionalProperties: false,
 } as const;
 
 type Client = { messages: { create: (body: any) => Promise<any> } };
 
-/** What Claude read, checked: a price from 1¢ to $1,000, a known unit, a sensible weight. */
+/** What Claude read, checked: a price from 1¢ to $1,000, a known unit, a sensible weight, a name of 60 letters at most. */
 export function tagFrom(got: Record<string, unknown>): PriceTag {
   const price = Number(got['price']);
   if (got['is_price'] !== true || !Number.isFinite(price) || price <= 0 || price > 1000) throw new ReceiptError('not_receipt');
   const unit = CART_UNITS.includes(got['unit'] as CartUnit) ? (got['unit'] as CartUnit) : 'each';
   const q = Number(got['quantity']);
   const quantity = unit !== 'each' && got['quantity'] !== null && Number.isFinite(q) && q >= 0.01 && q <= 99 ? Math.round(q * 100) / 100 : null;
-  return { priceCents: Math.round(price * 100), unit, quantity };
+  const said = typeof got['name'] === 'string' ? got['name'].replace(/\s+/g, ' ').trim().slice(0, 60).trim() : '';
+  return { priceCents: Math.round(price * 100), unit, quantity, name: said || null };
 }
 
 /** Reads the price in this photo. `who`: the person asking, for the hourly limit. */

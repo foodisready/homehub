@@ -14,7 +14,8 @@ import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
 import { ShopModeComponent, forgetBudget, type CartChange } from './shop-mode.component';
 import { SHOPPING_TRYOUT, ShoppingStore, type Recent, type ShoppingView } from './shopping-store';
-import { pendingText } from './shopping-offline';
+import { pendingText, type ItemChange } from './shopping-offline';
+import { ScanTagComponent, type Scanned } from './scan-tag.component';
 import { TRYOUT_KEEPING } from './tryout-keeping';
 import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
@@ -53,7 +54,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, ShopModeComponent, ShareQrComponent],
+  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -174,6 +175,7 @@ const TAB_KEY = 'homehub.shopping.tab';
             <input #addBox [(ngModel)]="typed" (ngModelChange)="splitOffer.set(null)" name="typed" [placeholder]="t('Add an item, or a few: milk, eggs')" maxlength="300" autocomplete="off" enterkeyhint="enter" [attr.aria-label]="t('Add to the list')" />
             <!-- pointerdown kept from the button so the typing box keeps the cursor and the phone keeps its keyboard -->
             <button type="submit" class="btn-primary" [disabled]="!typed.trim()" (pointerdown)="$event.preventDefault()">{{ t('Add') }}</button>
+            <app-scan-tag [canRead]="!!view()?.receipts?.canRead" [offline]="store.offline()" [listNames]="openNames()" (scanned)="addScanned($event)" />
           </form>
           @if (splitOffer(); as o) {
             <div role="status" style="margin-top:0.6rem;padding:0.7rem 0.85rem;border-radius:10px;background:var(--surface);border:1px solid var(--border);font-size:0.92rem;line-height:1.5">
@@ -417,7 +419,7 @@ const TAB_KEY = 'homehub.shopping.tab';
     </ng-template>
 
     @if (shopping() && view(); as v) {
-      <app-shop-mode [items]="v.items" [order]="v.aisleOrder ?? null" [canRead]="!!v.receipts.canRead" [offline]="store.offline()" [waiting]="store.waiting()" (tick)="tick($any($event))" (cart)="setCart($event)" (closed)="shopping.set(false)" (done)="doneShopping()" />
+      <app-shop-mode [items]="v.items" [order]="v.aisleOrder ?? null" [canRead]="!!v.receipts.canRead" [offline]="store.offline()" [waiting]="store.waiting()" (tick)="tick($any($event))" (cart)="setCart($event)" (scanned)="addScanned($event)" (closed)="shopping.set(false)" (done)="doneShopping()" />
     }
     @if (done(); as start) {
       <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead"
@@ -639,6 +641,23 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   readonly shopping = signal(false);
 
   /** How many and the price, typed in the cart in Shop mode: shown at once, saved for every phone. */
+  /** The names still to get, for the scan panel to say one's on the list already. */
+  readonly openNames = computed(() => (this.view()?.items ?? []).filter((i) => !i.ticked).map((i) => i.name));
+
+  /**
+   * From a scanned price tag (scan-tag.component.ts): added, unless it's on the list already, with its price as "your
+   * price", or in Shop mode put in the cart. Kept on the phone with no signal, like any change.
+   */
+  addScanned(s: Scanned): void {
+    const k = (n: string) => n.trim().toLowerCase().replace(/\s+/g, ' ');
+    const on = (this.store.view()?.items ?? []).find((i) => !i.ticked && k(i.name) === k(s.name));
+    const id = on ? on.id : this.store.add(s.name);
+    const change: ItemChange = { unit: s.unit, ...(s.priceCents !== null ? { priceCents: s.priceCents } : {}) };
+    if (s.quantity !== null) change.quantity = s.quantity;
+    if (s.cart) { change.ticked = true; change.quantity ??= 1; }
+    this.store.change(id, change);
+  }
+
   setCart(c: CartChange): void {
     const { id, ...change } = c;
     this.store.change(id, change);

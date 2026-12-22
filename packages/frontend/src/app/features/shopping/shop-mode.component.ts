@@ -3,8 +3,9 @@ import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { AISLE_ICON, aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, aisleName, moveAisle, AISLE_ORDER, reasonText, unitWord, unitChoice, type CartUnit, type Category, type ShopItem } from './shopping-logic';
 import { ShoppingStore, type ShoppingView } from './shopping-store';
-import { shrink } from './photo';
-import { readPriceOnPhone, warmReader } from './price-reader';
+import { warmReader } from './price-reader';
+import { readTagPhoto } from './tag-reader';
+import { ScanTagComponent, type Scanned } from './scan-tag.component';
 import { t } from '../../shared/ui-lang';
 
 /** A change to an item in the cart: how many, one's (or a pound's, ounce's or kilogram's) price, or which. */
@@ -35,7 +36,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
 @Component({
   selector: 'app-shop-mode',
   standalone: true,
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, ScanTagComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
@@ -120,6 +121,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
               <button type="button" class="btn-ghost" style="min-height:2.3rem;padding:0 0.8rem" (click)="editBudget.set(false)" [attr.aria-label]="t('Cancel')">✕</button>
             </form>
           }
+          <div class="sub" style="margin-top:0.2rem"><app-scan-tag variant="line" [inShop]="true" [canRead]="canRead()" [offline]="offline()" [listNames]="listNames()" (scanned)="scanned.emit($event)" /></div>
           @if (offline()) { <div class="sub" role="status">📵 {{ waiting() ? t('Offline · kept on this phone, {n} to send', { n: waiting() }) : t('Offline · kept on this phone') }}</div> }
         </div>
       </div>
@@ -291,6 +293,9 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly cart = output<CartChange>();
   readonly closed = output<void>();
   readonly done = output<void>();
+  /** Something not on the list, from its price tag: added, priced, and in the cart (scan-tag.component.ts). */
+  readonly scanned = output<Scanned>();
+  readonly listNames = computed(() => this.items().map((i) => i.name));
 
   /** The household's store's order of its parts, when set; null for the usual one. */
   readonly order = input<Category[] | null>(null);
@@ -504,49 +509,15 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     this.snapFor = i;
     this.tagFile()?.nativeElement.click();
   }
-  /**
-   * Claude reads it when HomeHub has it (the plan or the household's key) and can be reached; otherwise, or if
-   * asking fails for no connection, the phone reads it itself (price-reader.ts).
-   */
+  /** Read by Claude or on the phone (tag-reader.ts). */
   async readTag(e: Event): Promise<void> {
     const input = e.target as HTMLInputElement, file = input.files?.[0], i = this.snapFor;
     input.value = '';
     if (!file || !i) return;
     this.reading.set(i.id);
-    let p: { data: string; type: string };
-    try { p = await shrink(file); } catch {
-      this.reading.set(null);
-      this.tagNote.set({ id: i.id, text: t('The photo couldn’t be opened. Type the price instead.') });
-      return;
-    }
-    if (this.canRead() && !this.offline()) {
-      this.http.post<{ priceCents: number; unit: CartUnit; quantity: number | null }>('/api/shopping/price-tag', { photo: { data: p.data, type: p.type } }).subscribe({
-        next: (t) => this.gotTag(i, t),
-        error: (err) => {
-          if (err?.status === 0) { void this.readOnPhone(i, p); return; }
-          this.reading.set(null);
-          this.tagNote.set({ id: i.id, text: err?.error?.error ?? t('The price couldn’t be read. Type it instead.') });
-        },
-      });
-    } else {
-      await this.readOnPhone(i, p);
-    }
-  }
-
-  private async readOnPhone(i: ShopItem, p: { data: string; type: string }): Promise<void> {
-    this.tagNote.set({ id: i.id, text: t('Reading the price on this phone…') });
-    try {
-      const got = await readPriceOnPhone(`data:${p.type};base64,${p.data}`, (pr) => {
-        if (pr < 1) this.tagNote.set({ id: i.id, text: t('Getting the price reader ready, the first time only… {n}%', { n: Math.round(pr * 100) }) });
-      });
-      if (got) this.gotTag(i, got);
-      else { this.reading.set(null); this.tagNote.set({ id: i.id, text: t('No price found in the photo. Try closer, with the price filling more of it, or type it.') }); }
-    } catch {
-      this.reading.set(null);
-      this.tagNote.set({ id: i.id, text: this.offline() || !navigator.onLine
-        ? t('The price reader isn’t on this phone yet: use 📷 once with a signal. Type the price for now.')
-        : t('The price couldn’t be read. Type it instead.') });
-    }
+    const got = await readTagPhoto(file, { canRead: this.canRead(), offline: this.offline(), http: this.http, note: (text) => this.tagNote.set({ id: i.id, text }) });
+    if ('error' in got) { this.reading.set(null); this.tagNote.set({ id: i.id, text: got.error }); return; }
+    this.gotTag(i, got);
   }
 
   private gotTag(i: ShopItem, tag: { priceCents: number; unit: CartUnit; quantity: number | null }): void {

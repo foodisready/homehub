@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { priceFromLines, tidyLine } from './price-tag-text.ts';
+import { nameFromLines, priceFromLines, tidyLine } from './price-tag-text.ts';
 
 const L = (...rows: [string, number][]) => rows.map(([text, height]) => ({ text, height }));
 
@@ -40,5 +40,16 @@ describe('a price read on the phone', () => {
     assert.equal(priceFromLines(L(['ORGANIC', 20], ['Product of Mexico', 12])), null);
     assert.equal(priceFromLines(L(['SKU 40113', 10], ['Aisle 12', 18])), null);
     assert.equal(priceFromLines([]), null);
+  });
+
+  it('reads the thing’s name, for adding what isn’t on the list', () => {
+    assert.equal(nameFromLines(L(['KIRKLAND OLIVE OIL 2L', 14], ['$12.99', 60], ['UNIT PRICE $0.19 per fl oz', 10])), 'Kirkland olive oil');
+    assert.equal(nameFromLines(L(['Bananas', 18], ['$0.69 /lb', 55])), 'Bananas');
+    assert.equal(nameFromLines(L(['SALE', 30], ['GREEK YOGURT', 15], ['$4.49', 64], ['REG $5.99', 20])), 'Greek yogurt', 'not SALE');
+    assert.equal(nameFromLines(L(['PORK BELLY', 14], ['NET WT 1.23 LB', 12], ['PRICE/LB $4.99', 12], ['TOTAL PRICE $6.14', 18])), 'Pork belly');
+    assert.equal(nameFromLines(L(['LOW FAT MILK 1 GAL', 16], ['$3.49', 60], ['0 41500 12345 6', 8])), 'Low fat milk');
+    assert.equal(nameFromLines(L(['GREEK YOGURT 32 OZ', 15], ['$4.49', 64])), 'Greek yogurt', 'without its size');
+    assert.equal(nameFromLines(L(['2% MILK', 15], ['$3.49', 64])), '2% milk');
+    assert.equal(nameFromLines(L(['$3.49', 60], ['SALE', 20])), null, 'no name on it');
   });
 });
