@@ -93,6 +93,26 @@ describe('shopping list', () => {
       assert.deepEqual(read('bỏ sữa khỏi giỏ hàng'), { op: 'remove', items: ['sữa'], lang: 'vi' });
     });
 
+    it('several said with nothing between them, as speech recognition writes them', () => {
+      const items = (t: string) => { const a = read(t); return a && 'items' in a ? a.items : null; };
+      assert.deepEqual(items('加雞蛋牛奶麵包落購物清單'), ['雞蛋', '牛奶', '麵包']);
+      assert.deepEqual(items('幫我 加 雞 蛋 牛 奶 落 購 物 清 單'), ['雞蛋', '牛奶'], 'spaces from speech recognition');
+      assert.deepEqual(items('把鸡蛋牛奶加到购物清单'), ['鸡蛋', '牛奶']);
+      assert.deepEqual(items('加臘腸豉油同冬菇落購物清單'), ['臘腸', '豉油', '冬菇'], 'with 同 as well');
+      assert.deepEqual(items('將雞蛋牛奶由購物清單剔走'), ['雞蛋', '牛奶']);
+      assert.deepEqual(items('add lemon onion lime garlic to the list'), ['lemon', 'onion', 'lime', 'garlic']);
+      assert.deepEqual(items('add bell pepper tomato pork belly to the shopping list'), ['bell pepper', 'tomato', 'pork belly']);
+      // One thing stays one thing.
+      assert.deepEqual(items('加牛肉麵落購物清單'), ['牛肉麵']);
+      assert.deepEqual(items('加麻油落購物清單'), ['麻油']);
+      assert.deepEqual(items('加雞翼落購物清單'), ['雞翼']);
+      assert.deepEqual(items('add cream cheese to the list'), ['cream cheese'], 'two English words stay one thing');
+      assert.deepEqual(items('add garlic bread and milk to the list'), ['garlic bread', 'milk']);
+      assert.deepEqual(items('add soy sauce chicken thighs onions to the list'), ['soy sauce', 'chicken thighs', 'onions']);
+      assert.deepEqual(items('add mac and cheese to the list'), ['mac and cheese']);
+      assert.deepEqual(items('thêm rau răm ngò gai vào danh sách mua sắm'), ['rau răm ngò gai'], 'Vietnamese is not split this way');
+    });
+
     it('nothing else', () => {
       for (const t of ['turn on the kitchen light', 'add 10 minutes', 'put the kids to bed', 'what is on the TV', 'tell Ethan to come down',
         '開廚房燈', '加大音量', 'add the song to the queue', 'put the dishes in the basket', '加牛奶落咖啡', 'bật đèn bếp', 'what do we need', 'list', 'add to the list']) {

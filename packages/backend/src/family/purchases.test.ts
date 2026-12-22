@@ -68,6 +68,7 @@ describe('what was bought', () => {
   it('says what it can’t tell, and what it never saw', () => {
     assert.equal(ask('did we buy eggs in October last year'), 'There are no shopping trips saved last year, so I can’t tell.', 'the year said last wins');
     assert.equal(ask('did we buy milk last week'), 'There are no shopping trips saved last week, so I can’t tell.');
+    assert.equal(ask('did we buy milk eggs garlic last week'), 'There are no shopping trips saved last week, so I can’t tell.', 'said once for several');
     assert.equal(ask('Did we buy tofu in October?'), 'No, tofu isn’t on the one shopping trip saved in October. One more had only a total, so I can’t tell for it.');
     assert.equal(ask('when did we last buy tofu'), 'I don’t see tofu on any shopping trip saved yet. One more had only a total, so I can’t tell for it.');
     assert.equal(ask('when did we last buy tofu', true), null, 'never bought: Claude reads it, when it’s there');

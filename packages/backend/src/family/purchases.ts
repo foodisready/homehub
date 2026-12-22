@@ -196,7 +196,8 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
     const together = ask.q === 'bought' || ask.q === 'cost' ? boughtTogether({ ...ask, items: ask.items.slice(0, MOST_ITEMS) }, today) : null;
     if (together) return together;
     const each = ask.items.slice(0, MOST_ITEMS).map((item) => runPurchaseAsk({ ...ask, item, items: undefined }, today).response);
-    return answer(each, ask.lang);
+    // The same answer for each, such as "There are no shopping trips saved last month", is said once.
+    return answer([...new Set(each)], ask.lang);
   }
   productCache.clear();
   const { lang } = ask;

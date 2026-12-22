@@ -10,6 +10,7 @@
  * thing, and suggest what's bought often. Money is kept in cents.
  */
 import { getDb } from '../db';
+import { splitChinese, splitRun } from './aisle-words';
 import { logger } from '../logger';
 import { say } from '../messages/say';
 import { fold } from '../nlp/fold';
@@ -466,13 +467,24 @@ export interface ShoppingAnswer { response: string; actions: ActionTaken[]; lang
 // Kept together when a list is split on "and".
 const ONE_THING = /\b(mac(?:aroni)? and cheese|half and half|salt and pepper|sweet and sour|bread and butter|fish and chips|chips and salsa|pork and beans|peanut butter and jelly|black and white)\b/gi;
 
-/** "milk, eggs and bread", 牛奶、雞蛋同麵包, "sữa và trứng": each thing. */
+/**
+ * "milk, eggs and bread", 牛奶、雞蛋同麵包, "sữa và trứng": each thing. Said with nothing between them, as speech
+ * recognition often writes it (加雞蛋牛奶麵包落購物清單, "add lemon onion lime garlic to the list"), the grocery words
+ * split it, as the Shopping page's add box does (aisle-words.ts splitRun): Chinese by its names, English only when
+ * that makes three or more, so "cream cheese" and "garlic bread" stay one thing. Vietnamese isn't split this way.
+ */
 export function splitItems(said: string): string[] {
   const kept: string[] = [];
   const t = said.replace(ONE_THING, (m) => { kept.push(m); return `\u0000${kept.length - 1}\u0000`; });
   return t.split(/\s*(?:,|，|、|;|；|&|(?<!\p{L})(?:and|plus|và|với)(?!\p{L})|同埋|仲有|還有|还有|以及|同|和|及|跟)\s*/iu)
     .map((p) => p.replace(/\u0000(\d+)\u0000/g, (_, n) => kept[Number(n)]))
-    .map(cleanName).filter((p) => p && sameKey(p));
+    .map(cleanName)
+    .flatMap((p) => {
+      if (kept.some((k) => p.toLowerCase() === k.toLowerCase())) return [p];
+      const run = splitRun(p);
+      return run && (splitChinese(p) || run.length >= 3) ? run.map(cleanName) : [p];
+    })
+    .filter((p) => p && sameKey(p));
 }
 
 // The list by any of its names: the shopping list, cart, basket or bag.
