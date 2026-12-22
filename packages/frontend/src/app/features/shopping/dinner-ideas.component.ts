@@ -4,6 +4,7 @@ import { SocketService } from '../../core/socket/socket.service';
 import { RecipeSheetComponent } from './recipe-sheet.component';
 import { RecipeBookComponent } from './recipe-book.component';
 import { ToBodyDirective } from '../../shared/to-body.directive';
+import { t, uiLang } from '../../shared/ui-lang';
 
 /** A dish that uses what's in the kitchen (the backend's family/dinner.ts). */
 interface Idea {
@@ -44,7 +45,7 @@ interface Idea {
       color: #fbbf24; background: color-mix(in srgb, #f59e0b 16%, transparent); border: 1px solid color-mix(in srgb, #f59e0b 45%, transparent); white-space: nowrap; }
     .other { font-weight: 400; color: var(--text-muted); }
     .uses, .needs { display: block; font-size: 0.8rem; color: var(--text-muted); overflow-wrap: anywhere; }
-    .uses b { color: #f59e0b; font-weight: 500; }
+    .uses b, .uses .soon { color: #f59e0b; font-weight: 500; }
     .needs button { background: none; border: none; color: var(--accent); padding: 0.2rem 0.3rem; font-size: 0.8rem; }
     .added { color: var(--green); }
     .fav { color: #e11d48; font-size: 0.78rem; font-weight: 500; white-space: nowrap; }
@@ -71,36 +72,41 @@ interface Idea {
     @if (ideas().length || wall()) {
       <section class="dinner" [class.on-wall]="wall()" [attr.aria-labelledby]="embedded() ? null : 'dinner-title'">
         @if (!embedded()) {
-          <div class="head"><h2 id="dinner-title">Tonight’s dinner?</h2>
-            @if (wall()) { <button type="button" class="all" (click)="bookOpen.set(true)">📖 All recipes ›</button> }</div>
+          <div class="head"><h2 id="dinner-title">{{ t('Tonight’s dinner?') }}</h2>
+            @if (wall()) { <button type="button" class="all" (click)="bookOpen.set(true)">📖 {{ t('All recipes') }} ›</button> }</div>
         }
-        @if (!ideas().length) { <p class="none">Nothing in the kitchen to suggest from tonight. Browse all the recipes instead.</p> }
+        @if (!ideas().length) { <p class="none">{{ t('Nothing in the kitchen to suggest from tonight. Browse all the recipes instead.') }}</p> }
         <ul>
           @for (d of ideas(); track d.id) {
             <li>
-              <button type="button" class="dish" (click)="openRecipe.set(d.id)" [attr.aria-label]="'Recipe for ' + d.en">{{ d.en }} <span class="other" lang="zh-Hant">· {{ d.yue }}</span> <span class="other" lang="vi">· {{ d.vi }}</span>
-                @if (d.id.startsWith('own-')) { <span class="fav"> ♥ family recipe</span> }
-                @else if (d.favourite) { <span class="fav" [title]="'Made ' + d.made + ' times lately'"> ♥ family favourite</span> }
-                <span class="recipe" aria-hidden="true">📖 Recipe</span></button>
-              <span class="uses">Uses
+              <button type="button" class="dish" (click)="openRecipe.set(d.id)" [attr.aria-label]="t('Recipe for {name}', { name: d[lang] })">@if (lang === 'en') { {{ d.en }} <span class="other" lang="zh-Hant">· {{ d.yue }}</span> <span class="other" lang="vi">· {{ d.vi }}</span>} @else { {{ d[lang] }} <span class="other" lang="en">· {{ d.en }}</span>}
+                @if (d.id.startsWith('own-')) { <span class="fav"> ♥ {{ t('family recipe') }}</span> }
+                @else if (d.favourite) { <span class="fav" [title]="t('Made {n} times lately', { n: d.made })"> ♥ {{ t('family favourite') }}</span> }
+                <span class="recipe" aria-hidden="true">📖 {{ t('Recipe') }}</span></button>
+              <span class="uses">{{ t('Uses') }}
+                @if (lang === 'en') {
                 @for (u of d.uses; track u.productId; let last = $last) {
-                  @if (u.daysLeft !== null && u.daysLeft <= 2) { <b>{{ lower(u.name) }}</b> } @else { {{ lower(u.name) }} }@if (u.frozen && !wall()) { (from the freezer)}{{ last ? '' : ', ' }}
+                  @if (u.daysLeft !== null && u.daysLeft <= 2) { <b>{{ lower(u.name) }}</b> } @else { {{ lower(u.name) }} }@if (u.frozen && !wall()) { ({{ t('from the freezer') }})}{{ last ? '' : ', ' }}
+                }
+                } @else {
+                  <!-- Another language: its own list mark (、 in Chinese), with no space before it. -->
+                  @for (u of d.uses; track u.productId; let last = $last) {<span [class.soon]="u.daysLeft !== null && u.daysLeft <= 2">{{ lower(u.name) }}</span>@if (u.frozen) {<span>（{{ t('from the freezer') }}）</span>}{{ last ? '' : sep }}}
                 }
               </span>
               @if (d.missing.length) {
-                <span class="needs">Needs
+                <span class="needs">{{ t('Needs') }}
                   @for (m of d.missing; track m; let last = $last) {
-                    {{ m }}@if (d.onList.includes(m) || added().has(d.id)) { <span class="added"> (on the list)</span> }{{ last ? '' : ', ' }}
+                    {{ m }}@if (d.onList.includes(m) || added().has(d.id)) { <span class="added"> ({{ t('on the list') }})</span> }{{ last ? '' : sep }}
                   }
-                  @if (!added().has(d.id) && toAdd(d).length) { <button type="button" (click)="addMissing(d)">Add to list</button> }
+                  @if (!added().has(d.id) && toAdd(d).length) { <button type="button" (click)="addMissing(d)">{{ t('Add to list') }}</button> }
                 </span>
               }
               <span class="made">
                 @if (d.madeToday !== null) {
-                  <span class="done" role="status">✓ Made today</span>
-                  <button type="button" class="undo" (click)="undoMade(d)" [disabled]="busy()">Undo</button>
+                  <span class="done" role="status">✓ {{ t('Made today') }}</span>
+                  <button type="button" class="undo" (click)="undoMade(d)" [disabled]="busy()">{{ t('Undo') }}</button>
                 } @else {
-                  <button type="button" (click)="made(d)" [disabled]="busy()" [attr.aria-label]="'We made ' + d.en">We made it</button>
+                  <button type="button" (click)="made(d)" [disabled]="busy()" [attr.aria-label]="t('We made {name}', { name: d[lang] })">{{ t('We made it') }}</button>
                 }
               </span>
             </li>
@@ -110,8 +116,8 @@ interface Idea {
     }
     <app-recipe-sheet [recipeId]="openRecipe()" [favourite]="openFavourite()" (closed)="openRecipe.set(null)" (madeChange)="madeFromRecipe($event)" (reopen)="openRecipe.set($event)" />
     @if (bookOpen()) {
-      <div class="book" hhToBody role="dialog" aria-modal="true" aria-label="Recipes">
-        <div class="book-head"><h2>📖 Recipes</h2><button type="button" class="book-x" (click)="bookOpen.set(false)" aria-label="Close">
+      <div class="book" hhToBody role="dialog" aria-modal="true" [attr.aria-label]="t('Recipes')">
+        <div class="book-head"><h2>📖 {{ t('Recipes') }}</h2><button type="button" class="book-x" (click)="bookOpen.set(false)" [attr.aria-label]="t('Close')">
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
         <div class="book-body"><app-recipe-book [canAdd]="false" /></div>
       </div>
@@ -126,6 +132,11 @@ export class DinnerIdeasComponent implements OnInit, OnDestroy {
   /** On the wall display: always shown, with All recipes to browse the book (no adding: that's for phones). */
   readonly wall = input(false);
   readonly bookOpen = signal(false);
+  readonly t = t;
+  /** The dish named in the language on screen first (the person's own, never on the wall display). */
+  readonly lang = uiLang();
+  /** Between names: ", ", or 、 in Chinese. */
+  readonly sep = this.lang === 'yue' || this.lang === 'zh' ? '、' : ', ';
   readonly ideas = signal<Idea[]>([]);
   readonly added = signal<Set<string>>(new Set());
   readonly busy = signal(false);

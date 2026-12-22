@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { NicknameChipsComponent } from '../../shared/nickname-chips/nickname-chips.component';
 import { PersonalScenesComponent, type PersonalScene } from './personal-scenes.component';
+import { UiLangChoiceComponent } from './ui-lang-choice.component';
 
 export interface UserRow {
   id:   number;
@@ -16,6 +17,8 @@ export interface UserRow {
   nicknames?: string[];
   /** Their own versions of house scenes, used through their Siri or Chat. */
   personal_scenes?: PersonalScene[];
+  /** The language of their Shopping page and Shop mode. */
+  ui_lang?: 'en' | 'yue' | 'zh' | 'vi';
 }
 
 const SEEN_WHERE: Record<string, string> = {
@@ -37,7 +40,7 @@ const hueOf = (name: string) => HUES[[...name].reduce((n, c) => n + c.codePointA
 @Component({
   selector: 'app-people',
   standalone: true,
-  imports: [FormsModule, NicknameChipsComponent, PersonalScenesComponent],
+  imports: [FormsModule, NicknameChipsComponent, PersonalScenesComponent, UiLangChoiceComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
@@ -154,6 +157,12 @@ const hueOf = (name: string) => HUES[[...name].reduce((n, c) => n + c.codePointA
                 @if (nickMsg()?.id === u.id) { <p class="err" role="alert">{{ nickMsg()!.text }}</p> }
               </section>
 
+              <section class="part">
+                <h4>{{ me ? 'Your' : u.name + '’s' }} Shopping page in</h4>
+                <p>The list, Shop mode and Done shopping. The rest of HomeHub stays in English for now.</p>
+                <app-ui-lang-choice [userId]="u.id" [value]="u.ui_lang ?? 'en'" [label]="(me ? 'Your' : u.name + '’s') + ' Shopping page in'" (changed)="update(u.id, { ui_lang: $event })" />
+              </section>
+
               @if (sceneNames().length > 1) {
                 <section class="part">
                   <h4>{{ me ? 'Your' : u.name + '’s' }} own scenes</h4>
@@ -230,7 +239,7 @@ export class PeopleComponent {
     this.pwMsg.set(null);
   }
 
-  private update(id: number, change: Partial<UserRow>): void {
+  update(id: number, change: Partial<UserRow>): void {
     this.usersChange.emit(this.users().map((x) => (x.id === id ? { ...x, ...change } : x)));
   }
 

@@ -18,6 +18,8 @@ export interface UserRow {
   password_hash: string;
   role: Role;
   created_at: string;
+  /** The language of their Shopping page and Shop mode; null is English. */
+  ui_lang?: string | null;
 }
 
 export interface TokenPayload {
@@ -45,6 +47,21 @@ export function findUserById(id: number): UserRow | undefined {
   return getDb().prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
 }
 
+/** The languages the Shopping page and Shop mode are in (the app's ui-words), English first. */
+export const UI_LANGS = ['en', 'yue', 'zh', 'vi'] as const;
+export type UiLang = typeof UI_LANGS[number];
+export const uiLangOf = (raw: unknown): UiLang => (UI_LANGS as readonly unknown[]).includes(raw) ? raw as UiLang : 'en';
+
+/** Who's signed in, as sign-in, setup, join and refresh send it to the app. */
+export function signedInUser(user: UserRow): { id: number; name: string; role: Role; uiLang: UiLang } {
+  return { id: user.id, name: user.name, role: user.role, uiLang: uiLangOf(user.ui_lang) };
+}
+
+/** Set the language of a person's Shopping page and Shop mode; English is kept as null. */
+export function setUserUiLang(userId: number, lang: UiLang): void {
+  getDb().prepare('UPDATE users SET ui_lang = ? WHERE id = ?').run(lang === 'en' ? null : lang, userId);
+}
+
 export interface ListedUser extends Omit<UserRow, 'password_hash'> {
   /** Refused anywhere but on the home network (auth/home-only.ts). */
   home_only: boolean;
@@ -54,6 +71,8 @@ export interface ListedUser extends Omit<UserRow, 'password_hash'> {
   nicknames: string[];
   /** Their own versions of house scenes: { sceneId, runSceneId } (nlp/personal-scenes.ts). */
   personal_scenes: PersonalScene[];
+  /** The language of their Shopping page and Shop mode. */
+  ui_lang: UiLang;
 }
 
 /** A person's nicknames, from the users table's JSON. */
@@ -62,9 +81,9 @@ export function nicknamesOf(raw: unknown): string[] {
 }
 
 export function listUsers(): ListedUser[] {
-  return (getDb().prepare('SELECT id, name, role, created_at, home_only, last_seen_at, last_seen_where, nicknames, personal_scenes FROM users ORDER BY name').all() as
-    (Omit<ListedUser, 'home_only' | 'nicknames' | 'personal_scenes'> & { home_only: number; nicknames: string | null; personal_scenes: string | null })[])
-    .map((u) => ({ ...u, home_only: !!u.home_only, nicknames: nicknamesOf(u.nicknames), personal_scenes: personalScenesOf(u.personal_scenes) }));
+  return (getDb().prepare('SELECT id, name, role, created_at, home_only, last_seen_at, last_seen_where, nicknames, personal_scenes, ui_lang FROM users ORDER BY name').all() as
+    (Omit<ListedUser, 'home_only' | 'nicknames' | 'personal_scenes' | 'ui_lang'> & { home_only: number; nicknames: string | null; personal_scenes: string | null; ui_lang: string | null })[])
+    .map((u) => ({ ...u, home_only: !!u.home_only, nicknames: nicknamesOf(u.nicknames), personal_scenes: personalScenesOf(u.personal_scenes), ui_lang: uiLangOf(u.ui_lang) }));
 }
 
 export class NicknameError extends Error {}

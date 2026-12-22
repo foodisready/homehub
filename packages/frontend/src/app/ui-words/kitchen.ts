@@ -1,0 +1,86 @@
+import type { Words } from '../shared/ui-lang';
+
+/**
+ * HomeHub's own parts of the Shopping page (not in the try-out): Use soon, In the freezer, Tonight's dinner, the
+ * fresh-food reminder, and the lines about voice and the try-out. Also in the Dashboard's Kitchen card for someone
+ * whose Shopping page is in another language; never on the wall display, which stays in English.
+ */
+export const KITCHEN_WORDS: Words = {
+  'Use soon': { yue: '快啲用', zh: '尽快用', vi: 'Dùng sớm' },
+  'Did the meat go in the freezer when you got home?': { yue: '返到屋企，啲肉有冇放入冰格？', zh: '回到家，肉放进冷冻室了吗？', vi: 'Về nhà đã cho thịt vào ngăn đá chưa?' },
+  'All the meat is in the freezer': { yue: '啲肉全部入咗冰格', zh: '肉都放进冷冻室了', vi: 'Thịt đã cho hết vào ngăn đá' },
+  'All the meat': { yue: '全部肉', zh: '所有肉', vi: 'Tất cả thịt' },
+  'out of the freezer': { yue: '由冰格攞出嚟', zh: '从冷冻室拿出来的', vi: 'đã lấy ra khỏi ngăn đá' },
+  'Freeze it today and it keeps for months.': { yue: '今日放入冰格，就可以放幾個月。', zh: '今天冷冻，就能放几个月。', vi: 'Cho vào ngăn đá hôm nay thì để được vài tháng.' },
+  'Used {name}': { yue: '用咗{name}', zh: '用了{name}', vi: 'Đã dùng {name}' },
+  'Used': { yue: '用咗', zh: '用了', vi: 'Đã dùng' },
+  '{name} is in the freezer': { yue: '{name}喺冰格', zh: '{name}在冷冻室', vi: '{name} đang trong ngăn đá' },
+  'Freezer': { yue: '冰格', zh: '冷冻室', vi: 'Ngăn đá' },
+  'Threw out {name}': { yue: '掉咗{name}', zh: '扔了{name}', vi: 'Đã bỏ {name}' },
+  'Thrown out': { yue: '掉咗', zh: '扔了', vi: 'Đã bỏ' },
+  '{name}: used.': { yue: '{name}：用咗。', zh: '{name}：用了。', vi: '{name}: đã dùng.' },
+  '{name}: in the freezer.': { yue: '{name}：喺冰格。', zh: '{name}：在冷冻室。', vi: '{name}: trong ngăn đá.' },
+  '{name}: thrown out.': { yue: '{name}：掉咗。', zh: '{name}：扔了。', vi: '{name}: đã bỏ.' },
+
+  'In the freezer': { yue: '喺冰格', zh: '冷冻室里', vi: 'Trong ngăn đá' },
+  'use it next': { yue: '下一樣先用佢', zh: '接下来先用它', vi: 'nên dùng trước' },
+  'Take {name} out of the freezer': { yue: '將{name}由冰格攞出嚟', zh: '把{name}从冷冻室拿出来', vi: 'Lấy {name} ra khỏi ngăn đá' },
+  'Take out': { yue: '攞出嚟', zh: '拿出来', vi: 'Lấy ra' },
+  'Nothing is marked as in the freezer. Tap Freezer on Use soon, or tell HomeHub “the pork belly is in the freezer”.': {
+    yue: '未有嘢標咗喺冰格。喺「快啲用」撳「冰格」，或者同 HomeHub 講「五花腩放咗入冰格」。',
+    zh: '还没有标记在冷冻室的东西。在“尽快用”里点“冷冻室”，或者对 HomeHub 说“五花肉放进冷冻室了”。',
+    vi: 'Chưa có gì được đánh dấu trong ngăn đá. Bấm Ngăn đá ở mục Dùng sớm, hoặc nói với HomeHub “thịt ba chỉ đã cho vào ngăn đá”.',
+  },
+  '{name}: taken out, use it in 2 days.': { yue: '{name}：攞咗出嚟，兩日內用。', zh: '{name}：已拿出来，两天内用。', vi: '{name}: đã lấy ra, dùng trong 2 ngày.' },
+
+  'Tonight’s dinner?': { yue: '今晚食乜？', zh: '今晚吃什么？', vi: 'Tối nay ăn gì?' },
+  'All recipes': { yue: '全部食譜', zh: '全部食谱', vi: 'Tất cả công thức' },
+  'Nothing in the kitchen to suggest from tonight. Browse all the recipes instead.': {
+    yue: '今晚廚房冇嘢可以建議。不如睇吓全部食譜。',
+    zh: '今晚厨房里没有可以推荐的。去看看全部食谱吧。',
+    vi: 'Tối nay trong bếp không có gì để gợi ý. Hãy xem tất cả công thức.',
+  },
+  'Recipe for {name}': { yue: '{name}嘅食譜', zh: '{name}的食谱', vi: 'Công thức món {name}' },
+  'family recipe': { yue: '屋企食譜', zh: '家里的食谱', vi: 'công thức nhà mình' },
+  'Made {n} times lately': { yue: '最近整過 {n} 次', zh: '最近做过 {n} 次', vi: 'Gần đây đã nấu {n} lần' },
+  'family favourite': { yue: '屋企最愛', zh: '全家最爱', vi: 'món cả nhà thích' },
+  'Recipe': { yue: '食譜', zh: '食谱', vi: 'Công thức' },
+  'Recipes': { yue: '食譜', zh: '食谱', vi: 'Công thức' },
+  'Uses': { yue: '用到', zh: '用到', vi: 'Dùng' },
+  'from the freezer': { yue: '冰格嘅', zh: '冷冻室的', vi: 'từ ngăn đá' },
+  'Needs': { yue: '仲要', zh: '还需要', vi: 'Cần thêm' },
+  'on the list': { yue: '已經喺清單', zh: '已在清单上', vi: 'đã có trong danh sách' },
+  'Add to list': { yue: '加落清單', zh: '加到清单', vi: 'Thêm vào danh sách' },
+  'Made today': { yue: '今日整咗', zh: '今天做了', vi: 'Hôm nay đã nấu' },
+  'We made {name}': { yue: '我哋整咗{name}', zh: '我们做了{name}', vi: 'Nhà mình đã nấu {name}' },
+  'We made it': { yue: '我哋整咗', zh: '我们做了', vi: 'Đã nấu rồi' },
+
+  'Fresh-food reminder on the speakers:': { yue: '喇叭提你用新鮮食物：', zh: '音箱提醒用新鲜食物：', vi: 'Loa nhắc dùng đồ tươi:' },
+  'at {time}': { yue: '{time}', zh: '{time}', vi: 'lúc {time}' },
+  'off': { yue: '熄咗', zh: '关闭', vi: 'tắt' },
+  'Change': { yue: '改', zh: '更改', vi: 'Đổi' },
+  'Set up': { yue: '設定', zh: '设置', vi: 'Cài đặt' },
+  'Say what needs using up, on the voice speakers': { yue: '喺語音喇叭講要快啲用嘅嘢', zh: '在语音音箱上说要尽快用的东西', vi: 'Nói trên loa những gì cần dùng sớm' },
+  'At': { yue: '時間', zh: '时间', vi: 'Lúc' },
+  'In|language': { yue: '語言', zh: '语言', vi: 'Bằng' },
+  'The household’s language': { yue: '屋企嘅語言', zh: '家里的语言', vi: 'Ngôn ngữ của nhà' },
+  'Once a day, only when something should be used that day, and not in Away mode.': {
+    yue: '每日一次，只係當日有嘢要用先講；出咗街模式唔講。',
+    zh: '每天一次，只在当天有东西该用时才说；离家模式不说。',
+    vi: 'Mỗi ngày một lần, chỉ khi có thứ cần dùng hôm đó, và không nói khi ở chế độ Vắng nhà.',
+  },
+  'It couldn’t be saved. Try again.': { yue: '儲存唔到，請再試吓。', zh: '没能保存，请再试一次。', vi: 'Không lưu được. Hãy thử lại.' },
+
+  'By voice or in Chat:': { yue: '用把聲或者喺 Chat 講：', zh: '用语音或在 Chat 里说：', vi: 'Bằng giọng nói hoặc trong Chat:' },
+  'Prices:': { yue: '價錢：', zh: '价格：', vi: 'Giá:' },
+  'Someone without HomeHub?': { yue: '有人冇 HomeHub？', zh: '有人没有 HomeHub？', vi: 'Ai đó không có HomeHub?' },
+  'Show them the shopping try-out’s QR code': { yue: '俾佢睇購物試用版嘅 QR code', zh: '给对方看购物试用版的二维码', vi: 'Cho họ xem mã QR của bản dùng thử' },
+  ': they can keep a list and shop with it on their phone, free.': { yue: '：佢哋可以喺手機免費記清單、用嚟買嘢。', zh: '：对方可以在手机上免费记清单、用来购物。', vi: ': họ có thể ghi danh sách và đi mua sắm trên điện thoại, miễn phí.' },
+  'Kept a list in the shopping try-out?': { yue: '喺購物試用版記過清單？', zh: '在购物试用版里记过清单？', vi: 'Đã ghi danh sách trong bản dùng thử?' },
+  'Bringing it in…': { yue: '匯入緊…', zh: '正在导入…', vi: 'Đang nhập…' },
+  'Import a saved list': { yue: '匯入儲存咗嘅清單', zh: '导入保存的清单', vi: 'Nhập danh sách đã lưu' },
+  'Add a receipt': { yue: '加收據', zh: '添加收据', vi: 'Thêm hóa đơn' },
+  'Add {what} from the file?': { yue: '由檔案加入{what}？', zh: '从文件添加{what}？', vi: 'Thêm {what} từ tệp?' },
+  'Brought in {what}.': { yue: '匯入咗{what}。', zh: '已导入{what}。', vi: 'Đã nhập {what}.' },
+  'Some of it couldn’t be brought in. What was added is on the list.': { yue: '有啲匯入唔到。加咗嘅已經喺清單。', zh: '有些没能导入。已添加的在清单上。', vi: 'Một số không nhập được. Những gì đã thêm có trong danh sách.' },
+};

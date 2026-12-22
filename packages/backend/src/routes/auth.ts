@@ -7,6 +7,7 @@ import {
   needsSetup,
   createFirstAdmin,
   SetupError,
+  signedInUser,
 } from '../auth/auth.service';
 import { startLoginAttempt } from '../auth/login-limiter';
 import { clearLimitsAfterReset } from '../auth/password-reset';
@@ -94,7 +95,7 @@ authRouter.post('/login', async (req: Request, res: Response) => {
   logger.info({ userId: user.id, where }, 'User logged in');
   res.json({
     accessToken,
-    user: { id: user.id, name: user.name, role: user.role },
+    user: signedInUser(user),
   });
 });
 
@@ -114,7 +115,7 @@ authRouter.post('/setup', async (req: Request, res: Response) => {
     const { accessToken, refreshToken } = issueTokens(user);
     res.cookie(REFRESH_COOKIE, refreshToken, cookieOpts(req));
     logger.info({ userId: user.id, address: req.socket.remoteAddress }, 'First admin created');
-    res.status(201).json({ accessToken, user: { id: user.id, name: user.name, role: user.role } });
+    res.status(201).json({ accessToken, user: signedInUser(user) });
   } catch (err) {
     if (err instanceof SetupError) {
       return res.status(err.status).json({ error: err.message, code: err.status === 409 ? 'ALREADY_SET_UP' : 'VALIDATION_ERROR' });
@@ -162,7 +163,7 @@ authRouter.post('/join', async (req: Request, res: Response) => {
     const { accessToken, refreshToken } = issueTokens(user);
     res.cookie(REFRESH_COOKIE, refreshToken, cookieOpts(req));
     logger.info({ userId: user.id }, 'Family member joined with an invite');
-    res.status(201).json({ accessToken, user: { id: user.id, name: user.name, role: user.role } });
+    res.status(201).json({ accessToken, user: signedInUser(user) });
   } catch (err) {
     if (err instanceof InviteError) {
       // A name already taken or a short password is the person's typo, not a guess.
@@ -190,7 +191,7 @@ authRouter.post('/refresh', (req: Request, res: Response) => {
     const { accessToken, refreshToken: newRefresh } = issueTokens(user);
     // Rotate the refresh token
     res.cookie(REFRESH_COOKIE, newRefresh, cookieOpts(req));
-    res.json({ accessToken, user: { id: user.id, name: user.name, role: user.role } });
+    res.json({ accessToken, user: signedInUser(user) });
   } catch {
     res.clearCookie(REFRESH_COOKIE, { path: '/api/auth/refresh' });
     res.status(401).json({ error: 'Refresh token expired or invalid', code: 'UNAUTHORIZED' });

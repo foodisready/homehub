@@ -475,6 +475,8 @@ export function applyBackup(data: BackupFile, opts: { dryRun?: boolean } = {}): 
               if (typeof row.nicknames === 'string' || row.nicknames === null) db.prepare('UPDATE users SET nicknames = ? WHERE name = ?').run(row.nicknames ?? null, row.name);
               // Their own scenes too (scenes keep their ids in a restore); one that's gone is ignored when asked.
               if (typeof row.personal_scenes === 'string' || row.personal_scenes === null) db.prepare('UPDATE users SET personal_scenes = ? WHERE name = ?').run(row.personal_scenes ?? null, row.name);
+              // And the language of their Shopping page (one the screens aren't in is left as it is here).
+              if (row.ui_lang === null || ['yue', 'zh', 'vi'].includes(row.ui_lang as string)) db.prepare('UPDATE users SET ui_lang = ? WHERE name = ?').run(row.ui_lang ?? null, row.name);
               result.accounts.kept.push(row.name);
               return;
             }

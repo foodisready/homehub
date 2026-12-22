@@ -7,7 +7,10 @@ import {
   deleteUser,
   NicknameError,
   setUserNicknames,
+  setUserUiLang,
+  UI_LANGS,
   type Role,
+  type UiLang,
 } from '../auth/auth.service';
 import { requireAdmin } from '../middleware/auth';
 import { logger } from '../logger';
@@ -123,6 +126,25 @@ usersRouter.put('/:id/nicknames', (req: Request, res: Response) => {
     if (err instanceof NicknameError) return res.status(400).json({ error: err.message, code: 'VALIDATION_ERROR' });
     throw err;
   }
+});
+
+// PUT /api/users/:id/ui-lang { lang: 'en' | 'yue' | 'zh' | 'vi' } — own account or admin: the language of their
+// Shopping page and Shop mode (Settings → Preferences, or People for someone else). The app reloads to use it.
+usersRouter.put('/:id/ui-lang', (req: Request, res: Response) => {
+  const targetId = Number(req.params.id);
+  const requestor = req.user!;
+  if (requestor.role !== 'admin' && requestor.sub !== targetId) {
+    return res.status(403).json({ error: 'Only an admin can change someone else’s language.', code: 'FORBIDDEN' });
+  }
+  const target = findUserById(targetId);
+  if (!target) return res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
+  const lang = (req.body as { lang?: unknown })?.lang;
+  if (!(UI_LANGS as readonly unknown[]).includes(lang)) {
+    return res.status(400).json({ error: `lang must be one of ${UI_LANGS.join(', ')}`, code: 'VALIDATION_ERROR' });
+  }
+  setUserUiLang(target.id, lang as UiLang);
+  logger.info({ changedBy: requestor.name, targetUser: target.name, lang }, 'Shopping language changed');
+  res.json({ id: target.id, uiLang: lang });
 });
 
 // DELETE /api/users/:id — admin only, cannot delete own account

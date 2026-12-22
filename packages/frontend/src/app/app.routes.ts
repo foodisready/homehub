@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { uiLangReady } from './shared/app-ui-lang';
 import { authGuard } from './core/auth/auth.guard';
 import { isWallHome } from './core/wall-home';
 
@@ -36,7 +37,8 @@ export const routes: Routes = [
   },
   {
     path: 'shopping',
-    loadComponent: () => import('./features/shopping/shopping.component').then((m) => m.ShoppingComponent),
+    // Opens in the person's own language once its words are loaded (shared/app-ui-lang.ts).
+    loadComponent: () => uiLangReady().then(() => import('./features/shopping/shopping.component')).then((m) => m.ShoppingComponent),
     canActivate: [authGuard],
   },
   {

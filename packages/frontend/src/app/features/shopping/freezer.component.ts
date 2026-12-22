@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, input, s
 import { HttpClient } from '@angular/common/http';
 import { SocketService } from '../../core/socket/socket.service';
 import { freezerAgeText, type FreezerItem } from './shopping-logic';
+import { t } from '../../shared/ui-lang';
 
 /**
  * What's in the freezer (the backend's family/use-soon.ts freezer()), a line a product, the longest in first:
@@ -35,27 +36,27 @@ import { freezerAgeText, type FreezerItem } from './shopping-logic';
   template: `
     @if (items().length || undone() || !embedded()) {
       <section class="box" [attr.aria-labelledby]="embedded() ? null : 'freezer-title'">
-        @if (!embedded()) { <h2 id="freezer-title">In the freezer</h2> }
+        @if (!embedded()) { <h2 id="freezer-title">{{ t('In the freezer') }}</h2> }
         @if (items().length) {
           <ul>
             @for (f of items(); track f.productId) {
               <li>
                 <div class="what">
                   <span class="name">{{ f.name }}</span>@if (f.count > 1) { <span class="count"> ×{{ f.count }}</span> }
-                  <span class="when" [class.long]="f.long">{{ age(f.days) }}{{ f.long ? ' · use it next' : '' }}</span>
+                  <span class="when" [class.long]="f.long">{{ age(f.days) }}{{ f.long ? ' · ' + t('use it next') : '' }}</span>
                 </div>
                 <div class="acts">
-                  <button type="button" (click)="mark(f, 'thawed')" [attr.aria-label]="'Take ' + f.name + ' out of the freezer'">Take out</button>
-                  <button type="button" (click)="mark(f, 'used')" [attr.aria-label]="'Used ' + f.name">Used</button>
+                  <button type="button" (click)="mark(f, 'thawed')" [attr.aria-label]="t('Take {name} out of the freezer', { name: f.name })">{{ t('Take out') }}</button>
+                  <button type="button" (click)="mark(f, 'used')" [attr.aria-label]="t('Used {name}', { name: f.name })">{{ t('Used') }}</button>
                 </div>
               </li>
             }
           </ul>
         } @else if (!undone()) {
-          <p class="hint">Nothing is marked as in the freezer. Tap Freezer on Use soon, or tell HomeHub “the pork belly is in the freezer”.</p>
+          <p class="hint">{{ t('Nothing is marked as in the freezer. Tap Freezer on Use soon, or tell HomeHub “the pork belly is in the freezer”.') }}</p>
         }
         @if (undone(); as u) {
-          <div class="undo" role="status">{{ u.name }}: {{ u.done === 'used' ? 'used' : 'taken out, use it in 2 days' }}. <button type="button" (click)="undo()">Undo</button></div>
+          <div class="undo" role="status">{{ u.done === 'used' ? t('{name}: used.', { name: u.name }) : t('{name}: taken out, use it in 2 days.', { name: u.name }) }} <button type="button" (click)="undo()">{{ t('Undo') }}</button></div>
         }
       </section>
     }
@@ -69,6 +70,7 @@ export class FreezerComponent implements OnInit, OnDestroy {
   readonly embedded = input(false);
   readonly items = signal<FreezerItem[]>([]);
   readonly undone = signal<{ id: number; name: string; done: 'used' | 'thawed' } | null>(null);
+  readonly t = t;
   readonly age = freezerAgeText;
 
   private offs: (() => void)[] = [];

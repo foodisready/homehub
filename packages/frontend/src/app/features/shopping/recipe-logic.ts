@@ -2,6 +2,9 @@
  * The recipe card's plain logic (recipe-sheet.component.ts): its words in the language chosen, how a dish looks,
  * timers, and where to watch it made. Tested without Angular (recipe-logic.spec.ts).
  */
+
+import { uiLang } from '../../shared/ui-lang';
+
 export type RecipeLang = 'en' | 'yue' | 'zh' | 'vi';
 export interface Words { en: string; yue: string; zh: string; vi: string }
 
@@ -196,6 +199,8 @@ export const RECIPE_LANG_KEY = 'hh.recipe.lang';
 export function storedRecipeLang(): RecipeLang {
   let saved: string | null = null;
   try { saved = localStorage.getItem(RECIPE_LANG_KEY); } catch { /* private browsing */ }
+  // Never chosen on a recipe: the language of their Shopping page, else the phone's.
+  if (!saved && uiLang() !== 'en') saved = uiLang();
   return startLang(saved, typeof navigator === 'undefined' ? [] : navigator.languages ?? []);
 }
 

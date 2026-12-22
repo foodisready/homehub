@@ -4,7 +4,7 @@ import { t, listJoin, uiLang, type UiLang } from '../../shared/ui-lang';
 
 /** The dates' locale for the language on screen: en-US, as ever, in HomeHub's own app. */
 const LOCALE: Record<UiLang, string> = { en: 'en-US', yue: 'zh-HK', zh: 'zh-CN', vi: 'vi-VN' };
-const locale = (): string => LOCALE[uiLang()];
+export const locale = (): string => LOCALE[uiLang()];
 
 export type Category = 'produce' | 'meat' | 'dairy' | 'bakery' | 'pantry' | 'frozen' | 'snacks' | 'household' | 'personal' | 'other';
 

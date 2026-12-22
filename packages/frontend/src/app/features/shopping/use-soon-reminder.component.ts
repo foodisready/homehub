@@ -8,6 +8,9 @@ interface Reminder { on: boolean; at: string; lang: 'en' | 'yue' | 'zh' | 'vi' |
  * The afternoon use-soon reminder on the voice speakers: off unless turned on here. Said once a day at its time,
  * only when something is due that day, and not in Away mode (the backend's family/use-soon.ts).
  */
+import { t } from '../../shared/ui-lang';
+import { locale } from './shopping-logic';
+
 @Component({
   selector: 'app-use-soon-reminder',
   standalone: true,
@@ -28,29 +31,29 @@ interface Reminder { on: boolean; at: string; lang: 'en' | 'yue' | 'zh' | 'vi' |
   template: `
     @if (r(); as cur) {
       <div class="line">
-        <span>Fresh-food reminder on the speakers: <strong>{{ cur.on ? 'at ' + clock(cur.at) : 'off' }}</strong></span>
-        @if (!editing()) { <button type="button" (click)="edit()">{{ cur.on ? 'Change' : 'Set up' }}</button> }
+        <span>{{ t('Fresh-food reminder on the speakers:') }} <strong>{{ cur.on ? t('at {time}', { time: clock(cur.at) }) : t('off') }}</strong></span>
+        @if (!editing()) { <button type="button" (click)="edit()">{{ cur.on ? t('Change') : t('Set up') }}</button> }
       </div>
       @if (editing()) {
         <form (submit)="$event.preventDefault(); save()">
-          <label class="check"><input type="checkbox" [(ngModel)]="on" name="on" /> Say what needs using up, on the voice speakers</label>
+          <label class="check"><input type="checkbox" [(ngModel)]="on" name="on" /> {{ t('Say what needs using up, on the voice speakers') }}</label>
           <div class="row">
-            <label>At <input type="time" [(ngModel)]="at" name="at" required /></label>
-            <label>In
+            <label>{{ t('At') }} <input type="time" [(ngModel)]="at" name="at" required /></label>
+            <label>{{ t('In|language') }}
               <select [(ngModel)]="lang" name="lang">
-                <option [ngValue]="null">The household’s language</option>
+                <option [ngValue]="null">{{ t('The household’s language') }}</option>
                 <option ngValue="en">English</option>
-                <option ngValue="yue">Cantonese</option>
-                <option ngValue="zh">Mandarin</option>
-                <option ngValue="vi">Vietnamese</option>
+                <option ngValue="yue">{{ t('Cantonese') }}</option>
+                <option ngValue="zh">{{ t('Mandarin') }}</option>
+                <option ngValue="vi">{{ t('Vietnamese') }}</option>
               </select>
             </label>
           </div>
-          <span>Once a day, only when something should be used that day, and not in Away mode.</span>
+          <span>{{ t('Once a day, only when something should be used that day, and not in Away mode.') }}</span>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <div class="foot">
-            <button type="submit" class="btn-primary">Save</button>
-            <button type="button" class="btn-ghost" (click)="editing.set(false)">Cancel</button>
+            <button type="submit" class="btn-primary">{{ t('Save') }}</button>
+            <button type="button" class="btn-ghost" (click)="editing.set(false)">{{ t('Cancel') }}</button>
           </div>
         </form>
       }
@@ -61,6 +64,7 @@ export class UseSoonReminderComponent implements OnInit {
   private http = inject(HttpClient);
   readonly r = signal<Reminder | null>(null);
   readonly editing = signal(false);
+  readonly t = t;
   readonly error = signal<string | null>(null);
   on = false;
   at = '16:00';
@@ -73,7 +77,7 @@ export class UseSoonReminderComponent implements OnInit {
   /** "4:00 PM" from "16:00". */
   clock(at: string): string {
     const [h, m] = at.split(':').map(Number);
-    return new Date(2000, 0, 1, h, m).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    return new Date(2000, 0, 1, h, m).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
   }
 
   edit(): void {
@@ -86,7 +90,7 @@ export class UseSoonReminderComponent implements OnInit {
   save(): void {
     this.http.put<Reminder>('/api/shopping/reminder', { on: this.on, at: this.at, lang: this.lang }).subscribe({
       next: (r) => { this.r.set(r); this.editing.set(false); },
-      error: (e) => this.error.set(e?.error?.error ?? 'It couldn’t be saved. Try again.'),
+      error: (e) => this.error.set(e?.error?.error ?? t('It couldn’t be saved. Try again.')),
     });
   }
 }

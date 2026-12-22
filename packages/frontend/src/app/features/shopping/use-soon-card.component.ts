@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { SocketService } from '../../core/socket/socket.service';
 import { boughtText, groupFresh, leftText, type FreshGroup, type FreshItem } from './shopping-logic';
+import { t } from '../../shared/ui-lang';
 
 type Done = 'used' | 'wasted' | 'frozen';
 
@@ -49,14 +50,14 @@ type Done = 'used' | 'wasted' | 'frozen';
       <section class="use" [attr.aria-labelledby]="embedded() ? null : 'use-title'">
         @if (!embedded()) {
           <div class="head">
-            <h2 id="use-title">Use soon</h2>
-            @if (link()) { <a routerLink="/shopping">Shopping</a> }
+            <h2 id="use-title">{{ t('Use soon') }}</h2>
+            @if (link()) { <a routerLink="/shopping">{{ t('Shopping') }}</a> }
           </div>
         }
         @if (meat().length > 1) {
           <div class="all">
-            <span>Did the meat go in the freezer when you got home?</span>
-            <button type="button" (click)="freezeMeat()">All the meat is in the freezer</button>
+            <span>{{ t('Did the meat go in the freezer when you got home?') }}</span>
+            <button type="button" (click)="freezeMeat()">{{ t('All the meat is in the freezer') }}</button>
           </div>
         }
         <ul>
@@ -64,19 +65,19 @@ type Done = 'used' | 'wasted' | 'frozen';
             <li>
               <div class="what">
                 <span class="name">{{ g.name }}</span>@if (g.count > 1) { <span class="count"> ×{{ g.count }}</span> }
-                <span class="when" [class.due]="g.daysLeft <= 0">{{ g.thawed ? 'out of the freezer' : boughtText(g.day) }} · {{ leftText(g.daysLeft) }}</span>
-                @if (g.freezable && !g.thawed && g.daysLeft <= 1 && g.daysLeft >= 0) { <span class="freeze">Freeze it today and it keeps for months.</span> }
+                <span class="when" [class.due]="g.daysLeft <= 0">{{ g.thawed ? t('out of the freezer') : boughtText(g.day) }} · {{ leftText(g.daysLeft) }}</span>
+                @if (g.freezable && !g.thawed && g.daysLeft <= 1 && g.daysLeft >= 0) { <span class="freeze">{{ t('Freeze it today and it keeps for months.') }}</span> }
               </div>
               <div class="acts">
-                <button type="button" class="used" (click)="mark(g, 'used')" [attr.aria-label]="'Used ' + g.name">Used</button>
-                @if (!g.thawed) { <button type="button" (click)="mark(g, 'frozen')" [attr.aria-label]="g.name + (g.count > 1 ? ' ×' + g.count : '') + ' is in the freezer'">Freezer</button> }
-                <button type="button" (click)="mark(g, 'wasted')" [attr.aria-label]="'Threw out ' + g.name">Thrown out</button>
+                <button type="button" class="used" (click)="mark(g, 'used')" [attr.aria-label]="t('Used {name}', { name: g.name })">{{ t('Used') }}</button>
+                @if (!g.thawed) { <button type="button" (click)="mark(g, 'frozen')" [attr.aria-label]="t('{name} is in the freezer', { name: g.name + (g.count > 1 ? ' ×' + g.count : '') })">{{ t('Freezer') }}</button> }
+                <button type="button" (click)="mark(g, 'wasted')" [attr.aria-label]="t('Threw out {name}', { name: g.name })">{{ t('Thrown out') }}</button>
               </div>
             </li>
           }
         </ul>
         @if (undone(); as u) {
-          <div class="undo" role="status">{{ u.name }}: {{ u.done === 'used' ? 'used' : u.done === 'frozen' ? 'in the freezer' : 'thrown out' }}. <button type="button" (click)="undo()">Undo</button></div>
+          <div class="undo" role="status">{{ u.done === 'used' ? t('{name}: used.', { name: u.name }) : u.done === 'frozen' ? t('{name}: in the freezer.', { name: u.name }) : t('{name}: thrown out.', { name: u.name }) }} <button type="button" (click)="undo()">{{ t('Undo') }}</button></div>
         }
       </section>
     }
@@ -98,6 +99,7 @@ export class UseSoonCardComponent implements OnInit, OnDestroy {
   readonly undone = signal<{ name: string; done: Done; back: { id: number; to: 'thawed' | null }[] } | null>(null);
   readonly boughtText = (day: string) => boughtText(day);
   readonly leftText = leftText;
+  readonly t = t;
 
   private offs: (() => void)[] = [];
   private undoTimer: ReturnType<typeof setTimeout> | undefined;
@@ -133,7 +135,7 @@ export class UseSoonCardComponent implements OnInit, OnDestroy {
     const rows = this.meat();
     const ids = rows.flatMap((g) => g.ids);
     this.items.update((list) => list.filter((x) => !ids.includes(x.id)));
-    this.remember('All the meat', 'frozen', ids.map((id) => ({ id, to: null })));
+    this.remember(t('All the meat'), 'frozen', ids.map((id) => ({ id, to: null })));
     this.http.post<{ items: FreshItem[] }>('/api/shopping/fresh/freeze', { ids }).subscribe({ next: (r) => this.items.set(r.items), error: () => this.load() });
   }
 

@@ -166,7 +166,7 @@ const TAB_KEY = 'homehub.shopping.tab';
           <div class="tabs" role="tablist" [attr.aria-label]="t('Shopping')">
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">{{ t('List') }}</button>
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">{{ t('Spending') }}</button>
-            @if (!tryout) { <button type="button" role="tab" [attr.aria-selected]="tab() === 'recipes'" (click)="setTab('recipes')">Recipes</button> }
+            @if (!tryout) { <button type="button" role="tab" [attr.aria-selected]="tab() === 'recipes'" (click)="setTab('recipes')">{{ t('Recipes') }}</button> }
           </div>
         </div>
         @if (tab() === 'list') {
@@ -248,10 +248,10 @@ const TAB_KEY = 'homehub.shopping.tab';
             </div>
           }
           @if (!tryout) {
-          <p class="voice">By voice or in Chat: <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, and <q>what’s on the shopping list?</q>. Prices: <q>how much was milk last time?</q>, <q>上次牛奶幾錢？</q>, <q>哪里买鸡蛋最便宜？</q>, <q>sữa lần trước bao nhiêu?</q></p>
+          <p class="voice">{{ t('By voice or in Chat:') }} <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, <q>what’s on the shopping list?</q>. {{ t('Prices:') }} <q>how much was milk last time?</q>, <q>上次牛奶幾錢？</q>, <q>哪里买鸡蛋最便宜？</q>, <q>sữa lần trước bao nhiêu?</q></p>
           <app-use-soon-reminder />
-          <p class="voice">Someone without HomeHub? <button type="button" (click)="sharingTryout.set(true)" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">Show them the shopping try-out’s QR code</button>: they can keep a list and shop with it on their phone, free.</p>
-          <p class="voice">Kept a list in the shopping try-out? <button type="button" (click)="importBox.click()" [disabled]="importing()" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ importing() ? 'Bringing it in…' : 'Import a saved list' }}</button>
+          <p class="voice">{{ t('Someone without HomeHub?') }} <button type="button" (click)="sharingTryout.set(true)" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ t('Show them the shopping try-out’s QR code') }}</button>{{ t(': they can keep a list and shop with it on their phone, free.') }}</p>
+          <p class="voice">{{ t('Kept a list in the shopping try-out?') }} <button type="button" (click)="importBox.click()" [disabled]="importing()" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ importing() ? t('Bringing it in…') : t('Import a saved list') }}</button>
             <input #importBox type="file" accept=".json,application/json" hidden (change)="importList($event)" /></p>
           }
         } @else {
@@ -388,7 +388,7 @@ const TAB_KEY = 'homehub.shopping.tab';
         @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
         <div class="actions">
           @if (view()?.receipts?.canRead) {
-            <button type="button" class="btn-primary" (click)="openDone('photos')">Add a receipt</button>
+            <button type="button" class="btn-primary" (click)="openDone('photos')">{{ t('Add a receipt') }}</button>
             <button type="button" class="btn-ghost" (click)="openDone('typed')">{{ t('Add a trip') }}</button>
           } @else {
             <button type="button" class="btn-primary" (click)="openDone('typed')">{{ t('Add a trip') }}</button>
@@ -660,7 +660,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     this.error.set(null);
     const plan = readImport(await file.text());
     if (typeof plan === 'string') { this.error.set(plan); return; }
-    if (!confirm(`Add ${importText(plan)} from the file?`)) return;
+    if (!confirm(t('Add {what} from the file?', { what: importText(plan) }))) return;
     this.importing.set(true);
     try {
       if (plan.items.length) {
@@ -672,9 +672,9 @@ export class ShoppingComponent implements OnInit, OnDestroy {
         }
       }
       for (const t of plan.trips) await firstValueFrom(this.http.post('/api/shopping/trips', { ...t, source: 'typed' }));
-      this.notice.set(`Brought in ${importText(plan)}.`);
+      this.notice.set(t('Brought in {what}.', { what: importText(plan) }));
     } catch (err) {
-      this.error.set((err as { error?: { error?: string } })?.error?.error ?? 'Some of it couldn’t be brought in. What was added is on the list.');
+      this.error.set((err as { error?: { error?: string } })?.error?.error ?? t('Some of it couldn’t be brought in. What was added is on the list.'));
     } finally {
       this.importing.set(false);
       this.load();

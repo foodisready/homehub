@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, tap, map } from 'rxjs';
 import { type AuthUser } from '../../shared/models/user.model';
 import { ChatHistory } from '../../features/chat/chat-history';
+import { useUiLang } from '../../shared/app-ui-lang';
 
 const API = '/api';
 /** Who's signed in on this phone, so the app still opens with no signal (Shop mode in a store). No token or password. */
@@ -80,6 +81,15 @@ export class AuthService {
     );
   }
 
+  /** After Settings changed the language of someone's own Shopping page: kept for the next time the app opens offline. */
+  setUiLang(lang: NonNullable<AuthUser['uiLang']>): void {
+    const u = this._user();
+    if (!u) return;
+    const next = { ...u, uiLang: lang };
+    this._user.set(next);
+    remember(SIGNED_IN_KEY, JSON.stringify(next));
+  }
+
   logout(): void {
     this.http.post(`${API}/auth/logout`, {}).subscribe();
     remember(SHOPPING_KEY, null);
@@ -90,6 +100,7 @@ export class AuthService {
     this._token.set(token);
     this._user.set(user);
     remember(SIGNED_IN_KEY, JSON.stringify(user));
+    void useUiLang(user.uiLang);
     this.offline.set(false);
     if (this.retry) { clearInterval(this.retry); this.retry = null; }
   }
@@ -104,6 +115,7 @@ export class AuthService {
     try { user = JSON.parse(localStorage.getItem(SIGNED_IN_KEY) ?? 'null'); } catch { /* none */ }
     if (!user || typeof user.id !== 'number' || typeof user.name !== 'string') return false;
     this._user.set(user);
+    void useUiLang(user.uiLang);
     this.offline.set(true);
     const again = () => {
       if (!this.offline() || document.visibilityState === 'hidden') return;
@@ -129,5 +141,6 @@ export class AuthService {
     this.offline.set(false);
     remember(SIGNED_IN_KEY, null);
     this.chat.forget();
+    void useUiLang('en');
   }
 }

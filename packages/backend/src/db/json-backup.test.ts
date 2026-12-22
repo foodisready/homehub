@@ -220,9 +220,11 @@ describe('JSON backups', () => {
   });
 
   it('adds accounts from the backup, with their passwords and notification choices, and keeps the ones here', () => {
-    db().prepare("INSERT INTO users (id, name, password_hash, role) VALUES (2, 'sam', 'sam-hash', 'member')").run();
+    db().prepare("INSERT INTO users (id, name, password_hash, role, ui_lang) VALUES (2, 'sam', 'sam-hash', 'member', 'vi')").run();
+    db().prepare("UPDATE users SET ui_lang = 'yue' WHERE id = 1").run();
     db().prepare("INSERT INTO notification_preferences (user_id, channel, min_level) VALUES (1, 'push', 2), (2, 'push', 3)").run();
     const { name } = jb.createBackup();
+    db().prepare('UPDATE users SET ui_lang = NULL WHERE id = 1').run();
 
     // This HomeHub: a different admin password and an account of its own on id 2.
     db().prepare('DELETE FROM notification_preferences').run();
@@ -242,6 +244,8 @@ describe('JSON backups', () => {
     ]);
     const prefs = db().prepare('SELECT user_id u, min_level l FROM notification_preferences ORDER BY user_id').all();
     assert.deepEqual(prefs, [{ u: 1, l: 1 }, { u: 3, l: 3 }], "sam's choice moves to sam's new id; admin's here stays");
+    const langs = db().prepare('SELECT name, ui_lang l FROM users ORDER BY id').all();
+    assert.deepEqual(langs, [{ name: 'admin', l: 'yue' }, { name: 'alex', l: null }, { name: 'sam', l: 'vi' }], 'the language of each Shopping page comes across');
   });
 
   it("keeps this HomeHub's home location and time zone, and fills them in when unset", () => {

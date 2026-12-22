@@ -3,6 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { UiLangChoiceComponent } from './ui-lang-choice.component';
 import { AuthService } from '../../core/auth/auth.service';
 import { SystemService } from '../../core/services/system.service';
 import { PushService } from '../../core/services/push.service';
@@ -110,7 +111,7 @@ const DRIVER_LABEL: Record<string, string> = {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [CloseXComponent, SecretInputDirective, NicknameChipsComponent, PeopleComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, MessagesEditorComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent],
+  imports: [CloseXComponent, SecretInputDirective, NicknameChipsComponent, PeopleComponent, ThermostatRangesComponent, FormsModule, RouterLink, InviteQrComponent, MatterPairComponent, MatterBridgeComponent, DeviceFilterComponent, BackupsComponent, BackupSyncComponent, ServerRoleComponent, MerossLoginComponent, HoneywellLoginComponent, AlarmcomLoginComponent, OtherNetworksComponent, HomeSettingsComponent, AiConnectionComponent, AiChoiceComponent, CamerasToggleComponent, TeachCommandsComponent, VoiceRepliesComponent, MessagesEditorComponent, VoiceControlComponent, SettingsTilesComponent, DeviceLockComponent, SpotifyConnectComponent, SiriSetupComponent, UiLangChoiceComponent],
   styles: [`
     .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; }
     .settings-head { margin-bottom: 1.1rem; }
@@ -1088,6 +1089,15 @@ const DRIVER_LABEL: Record<string, string> = {
         </button>
         @if (isSectionOpen('preferences')) {
           <div class="card">
+            @if (auth.user(); as me) {
+              <div class="pref-row" style="flex-wrap:wrap">
+                <div class="pref-label">
+                  Shopping page in
+                  <div class="pref-sub">The list, Shop mode and Done shopping, on any phone you sign in on. The rest of HomeHub stays in English for now.</div>
+                </div>
+                <app-ui-lang-choice [userId]="me.id" [value]="me.uiLang ?? 'en'" label="Shopping page in" />
+              </div>
+            }
             <div class="pref-row">
               <div class="pref-label">
                 Energy rate
@@ -1466,7 +1476,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
     out.push({
       key: 'preferences', name: 'Preferences', group: 'More', icon: 'sliders', hue: '#8e9ab4',
       status: [this.kwhRateDraft ? `$${this.kwhRateDraft}/kWh` : '', this.appVersion()].filter(Boolean).join(' · ') || 'Energy rate and version',
-      words: 'preferences energy rate price kwh version server role backup active pause automations',
+      words: 'preferences energy rate price kwh version server role backup active pause automations language shopping cantonese mandarin vietnamese chinese 廣東話 普通话 tiếng việt',
     });
     return out;
   });

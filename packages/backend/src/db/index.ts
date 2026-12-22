@@ -766,6 +766,8 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE users ADD COLUMN last_seen_where TEXT'); } catch {}
   // What the family calls each person (卓羲, Grandma), for the intercom: a JSON list (routes/users.ts).
   try { db.exec('ALTER TABLE users ADD COLUMN nicknames TEXT'); } catch {}
+  // The language of their Shopping page and Shop mode (en, yue, zh, vi; null: English), set in Settings → Preferences.
+  try { db.exec('ALTER TABLE users ADD COLUMN ui_lang TEXT'); } catch {}
 
   // A check-in can ask at home before telling the family: "亞娘，你冇事吖嘛？"
   try { db.exec('ALTER TABLE checkins ADD COLUMN ask_first INTEGER NOT NULL DEFAULT 0'); } catch {}
