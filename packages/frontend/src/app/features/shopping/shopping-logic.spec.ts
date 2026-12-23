@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck, priceVerdict, bookNote, shareLink, shareText, sharedNames, tripsCsv, parseDeal, dealText, moveAisle, AISLE_ORDER } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck, priceVerdict, bookNote, shareLink, shareText, sharedNames, tripsCsv, parseDeal, dealText, moveAisle, AISLE_ORDER, parseTaxRate, cartTax } from './shopping-logic.ts';
 import { splitRun } from './aisle-words.ts';
 
 describe('spending pace', () => {
@@ -341,5 +341,19 @@ describe('the store’s own order', () => {
     assert.deepEqual(order.slice(0, 2), ['dairy', 'produce']);
     assert.deepEqual(aisleGroups(items, order).map((g) => g.aisle), ['dairy', 'produce']);
     assert.deepEqual(moveAisle(order, 'dairy', -1), order, 'already first');
+  });
+});
+
+describe('sales tax in the cart', () => {
+  it('reads a rate in percent, within reason', () => {
+    assert.equal(parseTaxRate('7'), 7);
+    assert.equal(parseTaxRate('8.875%'), 8.875);
+    assert.equal(parseTaxRate(' 7.25 '), 7.25);
+    for (const no of ['', '0', 'abc', '-3', '30']) assert.equal(parseTaxRate(no), null, no);
+  });
+  it('adds it to the cent', () => {
+    assert.equal(cartTax(2006, 7.25), 145);
+    assert.equal(cartTax(3314, 8.875), 294);
+    assert.equal(cartTax(3314, null), null);
   });
 });

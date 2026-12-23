@@ -3,6 +3,13 @@ import type { Words } from '../shared/ui-lang';
 /** Shop mode, and the shopping logic's words (shopping-logic.ts, shopping-offline.ts, shopping-import.ts), with the parts of the store. */
 export const SHOP_MODE_WORDS: Words = {
   // ── The parts of the store (CATEGORY_NAME; others use t(CATEGORY_NAME[a])) ──
+  'Subtotal': { yue: '小計', zh: '小计', vi: 'Tạm tính' },
+  'Sales tax': { yue: '銷售稅', zh: '销售税', vi: 'Thuế bán hàng' },
+  'Add sales tax': { yue: '加銷售稅', zh: '加销售税', vi: 'Thêm thuế bán hàng' },
+  'Change the sales tax, {rate}%': { yue: '改銷售稅，{rate}%', zh: '修改销售税，{rate}%', vi: 'Đổi thuế bán hàng, {rate}%' },
+  '1 without a price isn’t counted': { yue: '1樣冇價錢，未計', zh: '1样没有价格，未计入', vi: '1 món chưa có giá, chưa tính' },
+  '{n} without a price aren’t counted': { yue: '{n}樣冇價錢，未計', zh: '{n}样没有价格，未计入', vi: '{n} món chưa có giá, chưa tính' },
+  'Sales tax, in percent': { yue: '銷售稅，百分之幾', zh: '销售税，百分之几', vi: 'Thuế bán hàng, theo phần trăm' },
   'Fruit & vegetables': { yue: '蔬菜水果', zh: '蔬菜水果', vi: 'Rau củ quả' },
   'Meat & fish': { yue: '肉類海鮮', zh: '肉类海鲜', vi: 'Thịt & cá' },
   'Dairy & eggs': { yue: '奶類同蛋', zh: '奶制品和蛋', vi: 'Sữa & trứng' },
@@ -73,7 +80,6 @@ export const SHOP_MODE_WORDS: Words = {
   'Done shopping': { yue: '買完喇', zh: '购物完成', vi: 'Mua xong' },
   'In the cart': { yue: '放咗入車', zh: '已放进购物车', vi: 'Trong giỏ' },
   '{amount} so far': { yue: '暫時{amount}', zh: '目前{amount}', vi: 'đến giờ {amount}' },
-  '{n} without a price': { yue: '{n}樣冇價錢', zh: '{n}样没有价格', vi: '{n} món chưa có giá' },
   'Take {name} out of the cart': { yue: '將{name}攞出購物車', zh: '把{name}从购物车拿出来', vi: 'Lấy {name} ra khỏi giỏ' },
   'no price': { yue: '冇價錢', zh: '没有价格', vi: 'chưa có giá' },
 

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { AISLE_ICON, aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, aisleName, moveAisle, AISLE_ORDER, reasonText, unitWord, unitChoice, type CartUnit, type Category, type ShopItem } from './shopping-logic';
+import { AISLE_ICON, aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartTax, parseTaxRate, savedTaxRate, saveTaxRate, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, aisleName, moveAisle, AISLE_ORDER, reasonText, unitWord, unitChoice, type CartUnit, type Category, type ShopItem } from './shopping-logic';
 import { ShoppingStore, type ShoppingView } from './shopping-store';
 import { warmReader } from './price-reader';
 import { readTagPhoto } from './tag-reader';
@@ -72,6 +72,14 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     .sheet .list { flex: 1; overflow-y: auto; padding: 0 1rem 0.5rem; }
     .sheet li { background: var(--surface); }
     .sheet .foot { position: static; }
+    .totals { flex: none; padding: 0.6rem 1.25rem 0.4rem; border-top: 1px solid var(--border); background: var(--surface); font-variant-numeric: tabular-nums; }
+    .tr { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2rem; color: var(--text-muted); }
+    .tr b { color: var(--text); font-weight: 600; }
+    .tr.hero { color: var(--text); font-size: 1.15rem; font-weight: 700; } .tr.hero b { font-size: 1.6rem; font-weight: 800; }
+    .tr.sum { margin-top: 0.3rem; padding-top: 0.35rem; border-top: 1px dashed var(--border); font-size: 1.35rem; } .tr.sum b { font-size: 2.3rem; line-height: 1.15; }
+    .tr input { width: 4.2rem; margin: 0 0.3rem 0 0.6rem; padding: 0.3rem 0.5rem; text-align: right; }
+    .rate { padding: 0.25rem 0; background: none; border: none; color: inherit; font: inherit; } .rate span, .rate.add { color: var(--accent); }
+    .unpriced { margin: 0.15rem 0 0.1rem; font-size: 0.82rem; color: #f59e0b; }
     .carts { flex: 1; min-height: 3rem; display: flex; align-items: center; gap: 0.5rem; padding: 0 0.9rem; border-radius: 12px; background: color-mix(in srgb, var(--green) 16%, var(--bg));
       color: var(--text); font-weight: 700; font-size: 0.95rem; font-variant-numeric: tabular-nums; text-align: left; white-space: nowrap; }
     .carts .go { margin-left: auto; color: var(--text-muted); }
@@ -196,7 +204,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     <div class="foot">
       @if (inCart().length) {
         <button type="button" class="carts" (click)="openCart()" [attr.aria-label]="t('See the cart: {n} in it, {amount} so far', { n: inCart().length, amount: money(sub().cents) })">
-          🛒 {{ inCart().length }} · {{ money(sub().cents) }}<span class="go" aria-hidden="true">›</span>
+          🛒 {{ inCart().length }} · {{ money(sub().cents + (tax() ?? 0)) }}<span class="go" aria-hidden="true">›</span>
         </button>
       } @else {
         <span>{{ t('{n} to get. Tap a row as it goes in the cart.', { n: left() }) }}</span>
@@ -209,7 +217,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
       <div class="scrim" (click)="closeCart()" aria-hidden="true"></div>
       <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="cart-h" [style.transform]="drag() > 0 ? 'translateY(' + drag() + 'px)' : null">
         <div class="grab" (touchstart)="dragStart($event)" (touchmove)="dragMove($event)" (touchend)="dragEnd()" (touchcancel)="drag.set(0)">
-          <h2 id="cart-h"><span>🛒 {{ t('In the cart') }} · {{ inCart().length }}</span><span class="n">{{ t('{amount} so far', { amount: money(sub().cents) }) }}{{ sub().unpriced ? ' · ' + t('{n} without a price', { n: sub().unpriced }) : '' }}</span></h2>
+          <h2 id="cart-h"><span>🛒 {{ t('In the cart') }} · {{ inCart().length }}</span></h2>
         </div>
         <div class="list">
             <ul>
@@ -226,6 +234,25 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                 </li>
               }
             </ul>
+        </div>
+        <div class="totals" aria-live="polite">
+          <div class="tr" [class.hero]="tax() === null && !taxEditing()"><span>{{ t('Subtotal') }}</span><b>{{ money(sub().cents) }}</b></div>
+          @if (taxEditing()) {
+            <div class="tr">
+              <label>{{ t('Sales tax') }}
+                <input #taxBox type="text" inputmode="decimal" autocomplete="off" placeholder="0" [value]="taxTyped" (input)="setTaxRate(taxBox.value)" (keydown.enter)="taxBox.blur()" (blur)="taxEditing.set(false)" [attr.aria-label]="t('Sales tax, in percent')" />%
+              </label>
+              <b>{{ tax() !== null ? money(tax()!) : '' }}</b>
+            </div>
+          } @else if (tax() !== null) {
+            <div class="tr"><button type="button" class="rate" (click)="addTax()" [attr.aria-label]="t('Change the sales tax, {rate}%', { rate: taxRate()! })">{{ t('Sales tax') }} {{ taxRate() }}% <span aria-hidden="true">✎</span></button><b>{{ money(tax()!) }}</b></div>
+          }
+          @if (tax() !== null) {
+            <div class="tr hero sum"><span>{{ t('Total') }}</span><b>{{ money(sub().cents + tax()!) }}</b></div>
+          } @else if (!taxEditing()) {
+            <button type="button" class="rate add" (click)="addTax()">+ {{ t('Add sales tax') }}</button>
+          }
+          @if (sub().unpriced) { <p class="unpriced">⚠ {{ sub().unpriced === 1 ? t('1 without a price isn’t counted') : t('{n} without a price aren’t counted', { n: sub().unpriced }) }}</p> }
         </div>
         <div class="foot">
           <button type="button" class="carts" (click)="closeCart()">{{ t('Back to the list') }}</button>
@@ -322,6 +349,24 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     this.editBudget.set(false);
   }
   readonly sub = computed(() => cartSubtotal(this.items()));
+  /** The sales tax rate, in percent, kept on this phone for the next trip; with it, the cart shows the tax and the total. */
+  readonly taxRate = signal(savedTaxRate());
+  readonly taxEditing = signal(false);
+  readonly tax = computed(() => cartTax(this.sub().cents, this.taxRate()));
+  /** What's in the rate box: set once, so typing "8." isn't put back to "8" as it's typed. */
+  taxTyped = String(savedTaxRate() ?? '');
+  addTax(): void {
+    this.taxEditing.set(true);
+    setTimeout(() => (document.querySelector('.totals input') as HTMLInputElement | null)?.focus(), 0);
+  }
+  setTaxRate(typed: string): void {
+    this.taxTyped = typed;
+    const r = parseTaxRate(typed);
+    if (r === null && typed.trim() && !/^0*\.?0*$/.test(typed.trim())) return;
+    this.taxRate.set(r);
+    if (r === null) this.taxEditing.set(true);
+    saveTaxRate(r);
+  }
   readonly priceText = lastPriceText;
   readonly bookNote = bookNote;
   /** Is the price typed a good one? (priceVerdict) */

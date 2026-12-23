@@ -21,7 +21,7 @@ import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
 import { catchError, firstValueFrom, forkJoin, of } from 'rxjs';
 import { listJoin, t, uiLang } from '../../shared/ui-lang';
-import { CATEGORY_NAME, reasonText, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace, TRYOUT_URL, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic';
+import { CATEGORY_NAME, cartSubtotal, cartTax, savedTaxRate, reasonText, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace, TRYOUT_URL, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic';
 
 type View = ShoppingView;
 interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
@@ -261,7 +261,7 @@ const TAB_KEY = 'homehub.shopping.tab';
         <div class="bar">
           <div class="bar-inner">
             <span class="count">
-              @if (inCart().length) { @let c = cartCount(); <button type="button" style="min-height:46px;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer" (click)="showCart()" [attr.aria-label]="t('Show what’s in the cart')">🛒 {{ c[0] }}<strong>{{ inCart().length }}</strong>{{ c[1] }}</button> }
+              @if (inCart().length) { @let c = cartCount(); <button type="button" style="min-height:46px;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer" (click)="showCart()" [attr.aria-label]="t('Show what’s in the cart')">🛒 {{ c[0] }}<strong>{{ inCart().length }}</strong>{{ c[1] }}@if (cartMoney(); as m) { · <strong>{{ m }}</strong> }</button> }
               @else if (open().length) { {{ t('{n} to get. Tap each as it goes in the cart.', { n: open().length }) }} }
               @else { {{ t('Back from the shops?') }} }
             </span>
@@ -802,6 +802,11 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   /** The bar's count, tapped: the cart slides up over the list, as in Shop mode, to change how many and the price. */
   readonly cartOnly = signal(false);
+  /** The bar's "· $21.51": the cart so far, with the sales tax when a rate is set on this phone (Shop mode's cart). */
+  cartMoney(): string | null {
+    const cents = cartSubtotal(this.view()?.items ?? []).cents;
+    return cents > 0 ? money(cents + (cartTax(cents, savedTaxRate()) ?? 0)) : null;
+  }
   showCart(): void { this.cartOnly.set(true); this.shopping.set(true); }
 
   /** "After shopping, tap Done shopping on the list…", around the bold button name. */

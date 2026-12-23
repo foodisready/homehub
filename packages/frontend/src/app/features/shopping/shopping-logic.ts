@@ -432,6 +432,26 @@ export function cartSubtotal(items: readonly ShopItem[]): { cents: number; unpri
   return { cents: inCart.reduce((s, i) => s + (cartLine(i) ?? 0), 0), unpriced: inCart.filter((i) => cartLine(i) === null).length };
 }
 
+/** The sales tax rate typed in the cart, in percent (8.875 for 8.875%): above 0 and at most 25, else null. */
+export function parseTaxRate(typed: string | number | null | undefined): number | null {
+  const n = Number(String(typed ?? '').trim().replace(/%$/, '').trim());
+  return String(typed ?? '').trim() && Number.isFinite(n) && n > 0 && n <= 25 ? Math.round(n * 1000) / 1000 : null;
+}
+
+/** The tax on a subtotal at a rate, to the cent; null with no rate. */
+export function cartTax(cents: number, rate: number | null): number | null {
+  return rate === null ? null : Math.round((cents * rate) / 100);
+}
+
+const TAX_RATE_KEY = 'homehub.shop.tax-rate';
+/** The rate kept on this phone from the last time it was typed, for the next trip. */
+export function savedTaxRate(): number | null {
+  try { return parseTaxRate(localStorage.getItem(TAX_RATE_KEY)); } catch { return null; }
+}
+export function saveTaxRate(rate: number | null): void {
+  try { if (rate === null) localStorage.removeItem(TAX_RATE_KEY); else localStorage.setItem(TAX_RATE_KEY, String(rate)); } catch { /* private browsing */ }
+}
+
 /** The next quantity: ± 1 for a count or ounces (1–99), ± ½ for pounds, ± ¼ for kilograms. */
 export function stepQuantity(i: ShopItem, dir: 1 | -1): number {
   const u = cartUnit(i), step = u === 'lb' ? 0.5 : u === 'kg' ? 0.25 : 1, min = step, q = cartQuantity(i);

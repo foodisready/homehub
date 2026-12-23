@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, Injector,
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { CATEGORY_NAME, cartCheck, cartSubtotal, tillCheck, money, moneyInput, parseMoney, receiptCheck, today, type CartUnit, type Category, type LastPrice } from './shopping-logic';
+import { CATEGORY_NAME, cartCheck, cartSubtotal, cartTax, savedTaxRate, tillCheck, money, moneyInput, parseMoney, receiptCheck, today, type CartUnit, type Category, type LastPrice } from './shopping-logic';
 import { shrink, type Photo } from './photo';
 import { CloseXComponent } from '../../shared/close-x.component';
 import { t } from '../../shared/ui-lang';
@@ -399,7 +399,7 @@ export class DoneShoppingComponent {
     const cart = cartSubtotal(this.listItems());
     const typed = parseMoney(this.total);
     if (typed === null || cart.cents <= 0) return null;
-    return tillCheck(cart.cents, typed, this.listItems().filter((i) => i.ticked && i.cartPriceCents == null).map((i) => i.name));
+    return tillCheck(cart.cents + (cartTax(cart.cents, savedTaxRate()) ?? 0), typed, this.listItems().filter((i) => i.ticked && i.cartPriceCents == null).map((i) => i.name));
   }
 
   readonly card = viewChild<ElementRef<HTMLElement>>('card');
@@ -424,8 +424,11 @@ export class DoneShoppingComponent {
   constructor() {
     // Typing the total: it starts at what the cart added up to in the shop (Shop mode), to change to the receipt's.
     effect(() => {
-      const sum = cartSubtotal(this.listItems()).cents;
-      if (this.step() === 'typed' && !this.total && sum > 0) this.total = moneyInput(sum);
+      // With the sales tax rate typed in the cart, the total with the tax.
+      const sum = cartSubtotal(this.listItems()).cents, tax = cartTax(sum, savedTaxRate());
+      if (this.step() === 'typed' && !this.total && sum > 0) {
+        this.total = moneyInput(sum + (tax ?? 0));
+      }
     });
     afterNextRender(() => {
       const s = this.start();
