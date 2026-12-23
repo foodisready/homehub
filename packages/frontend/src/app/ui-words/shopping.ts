@@ -38,6 +38,7 @@ export const SHOPPING_WORDS: Words = {
   'Start shopping': { yue: '開始買嘢', zh: '开始购物', vi: 'Bắt đầu mua sắm' },
   'By aisle, tap a row as it goes in the cart': { yue: '按貨架排，放咗入車就撳嗰行', zh: '按货架排列，放进购物车就点一下那一行', vi: 'Theo từng quầy, chạm vào món khi bỏ vào giỏ' },
   'In the cart': { yue: '放咗入車', zh: '已放进购物车', vi: 'Trong giỏ' },
+  'Show what’s in the cart': { yue: '睇吓車入面有乜', zh: '看看购物车里有什么', vi: 'Xem trong giỏ có gì' },
   'Untick all': { yue: '全部剔走', zh: '全部取消勾选', vi: 'Bỏ chọn tất cả' },
   'About {amount} for 1 item, from what it last cost.': { yue: '按上次價錢，1樣大約{amount}。', zh: '按上次的价格，1样大约{amount}。', vi: 'Khoảng {amount} cho 1 món, theo giá lần trước.' },
   'About {amount} for {n} items, from what each last cost.': { yue: '按每樣上次價錢，{n}樣大約{amount}。', zh: '按每样上次的价格，{n}样大约{amount}。', vi: 'Khoảng {amount} cho {n} món, theo giá lần trước của từng món.' },

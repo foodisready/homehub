@@ -221,7 +221,7 @@ const TAB_KEY = 'homehub.shopping.tab';
             <ul class="list" aria-labelledby="list-title">
               @for (i of open(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
               @if (inCart().length) {
-                <li class="cart-head"><span>{{ t('In the cart') }} · {{ inCart().length }}</span><button type="button" (click)="untickAll()">{{ t('Untick all') }}</button></li>
+                <li class="cart-head" id="in-the-cart" style="scroll-margin-top:10rem"><span>{{ t('In the cart') }} · {{ inCart().length }}</span><button type="button" (click)="untickAll()">{{ t('Untick all') }}</button></li>
                 @for (i of inCart(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
               }
             </ul>
@@ -263,7 +263,7 @@ const TAB_KEY = 'homehub.shopping.tab';
         <div class="bar">
           <div class="bar-inner">
             <span class="count">
-              @if (inCart().length) { @let c = cartCount(); {{ c[0] }}<strong>{{ inCart().length }}</strong>{{ c[1] }} }
+              @if (inCart().length) { @let c = cartCount(); <button type="button" style="min-height:46px;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer" (click)="showCart()" [attr.aria-label]="t('Show what’s in the cart')">{{ c[0] }}<strong>{{ inCart().length }}</strong>{{ c[1] }}</button> }
               @else if (open().length) { {{ t('{n} to get. Tap each as it goes in the cart.', { n: open().length }) }} }
               @else { {{ t('Back from the shops?') }} }
             </span>
@@ -771,6 +771,11 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   cartCount(): [string, string] {
     const m = this.open().length;
     return around(m ? t('{n} in the cart, {m} to get', { n: CUT, m }) : t('{n} in the cart', { n: CUT }));
+  }
+
+  /** The bar's count, tapped: the cart's part of the list, which a long list puts out of sight. */
+  showCart(): void {
+    document.getElementById('in-the-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   /** "After shopping, tap Done shopping on the list…", around the bold button name. */
