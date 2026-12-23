@@ -54,7 +54,9 @@ export async function loadTagPhotos(now = Date.now()): Promise<void> {
 
 /** Keeps the photo taken for an item's price, made smaller (JPEG, at most 1600 px), in place of any before it. */
 export async function keepTagPhoto(id: number, file: Blob): Promise<void> {
-  const blob = await smaller(file).catch(() => file);
+  // Only the smaller copy is kept: if it can't be made, nothing is.
+  const blob = await smaller(file).catch(() => null);
+  if (!blob) return;
   const ok = await run('readwrite', (s) => s.put({ id, blob, at: Date.now() } satisfies Kept));
   if (ok !== null || tagPhotoIds().has(id)) tagPhotoIds.update((s) => new Set(s).add(id));
   else await loadTagPhotos();
@@ -64,6 +66,16 @@ export async function keepTagPhoto(id: number, file: Blob): Promise<void> {
 export async function tagPhotoUrl(id: number): Promise<string | null> {
   const k = await run<Kept | undefined>('readonly', (s) => s.get(id) as IDBRequest<Kept | undefined>);
   return k?.blob ? URL.createObjectURL(k.blob) : null;
+}
+
+/** Signing out: every tag photo on this phone is deleted, so the next person to sign in doesn't see them. */
+export function forgetTagPhotos(): void {
+  tagPhotoIds.set(new Set());
+  void db().then((d) => {
+    d?.close();
+    opened = null;
+    try { indexedDB.deleteDatabase(DB); } catch { /* no IndexedDB */ }
+  });
 }
 
 /** An item added with no signal, numbered by HomeHub: its photo moves to the new id. */

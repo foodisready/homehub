@@ -4,6 +4,7 @@ import { Observable, tap, map } from 'rxjs';
 import { type AuthUser } from '../../shared/models/user.model';
 import { ChatHistory } from '../../features/chat/chat-history';
 import { useUiLang } from '../../shared/app-ui-lang';
+import { forgetTagPhotos } from '../../features/shopping/tag-photos';
 
 const API = '/api';
 /** Who's signed in on this phone, so the app still opens with no signal (Shop mode in a store). No token or password. */
@@ -93,6 +94,8 @@ export class AuthService {
   logout(): void {
     this.http.post(`${API}/auth/logout`, {}).subscribe();
     remember(SHOPPING_KEY, null);
+    // Price-tag photos kept as proof (tag-photos.ts) are this household's: gone with the sign-out too.
+    forgetTagPhotos();
     this.clear();
   }
 
