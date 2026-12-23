@@ -7,7 +7,8 @@
 import type { CartUnit, Category } from './shopping-logic';
 import { t } from '../../shared/ui-lang';
 
-export interface ItemChange { ticked?: boolean; name?: string; quantity?: number; priceCents?: number | null; unit?: CartUnit; aisle?: Category }
+/** held: set aside at a shop while going on to another ({ store, day }), or back in the cart (null). */
+export interface ItemChange { ticked?: boolean; name?: string; quantity?: number; priceCents?: number | null; unit?: CartUnit; aisle?: Category; held?: { store: string; day: string } | null }
 
 /** at: when it was done, so "in the cart at" is when it went in, not when it was sent. */
 export type Op =
@@ -19,6 +20,7 @@ export type Op =
 export interface OfflineItem {
   id: number; name: string; ticked: boolean; tickedAt?: string | null; tickedBy: string | null; addedBy: string | null; addedAt: string;
   reason?: string | null; cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: CartUnit | null;
+  held?: { store: string; day: string } | null;
 }
 
 const key = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -58,7 +60,8 @@ export function applyOps<T extends OfflineItem>(items: readonly T[], ops: readon
       out = out.map((i) => (i.id !== op.id ? i : {
         ...i,
         ...(c.name !== undefined ? { name: c.name } : {}),
-        ...(c.ticked !== undefined ? { ticked: c.ticked, tickedAt: c.ticked ? op.at : null, tickedBy: c.ticked ? me : null } : {}),
+        ...(c.ticked !== undefined ? { ticked: c.ticked, tickedAt: c.ticked ? op.at : null, tickedBy: c.ticked ? me : null, ...(c.ticked ? {} : { held: null }) } : {}),
+        ...(c.held !== undefined ? { held: c.held } : {}),
         ...(c.quantity !== undefined ? { cartQuantity: c.quantity } : {}),
         ...(c.priceCents !== undefined ? { cartPriceCents: c.priceCents } : {}),
         ...(c.unit !== undefined ? { cartUnit: c.unit } : {}),

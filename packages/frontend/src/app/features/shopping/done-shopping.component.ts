@@ -20,6 +20,8 @@ export interface ShoppingItem {
   /** In the cart, typed in the shop: how many, one's (or a pound's) price, and which. */
   cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: CartUnit | null;
   tickedAt?: string | null;
+  /** Set aside at a shop while going on to another, waiting for that shop's receipt (the Shopping page's Waiting for a receipt). */
+  held?: { store: string; day: string } | null;
 }
 
 /** What the receipt said a line is (the backend's family/products.ts): kept while its name is as read. */
@@ -342,6 +344,9 @@ export class DoneShoppingComponent {
   readonly tryout = inject(SHOPPING_TRYOUT, { optional: true }) ?? false;
   private http = inject(HttpClient);
 
+  /** A cart set aside at a shop (the Shopping page's Waiting for a receipt): its shop and day, to start with. */
+  readonly shop = input('');
+  readonly onDay = input('');
   readonly listItems = input.required<ShoppingItem[]>();
   readonly stores = input<string[]>([]);
   readonly canRead = input(false);
@@ -437,6 +442,9 @@ export class DoneShoppingComponent {
     });
     void loadTagPhotos();
     afterNextRender(() => {
+      // For a cart set aside at a shop: its shop and day, until a receipt says otherwise.
+      if (this.shop() && !this.store) this.store = this.shop();
+      if (this.onDay()) this.day = this.onDay();
       const s = this.start();
       const reads = this.canRead() || this.phoneCanRead;
       if (s === 'photos' && reads) this.pickPhotos();

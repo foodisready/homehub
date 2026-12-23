@@ -258,6 +258,8 @@ export interface ShopItem {
   cartQuantity?: number | null; cartPriceCents?: number | null; cartUnit?: CartUnit | null;
   /** When it went in the cart. */
   tickedAt?: string | null;
+  /** Set aside at another shop, waiting for its receipt: not in this cart. */
+  held?: { store: string; day: string } | null;
 }
 export interface Aisle<T extends ShopItem> { aisle: Category; name: string; icon: string; left: T[]; all: number }
 
@@ -428,7 +430,7 @@ export function cartLine(i: ShopItem): number | null {
 
 /** The cart so far: what's priced, and how many in it have no price yet. */
 export function cartSubtotal(items: readonly ShopItem[]): { cents: number; unpriced: number } {
-  const inCart = items.filter((i) => i.ticked);
+  const inCart = items.filter((i) => i.ticked && !i.held);
   return { cents: inCart.reduce((s, i) => s + (cartLine(i) ?? 0), 0), unpriced: inCart.filter((i) => cartLine(i) === null).length };
 }
 
@@ -470,7 +472,7 @@ export function quantityText(q: number): string {
 
 /** What's in the cart, the latest put in first (the one just picked up, to price, is at the top). */
 export function cartItems<T extends ShopItem>(items: readonly T[]): T[] {
-  return items.filter((i) => i.ticked).sort((a, b) => (b.tickedAt ?? '').localeCompare(a.tickedAt ?? '') || b.id - a.id);
+  return items.filter((i) => i.ticked && !i.held).sort((a, b) => (b.tickedAt ?? '').localeCompare(a.tickedAt ?? '') || b.id - a.id);
 }
 
 /** A receipt line as checked against the cart. */
@@ -586,4 +588,37 @@ export function moveAisle(order: readonly Category[], a: Category, dir: -1 | 1):
   if (i < 0 || j < 0 || j >= out.length) return out;
   [out[i], out[j]] = [out[j], out[i]];
   return out;
+}
+
+/** A cart set aside at one shop while going on to another (ShopItem.held), waiting for its receipt. */
+export interface WaitingTrip { key: string; store: string; day: string; ids: number[]; names: string[]; cents: number; unpriced: number }
+
+/** The key Done shopping is opened for: one shop's set-aside cart. */
+export const heldKey = (h: { store: string; day: string }): string => `${h.day}|${h.store.trim().toLowerCase()}`;
+
+/** What's set aside, by shop and day, oldest first: each with what its cart came to (as Shop mode added it up). */
+export function waitingTrips(items: readonly ShopItem[]): WaitingTrip[] {
+  const by = new Map<string, WaitingTrip>();
+  for (const i of items) {
+    if (!i.ticked || !i.held) continue;
+    const k = heldKey(i.held);
+    const w = by.get(k) ?? { key: k, store: i.held.store, day: i.held.day, ids: [], names: [], cents: 0, unpriced: 0 };
+    w.ids.push(i.id); w.names.push(i.name);
+    const c = cartLine(i);
+    if (c === null) w.unpriced++; else w.cents += c;
+    by.set(k, w);
+  }
+  return [...by.values()].sort((a, b) => a.day.localeCompare(b.day) || a.store.localeCompare(b.store));
+}
+
+/**
+ * The list as Done shopping sees it for one of them: for a set-aside cart ('<key>'), its items are the cart and the
+ * rest in the cart aren't; for the cart in hand (null), what's set aside isn't in it.
+ */
+export function itemsForDone<T extends ShopItem>(items: readonly T[], key: string | null): T[] {
+  return items.map((i) => {
+    if (key && i.held && heldKey(i.held) === key) return { ...i, held: null };
+    if (i.held || (key && i.ticked)) return { ...i, ticked: false, held: null };
+    return i;
+  });
 }

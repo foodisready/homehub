@@ -2,10 +2,10 @@
 
 HomeHub is a free smart home hub that runs on your own hardware, such as a Raspberry Pi. It controls your plugs and lights over your home network, with no HomeHub account.
 
-Try it in your browser, with nothing to install: [a pretend kitchen](https://foodisready.github.io/homehub/) and [the shopping list with Shop mode](https://foodisready.github.io/homehub/shopping/), kept on your phone only.
+Try it in your browser, with nothing to install: [a pretend kitchen](https://foodisready.github.io/homehub/), and [HomeHub Shopping](https://foodisready.github.io/homehub/shopping/), a free shopping list with Shop mode that works on its own, with no HomeHub box, kept on your phone only.
 
-<img src="demo/shopping-qr.svg" width="120" height="120" alt="QR code for the shopping try-out"><br>
-<sub>Scan to try the shopping list on a phone, or show it to someone to pass it on.</sub>
+<img src="demo/shopping-qr.svg" width="120" height="120" alt="QR code for HomeHub Shopping"><br>
+<sub>Scan to open HomeHub Shopping on a phone, or show it to someone to pass it on.</sub>
 
 ## What it does
 

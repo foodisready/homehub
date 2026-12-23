@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "HomeHub shopping try-out",
+  "name": "HomeHub Shopping",
   "short_name": "Shopping",
-  "description": "HomeHub's shopping list and Shop mode, kept on this phone",
+  "description": "A free shopping list with Shop mode, kept on this phone. No HomeHub box needed.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

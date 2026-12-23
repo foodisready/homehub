@@ -3,6 +3,13 @@ import type { Words } from '../shared/ui-lang';
 /** The Shopping page (shopping.component.ts), Running low?, the QR code panel and the ✕ that closes a popup. */
 export const SHOPPING_WORDS: Words = {
   // The top: title, List / Spending, the add box
+  'Waiting for a receipt': { yue: '等緊收據', zh: '等收据', vi: 'Chờ hóa đơn' },
+  'Back in the cart': { yue: '放返入車', zh: '放回购物车', vi: 'Bỏ lại vào giỏ' },
+  'Which shop is it for?': { yue: '係邊間鋪嘅？', zh: '是哪家店的？', vi: 'Của cửa hàng nào?' },
+  'The cart now': { yue: '而家架車', zh: '现在的购物车', vi: 'Giỏ hiện tại' },
+  'Another trip': { yue: '另一次買嘢', zh: '另一次购物', vi: 'Chuyến khác' },
+  '1 without a price': { yue: '1樣冇價錢', zh: '1样没有价格', vi: '1 món chưa có giá' },
+  '{n} without a price': { yue: '{n}樣冇價錢', zh: '{n}样没有价格', vi: '{n} món chưa có giá' },
   'Shopping': { yue: '買嘢', zh: '购物', vi: 'Mua sắm' },
   'List': { yue: '清單', zh: '清单', vi: 'Danh sách' },
   'Kitchen': { yue: '廚房', zh: '厨房', vi: 'Bếp' },
@@ -146,7 +153,7 @@ export const SHOPPING_WORDS: Words = {
   'The trip couldn’t be deleted.': { yue: '刪除唔到今次買嘢。', zh: '无法删除这次购物。', vi: 'Không xóa được lần đi chợ này.' },
 
   // Passing the try-out on (share-qr.component.ts), and the ✕ (close-x.component.ts)
-  'HomeHub’s shopping try-out': { yue: 'HomeHub購物試用版', zh: 'HomeHub购物试用版', vi: 'Bản dùng thử mua sắm của HomeHub' },
+  'HomeHub Shopping': { yue: 'HomeHub 買嘢', zh: 'HomeHub 购物', vi: 'HomeHub Mua sắm' },
   'Scan with a phone’s camera: the shopping list and Shop mode, free, kept on that phone, with no HomeHub needed.': {
     yue: '用手機相機掃描：購物清單同購物模式，免費，留喺嗰部手機，唔使HomeHub。',
     zh: '用手机相机扫描：购物清单和购物模式，免费，保存在那部手机上，不需要HomeHub。',

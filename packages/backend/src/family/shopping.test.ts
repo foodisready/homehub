@@ -43,6 +43,27 @@ describe('shopping list', () => {
     r.forgetReceiptAsks();
   });
 
+  describe('a cart set aside at one shop, for the next', () => {
+    it('keeps it bought there until it is saved, and unticking puts it back on the list', () => {
+      s.addItems(['Lime', 'Oatly', 'Rice'], 'jeff@example.com');
+      const [lime, oatly, rice] = s.listItems();
+      s.tickItem(lime.id, true, 'jeff@example.com');
+      s.tickItem(oatly.id, true, 'jeff@example.com');
+      s.setHeld(lime.id, { store: '  Kroger ', day: '2026-12-23' });
+      s.setHeld(oatly.id, { store: 'Kroger', day: '2026-12-23' });
+      assert.deepEqual(s.listItems().map((i) => [i.name, i.held]), [
+        ['Lime', { store: 'Kroger', day: '2026-12-23' }], ['Oatly', { store: 'Kroger', day: '2026-12-23' }], ['Rice', null]]);
+      assert.throws(() => s.setHeld(rice.id, { store: 'Kroger', day: '2026-12-23' }), /in the cart/);
+      assert.throws(() => s.setHeld(lime.id, { store: '', day: '2026-12-23' }), /which shop/);
+      assert.throws(() => s.setHeld(lime.id, { store: 'Kroger', day: 'today' }), /YYYY-MM-DD/);
+      s.setHeld(oatly.id, null);
+      assert.equal(s.listItems().find((i) => i.id === oatly.id)?.held, null, 'back in the cart');
+      s.tickItem(lime.id, false, 'jeff@example.com');
+      s.tickItem(lime.id, true, 'jeff@example.com');
+      assert.equal(s.listItems().find((i) => i.id === lime.id)?.held, null, 'out of the cart is out of the shop too');
+    });
+  });
+
   describe('reading what was said', () => {
     const read = (t: string) => s.readShopping(t);
 

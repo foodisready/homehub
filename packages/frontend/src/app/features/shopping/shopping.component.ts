@@ -22,7 +22,7 @@ import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
 import { catchError, firstValueFrom, forkJoin, of } from 'rxjs';
 import { listJoin, t, uiLang } from '../../shared/ui-lang';
-import { CATEGORY_NAME, cartSubtotal, cartTax, savedTaxRate, reasonText, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace, TRYOUT_URL, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic';
+import { CATEGORY_NAME, waitingTrips, itemsForDone, type WaitingTrip, cartSubtotal, cartTax, savedTaxRate, reasonText, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace, TRYOUT_URL, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic';
 
 type View = ShoppingView;
 interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
@@ -213,7 +213,18 @@ const TAB_KEY = 'homehub.shopping.tab';
           @if (kitchenLine(); as k) {
             <button type="button" (click)="setTab('kitchen')" style="display:block;width:100%;margin:0 0 0.8rem;padding:0.65rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid var(--border);color:var(--text);font:inherit;font-size:0.92rem;text-align:left">🍳 {{ k }} <span aria-hidden="true">›</span></button>
           }
-          <h2 class="list-h" id="list-title">{{ t('Shopping list') }}{{ v.items.length ? ' · ' + v.items.length : '' }}</h2>
+          @for (w of waiting(); track w.key) {
+            <div role="group" [attr.aria-label]="t('Waiting for a receipt')" style="margin:0 0 0.8rem;padding:0.75rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid #f59e0b">
+              <div style="font-size:0.75rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#f59e0b">🧾 {{ t('Waiting for a receipt') }}</div>
+              <div style="margin-top:0.25rem;font-size:1rem"><b>{{ w.store }}</b> · {{ waitingDay(w.day) }} · {{ w.ids.length === 1 ? t('1 item') : t('{n} items', { n: w.ids.length }) }} · <b>{{ waitingMoney(w) }}</b></div>
+              <div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.15rem">{{ w.names.slice(0, 5).join(', ') }}{{ w.names.length > 5 ? '…' : '' }}</div>
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.6rem">
+                <button type="button" class="btn-primary" style="min-height:40px;padding:0 0.9rem" (click)="doneWith(w.key)">{{ t('Done shopping') }} ›</button>
+                <button type="button" class="btn-ghost" style="min-height:40px;padding:0 0.9rem" (click)="backInCart(w)">{{ t('Back in the cart') }}</button>
+              </div>
+            </div>
+          }
+          <h2 class="list-h" id="list-title">{{ t('Shopping list') }}{{ open().length + inCart().length ? ' · ' + (open().length + inCart().length) : '' }}</h2>
           @if (open().length) {
             <button type="button" class="btn-primary" (click)="cartOnly.set(false); shopping.set(true)"
                     style="width: 100%; min-height: 3.6rem; margin: 0 0 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0 1rem; text-align: left">
@@ -251,8 +262,8 @@ const TAB_KEY = 'homehub.shopping.tab';
           }
           @if (!tryout) {
           <p class="voice">{{ t('By voice or in Chat:') }} <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, <q>what’s on the shopping list?</q>. {{ t('Prices:') }} <q>how much was milk last time?</q>, <q>上次牛奶幾錢？</q>, <q>哪里买鸡蛋最便宜？</q>, <q>sữa lần trước bao nhiêu?</q></p>
-          <p class="voice">{{ t('Someone without HomeHub?') }} <button type="button" (click)="sharingTryout.set(true)" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ t('Show them the shopping try-out’s QR code') }}</button>{{ t(': they can keep a list and shop with it on their phone, free.') }}</p>
-          <p class="voice">{{ t('Kept a list in the shopping try-out?') }} <button type="button" (click)="importBox.click()" [disabled]="importing()" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ importing() ? t('Bringing it in…') : t('Import a saved list') }}</button>
+          <p class="voice">{{ t('Someone without HomeHub?') }} <button type="button" (click)="sharingTryout.set(true)" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ t('Show them HomeHub Shopping’s QR code') }}</button>{{ t(': they can keep a list and shop with it on their phone, free.') }}</p>
+          <p class="voice">{{ t('Kept a list in HomeHub Shopping?') }} <button type="button" (click)="importBox.click()" [disabled]="importing()" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ importing() ? t('Bringing it in…') : t('Import a saved list') }}</button>
             <input #importBox type="file" accept=".json,application/json" hidden (change)="importList($event)" /></p>
           }
         } @else {
@@ -425,14 +436,29 @@ const TAB_KEY = 'homehub.shopping.tab';
     </ng-template>
 
     @if (shopping() && view(); as v) {
-      <app-shop-mode [cartOnly]="cartOnly()" [items]="v.items" [order]="v.aisleOrder ?? null" [canRead]="!!v.receipts.canRead" [offline]="store.offline()" [waiting]="store.waiting()" (tick)="tick($any($event))" (cart)="setCart($event)" (scanned)="addScanned($event)" (closed)="shopping.set(false)" (done)="doneShopping()" />
+      <app-shop-mode [cartOnly]="cartOnly()" [items]="current()" [stores]="v.stores" [order]="v.aisleOrder ?? null" [canRead]="!!v.receipts.canRead" [offline]="store.offline()" [waiting]="store.waiting()" (tick)="tick($any($event))" (cart)="setCart($event)" (scanned)="addScanned($event)" (closed)="shopping.set(false)" (done)="doneShopping()" />
+    }
+    @if (choosingTrip()) {
+      <div style="position:fixed;inset:0;z-index:70;background:rgba(0,0,0,0.55)" (click)="choosingTrip.set(false)" aria-hidden="true"></div>
+      <section role="dialog" aria-modal="true" aria-labelledby="which-trip" style="position:fixed;left:0;right:0;bottom:0;z-index:71;max-width:720px;margin:0 auto;padding:1.1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));border-radius:18px 18px 0 0;background:var(--surface);border:1px solid var(--border)">
+        <h2 id="which-trip" style="margin:0 0 0.8rem;font-size:1.1rem">{{ t('Which shop is it for?') }}</h2>
+        @for (w of waiting(); track w.key) {
+          <button type="button" (click)="doneWith(w.key)" style="display:block;width:100%;text-align:left;margin:0 0 0.5rem;padding:0.75rem 0.9rem;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit">🧾 <b>{{ w.store }}</b> · {{ waitingDay(w.day) }} · {{ w.ids.length === 1 ? t('1 item') : t('{n} items', { n: w.ids.length }) }} · {{ waitingMoney(w) }}</button>
+        }
+        @if (inCart().length) {
+          <button type="button" (click)="doneWith(null)" style="display:block;width:100%;text-align:left;margin:0 0 0.5rem;padding:0.75rem 0.9rem;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit">🛒 <b>{{ t('The cart now') }}</b> · {{ inCart().length === 1 ? t('1 item') : t('{n} items', { n: inCart().length }) }}@if (cartMoney(); as m) { · {{ m }} }</button>
+        } @else {
+          <button type="button" (click)="doneWith(null)" style="display:block;width:100%;text-align:left;margin:0 0 0.5rem;padding:0.75rem 0.9rem;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit">＋ {{ t('Another trip') }}</button>
+        }
+        <button type="button" class="btn-ghost" style="margin-top:0.3rem" (click)="choosingTrip.set(false)">{{ t('Cancel') }}</button>
+      </section>
     }
     @if (done(); as start) {
-      <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead" [offline]="store.offline()"
-        [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null)" (saved)="saved($event)" />
+      <app-done-shopping [listItems]="doneItems()" [shop]="doneTrip()?.store ?? ''" [onDay]="doneTrip()?.day ?? ''" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead" [offline]="store.offline()"
+        [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null); doneFor.set(null)" (saved)="saved($event)" />
     }
     @if (sharingTryout()) {
-      <app-share-qr [url]="tryoutUrl" [title]="t('HomeHub’s shopping try-out')" [note]="t('Scan with a phone’s camera: the shopping list and Shop mode, free, kept on that phone, with no HomeHub needed.')" (closed)="sharingTryout.set(false)" />
+      <app-share-qr [url]="tryoutUrl" [title]="t('HomeHub Shopping')" [note]="t('Scan with a phone’s camera: the shopping list and Shop mode, free, kept on that phone, with no HomeHub needed.')" (closed)="sharingTryout.set(false)" />
     }
     @if (sheetFor(); as pid) {
       <app-item-sheet [productId]="pid" (closed)="sheetFor.set(null)" (changed)="load(); loadSpending()" />
@@ -478,7 +504,16 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   typed = '';
 
   readonly open = computed(() => (this.view()?.items ?? []).filter((i) => !i.ticked));
-  readonly inCart = computed(() => (this.view()?.items ?? []).filter((i) => i.ticked));
+  readonly inCart = computed(() => (this.view()?.items ?? []).filter((i) => i.ticked && !i.held));
+  /** All but what's set aside at another shop: Shop mode's list and cart. */
+  readonly current = computed(() => (this.view()?.items ?? []).filter((i) => !i.held));
+  /** Carts set aside at a shop while going on to another, each waiting for its receipt (shopping-logic.ts). */
+  readonly waiting = computed(() => waitingTrips(this.view()?.items ?? []));
+  /** Done shopping for one of them (its key), or for the cart in hand (null). */
+  readonly doneFor = signal<string | null>(null);
+  readonly doneTrip = computed(() => this.waiting().find((w) => w.key === this.doneFor()) ?? null);
+  readonly doneItems = computed(() => itemsForDone(this.view()?.items ?? [], this.doneTrip() ? this.doneFor() : null));
+  readonly choosingTrip = signal(false);
 
   private offs: (() => void)[] = [];
 
@@ -696,7 +731,21 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   doneShopping(): void {
     this.shopping.set(false);
     if (this.store.offline()) this.error.set(t('Your cart is kept on this phone. Tap Done shopping when HomeHub can be reached, to save the trip.'));
-    else this.openDone('choose');
+    else if (this.waiting().length) this.choosingTrip.set(true);
+    else { this.doneFor.set(null); this.openDone('choose'); }
+  }
+  /** Done shopping for a cart set aside at a shop (its key), or the cart in hand (null). */
+  doneWith(key: string | null): void {
+    this.choosingTrip.set(false);
+    if (this.store.offline()) { this.error.set(t('Your cart is kept on this phone. Tap Done shopping when HomeHub can be reached, to save the trip.')); return; }
+    this.doneFor.set(key);
+    this.openDone('choose');
+  }
+  /** A set-aside cart put back in the cart in hand. */
+  backInCart(w: WaitingTrip): void { for (const id of w.ids) this.store.change(id, { held: null }); }
+  waitingDay(day: string): string { return day === today() ? t('today') : dayName(day); }
+  waitingMoney(w: WaitingTrip): string {
+    return money(w.cents + (cartTax(w.cents, savedTaxRate()) ?? 0)) + (w.unpriced ? ' + ' + (w.unpriced === 1 ? t('1 without a price') : t('{n} without a price', { n: w.unpriced })) : '');
   }
 
   /** Import a saved list: a file from the shopping try-out's Save my list (shopping-import.ts). */
@@ -739,6 +788,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
    */
   saved(trip: { id: number; day: string } | null): void {
     this.done.set(null);
+    this.doneFor.set(null);
     forgetBudget();
     this.load();
     const m = trip?.day.slice(0, 7) ?? this.thisMonth;

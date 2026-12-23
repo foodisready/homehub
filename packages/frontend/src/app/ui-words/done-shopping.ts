@@ -114,7 +114,7 @@ export const DONE_SHOPPING_WORDS: Words = {
 
   // The try-out's stand-in HomeHub
   'Say what to add.': { yue: '講低要加乜嘢。', zh: '请说要加什么。', vi: 'Hãy nói cần thêm gì.' },
-  'That needs HomeHub: it isn’t in the try-out.': { yue: '呢樣要用 HomeHub：試用版冇呢個功能。', zh: '这需要 HomeHub：试用版里没有。', vi: 'Cần có HomeHub: bản dùng thử không có tính năng này.' },
+  'That needs a HomeHub box: it isn’t in HomeHub Shopping.': { yue: '呢樣要有 HomeHub 盒：HomeHub 買嘢冇呢個功能。', zh: '这需要 HomeHub 盒子：HomeHub 购物里没有。', vi: 'Cần có hộp HomeHub: HomeHub Mua sắm không có tính năng này.' },
   'That didn’t work.': { yue: '做唔到。', zh: '没成功。', vi: 'Không được.' },
   'The list can hold 200 items.': { yue: '清單最多放 200 樣嘢。', zh: '清单最多放 200 样东西。', vi: 'Danh sách chứa tối đa 200 món.' },
   'That item isn’t on the list any more.': { yue: '呢樣嘢已經唔喺清單度。', zh: '这样东西已经不在清单上了。', vi: 'Món đó không còn trong danh sách nữa.' },

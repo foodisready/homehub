@@ -49,6 +49,8 @@ export interface ShoppingItem {
   cartUnit?: CartUnit | null;
   /** When it went in the cart: Shop mode's cart lists the latest first. */
   tickedAt?: string | null;
+  /** Set aside at one shop while going on to another: bought there, waiting for that shop's receipt or total. */
+  held?: { store: string; day: string } | null;
 }
 export interface TripItem {
   name: string; priceCents: number | null; quantity: number | null; category: Category | null;
@@ -84,9 +86,10 @@ export const LIMITS = { name: 80, items: 200, perAdd: 20, tripItems: 200, store:
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 
-interface ItemRow { id: number; name: string; added_by: string | null; added_at: string; ticked_at: string | null; ticked_by: string | null; added_for: string | null; cart_quantity?: number | null; cart_price_cents?: number | null; cart_unit?: string | null }
+interface ItemRow { id: number; name: string; added_by: string | null; added_at: string; ticked_at: string | null; ticked_by: string | null; added_for: string | null; cart_quantity?: number | null; cart_price_cents?: number | null; cart_unit?: string | null; held_store?: string | null; held_day?: string | null }
 const toItem = (r: ItemRow): ShoppingItem => ({ id: r.id, name: r.name, addedBy: r.added_by, addedAt: r.added_at, ticked: !!r.ticked_at, tickedBy: r.ticked_by, addedFor: r.added_for ?? null,
-  cartQuantity: r.cart_quantity ?? null, cartPriceCents: r.cart_price_cents ?? null, cartUnit: CART_UNITS.includes(r.cart_unit as CartUnit) ? r.cart_unit as CartUnit : null, tickedAt: r.ticked_at });
+  cartQuantity: r.cart_quantity ?? null, cartPriceCents: r.cart_price_cents ?? null, cartUnit: CART_UNITS.includes(r.cart_unit as CartUnit) ? r.cart_unit as CartUnit : null, tickedAt: r.ticked_at,
+  held: r.ticked_at && r.held_store && r.held_day ? { store: r.held_store, day: r.held_day } : null });
 
 /** Who did it, as the list shows it: a person's name; "voice" for a voice speaker. */
 export function byWho(who: string): string | null {
@@ -151,7 +154,8 @@ export function addItems(names: string[], who: string, addedFor: string | null =
 }
 
 export function tickItem(id: number, ticked: boolean, who: string): ShoppingItem {
-  const r = getDb().prepare('UPDATE shopping_items SET ticked_at = ?, ticked_by = ? WHERE id = ?')
+  // Out of the cart is out of a shop it was set aside at too.
+  const r = getDb().prepare(`UPDATE shopping_items SET ticked_at = ?, ticked_by = ?${ticked ? '' : ', held_store = NULL, held_day = NULL'} WHERE id = ?`)
     .run(ticked ? new Date().toISOString() : null, ticked ? byWho(who) : null, id);
   if (!r.changes) throw new ShoppingError('That item isn’t on the list any more.');
   emitShopping();
@@ -183,6 +187,26 @@ export function setCart(id: number, change: { quantity?: unknown; priceCents?: u
   if (!sets.length) return;
   const r = getDb().prepare(`UPDATE shopping_items SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
   if (!r.changes) throw new ShoppingError('That item isn’t on the list.');
+  emitShopping();
+}
+
+/**
+ * Sets an item in the cart aside at a shop, to go on to another: bought there on that day, waiting for its receipt
+ * or its total (Done shopping saves it as that shop's trip). null puts it back in the cart. Only for what's in the cart.
+ */
+export function setHeld(id: number, held: unknown): void {
+  let store: string | null = null, day: string | null = null;
+  if (held !== null) {
+    const h = held as { store?: unknown; day?: unknown };
+    store = typeof h?.store === 'string' ? h.store.trim().replace(/\s+/g, ' ').slice(0, 80) : '';
+    day = typeof h?.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(h.day) ? h.day : '';
+    if (!store) throw new ShoppingError('Say which shop it was bought at.');
+    if (!day) throw new ShoppingError('The day must be YYYY-MM-DD.');
+  }
+  const row = getDb().prepare('SELECT ticked_at FROM shopping_items WHERE id = ?').get(id) as { ticked_at: string | null } | undefined;
+  if (!row) throw new ShoppingError('That item isn’t on the list.');
+  if (store && !row.ticked_at) throw new ShoppingError('Only what’s in the cart can be set aside.');
+  getDb().prepare('UPDATE shopping_items SET held_store = ?, held_day = ? WHERE id = ?').run(store, day, id);
   emitShopping();
 }
 

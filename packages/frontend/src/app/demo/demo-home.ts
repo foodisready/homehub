@@ -12,6 +12,8 @@ import { t } from '../shared/ui-lang';
 export interface DemoItem {
   id: number; name: string; addedAt: string; ticked: boolean; tickedAt: string | null;
   cartQuantity: number | null; cartPriceCents: number | null; cartUnit: CartUnit | null;
+  /** Set aside at one shop while going on to another, waiting for its receipt. */
+  held?: { store: string; day: string } | null;
 }
 export interface DemoTripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit: string | null }
 export interface DemoTrip {
@@ -101,17 +103,27 @@ export function addItems(s: DemoState, names: readonly string[], now = new Date(
 }
 
 /** PATCH /api/shopping/items/:id: ticked, a new name, or the cart's quantity, price and unit. */
-export function changeItem(s: DemoState, id: number, c: { ticked?: boolean; name?: string; quantity?: number | null; priceCents?: number | null; unit?: CartUnit | null; aisle?: Category }, now = new Date()): DemoState {
+export function changeItem(s: DemoState, id: number, c: { ticked?: boolean; name?: string; quantity?: number | null; priceCents?: number | null; unit?: CartUnit | null; aisle?: Category; held?: { store?: unknown; day?: unknown } | null }, now = new Date()): DemoState {
   const it = s.items.find((i) => i.id === id);
   if (!it) throw new Error(t('That item isn’t on the list any more.'));
   if (c.aisle !== undefined) {
     if (!AISLES.includes(c.aisle)) throw new Error(t('That part of the store isn’t known.'));
     s = { ...s, aisles: { ...s.aisles, [sameKey(it.name)]: c.aisle } };
   }
+  let held: { store: string; day: string } | null | undefined;
+  if (c.held === null) held = null;
+  else if (c.held !== undefined) {
+    const store = typeof c.held.store === 'string' ? c.held.store.trim().replace(/\s+/g, ' ').slice(0, 80) : '';
+    const day = typeof c.held.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(c.held.day) ? c.held.day : '';
+    if (!store || !day) throw new Error(t('Say which shop it was bought at.'));
+    if (!(c.ticked ?? it.ticked)) throw new Error(t('Only what’s in the cart can be set aside.'));
+    held = { store, day };
+  }
   return { ...s, items: s.items.map((i) => (i.id !== id ? i : {
     ...i,
     ...(typeof c.name === 'string' && c.name.trim() ? { name: c.name.trim().slice(0, 80) } : {}),
-    ...(typeof c.ticked === 'boolean' ? { ticked: c.ticked, tickedAt: c.ticked ? now.toISOString() : null } : {}),
+    ...(typeof c.ticked === 'boolean' ? { ticked: c.ticked, tickedAt: c.ticked ? now.toISOString() : null, ...(c.ticked ? {} : { held: null }) } : {}),
+    ...(held !== undefined ? { held } : {}),
     ...(c.quantity !== undefined ? { cartQuantity: c.quantity } : {}),
     ...(c.priceCents !== undefined ? { cartPriceCents: c.priceCents } : {}),
     ...(c.unit !== undefined ? { cartUnit: c.unit } : {}),

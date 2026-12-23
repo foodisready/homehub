@@ -3,6 +3,11 @@ import type { Words } from '../shared/ui-lang';
 /** Shop mode, and the shopping logic's words (shopping-logic.ts, shopping-offline.ts, shopping-import.ts), with the parts of the store. */
 export const SHOP_MODE_WORDS: Words = {
   // ── The parts of the store (CATEGORY_NAME; others use t(CATEGORY_NAME[a])) ──
+  'Which shop is this?': { yue: '呢間係邊間鋪？', zh: '这是哪家店？', vi: 'Đây là cửa hàng nào?' },
+  'What’s in the cart is kept as bought there, waiting for its receipt, and the cart is empty for the next shop.': { yue: '車入面嘅嘢會記低係喺呢度買嘅，等收據；架車就清空，去下一間。', zh: '购物车里的东西会记为在这里买的，等收据；购物车清空，去下一家。', vi: 'Những món trong giỏ được ghi là đã mua ở đây, chờ hóa đơn, và giỏ trống cho cửa hàng tiếp theo.' },
+  'Set this cart aside': { yue: '將呢架車放埋一邊', zh: '把这车放到一边', vi: 'Để riêng giỏ này' },
+  'Done at this shop? Go on to the next': { yue: '呢間買完？去下一間', zh: '这家买完了？去下一家', vi: 'Xong ở cửa hàng này? Sang cửa hàng tiếp' },
+  '{shop}’s cart is set aside: {n} items, {amount}. Read its receipt later with Done shopping.': { yue: '{shop}嘅車已經放埋一邊：{n}樣，{amount}。之後喺買完嘢度讀佢張收據。', zh: '{shop}的购物车已放到一边：{n}样，{amount}。之后在买完了里读它的收据。', vi: 'Giỏ ở {shop} đã để riêng: {n} món, {amount}. Đọc hóa đơn sau trong Mua xong.' },
   'Subtotal': { yue: '小計', zh: '小计', vi: 'Tạm tính' },
   'Sales tax': { yue: '銷售稅', zh: '销售税', vi: 'Thuế bán hàng' },
   'Tag': { yue: '價錢牌', zh: '价签', vi: 'Nhãn giá' },

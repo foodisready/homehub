@@ -36,7 +36,8 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
   styles: [`
     :host { display: block; }
     .top { display: flex; align-items: center; gap: 0.6rem; max-width: 720px; margin: 0 auto; padding: calc(0.7rem + env(safe-area-inset-top, 0px)) 1rem 0; }
-    .top a.home { display: flex; align-items: center; gap: 0.45rem; color: var(--text); text-decoration: none; font-weight: 700; flex: 1; min-width: 0; }
+    .top a.home { display: flex; align-items: center; gap: 0.45rem; color: var(--text); text-decoration: none; font-weight: 700; flex: 1 0 auto; }
+    @media (max-width: 420px) { .top { gap: 0.4rem; } .top .listen, .top .more > button { padding: 0 0.6rem; } }
     .top img { width: 1.6rem; height: 1.6rem; }
     .top small { color: var(--text-muted); font-weight: 500; }
     .more { position: relative; }
@@ -66,7 +67,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
   `],
   template: `
     <header class="top">
-      <a class="home" href="../" [attr.aria-label]="t('HomeHub: about it')"><img src="icons/icon.svg" alt="" /><span style="display:flex;flex-direction:column;line-height:1.15">HomeHub <small>{{ t('shopping try-out') }}</small></span></a>
+      <a class="home" href="../" [attr.aria-label]="t('HomeHub: about it')"><img src="icons/icon.svg" alt="" /><span style="display:flex;flex-direction:column;line-height:1.15">HomeHub <small>{{ t('Shopping') }}</small></span></a>
       @if (canSpeak) {
         <button type="button" class="listen" (click)="listen()" [attr.aria-pressed]="speaking()" [attr.aria-label]="speaking() ? t('Stop') : t('Listen to what this does')">{{ speaking() ? t('■ Stop') : t('🔊 Listen') }}</button>
       }
@@ -149,7 +150,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     <p class="after">{{ t('With HomeHub at home, the whole family shares one list, by phone, Chat or voice, and it learns prices from your receipts.') }}
       {{ t('To bring this list in, tap ⋯ More → Save a copy here, then Import a saved list on HomeHub’s Shopping page.') }}
       <a [href]="setupUrl" target="_blank" rel="noopener">{{ t('How to set up HomeHub') }}</a>
-      <span style="display:block;margin-top:0.8rem">{{ t('This try-out and HomeHub are free and open source. If it’s useful to you, a donation helps keep it going (any amount from $3, through Stripe; it doesn’t buy anything extra).') }}
+      <span style="display:block;margin-top:0.8rem">{{ t('HomeHub Shopping and HomeHub are free and open source. If it’s useful to you, a donation helps keep it going (any amount from $3, through Stripe; it doesn’t buy anything extra).') }}
       <a [href]="donateUrl" target="_blank" rel="noopener">{{ t('Donate') }}</a></span></p>
   `,
 })

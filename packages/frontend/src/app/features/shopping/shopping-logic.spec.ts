@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck, priceVerdict, bookNote, shareLink, shareText, sharedNames, tripsCsv, parseDeal, dealText, moveAisle, AISLE_ORDER, parseTaxRate, cartTax } from './shopping-logic.ts';
+import { ago, boughtText, dayName, daysAgoText, everyText, leftText, money, monthName, parseMoney, photoSize, receiptCheck, shiftMonth, typedItems, runningLowText, useSoonText, dinnerText, groupFresh, freezerAgeText, freezerText, roughMoney, paceText, aisleGroups, aisleDone, toGoText, lastPriceText, lastPriceNote, cartUnit, cartLine, cartSubtotal, stepQuantity, quantityText, cartItems, cartCheck, lastIn, unitPriceText, typedPlan, budgetText, tillCheck, priceVerdict, bookNote, shareLink, shareText, sharedNames, tripsCsv, parseDeal, dealText, moveAisle, AISLE_ORDER, parseTaxRate, cartTax, waitingTrips, itemsForDone, heldKey } from './shopping-logic.ts';
 import { splitRun } from './aisle-words.ts';
 
 describe('spending pace', () => {
@@ -355,5 +355,28 @@ describe('sales tax in the cart', () => {
     assert.equal(cartTax(2006, 7.25), 145);
     assert.equal(cartTax(3314, 8.875), 294);
     assert.equal(cartTax(3314, null), null);
+  });
+});
+
+describe('a cart set aside at one shop, for the next', () => {
+  const kroger = { store: 'Kroger', day: '2026-12-23' };
+  const items = [
+    { id: 1, name: 'Lime', ticked: true, held: kroger, cartQuantity: 5, cartPriceCents: 20, cartUnit: 'each' as const },
+    { id: 2, name: 'Oatly', ticked: true, held: kroger, cartQuantity: 1, cartPriceCents: 459, cartUnit: 'each' as const },
+    { id: 3, name: 'Tofu', ticked: true, held: null, cartQuantity: 1, cartPriceCents: 199, cartUnit: 'each' as const },
+    { id: 4, name: 'Rice', ticked: false },
+    { id: 5, name: 'Garlic', ticked: true, held: { store: 'kroger ', day: '2026-12-23' } },
+  ];
+  it('groups by shop and day, with what it came to', () => {
+    const w = waitingTrips(items);
+    assert.equal(w.length, 1);
+    assert.deepEqual([w[0].store, w[0].ids, w[0].cents, w[0].unpriced], ['Kroger', [1, 2, 5], 559, 1]);
+  });
+  it('gives Done shopping just that shop’s cart, or just the cart in hand', () => {
+    const forKroger = itemsForDone(items, heldKey(kroger));
+    assert.deepEqual(forKroger.filter((i) => i.ticked).map((i) => i.id), [1, 2, 5]);
+    assert.ok(forKroger.every((i) => !i.held));
+    assert.deepEqual(itemsForDone(items, null).filter((i) => i.ticked).map((i) => i.id), [3]);
+    assert.equal(cartSubtotal(items).cents, 199, 'what’s set aside isn’t in the cart');
   });
 });

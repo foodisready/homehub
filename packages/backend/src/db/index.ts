@@ -927,6 +927,10 @@ function migrate(db: Database.Database): void {
   try { db.exec('ALTER TABLE shopping_items ADD COLUMN cart_quantity REAL'); } catch {}
   try { db.exec('ALTER TABLE shopping_items ADD COLUMN cart_price_cents INTEGER'); } catch {}
   try { db.exec('ALTER TABLE shopping_items ADD COLUMN cart_unit TEXT'); } catch {}
+  // Set aside at one shop while going on to another (2026-12-23): bought there, waiting for its receipt to be read
+  // or its total typed. The shop as it was named, and the day. Still in the cart (ticked_at), but not this shop's.
+  try { db.exec('ALTER TABLE shopping_items ADD COLUMN held_store TEXT'); } catch {}
+  try { db.exec('ALTER TABLE shopping_items ADD COLUMN held_day TEXT'); } catch {}
   // The part of the store someone moved a thing to in Shop mode (2026-12-21, family/aisles.ts), by its name, so it
   // stays there on every list after.
   db.exec('CREATE TABLE IF NOT EXISTS shopping_aisles (name_key TEXT PRIMARY KEY, category TEXT NOT NULL)');

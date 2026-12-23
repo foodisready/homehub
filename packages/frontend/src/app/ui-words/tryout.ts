@@ -2,9 +2,10 @@
 import type { Words } from '../shared/ui-lang';
 
 export const TRYOUT_WORDS: Words = {
+  'Say which shop it was bought at.': { yue: '講低係喺邊間鋪買嘅。', zh: '说一下是在哪家店买的。', vi: 'Hãy cho biết mua ở cửa hàng nào.' },
+  'Only what’s in the cart can be set aside.': { yue: '只可以將車入面嘅嘢放埋一邊。', zh: '只有购物车里的东西才能放到一边。', vi: 'Chỉ những món trong giỏ mới để riêng được.' },
   'You': { yue: '你', zh: '你', vi: 'Bạn' },
   'HomeHub: about it': { yue: 'HomeHub 簡介', zh: 'HomeHub 简介', vi: 'Giới thiệu HomeHub' },
-  'shopping try-out': { yue: '購物試用版', zh: '购物试用版', vi: 'bản dùng thử' },
   'Stop': { yue: '停', zh: '停止', vi: 'Dừng' },
   'Listen to what this does': { yue: '聽下呢個係做咩嘅', zh: '听听这是做什么的', vi: 'Nghe giới thiệu' },
   '■ Stop': { yue: '■ 停', zh: '■ 停止', vi: '■ Dừng' },
@@ -53,10 +54,10 @@ export const TRYOUT_WORDS: Words = {
     vi: 'Để chuyển danh sách này sang: bấm ⋯ Thêm → Lưu bản sao ở đây, rồi bấm Nhập danh sách đã lưu trên trang Mua sắm của HomeHub.',
   },
   'How to set up HomeHub': { yue: '點樣安裝 HomeHub', zh: '如何安装 HomeHub', vi: 'Cách cài HomeHub' },
-  'This try-out and HomeHub are free and open source. If it’s useful to you, a donation helps keep it going (any amount from $3, through Stripe; it doesn’t buy anything extra).': {
-    yue: '呢個試用版同 HomeHub 都係免費兼開放源碼。如果覺得有用，捐少少錢可以幫佢繼續落去（$3 起，經 Stripe；唔會買到額外功能）。',
-    zh: '这个试用版和 HomeHub 都免费且开源。如果觉得有用，捐一点钱能帮它继续下去（$3 起，通过 Stripe；不会买到额外功能）。',
-    vi: 'Bản dùng thử này và HomeHub đều miễn phí, mã nguồn mở. Nếu thấy hữu ích, một khoản ủng hộ giúp dự án tiếp tục (từ $3, qua Stripe; không mua thêm tính năng nào).',
+  'HomeHub Shopping and HomeHub are free and open source. If it’s useful to you, a donation helps keep it going (any amount from $3, through Stripe; it doesn’t buy anything extra).': {
+    yue: 'HomeHub 買嘢同 HomeHub 都係免費兼開放源碼。如果覺得有用，捐少少錢可以幫佢繼續落去（$3 起，經 Stripe；唔會買到額外功能）。',
+    zh: 'HomeHub 购物和 HomeHub 都免费且开源。如果觉得有用，捐一点钱能帮它继续下去（$3 起，通过 Stripe；不会买到额外功能）。',
+    vi: 'HomeHub Mua sắm và HomeHub đều miễn phí, mã nguồn mở. Nếu thấy hữu ích, một khoản ủng hộ giúp dự án tiếp tục (từ $3, qua Stripe; không mua thêm tính năng nào).',
   },
   'Donate': { yue: '捐款', zh: '捐款', vi: 'Ủng hộ' },
   'Put a sample list in place of yours?': { yue: '用示範清單取代你嘅清單？', zh: '用示例清单替换你的清单？', vi: 'Thay danh sách của bạn bằng danh sách mẫu?' },

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { AISLE_ICON, aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, cartTax, parseTaxRate, savedTaxRate, saveTaxRate, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, aisleName, moveAisle, AISLE_ORDER, reasonText, unitWord, unitChoice, type CartUnit, type Category, type ShopItem } from './shopping-logic';
+import { AISLE_ICON, aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, today, cartTax, parseTaxRate, savedTaxRate, saveTaxRate, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, aisleName, moveAisle, AISLE_ORDER, reasonText, unitWord, unitChoice, type CartUnit, type Category, type ShopItem } from './shopping-logic';
 import { ShoppingStore, type ShoppingView } from './shopping-store';
 import { warmReader } from './price-reader';
 import { readTagPhoto } from './tag-reader';
@@ -10,7 +10,7 @@ import { keepTagPhoto, loadTagPhotos, tagPhotoIds } from './tag-photos';
 import { t } from '../../shared/ui-lang';
 
 /** A change to an item in the cart: how many, one's (or a pound's, ounce's or kilogram's) price, or which. */
-export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: CartUnit; aisle?: Category }
+export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: CartUnit; aisle?: Category; held?: { store: string; day: string } | null }
 
 /** The trip's budget on this phone, in cents: set in Shop mode, forgotten once the trip is saved (forgetBudget). */
 const BUDGET_KEY = 'homehub.shop.budget';
@@ -141,6 +141,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     </div>
 
     <div class="body">
+      @if (asideNote(); as n) { <p role="status" style="margin:0 0 0.75rem;padding:0.6rem 0.8rem;border-radius:10px;background:color-mix(in srgb, var(--green) 14%, var(--bg));font-size:0.88rem;line-height:1.45">✓ {{ n }}</p> }
       @if (!groups().length) {
         <div class="all">
           <div class="big" aria-hidden="true">🛒</div>
@@ -254,6 +255,26 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
           } @else if (!taxEditing()) {
             <button type="button" class="rate add" (click)="addTax()">+ {{ t('Add sales tax') }}</button>
           }
+          @if (asideOpen()) {
+            <form class="aside" (submit)="$event.preventDefault(); setAside(shopBox.value)" style="margin:0.5rem 0 0.2rem;padding:0.7rem 0 0.2rem;border-top:1px solid var(--border)">
+              <label style="display:block;font-size:0.9rem;color:var(--text)">{{ t('Which shop is this?') }}
+                <input #shopBox list="aside-shops" autocomplete="off" maxlength="80" [placeholder]="t('e.g. {name}', { name: 'Kroger' })" style="display:block;width:100%;margin-top:0.35rem" />
+              </label>
+              <datalist id="aside-shops">@for (s of stores(); track s) { <option [value]="s"></option> }</datalist>
+              @if (stores().length) {
+                <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.5rem">
+                  @for (s of stores().slice(0, 4); track s) { <button type="button" (click)="shopBox.value = s" style="min-height:34px;padding:0 0.75rem;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.82rem">{{ s }}</button> }
+                </div>
+              }
+              <p style="margin:0.5rem 0;font-size:0.8rem;color:var(--text-muted)">{{ t('What’s in the cart is kept as bought there, waiting for its receipt, and the cart is empty for the next shop.') }}</p>
+              <div style="display:flex;gap:0.5rem">
+                <button type="submit" class="btn-primary" style="min-height:42px;padding:0 1rem">{{ t('Set this cart aside') }}</button>
+                <button type="button" class="btn-ghost" style="min-height:42px;padding:0 1rem" (click)="asideOpen.set(false)">{{ t('Cancel') }}</button>
+              </div>
+            </form>
+          } @else {
+            <button type="button" class="rate add" (click)="asideOpen.set(true)">🏪 {{ t('Done at this shop? Go on to the next') }}</button>
+          }
           @if (sub().unpriced) { <p class="unpriced">⚠ {{ sub().unpriced === 1 ? t('1 without a price isn’t counted') : t('{n} without a price aren’t counted', { n: sub().unpriced }) }}</p> }
         </div>
         <div class="foot">
@@ -352,6 +373,25 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     this.editBudget.set(false);
   }
   readonly sub = computed(() => cartSubtotal(this.items()));
+  /** The household's shops, for "Which shop is this?" when setting the cart aside. */
+  readonly stores = input<readonly string[]>([]);
+  readonly asideOpen = signal(false);
+  /** "Kroger's cart is set aside…", shown a while in Shop mode after. */
+  readonly asideNote = signal<string | null>(null);
+  /**
+   * Done at this shop, going on to another: what's in the cart is set aside as bought there today, waiting for its
+   * receipt (Done shopping, later), and the cart is empty for the next shop.
+   */
+  setAside(typed: string): void {
+    const store = typed.trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!store) return;
+    const items = this.inCart(), day = today(), cents = this.sub().cents;
+    for (const i of items) this.cart.emit({ id: i.id, held: { store, day } });
+    this.asideOpen.set(false);
+    this.asideNote.set(t('{shop}’s cart is set aside: {n} items, {amount}. Read its receipt later with Done shopping.', { shop: store, n: items.length, amount: money(cents) }));
+    setTimeout(() => this.asideNote.set(null), 8000);
+    this.closeCart();
+  }
   /** The sales tax rate, in percent, kept on this phone for the next trip; with it, the cart shows the tax and the total. */
   readonly taxRate = signal(savedTaxRate());
   readonly taxEditing = signal(false);

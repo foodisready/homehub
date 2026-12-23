@@ -72,7 +72,7 @@ export const demoApi: HttpInterceptorFn = (req) => {
     }
     if (key === 'GET /api/shopping/running-low') return ok({ items: view(s, guess).due });
     if (key in EMPTY) return ok(EMPTY[key]);
-    return no(t('That needs HomeHub: it isn’t in the try-out.'), 404);
+    return no(t('That needs a HomeHub box: it isn’t in HomeHub Shopping.'), 404);
   } catch (e) {
     return no(e instanceof Error ? e.message : t('That didn’t work.'));
   }

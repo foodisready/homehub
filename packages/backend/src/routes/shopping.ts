@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { aisleOrder, setAisle, setAisleOrder, shopInfo } from '../family/aisles';
 import {
   addItems, CATEGORIES, deleteItem, deleteTrip, listItems, recentStores, renameItem, setCart, saveTrip, ShoppingError, spending, spendingPace, splitItems,
-  tickItem, usualItems,
+  setHeld, tickItem, usualItems,
 } from '../family/shopping';
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
 import { readPriceTag } from '../family/price-tag';
@@ -83,10 +83,10 @@ shoppingRouter.post('/items', (req: Request, res: Response) => {
   } catch (err) { bad(res, err); }
 });
 
-// PATCH /api/shopping/items/:id { ticked?: boolean, name?: string, quantity?, priceCents?, unit? (in the cart, typed in the shop), aisle? (moved in Shop mode) }
+// PATCH /api/shopping/items/:id { ticked?: boolean, name?: string, quantity?, priceCents?, unit? (in the cart, typed in the shop), aisle? (moved in Shop mode), held? ({ store, day } set aside at a shop, or null) }
 shoppingRouter.patch('/items/:id', (req: Request, res: Response) => {
   try {
-    const { ticked, name, quantity, priceCents, unit, aisle } = req.body as { ticked?: unknown; name?: unknown; quantity?: unknown; priceCents?: unknown; unit?: unknown; aisle?: unknown };
+    const { ticked, name, quantity, priceCents, unit, aisle, held } = req.body as { ticked?: unknown; name?: unknown; quantity?: unknown; priceCents?: unknown; unit?: unknown; aisle?: unknown; held?: unknown };
     if (typeof name === 'string') renameItem(id(req), name);
     // Moved to another part of the store in Shop mode: kept for the thing, by its name.
     if (aisle !== undefined) {
@@ -96,6 +96,7 @@ shoppingRouter.patch('/items/:id', (req: Request, res: Response) => {
     }
     if (typeof ticked === 'boolean') tickItem(id(req), ticked, who(req));
     setCart(id(req), { quantity, priceCents, unit });
+    if (held !== undefined) setHeld(id(req), held);
     res.json(view());
   } catch (err) { bad(res, err); }
 });
