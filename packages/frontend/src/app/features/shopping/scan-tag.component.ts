@@ -5,7 +5,8 @@ import { readTagPhoto } from './tag-reader';
 import { t } from '../../shared/ui-lang';
 
 /** What a scanned tag adds: the name and price (for one, or a pound, ounce or kilogram), and whether it went in the cart. */
-export interface Scanned { name: string; priceCents: number | null; unit: CartUnit; quantity: number | null; cart: boolean }
+/** photo: the tag as taken, kept with the item on this phone as proof of its price (tag-photos.ts). */
+export interface Scanned { name: string; priceCents: number | null; unit: CartUnit; quantity: number | null; cart: boolean; photo?: Blob }
 
 const key = (n: string) => n.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -118,6 +119,7 @@ export class ScanTagComponent {
     const box = e.target as HTMLInputElement, file = box.files?.[0];
     box.value = '';
     if (!file) return;
+    this.photo = file;
     this.open.set(true);
     const d = this.dlg()?.nativeElement;
     if (d && !d.open) d.showModal();
@@ -133,10 +135,12 @@ export class ScanTagComponent {
     this.note.set(got.name ? t('Check what it read, then add it.') : t('Read the price. Type what it is.'));
   }
 
+  private photo: Blob | null = null;
+
   save(cart: boolean): void {
     if (!this.canSave()) return;
     const priceCents = this.price().trim() ? parseMoney(this.price()) : null;
-    this.scanned.emit({ name: this.name().trim(), priceCents, unit: this.unit(), quantity: this.quantity, cart });
+    this.scanned.emit({ name: this.name().trim(), priceCents, unit: this.unit(), quantity: this.quantity, cart, ...(this.photo ? { photo: this.photo } : {}) });
     this.close();
   }
 

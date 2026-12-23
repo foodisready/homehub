@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { CATEGORY_NAME, cartCheck, cartSubtotal, cartTax, savedTaxRate, tillCheck, money, moneyInput, parseMoney, receiptCheck, today, type CartUnit, type Category, type LastPrice } from './shopping-logic';
 import { shrink, type Photo } from './photo';
 import { CloseXComponent } from '../../shared/close-x.component';
+import { loadTagPhotos, tagPhotoIds } from './tag-photos';
 import { t } from '../../shared/ui-lang';
 
 export interface ShoppingItem {
@@ -271,7 +272,7 @@ const MAX_PHOTOS = 4;
               @if (kind() === 'groceries' && (cart().checked || cart().issues.length)) {
                 @if (cart().issues.length) {
                   <div class="sum warn" role="status"><b>{{ t('Check with the cashier:') }}</b>
-                    @for (c of cart().issues; track c.id) { <br /><span class="cap">{{ c.name }}</span>: {{ c.text }} }
+                    @for (c of cart().issues; track c.id) { <br /><span class="cap">{{ c.name }}</span>: {{ c.text }}@if (tagPhotoIds().has(c.id)) { <button type="button" (click)="seeTag(c.id, c.name)" [attr.aria-label]="t('See the price tag you took for {name}', { name: c.name })" style="margin-left:0.4rem;min-height:32px;padding:0 0.55rem;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.8rem;font-weight:600">🏷️ {{ t('Tag') }}</button> } }
                   </div>
                 } @else {
                   <div class="sum ok">✓ {{ cart().checked === 1 ? t('Matches your cart: 1 price checked.') : t('Matches your cart: {n} prices checked.', { n: cart().checked }) }}</div>
@@ -411,6 +412,10 @@ export class DoneShoppingComponent {
   readonly tickedIds = computed(() => this.listItems().filter((i) => i.ticked).map((i) => i.id));
   readonly title = computed(() => ({ choose: t('Done shopping'), typed: t('What did it cost?'), photos: t('Photos of the receipt'), reading: t('Reading the receipt'), review: t('Check the receipt') })[this.step()]);
   /** The receipt against the prices typed in the shop (Shop mode's cart): only what differs. */
+  /** Price-tag photos taken in Shop mode, shown beside a line charged differently (tag-photos.ts). */
+  readonly tagPhotoIds = tagPhotoIds;
+  /** The price tag, full screen (tag-photo-view.ts, loaded the first time). */
+  seeTag(id: number, name: string): void { void import('./tag-photo-view').then((m) => m.openTagPhoto(id, name)); }
   readonly cart = computed(() => {
     this.edits();
     return cartCheck(this.listItems(), this.lines().map((l) => ({ name: l.name, priceCents: parseMoney(l.price, true), quantity: l.quantity, unit: l.unit ?? null, listItemId: l.listItemId ?? null })));
@@ -430,6 +435,7 @@ export class DoneShoppingComponent {
         this.total = moneyInput(sum + (tax ?? 0));
       }
     });
+    void loadTagPhotos();
     afterNextRender(() => {
       const s = this.start();
       const reads = this.canRead() || this.phoneCanRead;

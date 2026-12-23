@@ -8,6 +8,7 @@ import type { DueItem } from './running-low.component';
 import type { Category } from './shopping-logic';
 import { t } from '../../shared/ui-lang';
 import { applyOps, enqueue, renumber, standInId, unreachable, type ItemChange, type Op } from './shopping-offline';
+import { moveTagPhoto } from './tag-photos';
 
 export interface ShoppingView {
   items: ShoppingItem[];
@@ -179,6 +180,7 @@ export class ShoppingStore {
             const name = v.added?.[0] ?? v.already?.[0];
             const real = v.items.find((i) => i.name === name && !i.ticked) ?? v.items.find((i) => i.name === name);
             this.ops.update((q) => (real ? renumber(q, op.id, real.id) : q.filter((o) => o.id !== op.id)));
+            if (real) void moveTagPhoto(op.id, real.id);
             if (v.recent?.length) this.onRecent?.(v.recent);
           }
           this.sending.set(null);

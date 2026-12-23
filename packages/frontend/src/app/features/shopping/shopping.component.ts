@@ -16,6 +16,7 @@ import { ShopModeComponent, forgetBudget, type CartChange } from './shop-mode.co
 import { SHOPPING_TRYOUT, ShoppingStore, type Recent, type ShoppingView } from './shopping-store';
 import { pendingText, type ItemChange } from './shopping-offline';
 import { ScanTagComponent, type Scanned } from './scan-tag.component';
+import { keepTagPhoto } from './tag-photos';
 import { TRYOUT_KEEPING } from './tryout-keeping';
 import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
@@ -683,6 +684,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     if (s.quantity !== null) change.quantity = s.quantity;
     if (s.cart) { change.ticked = true; change.quantity ??= 1; }
     this.store.change(id, change);
+    if (s.photo) void keepTagPhoto(id, s.photo);
   }
 
   setCart(c: CartChange): void {

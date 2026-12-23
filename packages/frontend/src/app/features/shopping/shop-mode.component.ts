@@ -6,6 +6,7 @@ import { ShoppingStore, type ShoppingView } from './shopping-store';
 import { warmReader } from './price-reader';
 import { readTagPhoto } from './tag-reader';
 import { ScanTagComponent, type Scanned } from './scan-tag.component';
+import { keepTagPhoto, loadTagPhotos, tagPhotoIds } from './tag-photos';
 import { t } from '../../shared/ui-lang';
 
 /** A change to an item in the cart: how many, one's (or a pound's, ounce's or kilogram's) price, or which. */
@@ -228,6 +229,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                       <span class="check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
                     </button>
                     <span class="nm"><b>{{ i.name }}</b></span>
+                    @if (tagPhotoIds().has(i.id)) { <button type="button" (click)="seeTag(i.id, i.name)" [attr.aria-label]="t('See the price tag you took for {name}', { name: i.name })" style="flex:none;min-height:36px;padding:0 0.55rem;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:0.8rem;font-weight:600">🏷️ {{ t('Tag') }}</button> }
                     @if (line(i); as c) { <span class="lt">{{ money(c) }}</span> } @else { <span class="lt none">{{ t('no price') }}</span> }
                   </div>
                   <ng-container *ngTemplateOutlet="ed; context: { $implicit: i }" />
@@ -289,16 +291,17 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                       <span>{{ qtyText(i) }}</span>
                       <button type="button" (pointerdown)="$event.preventDefault()" (click)="qty(i, 1)" [attr.aria-label]="t('One more {name}', { name: i.name })">+</button>
                     </div>
-                    <label class="unit">{{ unitWord(unit(i)) }} ▾<select [attr.aria-label]="t('Price of {name} is for', { name: i.name })" (change)="setUnit(i, $any($event.target).value)">
-                      @for (u of units; track u) { <option [value]="u" [selected]="u === unit(i)">{{ unitChoice(u) }}</option> }
+                    <label class="unit">{{ isDeal(i) || dealFor() === i.id ? t('{n} for', { n: qtyText(i) }) : unitWord(unit(i)) }} ▾<select [attr.aria-label]="t('Price of {name} is for', { name: i.name })" (change)="pickUnit(i, $any($event.target))">
+                      @for (u of units; track u) { <option [value]="u" [selected]="u === unit(i) && !isDeal(i) && dealFor() !== i.id">{{ unitChoice(u) }}</option> }
+                      @if (canBeForAll(i)) { <option value="for" [selected]="isDeal(i) || dealFor() === i.id">{{ t('{n} for…', { n: qtyText(i) }) }}</option> }
                     </select></label>
                     <label class="price">$<input [id]="'price-' + i.id" inputmode="decimal" autocomplete="off" [value]="priceIn(i)" [placeholder]="pricePlaceholder(i)"
                       (change)="setPrice(i, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()"
                       [attr.aria-label]="unit(i) === 'each' ? t('Price of one {name}', { name: i.name }) : t('Price per {unit} of {name}', { unit: unitWord(unit(i)), name: i.name })" /></label>
                     <button type="button" class="unit" (click)="snap(i)" [disabled]="reading() === i.id" [attr.aria-label]="t('Take a photo of the price of {name}', { name: i.name })">{{ reading() === i.id ? '…' : '📷' }}</button>
                   </div>
-                  @if (dealText(i); as d) { <p style="margin:0;padding:0 1rem 0.5rem;font-size:0.8rem;color:var(--text-muted)">{{ d }}</p> }
-                  @else if (canBeForAll(i)) {
+                  @if (dealLine(i); as d) { <p style="margin:0;padding:0 1rem 0.5rem;font-size:0.8rem;color:var(--text-muted)">{{ d }}</p> }
+                  @else if (canBeForAll(i) && dealFor() !== i.id) {
                     <button type="button" (pointerdown)="$event.preventDefault()" (click)="forAll(i)"
                       style="margin:0 1rem 0.55rem;min-height:36px;padding:0 0.8rem;border-radius:999px;border:1px dashed var(--border);background:none;color:var(--accent);font-size:0.8rem;font-weight:650">{{ t('Price is for all {n}', { n: qtyText(i) }) }}</button>
                   }
@@ -416,6 +419,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   /** The phone's back button closes the cart first, then Shop mode. */
   private readonly onBack = () => {
     if (this.skipPop) { this.skipPop = false; return; }
+    if (document.querySelector('[data-tag-photo]')) return;
     if (this.priceFor() !== null) { this.priceFor.set(null); return; }
     if (this.cartOpen() && !this.cartOnly()) { this.cartOpen.set(false); return; }
     this.leaving = true; this.closed.emit();
@@ -433,6 +437,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly drag = signal(0);
 
   ngOnInit(): void {
+    void loadTagPhotos();
     if (this.cartOnly()) this.cartOpen.set(true);
     else void this.keepAwake();
     // The phone's own price reader, fetched once with a signal, for 📷 where there's none.
@@ -549,7 +554,9 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     const box = document.activeElement as HTMLInputElement | null;
     // As shown already (a deal's 66.67¢ shows as 0.67) isn't a new price.
     const typed = box?.id === `price-${i.id}` && box.value.trim() && box.value.trim() !== this.priceIn(i) ? parseMoney(box.value) : null;
-    this.cart.emit({ id: i.id, quantity, unit: cartUnit(i), ...(typed !== null && typed !== i.cartPriceCents ? { priceCents: typed } : {}) });
+    // A deal's box is what all of them cost, for as many as there were when it was typed.
+    const one = typed !== null && this.isDeal(i) ? Math.round((typed / (i.cartQuantity ?? 1)) * 100) / 100 : typed;
+    this.cart.emit({ id: i.id, quantity, unit: cartUnit(i), ...(one !== null && one !== i.cartPriceCents ? { priceCents: one } : {}) });
   }
   setUnit(i: ShopItem, unit: CartUnit): void {
     if (!CART_UNITS.includes(unit) || unit === cartUnit(i)) return;
@@ -568,6 +575,8 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     const input = e.target as HTMLInputElement, file = input.files?.[0], i = this.snapFor;
     input.value = '';
     if (!file || !i) return;
+    // Kept with the item, on this phone, to show at the till if it rings up more than the tag said.
+    void keepTagPhoto(i.id, file);
     this.reading.set(i.id);
     const got = await readTagPhoto(file, { canRead: this.canRead(), offline: this.offline(), http: this.http, note: (text) => this.tagNote.set({ id: i.id, text }) });
     if ('error' in got) { this.reading.set(null); this.tagNote.set({ id: i.id, text: got.error }); return; }
@@ -586,13 +595,44 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   /** "lime" as "Lime", as the list shows it. */
   cap(s: string): string { return s.charAt(0).toUpperCase() + s.slice(1); }
 
-  priceIn(i: ShopItem): string { return i.cartPriceCents == null ? '' : moneyInput(i.cartPriceCents); }
+  /** The price box: one's price, or for a deal ("5 for…") what all of them cost. */
+  priceIn(i: ShopItem): string {
+    if (i.cartPriceCents == null) return '';
+    return moneyInput(this.isDeal(i) ? Math.round(i.cartPriceCents * (i.cartQuantity ?? 1)) : i.cartPriceCents);
+  }
   /** Last time's price for one (or a pound, ounce or kilogram), as a hint to type over. */
   pricePlaceholder(i: ShopItem): string {
     const c = lastIn(i.last, cartUnit(i));
     return c === null ? '0.00' : t('last {price}', { price: moneyInput(c) });
   }
   readonly dealText = dealText;
+  readonly tagPhotoIds = tagPhotoIds;
+  /** The price tag, full screen (tag-photo-view.ts, loaded the first time). */
+  seeTag(id: number, name: string): void { void import('./tag-photo-view').then((m) => m.openTagPhoto(id, name)); }
+  /** "5 for…" chosen with no price yet: the next price typed is for all of them. */
+  readonly dealFor = signal<number | null>(null);
+  /** Items priced as a deal on this phone ("5 for $1.00" when one's price is a whole cent, $0.20). */
+  readonly deals = signal<ReadonlySet<number>>(loadDeals());
+  isDeal(i: ShopItem): boolean { return !!dealText(i) || (this.deals().has(i.id) && this.canBeForAll(i) && i.cartPriceCents != null); }
+  dealLine(i: ShopItem): string {
+    return dealText(i) || (this.isDeal(i) ? t('{n} for {total}', { n: i.cartQuantity ?? 1, total: money(Math.round(i.cartPriceCents! * (i.cartQuantity ?? 1))) }) : '');
+  }
+  private markDeal(id: number, on: boolean): void {
+    const next = new Set(this.deals());
+    if (on) next.add(id); else next.delete(id);
+    this.deals.set(next);
+    saveDeals(next);
+  }
+  /** The each / lb / oz / kg list, with "5 for…" when there are several: a deal's price is for all of them. */
+  pickUnit(i: ShopItem, sel: HTMLSelectElement): void {
+    if (sel.value !== 'for') { this.dealFor.set(null); this.markDeal(i.id, false); this.setUnit(i, sel.value as CartUnit); return; }
+    if (this.isDeal(i)) return;
+    const box = document.getElementById(`price-${i.id}`) as HTMLInputElement | null;
+    if (box?.value.trim()) { this.forAll(i); return; }
+    this.dealFor.set(i.id);
+    this.tagNote.set({ id: i.id, text: t('Type what all {n} cost.', { n: this.qtyText(i) }) });
+    box?.focus();
+  }
   /** Several of one, each: the price typed may be for all of them ("3 for $2"). */
   canBeForAll(i: ShopItem): boolean { const q = i.cartQuantity ?? 1; return cartUnit(i) === 'each' && Number.isInteger(q) && q >= 2; }
   /** "Price is for all 3": the price in the box (still being typed, or kept) is the line's, so one's is a third of it. */
@@ -603,15 +643,31 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     const q = i.cartQuantity ?? 1;
     if (total == null || total <= 0) { this.tagNote.set({ id: i.id, text: t('Type what all {n} cost, then tap it.', { n: q }) }); box?.focus(); return; }
     this.cart.emit({ id: i.id, quantity: q, unit: 'each', priceCents: Math.round((total / q) * 100) / 100 });
+    this.markDeal(i.id, true);
+    this.dealFor.set(null);
+    this.tagNote.set(null);
   }
   setPrice(i: ShopItem, typed: string): void {
     // A deal typed in ("3/2", "3 for $2"): how many, and one's price so the line is the deal's total.
     const deal = parseDeal(typed);
-    if (deal) { this.cart.emit({ id: i.id, quantity: deal.count, unit: 'each', priceCents: deal.eachCents }); return; }
+    if (deal) { this.cart.emit({ id: i.id, quantity: deal.count, unit: 'each', priceCents: deal.eachCents }); this.markDeal(i.id, true); return; }
     const t = typed.trim();
+    // "5 for…" chosen, or already a deal: what's typed is what all of them cost.
+    if ((this.dealFor() === i.id || this.isDeal(i)) && t) {
+      const all = parseMoney(t), q = i.cartQuantity ?? 1;
+      if (all !== null && all > 0) { this.cart.emit({ id: i.id, quantity: q, unit: 'each', priceCents: Math.round((all / q) * 100) / 100 }); this.markDeal(i.id, true); this.dealFor.set(null); this.tagNote.set(null); return; }
+    }
     if (t && t === this.priceIn(i)) return;
     const c = t ? parseMoney(t) : null;
     if (t && c === null) return;
     this.cart.emit({ id: i.id, priceCents: c, unit: cartUnit(i) });
   }
+}
+
+const DEALS_KEY = 'homehub.shop.deals';
+function loadDeals(): ReadonlySet<number> {
+  try { return new Set((JSON.parse(localStorage.getItem(DEALS_KEY) ?? '[]') as number[]).filter(Number.isInteger)); } catch { return new Set(); }
+}
+function saveDeals(ids: ReadonlySet<number>): void {
+  try { localStorage.setItem(DEALS_KEY, JSON.stringify([...ids].slice(-200))); } catch { /* private browsing */ }
 }
