@@ -31,13 +31,15 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
  * are in, and what each cost last time ($3.49/lb, $0.99 each). The cart opens as a sheet over the list (🛒 at the
  * bottom, or Add price under Undo), so the list keeps its place; in it, how many and the price can be typed
  * (saved on the item for every phone, and kept by a trip saved without a receipt), with the subtotal so far. The screen stays on while it's open (the Wake Lock API, where the browser has it). The phone's back
- * button closes it.
+ * button closes it. With cartOnly, just the cart slides up over the Shopping page's list (its bar's "4 in the cart"),
+ * and closing it goes back to that list.
  */
 @Component({
   selector: 'app-shop-mode',
   standalone: true,
   imports: [NgTemplateOutlet, ScanTagComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[style.background]': "cartOnly() ? 'transparent' : null" },
   styles: [`
     :host { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
     .head { flex: none; padding: calc(0.9rem + env(safe-area-inset-top, 0px)) 1rem 0.75rem; background: var(--surface); border-bottom: 1px solid var(--border); }
@@ -100,6 +102,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     .foot button { min-height: 3rem; padding: 0 1.1rem; font-weight: 700; }
   `],
   template: `
+    @if (!cartOnly()) {
     <div class="head">
       <div class="row1">
         <button type="button" class="back" (click)="leave()" [attr.aria-label]="t('Back to the list')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
@@ -200,6 +203,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
       }
       <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">{{ t('Done shopping') }}</button>
     </div>
+    }
 
     @if (cartOpen() && inCart().length) {
       <div class="scrim" (click)="closeCart()" aria-hidden="true"></div>
@@ -289,6 +293,8 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly offline = input(false);
   /** Changes made here not sent yet. */
   readonly waiting = input(0);
+  /** Only the cart, opened from the Shopping page's bar: closing it closes this too. */
+  readonly cartOnly = input(false);
   readonly tick = output<ShopItem>();
   readonly cart = output<CartChange>();
   readonly closed = output<void>();
@@ -366,7 +372,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   private readonly onBack = () => {
     if (this.skipPop) { this.skipPop = false; return; }
     if (this.priceFor() !== null) { this.priceFor.set(null); return; }
-    if (this.cartOpen()) { this.cartOpen.set(false); return; }
+    if (this.cartOpen() && !this.cartOnly()) { this.cartOpen.set(false); return; }
     this.leaving = true; this.closed.emit();
   };
   private skipPop = false;
@@ -382,7 +388,8 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly drag = signal(0);
 
   ngOnInit(): void {
-    void this.keepAwake();
+    if (this.cartOnly()) this.cartOpen.set(true);
+    else void this.keepAwake();
     // The phone's own price reader, fetched once with a signal, for 📷 where there's none.
     // With no Claude to read receipts (the try-out, or a HomeHub without it), the phone's receipt reader too, for the till.
     this.warmTimer = setTimeout(() => { warmReader(); if (!this.canRead()) void import('./receipt-ocr').then((m) => m.warmReceiptReader(), () => undefined); }, 3000);
@@ -466,6 +473,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   }
 
   closeCart(): void {
+    if (this.cartOnly()) { this.closed.emit(); return; }
     if (!this.cartOpen()) return;
     this.cartOpen.set(false);
     this.drag.set(0);

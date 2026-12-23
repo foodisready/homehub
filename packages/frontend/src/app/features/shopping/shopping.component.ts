@@ -210,7 +210,7 @@ const TAB_KEY = 'homehub.shopping.tab';
         @if (view(); as v) {
           <h2 class="list-h" id="list-title">{{ t('Shopping list') }}{{ v.items.length ? ' · ' + v.items.length : '' }}</h2>
           @if (open().length) {
-            <button type="button" class="btn-primary" (click)="shopping.set(true)"
+            <button type="button" class="btn-primary" (click)="cartOnly.set(false); shopping.set(true)"
                     style="width: 100%; min-height: 3.6rem; margin: 0 0 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0 1rem; text-align: left">
               <span style="display: flex; flex-direction: column; gap: 0.1rem"><span style="font-size: 1rem; font-weight: 700">{{ t('Start shopping') }}</span>
                 <span style="font-size: 0.75rem; font-weight: 500; opacity: 0.85">{{ t('By aisle, tap a row as it goes in the cart') }}</span></span>
@@ -221,7 +221,7 @@ const TAB_KEY = 'homehub.shopping.tab';
             <ul class="list" aria-labelledby="list-title">
               @for (i of open(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
               @if (inCart().length) {
-                <li class="cart-head" id="in-the-cart" style="scroll-margin-top:10rem"><span>{{ t('In the cart') }} · {{ inCart().length }}</span><button type="button" (click)="untickAll()">{{ t('Untick all') }}</button></li>
+                <li class="cart-head"><span>{{ t('In the cart') }} · {{ inCart().length }}</span><button type="button" (click)="untickAll()">{{ t('Untick all') }}</button></li>
                 @for (i of inCart(); track i.id) { <ng-container *ngTemplateOutlet="row; context: { $implicit: i }" /> }
               }
             </ul>
@@ -263,7 +263,7 @@ const TAB_KEY = 'homehub.shopping.tab';
         <div class="bar">
           <div class="bar-inner">
             <span class="count">
-              @if (inCart().length) { @let c = cartCount(); <button type="button" style="min-height:46px;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer" (click)="showCart()" [attr.aria-label]="t('Show what’s in the cart')">{{ c[0] }}<strong>{{ inCart().length }}</strong>{{ c[1] }}</button> }
+              @if (inCart().length) { @let c = cartCount(); <button type="button" style="min-height:46px;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer" (click)="showCart()" [attr.aria-label]="t('Show what’s in the cart')">🛒 {{ c[0] }}<strong>{{ inCart().length }}</strong>{{ c[1] }}</button> }
               @else if (open().length) { {{ t('{n} to get. Tap each as it goes in the cart.', { n: open().length }) }} }
               @else { {{ t('Back from the shops?') }} }
             </span>
@@ -419,7 +419,7 @@ const TAB_KEY = 'homehub.shopping.tab';
     </ng-template>
 
     @if (shopping() && view(); as v) {
-      <app-shop-mode [items]="v.items" [order]="v.aisleOrder ?? null" [canRead]="!!v.receipts.canRead" [offline]="store.offline()" [waiting]="store.waiting()" (tick)="tick($any($event))" (cart)="setCart($event)" (scanned)="addScanned($event)" (closed)="shopping.set(false)" (done)="doneShopping()" />
+      <app-shop-mode [cartOnly]="cartOnly()" [items]="v.items" [order]="v.aisleOrder ?? null" [canRead]="!!v.receipts.canRead" [offline]="store.offline()" [waiting]="store.waiting()" (tick)="tick($any($event))" (cart)="setCart($event)" (scanned)="addScanned($event)" (closed)="shopping.set(false)" (done)="doneShopping()" />
     }
     @if (done(); as start) {
       <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead" [offline]="store.offline()"
@@ -773,10 +773,9 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     return around(m ? t('{n} in the cart, {m} to get', { n: CUT, m }) : t('{n} in the cart', { n: CUT }));
   }
 
-  /** The bar's count, tapped: the cart's part of the list, which a long list puts out of sight. */
-  showCart(): void {
-    document.getElementById('in-the-cart')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+  /** The bar's count, tapped: the cart slides up over the list, as in Shop mode, to change how many and the price. */
+  readonly cartOnly = signal(false);
+  showCart(): void { this.cartOnly.set(true); this.shopping.set(true); }
 
   /** "After shopping, tap Done shopping on the list…", around the bold button name. */
   afterShopping(): [string, string] {
