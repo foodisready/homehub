@@ -45,7 +45,7 @@ type Part = 'use' | 'freezer' | 'low' | 'dinner';
       <section class="kitchen" aria-labelledby="kitchen-title">
         <div class="head">
           <h2 id="kitchen-title">Kitchen</h2>
-          <a routerLink="/shopping">Shopping ›</a>
+          <a routerLink="/shopping" [queryParams]="{ tab: 'kitchen' }">Shopping ›</a>
         </div>
         @if (useSoon().length || open() === 'use') {
           <div class="part" [class.open]="open() === 'use'">

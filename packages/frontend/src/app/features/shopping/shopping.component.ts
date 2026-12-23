@@ -19,8 +19,8 @@ import { ScanTagComponent, type Scanned } from './scan-tag.component';
 import { TRYOUT_KEEPING } from './tryout-keeping';
 import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
-import { firstValueFrom } from 'rxjs';
-import { listJoin, t } from '../../shared/ui-lang';
+import { catchError, firstValueFrom, forkJoin, of } from 'rxjs';
+import { listJoin, t, uiLang } from '../../shared/ui-lang';
 import { CATEGORY_NAME, reasonText, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace, TRYOUT_URL, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic';
 
 type View = ShoppingView;
@@ -44,7 +44,7 @@ interface Spending {
   pace?: SpendingPace | null;
 }
 
-type Tab = 'list' | 'spending' | 'recipes';
+type Tab = 'list' | 'kitchen' | 'spending' | 'recipes';
 const TAB_KEY = 'homehub.shopping.tab';
 
 /**
@@ -59,10 +59,10 @@ const TAB_KEY = 'homehub.shopping.tab';
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
     .top { margin-bottom: 0.9rem; }
-    .head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.75rem; }
+    .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 0.75rem; margin-bottom: 0.75rem; }
     h1 { font-size: 1.4rem; font-weight: 700; margin: 0; }
-    .tabs { display: inline-flex; flex: none; gap: 0.2rem; padding: 0.2rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
-    .tabs button { padding: 0.4rem 1.1rem; border-radius: 999px; background: transparent; color: var(--text-muted); font-weight: 600; min-height: 36px; }
+    .tabs { display: inline-flex; flex: none; max-width: 100%; overflow-x: auto; gap: 0.2rem; padding: 0.2rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); }
+    .tabs button { padding: 0.4rem 0.95rem; white-space: nowrap; border-radius: 999px; background: transparent; color: var(--text-muted); font-weight: 600; min-height: 36px; }
     .tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
 
     .add { display: flex; gap: 0.5rem; }
@@ -166,6 +166,7 @@ const TAB_KEY = 'homehub.shopping.tab';
           <h1>{{ t('Shopping') }}</h1>
           <div class="tabs" role="tablist" [attr.aria-label]="t('Shopping')">
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">{{ t('List') }}</button>
+            @if (!tryout) { <button type="button" role="tab" [attr.aria-selected]="tab() === 'kitchen'" (click)="setTab('kitchen')">{{ t('Kitchen') }}</button> }
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">{{ t('Spending') }}</button>
             @if (!tryout) { <button type="button" role="tab" [attr.aria-selected]="tab() === 'recipes'" (click)="setTab('recipes')">{{ t('Recipes') }}</button> }
           </div>
@@ -208,6 +209,9 @@ const TAB_KEY = 'homehub.shopping.tab';
         }
 
         @if (view(); as v) {
+          @if (kitchenLine(); as k) {
+            <button type="button" (click)="setTab('kitchen')" style="display:block;width:100%;margin:0 0 0.8rem;padding:0.65rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid var(--border);color:var(--text);font:inherit;font-size:0.92rem;text-align:left">🍳 {{ k }} <span aria-hidden="true">›</span></button>
+          }
           <h2 class="list-h" id="list-title">{{ t('Shopping list') }}{{ v.items.length ? ' · ' + v.items.length : '' }}</h2>
           @if (open().length) {
             <button type="button" class="btn-primary" (click)="cartOnly.set(false); shopping.set(true)"
@@ -235,11 +239,6 @@ const TAB_KEY = 'homehub.shopping.tab';
           } @else {
             <div class="empty"><strong>{{ t('The list is empty') }}</strong>{{ tryout ? t('Add what you need above.') : t('Add what you need above, or say it to a voice speaker.') }}</div>
           }
-          @if (!tryout) {
-          <app-use-soon-card />
-          <app-freezer />
-          <app-dinner-ideas />
-          }
           @if (view()?.due?.length) {
             <app-running-low [due]="view()!.due!" (add)="addOne($event, true)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
           }
@@ -251,7 +250,6 @@ const TAB_KEY = 'homehub.shopping.tab';
           }
           @if (!tryout) {
           <p class="voice">{{ t('By voice or in Chat:') }} <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, <q>what’s on the shopping list?</q>. {{ t('Prices:') }} <q>how much was milk last time?</q>, <q>上次牛奶幾錢？</q>, <q>哪里买鸡蛋最便宜？</q>, <q>sữa lần trước bao nhiêu?</q></p>
-          <app-use-soon-reminder />
           <p class="voice">{{ t('Someone without HomeHub?') }} <button type="button" (click)="sharingTryout.set(true)" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ t('Show them the shopping try-out’s QR code') }}</button>{{ t(': they can keep a list and shop with it on their phone, free.') }}</p>
           <p class="voice">{{ t('Kept a list in the shopping try-out?') }} <button type="button" (click)="importBox.click()" [disabled]="importing()" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ importing() ? t('Bringing it in…') : t('Import a saved list') }}</button>
             <input #importBox type="file" accept=".json,application/json" hidden (change)="importList($event)" /></p>
@@ -270,6 +268,13 @@ const TAB_KEY = 'homehub.shopping.tab';
             <button type="button" class="btn-primary" (click)="doneShopping()">{{ t('Done shopping') }}</button>
           </div>
         </div>
+      }
+
+      @if (tab() === 'kitchen') {
+        <app-dinner-ideas />
+        <app-use-soon-card />
+        <app-freezer />
+        <app-use-soon-reminder />
       }
 
       @if (tab() === 'recipes') { <app-recipe-book /> }
@@ -488,14 +493,18 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     if (this.tab() === 'spending') this.loadSpending();
     this.store.onRecent = (r) => this.noteRecent(r);
     // Another phone, Chat or a voice speaker changed it: the list itself is the store's (shopping-store.ts).
-    this.offs.push(this.socket.onShopping(() => { if (this.tab() === 'spending') this.loadSpending(); }));
+    this.offs.push(this.socket.onShopping(() => { if (this.tab() === 'spending') this.loadSpending(); if (this.tab() === 'list') this.loadKitchen(); }));
     this.offs.push(this.socket.onReconnect(() => { if (this.tab() === 'spending') this.loadSpending(); }));
   }
 
   ngOnDestroy(): void { this.offs.forEach((off) => off()); this.store.onRecent = null; }
 
   private savedTab(): Tab {
-    try { const t = localStorage.getItem(TAB_KEY); return t === 'spending' || (t === 'recipes' && !this.tryout) ? t : 'list'; } catch { return 'list'; }
+    try {
+      const asked = new URLSearchParams(location.search).get('tab');
+      const t = asked ?? localStorage.getItem(TAB_KEY);
+      return t === 'spending' || ((t === 'recipes' || t === 'kitchen') && !this.tryout) ? t : 'list';
+    } catch { return 'list'; }
   }
 
   setTab(t: Tab): void {
@@ -503,9 +512,27 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     this.error.set(null);
     try { localStorage.setItem(TAB_KEY, t); } catch { /* private browsing */ }
     if (t === 'spending') this.loadSpending();
+    if (t === 'list') this.loadKitchen();
   }
 
-  load(): void { this.store.load(); }
+  load(): void { this.store.load(); this.loadKitchen(); }
+
+  /** The Kitchen tab in a line on the List: tonight's first dinner idea and how many things to use soon. */
+  private readonly kitchen = signal<{ dish: string | null; useSoon: number } | null>(null);
+  readonly kitchenLine = computed(() => {
+    const k = this.kitchen();
+    if (!k || (!k.dish && !k.useSoon)) return null;
+    const soon = k.useSoon === 1 ? t('1 to use soon') : k.useSoon ? t('{n} to use soon', { n: k.useSoon }) : '';
+    return [k.dish ? t('Tonight: {dish}', { dish: k.dish }) : '', soon].filter(Boolean).join(' · ');
+  });
+  private loadKitchen(): void {
+    if (this.tryout) return;
+    const lang = uiLang();
+    forkJoin({
+      soon: this.http.get<{ items: { name: string }[] }>('/api/shopping/use-soon').pipe(catchError(() => of({ items: [] }))),
+      dinner: this.http.get<{ ideas: Record<'en' | 'yue' | 'zh' | 'vi', string>[] }>('/api/shopping/dinner').pipe(catchError(() => of({ ideas: [] }))),
+    }).subscribe(({ soon, dinner }) => this.kitchen.set({ dish: dinner.ideas[0]?.[lang] ?? null, useSoon: new Set(soon.items.map((i) => i.name.toLowerCase())).size }));
+  }
 
   /** A shared list waiting for the list to load, so what's on it already isn't offered again. */
   private sharedOffer: string[] | null = null;

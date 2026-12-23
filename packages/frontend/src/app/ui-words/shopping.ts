@@ -5,6 +5,10 @@ export const SHOPPING_WORDS: Words = {
   // The top: title, List / Spending, the add box
   'Shopping': { yue: '買嘢', zh: '购物', vi: 'Mua sắm' },
   'List': { yue: '清單', zh: '清单', vi: 'Danh sách' },
+  'Kitchen': { yue: '廚房', zh: '厨房', vi: 'Bếp' },
+  'Tonight: {dish}': { yue: '今晚：{dish}', zh: '今晚：{dish}', vi: 'Tối nay: {dish}' },
+  '1 to use soon': { yue: '1樣要快啲食', zh: '1样要尽快吃', vi: '1 món nên dùng sớm' },
+  '{n} to use soon': { yue: '{n}樣要快啲食', zh: '{n}样要尽快吃', vi: '{n} món nên dùng sớm' },
   'Spending': { yue: '開支', zh: '支出', vi: 'Chi tiêu' },
   'Add an item, or a few: milk, eggs': { yue: '加一樣或者幾樣：牛奶、雞蛋', zh: '添加一样或几样：牛奶、鸡蛋', vi: 'Thêm một hay vài món: sữa, trứng' },
   'Add to the list': { yue: '加入清單', zh: '加到清单', vi: 'Thêm vào danh sách' },
