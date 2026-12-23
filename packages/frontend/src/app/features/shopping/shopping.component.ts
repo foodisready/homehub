@@ -18,6 +18,7 @@ import { pendingText, type ItemChange } from './shopping-offline';
 import { ScanTagComponent, type Scanned } from './scan-tag.component';
 import { keepTagPhoto } from './tag-photos';
 import { TRYOUT_KEEPING } from './tryout-keeping';
+import { cheaperAt, cheaperText, monthSentence, holidayAhead, holidayWindow, holidayBuys, holidayText, HOLIDAY_ICON, type HolidayId, type PastTrip } from './shopping-ideas';
 import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
 import { catchError, firstValueFrom, forkJoin, of } from 'rxjs';
@@ -47,6 +48,7 @@ interface Spending {
 
 type Tab = 'list' | 'kitchen' | 'spending' | 'recipes';
 const TAB_KEY = 'homehub.shopping.tab';
+const SAVE_LATER_KEY = 'homehub.shop.save-later';
 
 /**
  * Shopping: the household's list, shared by everyone and by voice, ticked off in the shop; Done shopping
@@ -224,6 +226,24 @@ const TAB_KEY = 'homehub.shopping.tab';
               </div>
             </div>
           }
+          @if (saveNudge(); as n) {
+            <div role="note" style="margin:0 0 0.8rem;padding:0.75rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid #f59e0b;font-size:0.92rem;line-height:1.45">
+              💾 {{ t('{n} trips aren’t saved anywhere else. Save a copy, so clearing the browser doesn’t lose them.', { n }) }}
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.55rem">
+                <button type="button" class="btn-primary" style="min-height:40px;padding:0 0.9rem" (click)="keeping!.save()">{{ t('Save a copy') }}</button>
+                <button type="button" class="btn-ghost" style="min-height:40px;padding:0 0.9rem" (click)="saveLater(n)">{{ t('Later') }}</button>
+              </div>
+            </div>
+          }
+          @if (holiday(); as h) {
+            <div role="note" style="margin:0 0 0.8rem;padding:0.75rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:0.92rem;line-height:1.45">
+              {{ h.icon }} {{ h.text }}
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.55rem">
+                <button type="button" class="btn-primary" style="min-height:40px;padding:0 0.9rem" (click)="addNames(h.names); holidayDone(h.key)">{{ h.names.length === 1 ? t('Add it') : t('Add these ({n})', { n: h.names.length }) }}</button>
+                <button type="button" class="btn-ghost" style="min-height:40px;padding:0 0.9rem" (click)="holidayDone(h.key)">{{ t('Not this year') }}</button>
+              </div>
+            </div>
+          }
           <h2 class="list-h" id="list-title">{{ t('Shopping list') }}{{ open().length + inCart().length ? ' · ' + (open().length + inCart().length) : '' }}</h2>
           @if (open().length) {
             <button type="button" class="btn-primary" (click)="cartOnly.set(false); shopping.set(true)"
@@ -245,6 +265,7 @@ const TAB_KEY = 'homehub.shopping.tab';
               @let e = estimateText(v.estimate!);
               <p class="estimate">{{ e[0] }}<strong>{{ money(v.estimate!.cents) }}</strong>{{ e[1] }}</p>
             }
+            @if (cheaper(); as c) { <p class="estimate">💡 {{ cheaperText(c) }}</p> }
             @if (open().length) {
               <button type="button" class="btn-ghost" (click)="sendList()" style="margin-top:0.7rem;font-size:0.88rem">📤 {{ t('Send list') }}</button>
             }
@@ -313,6 +334,10 @@ const TAB_KEY = 'homehub.shopping.tab';
               <span class="eat">🍽 {{ s.dining!.trips === 1 ? t('{amount} eating out, 1 meal · {all} in all', { amount: money(s.dining!.cents), all: money(s.totalCents + s.dining!.cents) }) : t('{amount} eating out, {n} meals · {all} in all', { amount: money(s.dining!.cents), n: s.dining!.trips, all: money(s.totalCents + s.dining!.cents) }) }}</span>
             }
           </div>
+          @if (monthLine(); as m) { <p class="pace" style="line-height:1.5">{{ m }}</p> }
+          @else if (s.month === thisMonth && dayOfMonth <= 7 && lastMonthHad(s)) {
+            <p class="pace"><button type="button" (click)="go(-1)" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ t('How {month} went ›', { month: monthName(shiftMonth(s.month, -1)) }) }}</button></p>
+          }
           @if (s.pace) { <p class="pace">{{ paceText(s.pace) }}</p> }
           @if (s.months.length > 1) {
             <div class="chart" role="img" [attr.aria-label]="chartLabel(s)">
@@ -488,6 +513,54 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   readonly dayName = dayName;
   readonly categoryName = CATEGORY_NAME;
   readonly thisMonth = today().slice(0, 7);
+  readonly dayOfMonth = Number(today().slice(8, 10));
+  readonly shiftMonth = shiftMonth;
+
+  // ── Ideas that need nothing from the household (shopping-ideas.ts) ──
+  /** Cheaper at…: the shop where what's still to get has cost less. */
+  readonly cheaper = computed(() => cheaperAt(this.open()));
+  readonly cheaperText = cheaperText;
+  /** A finished month in a sentence, at the top of Spending. */
+  readonly monthLine = computed(() => { const s = this.spending(); return s ? monthSentence(s, this.thisMonth, !this.tryout) : null; });
+  lastMonthHad(s: Spending): boolean { return (s.months.find((m) => m.month === shiftMonth(s.month, -1))?.trips ?? 0) > 0; }
+
+  /** Before the holidays: what was bought for it last year, offered once a year until added or put off. */
+  private readonly holidayOffer = signal<{ key: string; id: HolidayId; inDays: number; names: string[] } | null>(null);
+  readonly holiday = computed(() => {
+    const h = this.holidayOffer();
+    if (!h) return null;
+    const on = new Set((this.view()?.items ?? []).map((i) => i.name.trim().toLowerCase()));
+    const names = h.names.filter((n) => !on.has(n.toLowerCase()));
+    return names.length ? { key: h.key, names, icon: HOLIDAY_ICON[h.id], text: holidayText(h.id, h.inDays, names) } : null;
+  });
+  private loadHoliday(): void {
+    const a = holidayAhead(today());
+    if (!a) return;
+    const key = `homehub.shop.holiday.${a.holiday.id}.${a.holiday.day.slice(0, 4)}`;
+    try { if (localStorage.getItem(key)) return; } catch { /* asked again next time */ }
+    const months = holidayWindow(a.lastYear).months;
+    forkJoin(months.map((m) => this.http.get<{ trips: PastTrip[] }>(`/api/shopping/spending?month=${m}`).pipe(catchError(() => of({ trips: [] as PastTrip[] })))))
+      .subscribe((all) => {
+        const names = holidayBuys(all.flatMap((x) => x.trips), a.lastYear, []);
+        if (names.length) this.holidayOffer.set({ key, id: a.holiday.id, inDays: a.inDays, names });
+      });
+  }
+  holidayDone(key: string): void {
+    try { localStorage.setItem(key, '1'); } catch { /* this visit only */ }
+    this.holidayOffer.set(null);
+  }
+
+  /** HomeHub Shopping: after 3 trips not saved anywhere else, Save a copy is offered on the List; Later waits 3 more. */
+  private readonly savedLater = signal(this.readLater());
+  readonly saveNudge = computed(() => {
+    const n = this.keeping?.unsaved() ?? 0, later = this.savedLater();
+    return n >= 3 && (n >= later + 3 || n < later) ? n : 0;
+  });
+  saveLater(n: number): void {
+    try { localStorage.setItem(SAVE_LATER_KEY, String(n)); } catch { /* this visit only */ }
+    this.savedLater.set(n);
+  }
+  private readLater(): number { try { return Number(localStorage.getItem(SAVE_LATER_KEY)) || 0; } catch { return 0; } }
 
   readonly tab = signal<Tab>(this.savedTab());
   /** The list as it is on this phone: works with no signal (shopping-store.ts). */
@@ -519,6 +592,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.load();
+    this.loadHoliday();
     // Opened from a list someone sent (Send list): offered, never added unasked.
     const shared = sharedNames(location.hash);
     if (shared) {

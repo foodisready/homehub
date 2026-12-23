@@ -21,6 +21,8 @@ const forgetPageCopy = () => { try { localStorage.removeItem('homehub.shopping.o
 /** What 🔊 Listen says: about 45 seconds. */
 const LISTEN_TEXT = 'This is HomeHub’s shopping list, and you can use it right now, on this phone. Make your list by typing, or by talking to your phone’s keyboard. In the store, tap Start shopping: your list is sorted aisle by aisle. Tap each thing as it goes in your cart, and type its price, or take a photo of the price tag. You’ll see your total before you reach the till, and if you set a budget, how much is left. At the till, type the receipt’s total, and it tells you if something doesn’t match, so you can ask before you leave. Or take a photo of the receipt: your phone reads what you bought and what it cost. Next time, it shows what each thing cost last time. Everything stays on your phone, and it works with no signal. Save a copy now and then, so you don’t lose it. To see it in action, tap More, then Show me around. And when you set up HomeHub at home, the whole family shares one list.';
 
+/** Needs a free GitHub account; it warns not to paste anything private, since it's public. */
+const FEEDBACK_URL = 'https://github.com/foodisready/homehub/issues/new?template=shopping-feedback.yml';
 const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING_STARTED.md';
 
 /**
@@ -93,6 +95,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <button type="button" role="menuitem" (click)="menu.set(false); sharing.set(true)">{{ t('Share with a friend (QR code)') }}</button>
             <a role="menuitem" href="../">{{ t('What is HomeHub?') }}</a>
             <a role="menuitem" [href]="setupUrl" target="_blank" rel="noopener">{{ t('Set up HomeHub at home') }}</a>
+            <a role="menuitem" [href]="feedbackUrl" target="_blank" rel="noopener">{{ t('💬 Send feedback') }}</a>
             <a role="menuitem" [href]="donateUrl" target="_blank" rel="noopener">{{ t('♥ Support HomeHub') }}</a>
           </div>
         }
@@ -183,6 +186,8 @@ export class TryoutComponent {
   /** The QR code to pass the try-out on (ShareQrComponent). */
   readonly sharing = signal(false);
   readonly shareUrl = TRYOUT_URL;
+  /** What's wrong, missing or confusing: a public form on GitHub (.github/ISSUE_TEMPLATE/shopping-feedback.yml). */
+  readonly feedbackUrl = FEEDBACK_URL;
   /** The same donation link as HomeHub's Settings and the README (Stripe). */
   readonly donateUrl = 'https://buy.stripe.com/aFabIUfbD70fgk7fmY2B200';
 

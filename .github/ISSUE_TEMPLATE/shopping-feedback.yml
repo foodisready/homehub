@@ -1,0 +1,32 @@
+name: HomeHub Shopping feedback
+description: Something wrong, missing or confusing in HomeHub Shopping (the free shopping list on your phone)
+title: "[HomeHub Shopping] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying HomeHub Shopping. Please don't paste your list, receipts or anything private: this page is public.
+        You can write in English, 廣東話, 普通话 or Tiếng Việt.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it about?
+      options:
+        - Something doesn't work
+        - Something is missing
+        - Something is confusing
+        - Just saying thanks
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, or what would help?
+      description: What you did, what you expected, and what you saw. A screenshot helps (cover anything private).
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and browser (if you know)
+      placeholder: e.g. iPhone 15, Safari · Pixel 8, Chrome

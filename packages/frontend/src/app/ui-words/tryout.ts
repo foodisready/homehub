@@ -19,6 +19,7 @@ export const TRYOUT_WORDS: Words = {
   'Share with a friend (QR code)': { yue: '分享俾朋友（QR碼）', zh: '分享给朋友（二维码）', vi: 'Chia sẻ với bạn bè (mã QR)' },
   'What is HomeHub?': { yue: 'HomeHub 係咩？', zh: 'HomeHub 是什么？', vi: 'HomeHub là gì?' },
   'Set up HomeHub at home': { yue: '喺屋企裝 HomeHub', zh: '在家安装 HomeHub', vi: 'Cài HomeHub tại nhà' },
+  '💬 Send feedback': { yue: '💬 畀意見', zh: '💬 提意见', vi: '💬 Góp ý' },
   '♥ Support HomeHub': { yue: '♥ 支持 HomeHub', zh: '♥ 支持 HomeHub', vi: '♥ Ủng hộ HomeHub' },
   'A shopping list that does the sums': { yue: '幫你計數嘅購物清單', zh: '帮你算账的购物清单', vi: 'Danh sách mua sắm biết tính tiền' },
   'Know your total before the till': { yue: '未到收銀處，已經知道要俾幾多錢', zh: '还没到收银台，就知道要付多少', vi: 'Biết tổng tiền trước khi ra quầy' },
