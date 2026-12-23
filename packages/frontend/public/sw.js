@@ -6,6 +6,8 @@
 // kept one when that fails. HomeHub's API and live updates are never kept here: the Shopping page keeps its own.
 const SHELL = 'homehub-shell-v1';
 const FILES = 'homehub-files-v1';
+/** The receipt reader's files (ocr/<name-and-version>/, about 9 MB): their folder is named by version, so kept for good once fetched. */
+const OCR = 'homehub-ocr-v1';
 /** Kept app files: each release adds its own, so the oldest are dropped past this. */
 const MAX_FILES = 250;
 /** How long a page load waits for HomeHub before opening the kept one. */
@@ -19,7 +21,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== SHELL && k !== FILES).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== SHELL && k !== FILES && k !== OCR).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -103,6 +105,18 @@ self.addEventListener('fetch', (event) => {
         if (shell) return shell;
         return net;   // nothing kept yet: wait for HomeHub after all
       }
+    })());
+    return;
+  }
+
+  // The readers' models and runtime: the kept ones at once, so they work with no signal.
+  if (/^\/ocr\/[^/]+\//.test(url.pathname)) {
+    event.respondWith((async () => {
+      const kept = await caches.match(req, { cacheName: OCR });
+      if (kept) return kept;
+      const res = await fetch(req);
+      if (res.ok) event.waitUntil(caches.open(OCR).then((c) => c.put(req, res.clone())).catch(() => undefined));
+      return res;
     })());
     return;
   }

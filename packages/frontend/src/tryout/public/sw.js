@@ -2,12 +2,14 @@
 // The page is fetched fresh when it can be (a new version), or the kept one after 3 seconds; build files are
 // named by their contents and kept as they are. There's no server: the list lives in the browser.
 const CACHE = 'tryout-v1';
+/** The receipt reader's files (ocr/<name-and-version>/, about 9 MB): their folder is named by version, so kept for good once fetched. */
+const OCR = 'tryout-ocr-v1';
 const NAMED = /-[A-Z0-9]{8,}\.(?:js|css)$/;
 const MAX = 80;
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.add('./')).catch(() => undefined)); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('tryout-') && k !== CACHE).map((k) => caches.delete(k)))));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('tryout-') && k !== CACHE && k !== OCR).map((k) => caches.delete(k)))));
   self.clients.claim();
 });
 
@@ -33,6 +35,16 @@ self.addEventListener('fetch', (e) => {
       } catch {
         return (await caches.match(scope.href)) ?? net;
       }
+    })());
+    return;
+  }
+  if (url.pathname.startsWith(`${scope.pathname}ocr/`) && url.pathname.slice(scope.pathname.length + 4).includes('/')) {
+    e.respondWith((async () => {
+      const kept = await caches.match(req, { cacheName: OCR });
+      if (kept) return kept;
+      const res = await fetch(req);
+      if (res.ok) e.waitUntil(caches.open(OCR).then((c) => c.put(req, res.clone())).catch(() => undefined));
+      return res;
     })());
     return;
   }

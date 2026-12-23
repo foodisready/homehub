@@ -19,7 +19,7 @@ const WHY_AFTER = 5;
 /** The Shopping page's own copy of the list (shopping-store.ts), so a fresh start doesn't flash the old one. */
 const forgetPageCopy = () => { try { localStorage.removeItem('homehub.shopping.offline'); } catch { /* none */ } };
 /** What 🔊 Listen says: about 45 seconds. */
-const LISTEN_TEXT = 'This is HomeHub’s shopping list, and you can use it right now, on this phone. Make your list by typing, or by talking to your phone’s keyboard. In the store, tap Start shopping: your list is sorted aisle by aisle. Tap each thing as it goes in your cart, and type its price, or take a photo of the price tag. You’ll see your total before you reach the till, and if you set a budget, how much is left. At the till, type the receipt’s total, and it tells you if something doesn’t match, so you can ask before you leave. Next time, it shows what each thing cost last time. Everything stays on your phone, and it works with no signal. Save a copy now and then, so you don’t lose it. To see it in action, tap More, then Show me around. And when you set up HomeHub at home, the whole family shares one list, and a photo of the receipt fills everything in.';
+const LISTEN_TEXT = 'This is HomeHub’s shopping list, and you can use it right now, on this phone. Make your list by typing, or by talking to your phone’s keyboard. In the store, tap Start shopping: your list is sorted aisle by aisle. Tap each thing as it goes in your cart, and type its price, or take a photo of the price tag. You’ll see your total before you reach the till, and if you set a budget, how much is left. At the till, type the receipt’s total, and it tells you if something doesn’t match, so you can ask before you leave. Or take a photo of the receipt: your phone reads what you bought and what it cost. Next time, it shows what each thing cost last time. Everything stays on your phone, and it works with no signal. Save a copy now and then, so you don’t lose it. To see it in action, tap More, then Show me around. And when you set up HomeHub at home, the whole family shares one list.';
 
 const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING_STARTED.md';
 
@@ -127,7 +127,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
       <section class="welcome" aria-labelledby="why-h">
         <div>
           <h2 id="why-h">{{ t('{n} trips kept. Why HomeHub?', { n: ownTrips() }) }}</h2>
-          <p>{{ t('With HomeHub at home, a photo of the receipt fills all of this in, the whole family shares one list (by phone, Chat or voice), and it reminds you what to use up before it spoils. It runs on a small box in your home, free and open source.') }}</p>
+          <p>{{ t('With HomeHub at home, the whole family shares one list (by phone, Chat or voice), Claude can read receipts with their short names written out, and it reminds you what to use up before it spoils. It runs on a small box in your home, free and open source.') }}</p>
           <div class="btns">
             <a class="btn-primary" [href]="setupUrl" target="_blank" rel="noopener" (click)="whySeen()" style="display:inline-flex;align-items:center;min-height:2.8rem;padding:0 1.1rem;text-decoration:none;border-radius:var(--radius)">{{ t('How to set it up') }}</a>
             <button type="button" class="btn-ghost" (click)="whySeen()">{{ t('Not now') }}</button>

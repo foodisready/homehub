@@ -1,7 +1,8 @@
 import { photoSize } from './shopping-logic';
 
 /** A photo ready to send to Claude: shown from `url`, sent as base64 `data`. */
-export interface Photo { url: string; data: string; type: string; bytes: number }
+/** file: the photo as taken, for the phone's own receipt reader (it wants every pixel). */
+export interface Photo { url: string; data: string; type: string; bytes: number; file?: Blob }
 
 /** A photo as sent: no bigger than Claude reads it, as JPEG, well under the upload limit. */
 export async function shrink(file: File): Promise<Photo> {

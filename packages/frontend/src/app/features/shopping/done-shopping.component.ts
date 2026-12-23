@@ -1,5 +1,5 @@
 import { SHOPPING_TRYOUT } from './shopping-store';
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, afterNextRender, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, Injector, afterNextRender, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -31,6 +31,8 @@ interface Line {
   frozen?: boolean;
   /** Far from what it usually costs: dearer, cheaper, or misread. */
   priceFlag?: { dir: 'up' | 'down'; pct: number } | null;
+  /** Read on the phone, and its letters or price may be misread. */
+  unsure?: boolean;
 }
 interface Draft {
   /** dining: a restaurant's bill (backend family/receipts.ts), kept for spending only. */
@@ -46,8 +48,9 @@ const MAX_PHOTOS = 4;
 
 
 /**
- * Done shopping: what the trip cost, typed in or read from the receipt, and what comes off the list. A receipt
- * read by Claude is shown to check and fix before it's saved.
+ * Done shopping: what the trip cost, typed in or read from the receipt, and what comes off the list. A receipt is
+ * read by Claude when HomeHub has it and can be reached, else on the phone itself (receipt-ocr.ts, receipt-text.ts:
+ * the try-out, a HomeHub with no Claude, or no signal), and shown to check and fix before it's saved.
  */
 @Component({
   selector: 'app-done-shopping',
@@ -96,7 +99,7 @@ const MAX_PHOTOS = 4;
     .line .money input { padding-left: 1.35rem; }
     .line .money::before { left: 0.55rem; bottom: 0.5rem; font-size: 0.9rem; }
     .flag { grid-column: 1 / -1; font-size: 0.76rem; color: var(--green); margin: -0.15rem 0 0.15rem 0.2rem; }
-    .flag.up { color: #f59e0b; }
+    .flag.up, .flag.unsure { color: #f59e0b; }
     .x { width: 2rem; height: 2rem; padding: 0; border-radius: 50%; background: transparent; color: var(--text-muted); font-size: 1.1rem; }
     .x:hover { background: var(--bg); color: var(--text); }
     .link { background: none; border: none; color: var(--accent); padding: 0.35rem 0; font-size: 0.88rem; }
@@ -135,7 +138,7 @@ const MAX_PHOTOS = 4;
           @case ('choose') {
             <p class="sub">{{ tickedIds().length ? t('Record what it cost, and take what you bought off the list.') : t('Record what it cost.') }}</p>
             <div class="ways">
-              <button type="button" class="way" (click)="pickPhotos()" [disabled]="!canRead()">
+              <button type="button" class="way" (click)="pickPhotos()" [disabled]="!canRead() && !phoneCanRead">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>
                 <strong>{{ t('Read the receipt') }}</strong>
                 <span>{{ t('Take a photo: the shop, total and every item are filled in for you to check.') }}</span>
@@ -146,10 +149,12 @@ const MAX_PHOTOS = 4;
                 <span>{{ t('Just the shop and what it cost.') }}</span>
               </button>
             </div>
-            @if (tryout) {
-              <p class="needs">{{ t('With HomeHub at home, a photo of the receipt fills in the shop, the total and every item, and HomeHub remembers the prices.') }}</p>
+            @if (!phoneCanRead && !canRead()) {
+              <p class="needs">{{ t('This phone’s browser can’t read receipts. Type the total instead.') }}</p>
+            } @else if (tryout) {
+              <p class="needs">{{ t('Read on this phone, so the photo isn’t sent anywhere. With HomeHub at home, Claude can read receipts instead, writing out their short names.') }}</p>
             } @else if (!canRead()) {
-              <p class="needs">Reading receipts uses Claude: it needs the HomeHub plan or your own Claude key, in
+              <p class="needs">{{ t('Read on this phone, so the photo isn’t sent anywhere. Claude reads them better, writing out their short names: it needs the HomeHub plan or your own Claude key, in') }}
                 <a routerLink="/settings" (click)="close()">Settings → AI for Chat and voice</a>.</p>
             }
           }
@@ -189,43 +194,52 @@ const MAX_PHOTOS = 4;
           }
 
           @case ('photos') {
-            <p class="sub">Lay the receipt flat in good light, close enough that it fills the photo from side to side. For a long one, take two or three photos from the top down, each overlapping the last a little.</p>
+            <p class="sub">{{ t('Lay the receipt flat in good light, close enough that it fills the photo from side to side. For a long one, take two or three photos from the top down, each overlapping the last a little.') }}</p>
             <div class="photos">
               @for (p of photos(); track p.url; let i = $index) {
                 <div class="thumb">
-                  <img [src]="p.url" [alt]="'Photo ' + (i + 1) + ' of the receipt'" />
+                  <img [src]="p.url" [alt]="t('Photo {n} of the receipt', { n: i + 1 })" />
                   <span class="n">{{ i + 1 }}</span>
-                  <button type="button" (click)="removePhoto(i)" [attr.aria-label]="'Remove photo ' + (i + 1)">✕</button>
+                  <button type="button" (click)="removePhoto(i)" [attr.aria-label]="t('Remove photo {n}', { n: i + 1 })">✕</button>
                 </div>
               }
               @if (photos().length < maxPhotos) {
-                <button type="button" class="add-photo" (click)="fileInput().nativeElement.click()">
+                <button type="button" class="add-photo" (click)="openCamera()">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                  {{ photos().length ? 'Add another' : 'Take a photo' }}
+                  {{ photos().length ? t('Add another') : t('Take a photo') }}
                 </button>
               }
             </div>
             <input #file type="file" accept="image/*" capture="environment" multiple (change)="addPhotos($event)" />
             @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
-            <p class="privacy">The photos go to Claude to be read, and aren’t kept. Only the shop, day, amounts and items are saved, here on your HomeHub.
-              <a [href]="privacyUrl()" target="_blank" rel="noopener">Privacy</a></p>
+            @if (byClaude()) {
+              <p class="privacy">{{ t('The photos go to Claude to be read, and aren’t kept. Only the shop, day, amounts and items are saved, here on your HomeHub.') }}
+                <a [href]="privacyUrl()" target="_blank" rel="noopener">{{ t('Privacy') }}</a></p>
+            } @else {
+              <p class="privacy">{{ t('Read on this phone: the photos aren’t sent anywhere or kept.') }}</p>
+            }
             <div class="form-foot">
-              <button type="button" class="btn-primary" (click)="read()" [disabled]="!photos().length || preparing()">{{ preparing() ? 'Preparing…' : 'Read receipt' }}</button>
-              <button type="button" class="btn-ghost" (click)="back()">Back</button>
+              <button type="button" class="btn-primary" (click)="read()" [disabled]="!photos().length || preparing()">{{ preparing() ? t('Preparing…') : t('Read receipt') }}</button>
+              <button type="button" class="btn-ghost" (click)="back()">{{ t('Back') }}</button>
             </div>
           }
 
           @case ('reading') {
             <div class="reading" role="status" aria-live="polite">
               <div class="spinner" aria-hidden="true"></div>
-              <strong>Reading the receipt…</strong>
-              <span class="sub">Usually 10 to 20 seconds; a long receipt can take a minute.</span>
+              <strong>{{ t('Reading the receipt…') }}</strong>
+              @if (byClaude()) {
+                <span class="sub">{{ t('Usually 10 to 20 seconds; a long receipt can take a minute.') }}</span>
+              } @else {
+                <span class="sub">{{ phoneNote() }}</span>
+              }
             </div>
           }
 
           @case ('review') {
             <form (submit)="$event.preventDefault(); saveReceipt()">
-              <p class="sub">Check what was read, and fix anything that’s wrong before saving.</p>
+              <p class="sub">{{ t('Check what was read, and fix anything that’s wrong before saving.') }}
+                @if (readOnPhone() && unsureCount()) { {{ t('Lines marked ⚠ may be misread.') }} }</p>
               <div class="kind" role="group" [attr.aria-label]="t('What kind of receipt')">
                 <button type="button" [class.on]="kind() === 'groceries'" [attr.aria-pressed]="kind() === 'groceries'" (click)="kind.set('groceries')">🛒 {{ t('Groceries') }}</button>
                 <button type="button" [class.on]="kind() === 'dining'" [attr.aria-pressed]="kind() === 'dining'" (click)="kind.set('dining')">🍽 {{ t('Dining out') }}</button>
@@ -235,73 +249,76 @@ const MAX_PHOTOS = 4;
                   <input [(ngModel)]="store" name="store" [attr.list]="kind() === 'dining' ? null : 'shops2'" maxlength="60" autocomplete="off" />
                   <datalist id="shops2">@for (s of stores(); track s) { <option [value]="s"></option> }</datalist>
                 </label>
-                <label class="f">Day
+                <label class="f">{{ t('Day') }}
                   <input type="date" [(ngModel)]="day" name="day" [max]="todayIs" />
                 </label>
-                <label class="f">Total
+                <label class="f">{{ t('Total') }}
                   <span class="money"><input [(ngModel)]="total" name="total" inputmode="decimal" autocomplete="off" (ngModelChange)="touch()" /></span>
                 </label>
-                <label class="f">Tax
+                <label class="f">{{ t('Tax') }}
                   <span class="money"><input [(ngModel)]="tax" name="tax" inputmode="decimal" autocomplete="off" placeholder="0.00" (ngModelChange)="touch()" /></span>
                 </label>
                 @if (kind() === 'dining') {
-                  <label class="f">Tip
+                  <label class="f">{{ t('Tip') }}
                     <span class="money"><input [(ngModel)]="tip" name="tip" inputmode="decimal" autocomplete="off" placeholder="0.00" /></span>
                   </label>
                 }
               </div>
 
               @if (kind() === 'dining') {
-                <p class="sub">A meal out: kept for spending, apart from groceries. The dishes aren’t added to prices, the kitchen or the list.</p>
+                <p class="sub">{{ t('A meal out: kept for spending, apart from groceries. The dishes aren’t added to prices, the kitchen or the list.') }}</p>
               } @else {
               @if (kind() === 'groceries' && (cart().checked || cart().issues.length)) {
                 @if (cart().issues.length) {
-                  <div class="sum warn" role="status"><b>Check with the cashier:</b>
+                  <div class="sum warn" role="status"><b>{{ t('Check with the cashier:') }}</b>
                     @for (c of cart().issues; track c.id) { <br /><span class="cap">{{ c.name }}</span>: {{ c.text }} }
                   </div>
                 } @else {
-                  <div class="sum ok">✓ Matches your cart: {{ cart().checked }} price{{ cart().checked === 1 ? '' : 's' }} checked.</div>
+                  <div class="sum ok">✓ {{ cart().checked === 1 ? t('Matches your cart: 1 price checked.') : t('Matches your cart: {n} prices checked.', { n: cart().checked }) }}</div>
                 }
               }
-              <h3>{{ lines().length }} item{{ lines().length === 1 ? '' : 's' }}</h3>
+              <h3>{{ lines().length === 1 ? t('1 item') : t('{n} items', { n: lines().length }) }}</h3>
               <div class="lines">
                 @for (l of lines(); track $index; let i = $index) {
                   <div class="line">
-                    <input [(ngModel)]="l.name" [name]="'n' + i" maxlength="80" [attr.aria-label]="'Item ' + (i + 1)" />
-                    <span class="money"><input [(ngModel)]="l.price" [name]="'p' + i" inputmode="decimal" [attr.aria-label]="'Price of ' + l.name" (ngModelChange)="touch()" /></span>
-                    <select [(ngModel)]="l.category" [name]="'c' + i" [attr.aria-label]="'Kind of ' + l.name">
+                    <input [(ngModel)]="l.name" [name]="'n' + i" maxlength="80" [attr.aria-label]="t('Item {n}', { n: i + 1 })" />
+                    <span class="money"><input [(ngModel)]="l.price" [name]="'p' + i" inputmode="decimal" [attr.aria-label]="t('Price of {name}', { name: l.name })" (ngModelChange)="touch()" /></span>
+                    <select [(ngModel)]="l.category" [name]="'c' + i" [attr.aria-label]="t('Kind of {name}', { name: l.name })">
                       @for (c of categories; track c) { <option [value]="c">{{ t(categoryName[c]) }}</option> }
                     </select>
-                    <button type="button" class="x" (click)="removeLine(i)" [attr.aria-label]="'Remove ' + l.name">×</button>
-                    @if (l.priceFlag && l.price === l.readPrice) {
-                      <span class="flag" [class.up]="l.priceFlag.dir === 'up'">{{ l.priceFlag.dir === 'up' ? '↑' : '↓' }} {{ l.priceFlag.pct }}% {{ l.priceFlag.dir === 'up' ? 'more' : 'less' }} than usual{{ l.priceFlag.dir === 'up' ? ', or misread?' : '' }}</span>
+                    <button type="button" class="x" (click)="removeLine(i)" [attr.aria-label]="t('Remove {name}', { name: l.name })">×</button>
+                    @if (l.unsure && l.price === l.readPrice && l.name === l.readName) {
+                      <span class="flag unsure">⚠ {{ t('Check this line against the receipt: it may be misread.') }}</span>
+                    } @else if (l.priceFlag && l.price === l.readPrice) {
+                      <span class="flag" [class.up]="l.priceFlag.dir === 'up'">{{ l.priceFlag.dir === 'up' ? t('↑ {pct}% more than usual, or misread?', { pct: l.priceFlag.pct }) : t('↓ {pct}% less than usual', { pct: l.priceFlag.pct }) }}</span>
                     }
                   </div>
                 }
               </div>
-              <button type="button" class="link" (click)="addLine()">+ Add an item</button>
+              <button type="button" class="link" (click)="addLine()">+ {{ t('Add an item') }}</button>
 
               @if (sumCheck(); as c) {
                 @if (c.off === null) {
-                  <div class="sum">Items and tax come to {{ money(c.sum) }}. Enter the receipt’s total to check it.</div>
+                  <div class="sum">{{ t('Items and tax come to {sum}. Enter the receipt’s total to check it.', { sum: money(c.sum) }) }}</div>
                 } @else if (c.off === 0) {
-                  <div class="sum ok">Items and tax add up to the total, {{ money(c.sum) }}.</div>
+                  <div class="sum ok">{{ t('Items and tax add up to the total, {sum}.', { sum: money(c.sum) }) }}</div>
                 } @else {
-                  <div class="sum warn">Items and tax come to {{ money(c.sum) }}, but the total is {{ total ? money(totalCents() ?? 0) : '' }}:
-                    {{ money(c.off > 0 ? c.off : -c.off) }} {{ c.off > 0 ? 'more' : 'less' }}. A line may have been cut off or misread: check against the receipt.</div>
+                  <div class="sum warn">{{ c.off > 0
+                    ? t('Items and tax come to {sum}, but the total is {total}, {diff} more. A line may have been cut off or misread: check against the receipt.', { sum: money(c.sum), total: money(totalCents() ?? 0), diff: money(c.off) })
+                    : t('Items and tax come to {sum}, but the total is {total}, {diff} less. A line may have been read twice or misread: check against the receipt.', { sum: money(c.sum), total: money(totalCents() ?? 0), diff: money(-c.off) }) }}</div>
                 }
               }
 
               @if (freezable().length) {
-                <h3>Going in the freezer</h3>
-                <p class="sub">Ticked ones won’t show in Use soon. HomeHub keeps them under In the freezer until they’re taken out.</p>
+                <h3>{{ t('Going in the freezer') }}</h3>
+                <p class="sub">{{ t('Ticked ones won’t show in Use soon. HomeHub keeps them under In the freezer until they’re taken out.') }}</p>
                 @for (l of freezable(); track l) {
                   <label class="check"><input type="checkbox" [checked]="!!l.frozen" (change)="toggleFrozen(l)" /> <span class="cap">{{ l.name }}</span></label>
                 }
               }
 
               @if (listItems().length) {
-                <h3>Take off the shopping list</h3>
+                <h3>{{ t('Take off the shopping list') }}</h3>
                 @for (i of listItems(); track i.id) {
                   <label class="check"><input type="checkbox" [checked]="clearIds().has(i.id)" (change)="toggleClear(i.id)" /> <span class="cap">{{ i.name }}</span></label>
                 }
@@ -327,6 +344,8 @@ export class DoneShoppingComponent {
   readonly listItems = input.required<ShoppingItem[]>();
   readonly stores = input<string[]>([]);
   readonly canRead = input(false);
+  /** No connection to HomeHub: a receipt is read on the phone, not by Claude. */
+  readonly offline = input(false);
   readonly privacyUrl = input<string>('');
   /** Straight to the photos (Spending → Add a receipt). */
   readonly start = input<'choose' | 'photos' | 'typed'>('choose');
@@ -340,6 +359,18 @@ export class DoneShoppingComponent {
   readonly money = money;
   readonly maxPhotos = MAX_PHOTOS;
   readonly todayIs = today();
+
+  /** This browser can run the phone's own receipt reader. */
+  readonly phoneCanRead = typeof WebAssembly === 'object' && typeof OffscreenCanvas === 'function' && typeof createImageBitmap === 'function';
+  /** Claude reads this receipt (HomeHub has it and can be reached), not the phone. */
+  readonly byClaude = computed(() => this.canRead() && !this.offline() && !this.phoneFallback());
+  /** Claude couldn't be reached, so the phone read it instead. */
+  private readonly phoneFallback = signal(false);
+  /** The receipt now shown was read on the phone. */
+  readonly readOnPhone = signal(false);
+  /** How far the phone's reader has got, for the screen. */
+  readonly phoneNote = signal('');
+  readonly unsureCount = computed(() => this.lines().filter((l) => l.unsure).length);
 
   readonly step = signal<Step>('choose');
   readonly photos = signal<Photo[]>([]);
@@ -372,7 +403,9 @@ export class DoneShoppingComponent {
   }
 
   readonly card = viewChild<ElementRef<HTMLElement>>('card');
-  readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('file');
+  /** Only there on the photos step. */
+  readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('file');
+  private injector = inject(Injector);
   readonly first = viewChild<ElementRef<HTMLInputElement>>('first');
 
   readonly tickedIds = computed(() => this.listItems().filter((i) => i.ticked).map((i) => i.id));
@@ -396,8 +429,9 @@ export class DoneShoppingComponent {
     });
     afterNextRender(() => {
       const s = this.start();
-      if (s === 'photos' && this.canRead()) this.pickPhotos();
-      else if (s === 'typed' || (s === 'photos' && !this.canRead())) this.step.set('typed');
+      const reads = this.canRead() || this.phoneCanRead;
+      if (s === 'photos' && reads) this.pickPhotos();
+      else if (s === 'typed' || (s === 'photos' && !reads)) this.step.set('typed');
       this.card()?.nativeElement.focus();
       setTimeout(() => this.first()?.nativeElement.focus(), 0);
     });
@@ -418,8 +452,8 @@ export class DoneShoppingComponent {
   pickPhotos(): void {
     this.error.set(null);
     this.step.set('photos');
-    // The camera straight away, when there's no photo yet.
-    if (!this.photos().length) setTimeout(() => this.fileInput()?.nativeElement.click(), 0);
+    // The camera straight away, when there's no photo yet: once the photos step is on screen.
+    if (!this.photos().length) afterNextRender(() => this.fileInput()?.nativeElement.click(), { injector: this.injector });
   }
 
   async addPhotos(event: Event): Promise<void> {
@@ -430,22 +464,27 @@ export class DoneShoppingComponent {
     this.preparing.set(true);
     this.error.set(null);
     try {
-      const shrunk = await Promise.all(files.map(shrink));
+      // The photo as taken is kept too: the phone's reader wants every pixel, Claude only the small copy.
+      const shrunk = await Promise.all(files.map(async (f) => ({ ...(await shrink(f)), file: f })));
       this.photos.update((p) => [...p, ...shrunk]);
     } catch {
-      this.error.set('A photo couldn’t be opened. Try taking it again.');
+      this.error.set(t('A photo couldn’t be opened. Try taking it again.'));
     } finally {
       this.preparing.set(false);
     }
   }
 
+  openCamera(): void { this.fileInput()?.nativeElement.click(); }
+
   removePhoto(i: number): void { this.photos.update((p) => p.filter((_, n) => n !== i)); }
 
   read(): void {
     this.error.set(null);
+    if (!this.byClaude()) { void this.readOnThisPhone(); return; }
     this.step.set('reading');
     this.http.post<Draft>('/api/shopping/receipt', { photos: this.photos().map((p) => ({ data: p.data, type: p.type })) }).subscribe({
       next: (d) => {
+        this.readOnPhone.set(false);
         this.store = d.store ?? '';
         this.day = d.day ?? today();
         this.total = moneyInput(d.totalCents);
@@ -461,10 +500,55 @@ export class DoneShoppingComponent {
         this.step.set('review');
       },
       error: (e) => {
-        this.error.set(e?.error?.error ?? 'The receipt couldn’t be read. Try again, or type the total.');
+        // No connection to HomeHub: the phone reads it.
+        if (e?.status === 0 && this.phoneCanRead) { this.phoneFallback.set(true); void this.readOnThisPhone(); return; }
+        this.error.set(e?.error?.error ?? t('The receipt couldn’t be read. Try again, or type the total.'));
         this.step.set('photos');
       },
     });
+  }
+
+  /** The receipt read on this phone (receipt-ocr.ts), photo by photo, made into the same lines to check. */
+  private async readOnThisPhone(): Promise<void> {
+    this.step.set('reading');
+    this.phoneNote.set(t('On this phone it takes about 10 seconds a photo.'));
+    const photos = this.photos();
+    try {
+      const [{ readReceiptPhoto }, { joinPhotos, readReceipt, rowsOf }] = await Promise.all([import('./receipt-ocr'), import('./receipt-text')]);
+      const rows = [];
+      for (const [n, p] of photos.entries()) {
+        const of = photos.length > 1 ? t('Photo {n} of {total}', { n: n + 1, total: photos.length }) + ': ' : '';
+        const lines = await readReceiptPhoto(p.file ?? await (await fetch(p.url)).blob(), (s) => this.phoneNote.set(of + (
+          s.stage === 'loading' ? t('Getting the receipt reader ready, the first time only… {n}%', { n: s.done })
+          : s.stage === 'finding' ? t('Finding the lines…')
+          : t('Reading line {n} of {total}…', { n: Math.min(s.done + 1, s.of), total: s.of }))));
+        rows.push(rowsOf(lines));
+      }
+      const r = readReceipt(joinPhotos(rows), { list: this.listItems().map((i) => ({ id: i.id, name: i.name })), stores: this.stores() });
+      if (!r.items.length && r.totalCents === null) {
+        this.error.set(t('Nothing could be read from the photo. Try again in brighter light, with the receipt flat and filling the photo, or type the total.'));
+        this.step.set('photos');
+        return;
+      }
+      this.readOnPhone.set(true);
+      this.store = r.store ?? '';
+      this.day = r.day ?? today();
+      this.total = moneyInput(r.totalCents);
+      this.tax = moneyInput(r.taxCents);
+      this.tip = moneyInput(r.tipCents);
+      this.kind.set(r.kind);
+      this.lines.set(r.items.map((i) => ({
+        name: i.name, price: moneyInput(i.priceCents), quantity: i.quantity, category: i.category, frozen: i.category === 'meat',
+        readName: i.name, readPrice: moneyInput(i.priceCents), product: null, unit: i.unit, listItemId: i.listItemId, unsure: i.unsure,
+      })));
+      this.clearIds.set(new Set([...r.bought, ...this.tickedIds()]));
+      this.step.set('review');
+    } catch {
+      this.error.set(navigator.onLine
+        ? t('The receipt couldn’t be read on this phone. Try again, or type the total.')
+        : t('The receipt reader isn’t on this phone yet: read one receipt with a signal first. Type the total for now.'));
+      this.step.set('photos');
+    }
   }
 
   addLine(): void { this.lines.update((l) => [...l, { name: '', price: '', quantity: null, category: 'other' }]); }
@@ -486,13 +570,13 @@ export class DoneShoppingComponent {
 
   saveReceipt(): void {
     const totalCents = this.totalCents();
-    if (totalCents === null) { this.error.set('Enter the receipt’s total, such as 42.50.'); return; }
+    if (totalCents === null) { this.error.set(t('Enter the receipt’s total, such as 42.50.')); return; }
     if (!this.day) { this.error.set(t('Choose the day.')); return; }
     const tax = this.tax.trim() ? parseMoney(this.tax) : null;
-    if (this.tax.trim() && tax === null) { this.error.set('The tax isn’t an amount.'); return; }
+    if (this.tax.trim() && tax === null) { this.error.set(t('The tax isn’t an amount.')); return; }
     if (this.kind() === 'dining') {
       const tip = this.tip.trim() ? parseMoney(this.tip) : null;
-      if (this.tip.trim() && tip === null) { this.error.set('The tip isn’t an amount.'); return; }
+      if (this.tip.trim() && tip === null) { this.error.set(t('The tip isn’t an amount.')); return; }
       this.post({ day: this.day, store: this.store.trim() || null, totalCents, taxCents: tax, tipCents: tip, source: 'receipt', kind: 'dining' });
       return;
     }
@@ -500,8 +584,8 @@ export class DoneShoppingComponent {
     for (const l of this.lines()) {
       if (!l.name.trim() && !l.price.trim()) continue;
       const priceCents = parseMoney(l.price, true);
-      if (!l.name.trim()) { this.error.set('Each item needs a name.'); return; }
-      if (priceCents === null) { this.error.set(`${l.name}’s price isn’t an amount.`); return; }
+      if (!l.name.trim()) { this.error.set(t('Each item needs a name.')); return; }
+      if (priceCents === null) { this.error.set(t('{name}’s price isn’t an amount.', { name: l.name })); return; }
       const name = l.name.trim();
       // A line renamed in the check is a different thing: found by its new name.
       const asRead = name === l.readName?.trim();

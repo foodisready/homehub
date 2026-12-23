@@ -99,10 +99,10 @@ export const SHOPPING_WORDS: Words = {
   },
   'Save a copy': { yue: '儲存副本', zh: '保存副本', vi: 'Lưu bản sao' },
   'Add to home screen': { yue: '加到主畫面', zh: '添加到主屏幕', vi: 'Thêm vào màn hình chính' },
-  'With HomeHub at home, it’s kept for good, shared with your family, and filled in from a photo of the receipt.': {
-    yue: '屋企有HomeHub，就會一直保存、同屋企人共用，仲可以影張收據相自動填好。',
-    zh: '家里有HomeHub，就会一直保存、和家人共享，还能拍张小票照片自动填好。',
-    vi: 'Có HomeHub ở nhà, mọi thứ được giữ lâu dài, chia sẻ với gia đình, và điền sẵn từ ảnh chụp hóa đơn.',
+  'With HomeHub at home, it’s kept for good and shared with your family.': {
+    yue: '屋企有HomeHub，就會一直保存，同屋企人共用。',
+    zh: '家里有HomeHub，就会一直保存，和家人共享。',
+    vi: 'Có HomeHub ở nhà, mọi thứ được giữ lâu dài và chia sẻ với gia đình.',
   },
   '1 trip': { yue: '買咗1次', zh: '购物1次', vi: '1 lần đi chợ' },
   '{n} trips': { yue: '買咗{n}次', zh: '购物{n}次', vi: '{n} lần đi chợ' },

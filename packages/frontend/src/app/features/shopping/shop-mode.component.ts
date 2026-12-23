@@ -384,7 +384,8 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     void this.keepAwake();
     // The phone's own price reader, fetched once with a signal, for 📷 where there's none.
-    this.warmTimer = setTimeout(() => warmReader(), 3000);
+    // With no Claude to read receipts (the try-out, or a HomeHub without it), the phone's receipt reader too, for the till.
+    this.warmTimer = setTimeout(() => { warmReader(); if (!this.canRead()) void import('./receipt-ocr').then((m) => m.warmReceiptReader(), () => undefined); }, 3000);
     document.addEventListener('visibilitychange', this.onVisible);
     // The phone's back button leaves Shop mode, not the Shopping page.
     history.pushState({ shopMode: true }, '');

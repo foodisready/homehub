@@ -22,11 +22,6 @@ export const DONE_SHOPPING_WORDS: Words = {
   },
   'Type the total': { yue: '輸入總數', zh: '输入总计', vi: 'Nhập tổng cộng' },
   'Just the shop and what it cost.': { yue: '淨係鋪頭同使咗幾多錢。', zh: '只填商店和花了多少钱。', vi: 'Chỉ cửa hàng và số tiền đã tiêu.' },
-  'With HomeHub at home, a photo of the receipt fills in the shop, the total and every item, and HomeHub remembers the prices.': {
-    yue: '屋企有 HomeHub 嘅話，影張收據相就會填好鋪頭、總數同每樣嘢，HomeHub 仲會記住啲價錢。',
-    zh: '家里有 HomeHub 的话，拍一张小票照片就能填好商店、总计和每样东西，HomeHub 还会记住价格。',
-    vi: 'Có HomeHub ở nhà, một tấm ảnh hóa đơn sẽ điền sẵn cửa hàng, tổng cộng và từng món, và HomeHub nhớ giá.',
-  },
   'What kind of receipt': { yue: '邊類收據', zh: '哪类小票', vi: 'Loại hóa đơn' },
   'Groceries': { yue: '買餸', zh: '日常采购', vi: 'Đi chợ' },
   'Dining out': { yue: '出街食飯', zh: '外出就餐', vi: 'Ăn ngoài' },
@@ -129,4 +124,96 @@ export const DONE_SHOPPING_WORDS: Words = {
   'The day is in the future.': { yue: '日子係將來嘅。', zh: '日期是将来的。', vi: 'Ngày đó ở tương lai.' },
   'The total isn’t an amount.': { yue: '總數唔係一個金額。', zh: '总计不是一个金额。', vi: 'Tổng cộng không phải là số tiền.' },
   'That item isn’t known.': { yue: '唔認得呢樣嘢。', zh: '不认识这样东西。', vi: 'Không biết món này.' },
+
+  // ── Reading a receipt: the photos, reading (by Claude or on the phone), and checking what was read ──
+  'This phone’s browser can’t read receipts. Type the total instead.': {
+    yue: '呢部手機嘅瀏覽器讀唔到收據，請輸入總數。', zh: '这部手机的浏览器无法读取小票，请输入总计。', vi: 'Trình duyệt của điện thoại này không đọc được hóa đơn. Hãy nhập tổng cộng.' },
+  'Read on this phone, so the photo isn’t sent anywhere. With HomeHub at home, Claude can read receipts instead, writing out their short names.': {
+    yue: '喺呢部手機度讀，張相唔會傳去任何地方。屋企有 HomeHub 嘅話，可以改用 Claude 讀，連收據上嘅縮寫都會寫返全名。',
+    zh: '在这部手机上读取，照片不会发送到任何地方。家里有 HomeHub 的话，可以改用 Claude 读取，小票上的缩写也会写成全名。',
+    vi: 'Đọc ngay trên điện thoại này, nên ảnh không gửi đi đâu cả. Có HomeHub ở nhà thì Claude có thể đọc thay, viết đầy đủ các tên viết tắt.' },
+  'Read on this phone, so the photo isn’t sent anywhere. Claude reads them better, writing out their short names: it needs the HomeHub plan or your own Claude key, in': {
+    yue: '喺呢部手機度讀，張相唔會傳去任何地方。Claude 讀得更好，連縮寫都會寫返全名：要有 HomeHub 計劃或者你自己嘅 Claude 金鑰，喺',
+    zh: '在这部手机上读取，照片不会发送到任何地方。Claude 读得更好，缩写也会写成全名：需要 HomeHub 套餐或你自己的 Claude 密钥，在',
+    vi: 'Đọc ngay trên điện thoại này, nên ảnh không gửi đi đâu cả. Claude đọc tốt hơn, viết đầy đủ các tên viết tắt: cần gói HomeHub hoặc khóa Claude của bạn, trong' },
+  'Lay the receipt flat in good light, close enough that it fills the photo from side to side. For a long one, take two or three photos from the top down, each overlapping the last a little.': {
+    yue: '將收據擺平，喺光猛嘅地方，影近啲等佢由左到右填滿張相。長嘅收據可以由上至下影兩三張，每張同上一張重疊少少。',
+    zh: '把小票放平，在光线好的地方，拍近一点，让它从左到右占满照片。长的小票可以从上到下拍两三张，每张和上一张稍微重叠。',
+    vi: 'Đặt hóa đơn phẳng ở chỗ sáng, chụp đủ gần để hóa đơn chiếm hết ảnh từ trái sang phải. Hóa đơn dài thì chụp hai ba ảnh từ trên xuống, mỗi ảnh chồng lên ảnh trước một chút.' },
+  'Photo {n} of the receipt': { yue: '收據第 {n} 張相', zh: '小票第 {n} 张照片', vi: 'Ảnh hóa đơn thứ {n}' },
+  'Remove photo {n}': { yue: '刪除第 {n} 張相', zh: '删除第 {n} 张照片', vi: 'Xóa ảnh {n}' },
+  'Add another': { yue: '再加一張', zh: '再加一张', vi: 'Thêm ảnh' },
+  'Take a photo': { yue: '影相', zh: '拍照', vi: 'Chụp ảnh' },
+  'The photos go to Claude to be read, and aren’t kept. Only the shop, day, amounts and items are saved, here on your HomeHub.': {
+    yue: '啲相會傳去 Claude 讀，讀完唔會保留。淨係會喺你部 HomeHub 度儲存鋪頭、日子、金額同買咗乜。',
+    zh: '照片会发给 Claude 读取，读完不保留。只在你的 HomeHub 上保存商店、日期、金额和买的东西。',
+    vi: 'Ảnh được gửi cho Claude đọc và không được giữ lại. Chỉ cửa hàng, ngày, số tiền và các món được lưu, ngay trên HomeHub của bạn.' },
+  'Privacy': { yue: '私隱', zh: '隐私', vi: 'Quyền riêng tư' },
+  'Read on this phone: the photos aren’t sent anywhere or kept.': {
+    yue: '喺呢部手機度讀：啲相唔會傳去任何地方，亦唔會保留。', zh: '在这部手机上读取：照片不会发送到任何地方，也不会保留。', vi: 'Đọc ngay trên điện thoại này: ảnh không gửi đi đâu và không được giữ lại.' },
+  'Preparing…': { yue: '準備緊…', zh: '正在准备…', vi: 'Đang chuẩn bị…' },
+  'Read receipt': { yue: '讀收據', zh: '读取小票', vi: 'Đọc hóa đơn' },
+  'Reading the receipt…': { yue: '讀緊收據…', zh: '正在读取小票…', vi: 'Đang đọc hóa đơn…' },
+  'Usually 10 to 20 seconds; a long receipt can take a minute.': {
+    yue: '通常要 10 至 20 秒；長嘅收據可能要一分鐘。', zh: '通常需要 10 到 20 秒；长的小票可能要一分钟。', vi: 'Thường mất 10 đến 20 giây; hóa đơn dài có thể mất một phút.' },
+  'On this phone it takes about 10 seconds a photo.': { yue: '喺呢部手機度，每張相大約要 10 秒。', zh: '在这部手机上，每张照片大约需要 10 秒。', vi: 'Trên điện thoại này mất khoảng 10 giây mỗi ảnh.' },
+  'Photo {n} of {total}': { yue: '第 {n} 張相（共 {total} 張）', zh: '第 {n} 张照片（共 {total} 张）', vi: 'Ảnh {n}/{total}' },
+  'Getting the receipt reader ready, the first time only… {n}%': {
+    yue: '準備緊讀收據嘅工具，淨係第一次要… {n}%', zh: '正在准备小票读取工具，只有第一次需要… {n}%', vi: 'Đang chuẩn bị công cụ đọc hóa đơn, chỉ lần đầu… {n}%' },
+  'Finding the lines…': { yue: '搵緊每一行…', zh: '正在找出每一行…', vi: 'Đang tìm các dòng…' },
+  'Reading line {n} of {total}…': { yue: '讀緊第 {n} 行（共 {total} 行）…', zh: '正在读第 {n} 行（共 {total} 行）…', vi: 'Đang đọc dòng {n}/{total}…' },
+  'Nothing could be read from the photo. Try again in brighter light, with the receipt flat and filling the photo, or type the total.': {
+    yue: '張相讀唔到嘢。喺光啲嘅地方再試，將收據擺平、填滿張相，或者輸入總數。',
+    zh: '照片里读不到内容。请在更亮的地方再试，把小票放平并占满照片，或者输入总计。',
+    vi: 'Không đọc được gì từ ảnh. Thử lại ở chỗ sáng hơn, đặt hóa đơn phẳng và chiếm hết ảnh, hoặc nhập tổng cộng.' },
+  'The receipt couldn’t be read. Try again, or type the total.': {
+    yue: '讀唔到收據。再試一次，或者輸入總數。', zh: '无法读取小票。再试一次，或者输入总计。', vi: 'Không đọc được hóa đơn. Thử lại, hoặc nhập tổng cộng.' },
+  'The receipt couldn’t be read on this phone. Try again, or type the total.': {
+    yue: '呢部手機讀唔到張收據。再試一次，或者輸入總數。', zh: '这部手机无法读取小票。再试一次，或者输入总计。', vi: 'Điện thoại này không đọc được hóa đơn. Thử lại, hoặc nhập tổng cộng.' },
+  'The receipt reader isn’t on this phone yet: read one receipt with a signal first. Type the total for now.': {
+    yue: '呢部手機仲未有讀收據嘅工具：先喺有網絡嘅時候讀一張收據。而家請輸入總數。',
+    zh: '这部手机还没有小票读取工具：先在有网络时读取一张小票。现在请输入总计。',
+    vi: 'Điện thoại này chưa có công cụ đọc hóa đơn: hãy đọc một hóa đơn khi có mạng trước. Giờ hãy nhập tổng cộng.' },
+  'Check what was read, and fix anything that’s wrong before saving.': {
+    yue: '核對讀到嘅嘢，儲存之前改正錯嘅地方。', zh: '核对读到的内容，保存前改正错误。', vi: 'Kiểm tra những gì đã đọc, sửa chỗ sai trước khi lưu.' },
+  'Lines marked ⚠ may be misread.': { yue: '有 ⚠ 嘅行可能讀錯。', zh: '标有 ⚠ 的行可能读错了。', vi: 'Các dòng có ⚠ có thể bị đọc sai.' },
+  'Tip': { yue: '貼士', zh: '小费', vi: 'Tiền boa' },
+  'A meal out: kept for spending, apart from groceries. The dishes aren’t added to prices, the kitchen or the list.': {
+    yue: '出街食飯：記入開支，同買餸分開。啲菜式唔會加入價錢、廚房或者清單。',
+    zh: '外出就餐：记入开支，和日常采购分开。菜品不会加入价格、厨房或清单。',
+    vi: 'Ăn ngoài: ghi vào chi tiêu, tách riêng với đi chợ. Các món không được thêm vào giá, nhà bếp hay danh sách.' },
+  'Check with the cashier:': { yue: '同收銀員核對：', zh: '和收银员核对：', vi: 'Hỏi lại thu ngân:' },
+  'Matches your cart: 1 price checked.': { yue: '同你購物車一樣：核對咗 1 個價錢。', zh: '和你的购物车一致：核对了 1 个价格。', vi: 'Khớp với giỏ hàng: đã kiểm 1 giá.' },
+  'Matches your cart: {n} prices checked.': { yue: '同你購物車一樣：核對咗 {n} 個價錢。', zh: '和你的购物车一致：核对了 {n} 个价格。', vi: 'Khớp với giỏ hàng: đã kiểm {n} giá.' },
+  'Item {n}': { yue: '第 {n} 樣', zh: '第 {n} 样', vi: 'Món {n}' },
+  'Price of {name}': { yue: '{name} 嘅價錢', zh: '{name} 的价格', vi: 'Giá của {name}' },
+  'Kind of {name}': { yue: '{name} 係邊類', zh: '{name} 的类别', vi: 'Loại của {name}' },
+  'Check this line against the receipt: it may be misread.': {
+    yue: '同收據核對呢一行：可能讀錯咗。', zh: '对照小票核对这一行：可能读错了。', vi: 'Đối chiếu dòng này với hóa đơn: có thể bị đọc sai.' },
+  '↑ {pct}% more than usual, or misread?': { yue: '↑ 比平時貴 {pct}%，定係讀錯？', zh: '↑ 比平时贵 {pct}%，还是读错了？', vi: '↑ Đắt hơn thường lệ {pct}%, hay đọc sai?' },
+  '↓ {pct}% less than usual': { yue: '↓ 比平時平 {pct}%', zh: '↓ 比平时便宜 {pct}%', vi: '↓ Rẻ hơn thường lệ {pct}%' },
+  'Add an item': { yue: '加一樣嘢', zh: '加一样东西', vi: 'Thêm một món' },
+  'Items and tax come to {sum}. Enter the receipt’s total to check it.': {
+    yue: '貨品加稅一共 {sum}。輸入收據嘅總數嚟核對。', zh: '商品加税共 {sum}。输入小票的总计来核对。', vi: 'Các món và thuế cộng lại là {sum}. Nhập tổng cộng trên hóa đơn để kiểm tra.' },
+  'Items and tax add up to the total, {sum}.': { yue: '貨品加稅啱啱等於總數，{sum}。', zh: '商品加税正好等于总计，{sum}。', vi: 'Các món và thuế cộng lại đúng bằng tổng cộng, {sum}.' },
+  'Items and tax come to {sum}, but the total is {total}, {diff} more. A line may have been cut off or misread: check against the receipt.': {
+    yue: '貨品加稅一共 {sum}，但總數係 {total}，多咗 {diff}。可能有一行冇影到或者讀錯：同收據核對吓。',
+    zh: '商品加税共 {sum}，但总计是 {total}，多了 {diff}。可能有一行没拍到或读错了：请对照小票核对。',
+    vi: 'Các món và thuế cộng lại là {sum}, nhưng tổng cộng là {total}, nhiều hơn {diff}. Có thể một dòng bị cắt mất hoặc đọc sai: hãy đối chiếu với hóa đơn.' },
+  'Items and tax come to {sum}, but the total is {total}, {diff} less. A line may have been read twice or misread: check against the receipt.': {
+    yue: '貨品加稅一共 {sum}，但總數係 {total}，少咗 {diff}。可能有一行讀咗兩次或者讀錯：同收據核對吓。',
+    zh: '商品加税共 {sum}，但总计是 {total}，少了 {diff}。可能有一行读了两次或读错了：请对照小票核对。',
+    vi: 'Các món và thuế cộng lại là {sum}, nhưng tổng cộng là {total}, ít hơn {diff}. Có thể một dòng bị đọc hai lần hoặc đọc sai: hãy đối chiếu với hóa đơn.' },
+  'Going in the freezer': { yue: '放入冰格', zh: '放进冷冻室', vi: 'Cho vào ngăn đá' },
+  'Ticked ones won’t show in Use soon. HomeHub keeps them under In the freezer until they’re taken out.': {
+    yue: '剔咗嘅唔會喺「快啲用」度出現。HomeHub 會將佢哋放喺「喺冰格」，直到拎出嚟為止。',
+    zh: '勾选的不会出现在“尽快用”里。HomeHub 会把它们记在“冷冻室里”，直到拿出来为止。',
+    vi: 'Món đã đánh dấu sẽ không hiện trong Dùng sớm. HomeHub giữ chúng trong Trong ngăn đá cho đến khi lấy ra.' },
+  'Take off the shopping list': { yue: '喺購物清單剔走', zh: '从购物清单上划掉', vi: 'Gạch khỏi danh sách mua sắm' },
+  'A photo couldn’t be opened. Try taking it again.': { yue: '有張相開唔到。再影過。', zh: '有一张照片打不开。请重新拍。', vi: 'Không mở được một ảnh. Hãy chụp lại.' },
+  'Enter the receipt’s total, such as 42.50.': { yue: '輸入收據嘅總數，例如 42.50。', zh: '输入小票的总计，例如 42.50。', vi: 'Nhập tổng cộng trên hóa đơn, ví dụ 42.50.' },
+  'The tax isn’t an amount.': { yue: '稅唔係一個金額。', zh: '税不是一个金额。', vi: 'Thuế không phải là số tiền.' },
+  'The tip isn’t an amount.': { yue: '貼士唔係一個金額。', zh: '小费不是一个金额。', vi: 'Tiền boa không phải là số tiền.' },
+  'Each item needs a name.': { yue: '每樣嘢都要有名。', zh: '每样东西都需要名称。', vi: 'Mỗi món cần có tên.' },
+  '{name}’s price isn’t an amount.': { yue: '{name} 嘅價錢唔係一個金額。', zh: '{name} 的价格不是一个金额。', vi: 'Giá của {name} không phải là số tiền.' },
 };

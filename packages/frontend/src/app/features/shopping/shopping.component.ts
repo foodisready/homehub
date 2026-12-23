@@ -286,7 +286,7 @@ const TAB_KEY = 'homehub.shopping.tab';
               <button type="button" class="btn-primary" style="min-height:2.5rem;padding:0 1rem" (click)="k.save()">{{ t('Save a copy') }}</button>
               @if (k.canInstall()) { <button type="button" class="btn-ghost" style="min-height:2.5rem;padding:0 1rem" (click)="k.install()">{{ t('Add to home screen') }}</button> }
             </div>
-            {{ t('With HomeHub at home, it’s kept for good, shared with your family, and filled in from a photo of the receipt.') }}
+            {{ t('With HomeHub at home, it’s kept for good and shared with your family.') }}
           </div>
         }
         @if (spending(); as s) {
@@ -422,7 +422,7 @@ const TAB_KEY = 'homehub.shopping.tab';
       <app-shop-mode [items]="v.items" [order]="v.aisleOrder ?? null" [canRead]="!!v.receipts.canRead" [offline]="store.offline()" [waiting]="store.waiting()" (tick)="tick($any($event))" (cart)="setCart($event)" (scanned)="addScanned($event)" (closed)="shopping.set(false)" (done)="doneShopping()" />
     }
     @if (done(); as start) {
-      <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead"
+      <app-done-shopping [listItems]="view()?.items ?? []" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead" [offline]="store.offline()"
         [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null)" (saved)="saved($event)" />
     }
     @if (sharingTryout()) {

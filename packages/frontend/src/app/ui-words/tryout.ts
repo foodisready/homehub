@@ -30,10 +30,10 @@ export const TRYOUT_WORDS: Words = {
   'Free, nothing to sign up for.': { yue: '免費，唔使登記。', zh: '免费，无需注册。', vi: 'Miễn phí, không cần đăng ký.' },
   'Or try a sample list on your own': { yue: '或者自己用示範清單試下', zh: '或者自己用示例清单试试', vi: 'Hoặc tự thử với danh sách mẫu' },
   '{n} trips kept. Why HomeHub?': { yue: '已經記低{n}次買嘢。點解要用 HomeHub？', zh: '已记录{n}次购物。为什么用 HomeHub？', vi: 'Đã lưu {n} lần đi chợ. Sao nên dùng HomeHub?' },
-  'With HomeHub at home, a photo of the receipt fills all of this in, the whole family shares one list (by phone, Chat or voice), and it reminds you what to use up before it spoils. It runs on a small box in your home, free and open source.': {
-    yue: '屋企有 HomeHub，影張收據就自動填好晒；全家共用一張清單（用手機、Chat 或者講嘢都得）；仲會提你邊啲嘢要趁未壞食咗佢。佢喺你屋企一部細機度運行，免費兼開放源碼。',
-    zh: '家里有 HomeHub，拍张小票就自动填好；全家共用一张清单（用手机、Chat 或语音都行）；还会提醒你哪些东西要趁没坏先吃掉。它在你家里一台小机器上运行，免费且开源。',
-    vi: 'Có HomeHub ở nhà, chụp hóa đơn là tự điền hết; cả nhà dùng chung một danh sách (qua điện thoại, Chat hoặc giọng nói); và nó nhắc bạn dùng món nào trước khi hư. HomeHub chạy trên một máy nhỏ trong nhà bạn, miễn phí và mã nguồn mở.',
+  'With HomeHub at home, the whole family shares one list (by phone, Chat or voice), Claude can read receipts with their short names written out, and it reminds you what to use up before it spoils. It runs on a small box in your home, free and open source.': {
+    yue: '屋企有 HomeHub，全家共用一張清單（用手機、Chat 或者講嘢都得）；Claude 讀收據仲會將縮寫寫返全名；仲會提你邊啲嘢要趁未壞食咗佢。佢喺你屋企一部細機度運行，免費兼開放源碼。',
+    zh: '家里有 HomeHub，全家共用一张清单（用手机、Chat 或语音都行）；Claude 读小票时还会把缩写写成全名；还会提醒你哪些东西要趁没坏先吃掉。它在你家里一台小机器上运行，免费且开源。',
+    vi: 'Có HomeHub ở nhà, cả nhà dùng chung một danh sách (qua điện thoại, Chat hoặc giọng nói); Claude đọc hóa đơn và viết đầy đủ các tên viết tắt; và nó nhắc bạn dùng món nào trước khi hư. HomeHub chạy trên một máy nhỏ trong nhà bạn, miễn phí và mã nguồn mở.',
   },
   'How to set it up': { yue: '點樣安裝', zh: '如何安装', vi: 'Cách cài đặt' },
   'Try HomeHub’s shopping list': { yue: '試下 HomeHub 嘅購物清單', zh: '试试 HomeHub 的购物清单', vi: 'Dùng thử danh sách mua sắm HomeHub' },
@@ -89,8 +89,8 @@ export const TRYOUT_WORDS: Words = {
     vi: 'Vừa mua vừa bấm cho vào giỏ: biết tổng tiền trước khi ra quầy.\nĐặt ngân sách, nó cho biết còn lại bao nhiêu.',
   },
   'At the till, type the receipt’s total. It tells you if something doesn’t match, so you can ask before you leave.': {
-    yue: '喺收銀處打入收據嘅總數。有嘢對唔上會話你知，咁你走之前就可以問清楚。',
-    zh: '在收银台输入小票的总计。有对不上的会告诉你，你离开前就能问清楚。',
+    yue: '喺收銀處打入收據嘅總數。有嘢對唔上會話你知，咁你走之前就可以問清楚。或者影低張收據：手機會讀出你買咗乜、幾多錢。',
+    zh: '在收银台输入小票的总计。有对不上的会告诉你，你离开前就能问清楚。或者拍下小票：手机会读出你买了什么、花了多少。',
     vi: 'Ở quầy tính tiền, nhập tổng trên hóa đơn. Có gì không khớp nó sẽ báo, để bạn hỏi lại trước khi về.',
   },
   '📵 Works with no signal.\n🔒 Kept on this phone only. Nothing is sent anywhere.\n\nNext time, it remembers what you paid.': {
@@ -99,10 +99,10 @@ export const TRYOUT_WORDS: Words = {
     vi: '📵 Không cần sóng điện thoại.\n🔒 Chỉ lưu trên điện thoại này. Không gửi đi đâu cả.\n\nLần sau, nó nhớ bạn đã trả bao nhiêu.',
   },
   'HomeHub shopping copy': { yue: 'HomeHub 購物副本', zh: 'HomeHub 购物副本', vi: 'Bản sao mua sắm HomeHub' },
-  'This is HomeHub’s shopping list, and you can use it right now, on this phone. Make your list by typing, or by talking to your phone’s keyboard. In the store, tap Start shopping: your list is sorted aisle by aisle. Tap each thing as it goes in your cart, and type its price, or take a photo of the price tag. You’ll see your total before you reach the till, and if you set a budget, how much is left. At the till, type the receipt’s total, and it tells you if something doesn’t match, so you can ask before you leave. Next time, it shows what each thing cost last time. Everything stays on your phone, and it works with no signal. Save a copy now and then, so you don’t lose it. To see it in action, tap More, then Show me around. And when you set up HomeHub at home, the whole family shares one list, and a photo of the receipt fills everything in.': {
-    yue: '呢個係 HomeHub 嘅購物清單，你而家就可以喺呢部手機用。打字，或者對住手機鍵盤講嘢，就可以寫清單。喺鋪頭撳「開始買嘢」，清單會逐個區域排好。每樣嘢放入購物車就撳一下，再打入價錢，或者影低價錢牌。未到收銀處，你已經知道總數；如果設定咗預算，仲知道剩返幾多。喺收銀處打入收據嘅總數，有嘢對唔上會話你知，咁你走之前就可以問清楚。下次佢會顯示每樣嘢上次幾錢。所有嘢都存喺你部手機，冇網絡都用得。不時儲存一個副本，就唔怕唔見。想睇示範，撳「更多」，再撳「帶我睇一轉」。喺屋企裝咗 HomeHub 之後，全家共用一張清單，影張收據就自動填好晒。',
-    zh: '这是 HomeHub 的购物清单，你现在就可以在这部手机上用。打字，或者对着手机键盘说话，就能写清单。到了商店点“开始购物”，清单会按区域排好。每样东西放进购物车就点一下，再输入价格，或者拍下价签。还没到收银台，你就知道总计；如果设了预算，还知道剩多少。在收银台输入小票的总计，有对不上的会告诉你，你离开前就能问清楚。下次它会显示每样东西上次的价格。所有内容都存在你的手机上，没有信号也能用。时不时保存一个副本，就不怕丢失。想看演示，点“更多”，再点“带我看看”。在家装好 HomeHub 后，全家共用一张清单，拍张小票就自动填好。',
-    vi: 'Đây là danh sách mua sắm của HomeHub, bạn có thể dùng ngay trên điện thoại này. Viết danh sách bằng cách gõ, hoặc nói vào bàn phím điện thoại. Ở cửa hàng, bấm Bắt đầu mua sắm: danh sách được xếp theo từng khu. Bấm vào từng món khi cho vào giỏ, rồi nhập giá, hoặc chụp bảng giá. Bạn sẽ biết tổng tiền trước khi ra quầy, và nếu đặt ngân sách, biết còn lại bao nhiêu. Ở quầy, nhập tổng trên hóa đơn, có gì không khớp nó sẽ báo để bạn hỏi lại trước khi về. Lần sau, nó hiện giá lần trước của từng món. Mọi thứ đều lưu trên điện thoại, không cần sóng điện thoại. Thỉnh thoảng hãy lưu bản sao để không bị mất. Muốn xem thử, bấm Thêm, rồi Xem giới thiệu. Và khi cài HomeHub ở nhà, cả nhà dùng chung một danh sách, chụp hóa đơn là tự điền hết.',
+  'This is HomeHub’s shopping list, and you can use it right now, on this phone. Make your list by typing, or by talking to your phone’s keyboard. In the store, tap Start shopping: your list is sorted aisle by aisle. Tap each thing as it goes in your cart, and type its price, or take a photo of the price tag. You’ll see your total before you reach the till, and if you set a budget, how much is left. At the till, type the receipt’s total, and it tells you if something doesn’t match, so you can ask before you leave. Or take a photo of the receipt: your phone reads what you bought and what it cost. Next time, it shows what each thing cost last time. Everything stays on your phone, and it works with no signal. Save a copy now and then, so you don’t lose it. To see it in action, tap More, then Show me around. And when you set up HomeHub at home, the whole family shares one list.': {
+    yue: '呢個係 HomeHub 嘅購物清單，你而家就可以喺呢部手機用。打字，或者對住手機鍵盤講嘢，就可以寫清單。喺鋪頭撳「開始買嘢」，清單會逐個區域排好。每樣嘢放入購物車就撳一下，再打入價錢，或者影低價錢牌。未到收銀處，你已經知道總數；如果設定咗預算，仲知道剩返幾多。喺收銀處打入收據嘅總數，有嘢對唔上會話你知，咁你走之前就可以問清楚。或者影低張收據：手機會讀出你買咗乜、幾多錢。下次佢會顯示每樣嘢上次幾錢。所有嘢都存喺你部手機，冇網絡都用得。不時儲存一個副本，就唔怕唔見。想睇示範，撳「更多」，再撳「帶我睇一轉」。喺屋企裝咗 HomeHub 之後，全家共用一張清單。',
+    zh: '这是 HomeHub 的购物清单，你现在就可以在这部手机上用。打字，或者对着手机键盘说话，就能写清单。到了商店点“开始购物”，清单会按区域排好。每样东西放进购物车就点一下，再输入价格，或者拍下价签。还没到收银台，你就知道总计；如果设了预算，还知道剩多少。在收银台输入小票的总计，有对不上的会告诉你，你离开前就能问清楚。或者拍下小票：手机会读出你买了什么、花了多少。下次它会显示每样东西上次的价格。所有内容都存在你的手机上，没有信号也能用。时不时保存一个副本，就不怕丢失。想看演示，点“更多”，再点“带我看看”。在家装好 HomeHub 后，全家共用一张清单。',
+    vi: 'Đây là danh sách mua sắm của HomeHub, bạn có thể dùng ngay trên điện thoại này. Viết danh sách bằng cách gõ, hoặc nói vào bàn phím điện thoại. Ở cửa hàng, bấm Bắt đầu mua sắm: danh sách được xếp theo từng khu. Bấm vào từng món khi cho vào giỏ, rồi nhập giá, hoặc chụp bảng giá. Bạn sẽ biết tổng tiền trước khi ra quầy, và nếu đặt ngân sách, biết còn lại bao nhiêu. Ở quầy, nhập tổng trên hóa đơn, có gì không khớp nó sẽ báo để bạn hỏi lại trước khi về. Hoặc chụp hóa đơn: điện thoại sẽ đọc bạn đã mua gì và giá bao nhiêu. Lần sau, nó hiện giá lần trước của từng món. Mọi thứ đều lưu trên điện thoại, không cần sóng điện thoại. Thỉnh thoảng hãy lưu bản sao để không bị mất. Muốn xem thử, bấm Thêm, rồi Xem giới thiệu. Và khi cài HomeHub ở nhà, cả nhà dùng chung một danh sách.',
   },
   'The list couldn’t be loaded. Is HomeHub running?': { yue: '載入唔到清單。HomeHub 有冇開住？', zh: '无法加载清单。HomeHub 在运行吗？', vi: 'Không tải được danh sách. HomeHub có đang chạy không?' },
   'The list couldn’t be loaded: HomeHub can’t be reached.': { yue: '載入唔到清單：連唔到 HomeHub。', zh: '无法加载清单：连不上 HomeHub。', vi: 'Không tải được danh sách: không kết nối được HomeHub.' },
