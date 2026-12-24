@@ -53,6 +53,13 @@ describe('plain rewrites', () => {
     db.prepare('UPDATE devices SET override_state = NULL, override_until = NULL, timer_off_at = NULL').run();
   });
 
+  it('reads a time, a delay or a schedule as later, and "I am" as now', () => {
+    for (const t of ['turn off the lights at 10pm', 'lights off at 10 p.m.', 'wake me 7am', 'turn on the fan at seven am', 'turn it on at 6:30 a.m.',
+      'in an hour', 'every sunset', 'tomorrow morning', 'turn off the porch light at 11 pm', 'play music tonight']) assert.equal(rw.asksForLater(t), true, t);
+    for (const t of ['Ethan can you walk Yoda? I am busy working down here', 'page Ethan, I am hungry', 'I am cold, turn on the heater',
+      'play the album I am', 'tell Pam dinner is ready', 'page Sam to come up']) assert.equal(rw.asksForLater(t), false, t);
+  });
+
   describe('reading the model', () => {
     it('takes its first line, without quotes or a full stop', () => {
       assert.equal(rw.readRewrite('"turn on office lights."\nanything else'), 'turn on office lights');
