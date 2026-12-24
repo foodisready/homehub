@@ -40,8 +40,12 @@ export interface Metrics {
   metabolicAge: number | null;
 }
 
-/** Healthy bands, for the app's range bars: [low, high]. */
-export interface Ranges { bmi: [number, number]; bodyFatPct: [number, number]; waterPct: [number, number]; visceralFat: [number, number] }
+/** Healthy bands, for the app's range bars: [low, high]. weightKg (BMI 18.5–25 at their height) only for adults. */
+export interface Ranges {
+  bmi: [number, number]; bodyFatPct: [number, number]; waterPct: [number, number]; visceralFat: [number, number];
+  skeletalMusclePct: [number, number]; proteinPct: [number, number]; subcutaneousFatPct: [number, number];
+  weightKg?: [number, number];
+}
 
 /** Half up, like the app: 22.45 → 22.5. */
 const round = (x: number, digits = 1) => { const s = 10 ** digits; return Math.floor(x * s + 0.5) / s; };
@@ -133,11 +137,19 @@ export function metabolicAge(bmr: number, weightKg: number, p: Profile): number 
 
 /**
  * Healthy bands. Body fat by age and sex from Gallagher et al. 2000 (Am J Clin Nutr 72:694), under 20 as
- * 20–39; body water as scales commonly give it; BMI by the WHO; visceral fat 1–12 as scales rate it.
+ * 20–39; body water, skeletal muscle, protein and fat under the skin as smart scales commonly give them (Renpho's
+ * standard bands); BMI by the WHO, and weight as BMI 18.5–25 at the person's height (adults only); visceral fat
+ * 1–12 as scales rate it.
  */
-export function rangesFor(sex: Sex, age: number): Ranges {
-  const fat: [number, number] = sex === 'male'
+export function rangesFor(sex: Sex, age: number, heightCm?: number | null): Ranges {
+  const male = sex === 'male';
+  const fat: [number, number] = male
     ? (age < 40 ? [8, 19] : age < 60 ? [11, 21] : [13, 24])
     : (age < 40 ? [21, 32] : age < 60 ? [23, 33] : [24, 35]);
-  return { bmi: [18.5, 25], bodyFatPct: fat, waterPct: sex === 'male' ? [50, 65] : [45, 60], visceralFat: [1, 12] };
+  const m2 = heightCm ? metres(heightCm) ** 2 : 0;
+  return {
+    bmi: [18.5, 25], bodyFatPct: fat, waterPct: male ? [50, 65] : [45, 60], visceralFat: [1, 12],
+    skeletalMusclePct: male ? [49, 59] : [40, 50], proteinPct: [16, 20], subcutaneousFatPct: male ? [8.6, 16.7] : [18.5, 26.7],
+    ...(m2 && age >= ADULT_AGE ? { weightKg: [Math.round(18.5 * m2 * 10) / 10, Math.round(25 * m2 * 10) / 10] as [number, number] } : {}),
+  };
 }

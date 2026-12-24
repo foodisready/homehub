@@ -32,7 +32,12 @@ export interface Reading {
 }
 
 export type Range = [number, number];
-export interface Ranges { bmi: Range; bodyFatPct: Range; waterPct: Range; visceralFat: Range }
+export interface Ranges {
+  bmi: Range; bodyFatPct: Range; waterPct: Range; visceralFat: Range;
+  skeletalMusclePct: Range; proteinPct: Range; subcutaneousFatPct: Range;
+  /** BMI 18.5–25 at their height; adults only. */
+  weightKg?: Range;
+}
 
 export interface Person {
   id: number;
@@ -207,6 +212,52 @@ export function rangeBar(value: number, [lo, hi]: Range): { start: number; end: 
 }
 
 export const RANGE_WORDS = { below: 'Below the usual range', within: 'In the usual range', above: 'Above the usual range' } as const;
+
+/** The measures with a usual range, and which one (2026-12-24: weight, skeletal muscle, protein, fat under the skin too). */
+const RANGE_OF: Partial<Record<MeasureKey, keyof Ranges>> = {
+  weight: 'weightKg', bmi: 'bmi', bodyFatPct: 'bodyFatPct', skeletalMusclePct: 'skeletalMusclePct', waterPct: 'waterPct',
+  proteinPct: 'proteinPct', subcutaneousFatPct: 'subcutaneousFatPct', visceralFat: 'visceralFat',
+};
+
+/** A measure's usual range for this person, or null when it has none (or, for weight, under 18). */
+export function rangeOf(key: MeasureKey, ranges: Ranges): Range | null {
+  const k = RANGE_OF[key];
+  return (k && ranges[k]) || null;
+}
+
+/** A range as shown under its bar: "117–154 lb", "18.5–25", "49–59%". */
+export function rangeLabel(key: MeasureKey, [lo, hi]: Range, unit: Unit): string {
+  if (key === 'weight') return `${Math.round(inUnit(lo, unit))}–${Math.round(inUnit(hi, unit))} ${unit}`;
+  return `${lo}–${hi}${key === 'bmi' || key === 'visceralFat' ? '' : '%'}`;
+}
+
+/**
+ * For a measure with no usual range, what a good number is, in a sentence (2026-12-24): metabolic age against their
+ * own age, bone mass as a share of their weight (usually 3–5%), and why muscle, fat-free weight and resting calories have
+ * no range. Null for the measures with a range, or with no value.
+ */
+export function measureGuide(key: MeasureKey, r: Reading, p: Pick<Person, 'age' | 'sex' | 'unit'>): string | null {
+  const v = key === 'weight' ? null : r.metrics?.[key];
+  if (v == null) return null;
+  switch (key) {
+    case 'metabolicAge': {
+      const d = Math.round(v - p.age);
+      const yours = d === 0 ? 'Yours is the same.' : d < 0 ? `Yours is ${-d} ${-d === 1 ? 'year' : 'years'} younger.`
+        : `Yours is ${d} ${d === 1 ? 'year' : 'years'} older; more muscle brings it down.`;
+      return `Good is your own age (${p.age}) or younger. ${yours}`;
+    }
+    case 'boneKg': {
+      const lo = inUnit(r.weightKg * 0.03, p.unit), hi = inUnit(r.weightKg * 0.05, p.unit);
+      return `Usually 3–5% of your weight (${lo.toFixed(1)}–${hi.toFixed(1)} ${p.unit} for you); yours is ${(v / r.weightKg * 100).toFixed(1)}%. It barely changes: walking and strength work help keep it.`;
+    }
+    case 'muscleKg': case 'fatFreeKg':
+      return 'No usual range: it depends on your height and frame. Good is holding steady or going up, above all while losing weight.';
+    case 'bmr':
+      return 'No good or bad number: it’s what your body needs at rest, more with more muscle. Metabolic age compares it with others your size.';
+    default:
+      return null;
+  }
+}
 
 /** The chart's ranges, in days (0: everything). */
 export const CHART_RANGES = [

@@ -86,7 +86,7 @@ const BLOB_COLUMNS: Partial<Record<TableName, string[]>> = {
 /** Shown in place of passwords and keys when a backup is viewed. */
 export const HIDDEN = '<hidden>';
 
-const SECRET_FIELD = /pass|secret|hash|token|^key$|localkey|^auth$|p256dh/i;
+const SECRET_FIELD = /pass|secret|hash|token|^key$|localkey|^device_key$|^auth$|p256dh/i;
 /** Not secret, but too long to read or edit: hidden in View / Edit the same way, and put back on save. */
 const LONG_FIELD = /^image$/;
 /** `settings` rows are key/value, so the row's key says whether its value is secret. */

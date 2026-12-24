@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   againstText, historyGroups, isMorning, claimGap, whenInSentence, axisFor, byDay, changeText, chartPoints, cmFromFeetInches, dayText, feetInches, heightText, inRange, inUnit,
-  compareReading, shortChange, sparkline, MEASURES, measureChange, measureText, rangeBar, readingAgo, weightText, whenText, type Person, type Reading,
+  compareReading, shortChange, sparkline, MEASURES, measureChange, measureText, rangeBar, rangeLabel, rangeOf, measureGuide, readingAgo, weightText, whenText, type Person, type Reading,
 } from './body-logic.ts';
 
 const reading = (at: string, weightKg: number, bodyFatPct: number | null = 20): Reading => ({
@@ -100,6 +100,24 @@ describe('healthy-range bar', () => {
     assert.ok(b.start > 0 && b.end < 100 && b.marker > b.start && b.marker < b.end);
     assert.equal(rangeBar(30, [11, 22]).where, 'above');
     assert.equal(rangeBar(-50, [11, 22]).marker, 0, 'clamped to the bar');
+  });
+
+  it('gives each measure a usual range, or says what a good number is where there is none', () => {
+    const ranges = { bmi: [18.5, 25], bodyFatPct: [13, 24], waterPct: [50, 65], visceralFat: [1, 12], skeletalMusclePct: [49, 59],
+      proteinPct: [16, 20], subcutaneousFatPct: [8.6, 16.7], weightKg: [51.6, 69.7] } as Person['ranges'];
+    assert.equal(rangeLabel('weight', rangeOf('weight', ranges)!, 'lb'), '114–154 lb');
+    assert.equal(rangeLabel('bmi', rangeOf('bmi', ranges)!, 'lb'), '18.5–25');
+    assert.equal(rangeLabel('subcutaneousFatPct', rangeOf('subcutaneousFatPct', ranges)!, 'kg'), '8.6–16.7%');
+    assert.equal(rangeOf('weight', { ...ranges, weightKg: undefined }), null, 'none under 18');
+    assert.equal(rangeOf('metabolicAge', ranges), null);
+    // Every measure has one or the other.
+    const r = { ...reading('2026-12-22T21:54:00Z', 64.8), metrics: { ...reading('2026-12-22T21:54:00Z', 64.8).metrics!, metabolicAge: 41, boneKg: 2.6, bmr: 1502, muscleKg: 50, fatFreeKg: 53 } };
+    const p = { age: 62, sex: 'male' as const, unit: 'lb' as const };
+    for (const m of MEASURES) assert.ok(rangeOf(m.key, ranges) || measureGuide(m.key, r, p), m.key);
+    assert.equal(measureGuide('metabolicAge', r, p), 'Good is your own age (62) or younger. Yours is 21 years younger.');
+    assert.match(measureGuide('metabolicAge', { ...r, metrics: { ...r.metrics!, metabolicAge: 63 } }, p)!, /Yours is 1 year older; more muscle/);
+    assert.match(measureGuide('boneKg', r, p)!, /^Usually 3–5% of your weight \(4\.3–7\.1 lb for you\); yours is 4\.0%\./);
+    assert.equal(measureGuide('bodyFatPct', r, p), null, 'has a range');
   });
 });
 

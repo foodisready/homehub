@@ -48,6 +48,10 @@ describe('body composition from a weigh-in', () => {
     assert.ok(woman.bodyFatPct! > man.bodyFatPct! + 5);
     assert.deepEqual(rangesFor('female', 35).bodyFatPct, [21, 32]);
     assert.deepEqual(rangesFor('male', 65).bodyFatPct, [13, 24]);
+    // Weight from BMI 18.5–25 at their height (5 ft 6 in: about 117–154 lb), for adults only.
+    assert.deepEqual(rangesFor('male', 62, 167.6).weightKg, [51.6, 69.7]);
+    assert.equal(rangesFor('male', 12, 150).weightKg, undefined);
+    assert.deepEqual([rangesFor('male', 62).skeletalMusclePct, rangesFor('female', 40).subcutaneousFatPct, rangesFor('female', 40).proteinPct], [[49, 59], [18.5, 26.7], [16, 20]]);
   });
 
   it('uses the athlete curve when asked, which reads less fat', () => {

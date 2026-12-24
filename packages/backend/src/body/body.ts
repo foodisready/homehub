@@ -87,7 +87,7 @@ function toPerson(p: PersonRow, who: Who, today = homeToday()): Person {
   return {
     id: p.id, name: p.name, userId: p.user_id, sex: p.sex, birthDate: p.birth_date, heightCm: p.height_cm,
     athlete: !!p.athlete, unit: p.unit, canEdit: canEdit(p, who), age,
-    latest: latest ? toReading(latest, p, today) : null, ranges: rangesFor(p.sex, age),
+    latest: latest ? toReading(latest, p, today) : null, ranges: rangesFor(p.sex, age, p.height_cm),
   };
 }
 

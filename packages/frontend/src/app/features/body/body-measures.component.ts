@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import {
-  COMPARE_WITH, MEASURES, RANGE_WORDS, compareReading, heightText, measureText, rangeBar, shortChange, sparkline, whenText,
+  COMPARE_WITH, MEASURES, RANGE_WORDS, compareReading, heightText, measureGuide, measureText, rangeBar, rangeLabel, rangeOf, shortChange, sparkline, whenText,
   type CompareWith, type MeasureKey, type Person, type Range, type Reading, type Solidity,
 } from './body-logic';
 
@@ -11,7 +11,7 @@ const COMPARE_KEY = 'homehub.body.compare';
  * before, about a week before or about a month before (the person picks, remembered on this device). Green is
  * the better way (less fat, more muscle), amber the other; weight is neither. A coloured dot says how solid each
  * is (measured, a formula, an estimate or a rough one). Tapping one opens its month as a small line, its usual
- * range where there is one, and what it is.
+ * range where there is one (or what a good number is, where there is none), and what it is.
  */
 @Component({
   selector: 'app-body-measures',
@@ -51,6 +51,7 @@ const COMPARE_KEY = 'homehub.body.compare';
     .rbar .mark { position: absolute; top: -4px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
     .r { display: flex; justify-content: space-between; gap: 0.4rem; font-size: 0.75rem; color: var(--text-muted); }
     .r.out { color: #fbbf24; }
+    .guide { font-size: 0.84rem; line-height: 1.45; margin: 0.6rem 0 0; }
     .about { font-size: 0.84rem; color: var(--text-muted); line-height: 1.45; margin: 0.55rem 0 0; }
     .about b { font-weight: 650; }
 
@@ -93,14 +94,16 @@ const COMPARE_KEY = 'homehub.body.compare';
                   </svg>
                   <div class="ends"><span>{{ s.from }}</span><span>{{ s.to }}</span></div>
                 }
-                @if (rangeKey(m.key); as k) {
-                  @if (bar(m.key, r, p.ranges[k]); as b) {
-                    <div class="rbar" role="img" [attr.aria-label]="words(b.where) + ': ' + p.ranges[k][0] + ' to ' + p.ranges[k][1]">
+                @if (range(m.key, p); as rg) {
+                  @if (bar(m.key, r, rg); as b) {
+                    <div class="rbar" role="img" [attr.aria-label]="words(b.where) + ': ' + rangeText(m.key, rg, p)">
                       <span class="band" [style.left.%]="b.start" [style.width.%]="b.end - b.start"></span>
                       <span class="mark" [style.left.%]="b.marker"></span>
                     </div>
-                    <div class="r" [class.out]="b.where !== 'within'"><span>{{ words(b.where) }}</span><span>{{ p.ranges[k][0] }}–{{ p.ranges[k][1] }}{{ k === 'bmi' || k === 'visceralFat' ? '' : '%' }}</span></div>
+                    <div class="r" [class.out]="b.where !== 'within'"><span>{{ words(b.where) }}</span><span>{{ rangeText(m.key, rg, p) }}</span></div>
                   }
+                } @else if (guide(m.key, r, p); as g) {
+                  <p class="guide">{{ g }}</p>
                 }
                 <p class="about"><b class="sol" [class]="m.solidity">{{ m.solidity }}.</b> {{ m.about }}</p>
               </div>
@@ -153,9 +156,9 @@ export class BodyMeasuresComponent {
   }
 
   spark(key: MeasureKey) { return sparkline(this.readings(), key, this.latest().id); }
-  rangeKey(key: MeasureKey): keyof Person['ranges'] | null {
-    return key === 'bmi' || key === 'bodyFatPct' || key === 'waterPct' || key === 'visceralFat' ? key : null;
-  }
+  range(key: MeasureKey, p: Person): Range | null { return rangeOf(key, p.ranges); }
+  rangeText(key: MeasureKey, rg: Range, p: Person): string { return rangeLabel(key, rg, p.unit); }
+  guide(key: MeasureKey, r: Reading, p: Person): string | null { return measureGuide(key, r, p); }
   bar(key: MeasureKey, r: Reading, rg: Range) {
     const v = key === 'weight' ? r.weightKg : r.metrics?.[key];
     return v == null ? null : rangeBar(v, rg);

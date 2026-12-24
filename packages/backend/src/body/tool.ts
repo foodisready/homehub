@@ -130,7 +130,7 @@ export function runBodyTool(args: Record<string, unknown>, who: string): unknown
       under18: 'Body fat, muscle and the other measures aren’t worked out under 18 (the formulas are for adults), so there is weight '
         + '(and BMI, which for children is read by age percentile, not the adult range) only. Don’t estimate body composition, '
         + 'suggest losing weight, or compare with adult ranges; for growth, point to their doctor.',
-    } : { healthyRanges: rangesFor(person.sex, age) }),
+    } : { healthyRanges: rangesFor(person.sex, age, person.height_cm) }),
     weekly,
     weeklyAveragesAreMornings: morningAverages,
     note: 'Times are UTC: say dates in the home’s time zone. Weights and masses are kg: give them in unitTheyUse unless asked. '

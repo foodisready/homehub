@@ -322,6 +322,22 @@ describe('JSON backups', () => {
     assert.equal(moved.counts.floor_maps, 1);
   });
 
+  it('hides an AuraFlow sensor’s own key when viewed, and keeps it through an edit', () => {
+    db().prepare("INSERT INTO sensors (id, sensor_id, type, alias, device_key) VALUES (77, 'aura-1', 'flow', 'Main line', 'the-sensors-own-key')").run();
+    const { name } = jb.createBackup();
+    const text = jb.readMasked(name);
+    assert.ok(!text.includes('the-sensors-own-key'));
+    const shown = JSON.parse(text);
+    const row = shown.tables.sensors.find((r: { id: number }) => r.id === 77);
+    assert.equal(row.device_key, jb.HIDDEN);
+    row.alias = 'Mains';
+    jb.saveEdited(name, JSON.stringify(shown));
+    db().prepare('DELETE FROM sensors WHERE id = 77').run();
+    jb.restoreBackup(name);
+    assert.deepEqual(db().prepare('SELECT alias, device_key FROM sensors WHERE id = 77').get(), { alias: 'Mains', device_key: 'the-sensors-own-key' });
+    db().prepare('DELETE FROM sensors WHERE id = 77').run();
+  });
+
   it('refuses a floor picture that isn’t base64', () => {
     const { name } = jb.createBackup();
     const data = JSON.parse(jb.readFull(name));
