@@ -338,6 +338,26 @@ describe('JSON backups', () => {
     db().prepare('DELETE FROM sensors WHERE id = 77').run();
   });
 
+  it('hides a scale relay’s key and a lock PIN when viewed, and keeps both through an edit', () => {
+    db().prepare("INSERT INTO ble_relays (id, name, host, api_key) VALUES (5, 'Bathroom', 'relay.local', 'relay-api-key')").run();
+    db().prepare("UPDATE users SET lock_pin = '4:pin-hash' WHERE id = 1").run();
+    const { name } = jb.createBackup();
+    const text = jb.readMasked(name);
+    assert.ok(!text.includes('relay-api-key') && !text.includes('pin-hash'));
+    const shown = JSON.parse(text);
+    assert.equal(shown.tables.ble_relays.find((r: { id: number }) => r.id === 5).api_key, jb.HIDDEN);
+    assert.equal(shown.tables.users.find((r: { id: number }) => r.id === 1).lock_pin, jb.HIDDEN);
+    shown.tables.ble_relays.find((r: { id: number }) => r.id === 5).name = 'Downstairs';
+    jb.saveEdited(name, JSON.stringify(shown));
+    db().prepare('DELETE FROM ble_relays WHERE id = 5').run();
+    // A restore leaves people already here with their own sign-in and PIN, so the hidden one is never written back.
+    jb.restoreBackup(name);
+    assert.deepEqual(db().prepare('SELECT name, api_key FROM ble_relays WHERE id = 5').get(), { name: 'Downstairs', api_key: 'relay-api-key' });
+    assert.equal((db().prepare('SELECT lock_pin FROM users WHERE id = 1').get() as { lock_pin: string }).lock_pin, '4:pin-hash');
+    db().prepare('DELETE FROM ble_relays WHERE id = 5').run();
+    db().prepare('UPDATE users SET lock_pin = NULL WHERE id = 1').run();
+  });
+
   it('refuses a floor picture that isn’t base64', () => {
     const { name } = jb.createBackup();
     const data = JSON.parse(jb.readFull(name));
