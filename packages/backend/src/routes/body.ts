@@ -3,7 +3,7 @@ import {
   BodyError, addPerson, assignWeighIn, bodyOverview, personFor, readings, removePerson, removeWeighIn, updatePerson, type Who,
 } from '../body/body';
 import { MealPhotoError, canReadMeals, checkMealPhotos, mealFromWords, readMeal, readMealText, type MealReading } from '../body/meal-photo';
-import { answerWellbeing, checkCanAnswer, fillDay, fillDayAnswer, unskipWellbeing, updateWellbeing, wellbeingFor } from '../body/wellbeing';
+import { answerWellbeing, checkCanAnswer, fillDay, fillDayAnswer, progressDay, unskipWellbeing, updateWellbeing, wellbeingFor } from '../body/wellbeing';
 
 /** The Body page (body/body.ts): who steps on the bathroom scale, their weigh-ins and measures. Signed in. */
 export const bodyRouter = Router();
@@ -63,6 +63,9 @@ bodyRouter.post('/people/:id/wellbeing/answers', (req, res) => send(res, () => {
 
 // DELETE /api/body/people/:id/wellbeing/skip — "Ask me after all": takes back today's "Skip today". Answers the well-being again.
 bodyRouter.delete('/people/:id/wellbeing/skip', (req, res) => send(res, () => unskipWellbeing(idOf(req), who(req))));
+
+// GET /api/body/people/:id/wellbeing/progress/:day — the Today card for a day up to today: { day, progress }
+bodyRouter.get('/people/:id/wellbeing/progress/:day', (req, res) => send(res, () => progressDay(idOf(req), req.params.day, who(req))));
 
 // GET /api/body/people/:id/wellbeing/days/:day — a day to fill in by hand (today or the two before): its questions and answers
 bodyRouter.get('/people/:id/wellbeing/days/:day', (req, res) => send(res, () => fillDay(idOf(req), req.params.day, who(req))));

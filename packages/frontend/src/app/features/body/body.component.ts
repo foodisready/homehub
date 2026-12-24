@@ -5,7 +5,7 @@ import { SocketService } from '../../core/socket/socket.service';
 import { BodyChartComponent } from './body-chart.component';
 import { BodyGoalComponent } from './body-goal.component';
 import { BodyProgressComponent } from './body-progress.component';
-import type { Progress } from './wellbeing-logic';
+import { localDay, type Progress } from './wellbeing-logic';
 import { BodyQuickAction } from './body-quick';
 import { BodyHistoryComponent } from './body-history.component';
 import { BodyMeasuresComponent } from './body-measures.component';
@@ -167,7 +167,10 @@ const UNDO_MS = 10_000;
             </div>
           </div>
         } @else if (person(); as p) {
-          @if (progress(); as pr) { <app-body-progress [items]="pr" /> }
+          @if (progress(); as pr) {
+            @let dp = dayProgress();
+            <app-body-progress [items]="dp ?? pr" [day]="dp ? viewedDay() : null" [loading]="!dp && !!viewedDay()" />
+          }
           @let latest = shown();
           @let past = !!viewing();
           @if (readings().length > 1 && latest) {
@@ -307,6 +310,28 @@ export class BodyComponent implements OnInit, OnDestroy {
   private readonly upToShown = computed(() => {
     const v = this.viewing();
     return v ? this.readings().filter((r) => Date.parse(r.at) <= Date.parse(v.at)) : this.readings();
+  });
+  /** The day of the weigh-in picked on the date bar, when it's before today: the Today card shows that day. */
+  readonly viewedDay = computed(() => {
+    const v = this.viewing();
+    if (!v) return null;
+    const d = localDay(new Date(v.at));
+    return d === localDay(new Date()) ? null : d;
+  });
+  private readonly pastProgress = signal<{ personId: number; day: string; items: Progress[] } | null>(null);
+  /** That day's progress once it has come; null for today, or while it's loading. */
+  readonly dayProgress = computed(() => {
+    const day = this.viewedDay(), pp = this.pastProgress();
+    return day && pp && pp.day === day && pp.personId === this.person()?.id ? pp.items : null;
+  });
+  /** Loads the picked day's progress; again when today's changes (an answer, a fill-in for that day). */
+  private readonly loadDayProgress = effect(() => {
+    const day = this.viewedDay(), p = this.person(), today = this.progress();
+    if (!day || !p || !today) return;
+    this.http.get<{ day: string; progress: Progress[] }>(`/api/body/people/${p.id}/wellbeing/progress/${day}`).subscribe({
+      next: (r) => { if (this.viewedDay() === day && this.person()?.id === p.id) this.pastProgress.set({ personId: p.id, day, items: r.progress }); },
+      error: () => { /* today's stays, dimmed */ },
+    });
   });
   readonly week = computed(() => readingAgo(this.upToShown(), 7));
   readonly month = computed(() => readingAgo(this.upToShown(), 30));

@@ -6,6 +6,7 @@ import { logger } from '../logger';
 import { type SensorRow, type FlowEventRow } from '../sensors/flow-store';
 import { getConsumptionBuckets, type Bucket } from '../sensors/consumption';
 import { realInvoker } from '../sensors/shutoff-runtime';
+import { newSensorKey, firmwareKnowsSensorKey } from '../sensors/sensor-key';
 
 export const sensorsRouter = Router();
 
@@ -27,6 +28,8 @@ function toPublicSensor(row: SensorRow) {
     staleSince:         row.stale_since,
     lastIp:             row.last_ip,
     lastMeterReachable: row.last_meter_reachable === null ? null : row.last_meter_reachable === 1,
+    /** Posts with its own key, not HomeHub's internal one (the key itself only from GET /:id/key). */
+    hasOwnKey:          !!row.device_key,
     createdAt:          row.created_at,
   };
 }
@@ -290,7 +293,7 @@ sensorsRouter.post('/:id/ota', requireAdmin, async (req: Request, res: Response)
   try {
     const r = await fetch(deviceOtaUrl, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(sensor.device_key ? { 'X-Sensor-Key': sensor.device_key } : {}) },
       body: JSON.stringify({ url: homehubUrl }),
       signal: AbortSignal.timeout(10_000),
     });
@@ -303,6 +306,66 @@ sensorsRouter.post('/:id/ota', requireAdmin, async (req: Request, res: Response)
     return res.json({ ok: true, dispatchedTo: deviceOtaUrl, firmwareUrl: homehubUrl, version: release.version });
   } catch (err) {
     logger.error({ err, sensorId: sensor.id, ip: sensor.last_ip }, 'OTA dispatch failed');
+    return res.status(502).json({ error: 'Could not reach device', code: 'DEVICE_UNREACHABLE', detail: (err as Error).message });
+  }
+});
+
+// GET /api/sensors/:id/key — admin only. The sensor's own key, to type into the board's settings page (/edit) or
+// its first-setup page. 404 when it has none.
+sensorsRouter.get('/:id/key', requireAdmin, (req: Request, res: Response) => {
+  const row = getDb().prepare('SELECT * FROM sensors WHERE id = ?').get(req.params.id) as SensorRow | undefined;
+  if (!row) return res.status(404).json({ error: 'Sensor not found', code: 'NOT_FOUND' });
+  if (!row.device_key) return res.status(404).json({ error: 'This sensor has no key of its own yet', code: 'NO_KEY' });
+  res.set('Cache-Control', 'no-store');
+  return res.json({ key: row.device_key });
+});
+
+// POST /api/sensors/:id/key — admin only. Gives the sensor a new key of its own (sensors/sensor-key.ts).
+// A board HomeHub has heard from is sent it (its /config, with the old key when it had one), and it's saved only
+// once the board says it keeps it: the board then reboots and posts with it, and HomeHub's internal key is erased
+// from it. A sensor never heard from just gets the key, to type in when the board is set up ({ sent: false, key }).
+sensorsRouter.post('/:id/key', requireAdmin, async (req: Request, res: Response) => {
+  const db = getDb();
+  const sensor = db.prepare('SELECT * FROM sensors WHERE id = ?').get(req.params.id) as SensorRow | undefined;
+  if (!sensor) return res.status(404).json({ error: 'Sensor not found', code: 'NOT_FOUND' });
+  const key = newSensorKey();
+
+  if (!sensor.last_seen_at) {
+    db.prepare('UPDATE sensors SET device_key = ? WHERE id = ?').run(key, sensor.id);
+    logger.warn({ sensorId: sensor.id, alias: sensor.alias }, 'Sensor key made, for setting up the board');
+    res.set('Cache-Control', 'no-store');
+    return res.json({ sent: false, key });
+  }
+  if (!firmwareKnowsSensorKey(sensor.firmware_version)) {
+    return res.status(409).json({ error: `Its firmware (${sensor.firmware_version ?? 'unknown'}) can't keep a key of its own: update it to 0.4.0-c or later first`, code: 'FIRMWARE_TOO_OLD' });
+  }
+  if (!sensor.last_ip) {
+    return res.status(409).json({ error: 'Sensor has no last_ip — wait for a reading or check connectivity', code: 'NO_DEVICE_IP' });
+  }
+  try {
+    const r = await fetch(`http://${sensor.last_ip}/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(sensor.device_key ? { 'X-Sensor-Key': sensor.device_key } : {}) },
+      body: JSON.stringify({ sensorKey: key }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const reply = await r.json().catch(() => null) as { ok?: boolean; sensorKey?: boolean } | null;
+    if (r.status === 401) {
+      return res.status(502).json({ error: 'The board has a key HomeHub doesn’t know. Type the key on its settings page, or set it up again over USB.', code: 'DEVICE_KEY_MISMATCH' });
+    }
+    if (!r.ok || !reply?.ok) {
+      logger.warn({ sensorId: sensor.id, ip: sensor.last_ip, status: r.status }, 'Sensor key rejected by device');
+      return res.status(502).json({ error: 'The board didn’t take the key', code: 'DEVICE_REJECTED', deviceStatus: r.status });
+    }
+    if (reply.sensorKey !== true) {
+      // Older firmware saves what it knows and reboots; it still posts with the internal key, so nothing is changed here.
+      return res.status(409).json({ error: 'Its firmware can’t keep a key of its own: update it to 0.4.0-c or later first', code: 'FIRMWARE_TOO_OLD' });
+    }
+    db.prepare('UPDATE sensors SET device_key = ? WHERE id = ?').run(key, sensor.id);
+    logger.warn({ sensorId: sensor.id, alias: sensor.alias, ip: sensor.last_ip }, 'Sensor given its own key');
+    return res.json({ sent: true });
+  } catch (err) {
+    logger.error({ err, sensorId: sensor.id, ip: sensor.last_ip }, 'Sending the sensor key failed');
     return res.status(502).json({ error: 'Could not reach device', code: 'DEVICE_UNREACHABLE', detail: (err as Error).message });
   }
 });

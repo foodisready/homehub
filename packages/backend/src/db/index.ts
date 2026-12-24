@@ -439,6 +439,9 @@ function migrate(db: Database.Database): void {
   // 0=unreachable (Modbus read failed; device is alive and posting
   // diagnostic heartbeats).
   try { db.exec('ALTER TABLE sensors ADD COLUMN last_meter_reachable INTEGER'); } catch {}
+  // The sensor's own key (2026-12-23): it posts readings to /sensors/flow/readings and is asked for by the board's
+  // /config and /ota, in place of HomeHub's internal key, which a board on the Wi-Fi shouldn't hold.
+  try { db.exec('ALTER TABLE sensors ADD COLUMN device_key TEXT'); } catch {}
 
   // ── Activity: device changes and their causes ─────────────────
   db.exec(`

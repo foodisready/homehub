@@ -34,6 +34,8 @@ export interface SensorRow {
   last_ip:                string | null;
   /** SQLite stores INTEGER, comes back as 0/1/null. */
   last_meter_reachable:   number | null;
+  /** The sensor's own key (sensors/sensor-key.ts); null for a board still on HomeHub's internal key. */
+  device_key:             string | null;
   created_at:             string;
 }
 

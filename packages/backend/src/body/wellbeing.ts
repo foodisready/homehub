@@ -3,7 +3,7 @@ import { logger } from '../logger';
 import { say } from '../messages/say';
 import { sendPushToUsers } from '../push/push.service';
 import { emitBody } from '../socket';
-import { fillAnswer, fillDayFor, recordAnswer, unskipToday, type FillDay, ringFor, todayFor, pickQuestion, type DailyContext, type Ring, type Today, type Via } from './daily';
+import { fillAnswer, fillDayFor, progressOn, type Progress, recordAnswer, unskipToday, type FillDay, ringFor, todayFor, pickQuestion, type DailyContext, type Ring, type Today, type Via } from './daily';
 import { SPEAKER_KEY } from '../family/page-speakers';
 import { askOnSpeaker, speakerKey, speakerOptions, type SpeakerOption } from './speaker-ask';
 import { getVoiceSettings, type VoiceLanguage } from '../system/voice-bridge';
@@ -160,6 +160,14 @@ function answerContext(personId: number, who: Who, today: string): DailyContext 
   const ctx = dailyContext(personId, who, today);
   if (!ctx) throw new BodyError('Pick a goal first', 'CONFLICT');
   return ctx;
+}
+
+/** The Today card for a day up to today (the weigh-in picked on the date bar): only for whoever may answer. */
+export function progressDay(personId: number, day: unknown, who: Who, today = homeToday()): { day: string; progress: Progress[] } {
+  const ctx = answerContext(personId, who, today);
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) throw new BodyError('day must be YYYY-MM-DD');
+  if (day > today) throw new BodyError('day can’t be after today');
+  return { day, progress: progressOn(ctx, day) };
 }
 
 /** A day to fill in by hand: today or one of the two before. */

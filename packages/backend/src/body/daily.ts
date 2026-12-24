@@ -533,6 +533,14 @@ export function todayFor(ctx: DailyContext, lang: Lang = 'en'): Today {
   };
 }
 
+/**
+ * The Today card for an earlier day (2026-12-24): each target as that day ended, and the weekly ones from its Monday up to
+ * it, so the card follows the weigh-in picked on the Body page's date bar. Today's targets, since past ones aren't kept.
+ */
+export function progressOn(ctx: DailyContext, day: string): Progress[] {
+  return progressFor({ ...ctx, today: day }, answersSince(ctx.personId, mondayOf(day)));
+}
+
 /** Each of the person's targets, as far as today (or this week) has gone, in the order of the Goal card. */
 export function progressFor(ctx: DailyContext, rows: AnswerRow[]): Progress[] {
   const answers = (topic: Topic, from: string) => rows.flatMap((r) => {

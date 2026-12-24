@@ -342,6 +342,15 @@ describe('well-being goals', () => {
     r = await j(await call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/strength`, { answer: { yes: true } }));
     const dinner = r.day.items.find((i: { id: string }) => i.id === 'protein_dinner');
     assert.deepEqual([dinner.answer, dinner.answerText], [{ foods: ['fish', 'tofu'] }, 'Fish, shrimp or seafood, Tofu · about 30 g']);
+    // The Today card for yesterday, as the Body page's date bar picks it: yesterday's dinner and strength.
+    const was = await j(await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/progress/${yesterday}`));
+    const byKey = Object.fromEntries(was.progress.map((x: { key: string }) => [x.key, x]));
+    assert.equal(was.day, yesterday);
+    assert.equal(byKey.protein.now, 30);
+    assert.equal(byKey.strength.today, true);
+    assert.equal((await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/progress/2099-01-01`)).status, 400);
+    assert.equal((await call('dad', 'GET', `/api/body/people/${dadPerson}/wellbeing/progress/yesterday`)).status, 400);
+    assert.equal((await call('mum', 'GET', `/api/body/people/${dadPerson}/wellbeing/progress/${yesterday}`)).status, 404);
     assert.equal((db.prepare("SELECT COUNT(*) AS n FROM wellbeing_answers WHERE question_id = 'protein_dinner'").get() as { n: number }).n, 1);
     // A portion when it wasn't one serving: congee with a little pork.
     const bad = (answer: object) => call('dad', 'PUT', `/api/body/people/${dadPerson}/wellbeing/days/${yesterday}/protein_lunch`, { answer });
@@ -442,6 +451,15 @@ describe('well-being goals', () => {
     assert.equal(p.veg.now, null, 'nothing said yet');
     assert.deepEqual([p.movement.now, p.movement.of, p.movement.today], [30, 150, false], 'this week from Monday; a skip isn’t moving');
     assert.deepEqual([p.strength.now, p.strength.today, p.strength.per], [1, false, 'week']);
+
+    // An earlier day, as the date bar picks it: that day's meals, and its week only up to it.
+    const tue = Object.fromEntries(progressFor({ ...ctx, today: '2026-12-22' }, rows as never).map((x) => [x.key, x]));
+    assert.equal(tue.protein.now, proteinGrams(['fish']), 'that day’s dinner, not the next day’s breakfast');
+    assert.equal(tue.water.now, null);
+    assert.deepEqual([tue.strength.now, tue.strength.today], [1, true]);
+    assert.equal(tue.movement.now, 30, 'from its Monday, not counting the Sunday before');
+    const sun = Object.fromEntries(progressFor({ ...ctx, today: '2026-12-20' }, rows as never).map((x) => [x.key, x]));
+    assert.equal(sun.movement.now, 90, 'the week before, up to its Sunday');
   });
 
   it('counts water said in Chat or on a speaker: "I drank a glass of water", 飲咗兩杯水', async () => {

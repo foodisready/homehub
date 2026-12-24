@@ -464,7 +464,11 @@ export interface ProgressRow { key: TargetKey; icon: string; title: string; text
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
-export function progressRows(items: readonly Progress[]): ProgressRow[] {
+/**
+ * The rows, for today or (past) for an earlier day picked on the date bar, said as "that day", "that week" and
+ * "the night before" (2026-12-24).
+ */
+export function progressRows(items: readonly Progress[], past = false): ProgressRow[] {
   return items.map((p) => {
     const week = p.per === 'week';
     let text: string, part: number | null = null;
@@ -477,10 +481,24 @@ export function progressRows(items: readonly Progress[]): ProgressRow[] {
       text = `${num(p.now ?? 0)} of ${num(p.of)} ${unitWord(p.unit, p.of)}`;
       part = Math.min(1, (p.now ?? 0) / p.of);
     }
-    const when = p.key === 'sleep' ? 'last night'
-      : week ? (p.today ? 'this week · ✓ today' : 'this week') : 'today';
+    const when = past
+      ? (p.key === 'sleep' ? 'the night before' : week ? (p.today ? 'that week · ✓ that day' : 'that week') : 'that day')
+      : (p.key === 'sleep' ? 'last night' : week ? (p.today ? 'this week · ✓ today' : 'this week') : 'today');
     return { key: p.key, icon: TARGET_ICON[p.key], title: TARGET_TITLE[p.key], text, when, part, done: part !== null && part >= 1 };
   });
+}
+
+/** A date as YYYY-MM-DD on this phone's calendar. */
+export const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** The card's heading: "Today", "Yesterday", or the day picked ("Sun, Dec 20"). */
+export function progressHeading(day: string | null, now = new Date()): string {
+  if (!day || day === localDay(now)) return 'Today';
+  const y = new Date(now); y.setDate(y.getDate() - 1);
+  if (day === localDay(y)) return 'Yesterday';
+  const [yr, m, d] = day.split('-').map(Number);
+  const date = new Date(yr, m - 1, d);
+  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', ...(yr !== now.getFullYear() ? { year: 'numeric' } : {}) });
 }
 
 /** The line at the top of the card: "3 of 5 reached". */

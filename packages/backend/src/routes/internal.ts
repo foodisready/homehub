@@ -28,6 +28,7 @@ import { getCachedState, noteState } from '../kasa/device.cache';
 import { emitDeviceState, emitSensorReading, emitSensorAlert } from '../socket';
 import { logger } from '../logger';
 import { ingestReading, getSensorByKey, parseSensorConfig } from '../sensors/flow-store';
+import { sensorKeyMatches } from '../sensors/sensor-key';
 import { resolveFlowConfig, type FlowReading } from '../sensors/flow-engine';
 import { notify } from '../notifications/router';
 import { maybeFireShutoff } from '../sensors/shutoff';
@@ -680,8 +681,12 @@ interface FlowReadingPayload {
   meterReachable?: boolean;
 }
 
-// POST /internal/sensors/flow/readings
-internalRouter.post('/sensors/flow/readings', (req: Request, res: Response) => {
+/**
+ * A reading from an AuraFlow board. A board with its own key posts to /sensors/flow/readings with X-Sensor-Key
+ * (sensors/sensor-key.ts); /internal/sensors/flow/readings, with HomeHub's internal key, is only for a board not yet
+ * given one, and is refused for a sensor that has one, so a board moved to its key can't be impersonated the old way.
+ */
+const flowReading = (via: 'sensor-key' | 'internal') => (req: Request, res: Response) => {
   const body = req.body as Partial<FlowReadingPayload>;
 
   if (!body || typeof body.sensorId !== 'string' || typeof body.rateM3h !== 'number'
@@ -690,13 +695,22 @@ internalRouter.post('/sensors/flow/readings', (req: Request, res: Response) => {
   }
 
   const now = Date.now();
+  const sensor = getSensorByKey(body.sensorId);
+  if (via === 'sensor-key') {
+    // The same answer for a sensor that isn't there as for a wrong key: which sensor ids exist isn't told. Checked
+    // before the rate limit, so someone without the key can't use up a sensor's allowance and hold back its readings.
+    if (!sensor || !sensorKeyMatches(req.headers['x-sensor-key'], sensor.device_key)) {
+      return res.status(401).json({ error: 'Invalid sensor key', code: 'UNAUTHORIZED' });
+    }
+  }
   if (rateLimited(body.sensorId, now)) {
     return res.status(429).json({ error: 'Rate limit exceeded for sensor', code: 'RATE_LIMITED' });
   }
-
-  const sensor = getSensorByKey(body.sensorId);
   if (!sensor) {
     return res.status(404).json({ error: 'Sensor not registered. Create it via POST /api/sensors first.', code: 'SENSOR_NOT_FOUND' });
+  }
+  if (via === 'internal' && sensor.device_key) {
+    return res.status(403).json({ error: 'This sensor has its own key: post to /sensors/flow/readings with X-Sensor-Key', code: 'SENSOR_KEY_REQUIRED' });
   }
 
   // MAC pinning (fix F)
@@ -853,7 +867,15 @@ internalRouter.post('/sensors/flow/readings', (req: Request, res: Response) => {
     idlePollIntervalMs:    stored.idlePollIntervalMs   ?? 30000,
     configVersion:         stored.version              ?? 1,
   });
-});
+};
+
+// POST /internal/sensors/flow/readings — a board not yet given its own key.
+internalRouter.post('/sensors/flow/readings', flowReading('internal'));
+
+/** Mounted at /sensors, before /api and without HomeHub's internal key: a board's readings, with its own key. */
+export const sensorReadingsRouter = Router();
+// POST /sensors/flow/readings
+sensorReadingsRouter.post('/flow/readings', flowReading('sensor-key'));
 
 interface FlowReadingPollConfig {
   flowingPollIntervalMs?: number;

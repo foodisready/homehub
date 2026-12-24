@@ -20,6 +20,8 @@ export interface Sensor {
    *  true = meter answered last poll. false = device is alive but the
    *  Modbus read of the meter failed (heartbeat-only mode). */
   lastMeterReachable:  boolean | null;
+  /** Posts with a key of its own rather than HomeHub's internal key (firmware 0.4.0-c and later). */
+  hasOwnKey?:          boolean;
   createdAt:           string;
 }
 

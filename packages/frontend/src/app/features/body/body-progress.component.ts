@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { progressRows, progressSummary, type Progress } from './wellbeing-logic';
+import { progressHeading, progressRows, progressSummary, type Progress } from './wellbeing-logic';
 
 /**
  * Today (2026-12-21), at the top of the Body page: each of the person's own targets and how far today has gone
  * (protein from the meals logged, water, last night's sleep, fruit and veg), or this week for a weekly one (moving,
  * strength, balance), with a bar and how many are reached. Only the targets their goal has; logging is just below
- * (Log a meal, +1 water) and in the daily question. From body/daily.ts progressFor.
+ * (Log a meal, +1 water) and in the daily question. From body/daily.ts progressFor. With a weigh-in from an earlier
+ * day on the date bar, that day's instead (2026-12-24: GET …/wellbeing/progress/:day).
  */
 @Component({
   selector: 'app-body-progress',
@@ -26,11 +27,12 @@ import { progressRows, progressSummary, type Progress } from './wellbeing-logic'
     .bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
     li.done .bar span { background: var(--green); }
     li.done .n { color: var(--green); }
+    .card.loading ul { opacity: 0.45; }
   `],
   template: `
     @if (rows().length) {
-      <section class="card" aria-labelledby="today-progress-h">
-        <div class="head"><h2 id="today-progress-h">Today</h2><span>{{ summary() }}</span></div>
+      <section class="card" [class.loading]="loading()" aria-labelledby="today-progress-h" [attr.aria-busy]="loading()">
+        <div class="head"><h2 id="today-progress-h">{{ heading() }}</h2><span>{{ summary() }}</span></div>
         <ul>
           @for (r of rows(); track r.key) {
             <li [class.done]="r.done" [attr.aria-label]="r.title + ': ' + r.text + ', ' + r.when">
@@ -47,6 +49,11 @@ import { progressRows, progressSummary, type Progress } from './wellbeing-logic'
 })
 export class BodyProgressComponent {
   readonly items = input.required<readonly Progress[]>();
-  readonly rows = computed(() => progressRows(this.items()));
+  /** An earlier day (YYYY-MM-DD), when the date bar shows a weigh-in from before today; null for today. */
+  readonly day = input<string | null>(null);
+  /** That day's numbers are on their way: today's are shown dimmed meanwhile. */
+  readonly loading = input(false);
+  readonly heading = computed(() => progressHeading(this.day()));
+  readonly rows = computed(() => progressRows(this.items(), !!this.day()));
   readonly summary = computed(() => progressSummary(this.rows()));
 }

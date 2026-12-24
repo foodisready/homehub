@@ -20,7 +20,8 @@ process.env.JWT_ACCESS_SECRET = 'test-access-secret-test-access-secret';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-test-refresh-secret';
 
 import { getDb } from '../db';
-import { internalRouter } from './internal';
+import { internalRouter, sensorReadingsRouter } from './internal';
+import { firmwareKnowsSensorKey, sensorKeyMatches } from '../sensors/sensor-key';
 import { getDriver } from '../drivers/registry';
 import { setPending, type Proposal } from '../nlp/confirm';
 
@@ -40,6 +41,7 @@ before(async () => {
   const app = express();
   app.use(express.json());
   app.use('/internal', internalRouter);
+  app.use('/sensors', sensorReadingsRouter);
 
   await new Promise<void>((resolve) => {
     server = app.listen(0, () => {
@@ -71,7 +73,8 @@ beforeEach(() => {
            firmware_version = NULL,
            last_ip = NULL,
            pending_state = 'idle',
-           pending_count = 0
+           pending_count = 0,
+           device_key = NULL
   `).run();
 });
 
@@ -797,5 +800,64 @@ describe('/internal/devices/:id/execute — a Turn ON schedule\'s "Turn off afte
     const { cancelPowerTimer } = await import('../devices/power');
     cancelPowerTimer(id);   // what the dashboard, Chat and voice do on every switch
     assert.equal(row().timer_off_at, null);
+  });
+});
+
+describe('A sensor\'s own key (POST /sensors/flow/readings)', () => {
+  const KEY = 'own-key-from-homehub-0123456789abcdefghijk';
+  const post = (path: string, headers: Record<string, string>, body: unknown = { sensorId: 'auraflow-mainline-01', rateM3h: 0 }) =>
+    fetch(`${baseUrl}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  // Each sensor may post 10 times a second: a pause between tests keeps the earlier ones from counting.
+  beforeEach(() => new Promise((r) => setTimeout(r, 1_050)));
+  const giveKey = () => getDb().prepare('UPDATE sensors SET device_key = ? WHERE id = ?').run(KEY, sensorId);
+
+  it('takes a reading with the sensor\'s key', async () => {
+    giveKey();
+    const r = await post('/sensors/flow/readings', { 'X-Sensor-Key': KEY });
+    assert.equal(r.status, 200);
+    assert.equal(readingCount(), 1);
+  });
+
+  it('refuses a wrong key, no key, and the internal key, alike', async () => {
+    giveKey();
+    for (const h of <Record<string, string>[]>[{ 'X-Sensor-Key': KEY + 'x' }, {}, { 'X-Internal-Key': 'test-internal-key' }, { 'X-Sensor-Key': 'test-internal-key' }]) {
+      const r = await post('/sensors/flow/readings', h);
+      assert.equal(r.status, 401);
+    }
+    assert.equal(readingCount(), 0);
+  });
+
+  it('says the same for a sensor that isn\'t there as for a wrong key', async () => {
+    const r = await post('/sensors/flow/readings', { 'X-Sensor-Key': KEY }, { sensorId: 'nobody', rateM3h: 0 });
+    assert.equal(r.status, 401);
+  });
+
+  it('refuses a sensor with no key of its own on the new path', async () => {
+    const r = await post('/sensors/flow/readings', { 'X-Sensor-Key': '' });
+    assert.equal(r.status, 401);
+  });
+
+  it('refuses the internal key for a sensor that has its own', async () => {
+    giveKey();
+    const r = await postReading({ sensorId: 'auraflow-mainline-01', rateM3h: 0 });
+    assert.equal(r.status, 403);
+    assert.equal(((await r.json()) as { code: string }).code, 'SENSOR_KEY_REQUIRED');
+    assert.equal(readingCount(), 0);
+  });
+
+  it('still takes the internal key from a board not yet given one', async () => {
+    const r = await postReading({ sensorId: 'auraflow-mainline-01', rateM3h: 0 });
+    assert.equal(r.status, 200);
+  });
+
+  it('knows which firmware keeps a key, and matches keys exactly', () => {
+    assert.equal(firmwareKnowsSensorKey('0.3.0-c'), false);
+    assert.equal(firmwareKnowsSensorKey('0.4.0-c'), true);
+    assert.equal(firmwareKnowsSensorKey('1.0.0'), true);
+    assert.equal(firmwareKnowsSensorKey(null), false);
+    assert.equal(sensorKeyMatches(KEY, KEY), true);
+    assert.equal(sensorKeyMatches(KEY.slice(0, -1), KEY), false);
+    assert.equal(sensorKeyMatches('', null), false);
+    assert.equal(sensorKeyMatches(undefined, KEY), false);
   });
 });

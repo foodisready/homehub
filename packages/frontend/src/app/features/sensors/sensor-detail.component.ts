@@ -219,6 +219,40 @@ const SHUTOFF_PILL: Record<ShutoffStatus, { label: string; color: string } | nul
           }
         </div>
 
+        @if (isAdmin()) {
+          <div class="card">
+            <h2>Sensor key</h2>
+            @if (s.hasOwnKey) {
+              <div class="shutoff-help" style="margin-top:0">
+                It posts readings with a key of its own, and asks for it before taking new settings or firmware.
+              </div>
+            } @else {
+              <div class="shutoff-help" style="margin-top:0">
+                It still posts with HomeHub's internal key, which can do anything in HomeHub. Give it a key of its own
+                (firmware 0.4.0-c or later): HomeHub sends it to the board, which reboots and forgets the internal key.
+              </div>
+            }
+            <div class="shutoff-row" style="margin-top:0.6rem">
+              <button class="btn" (click)="newKey()" [disabled]="keyBusy()">
+                {{ keyBusy() ? 'Sending…' : s.hasOwnKey ? 'Make a new key' : 'Give it its own key' }}
+              </button>
+              @if (s.hasOwnKey) {
+                <button class="btn" (click)="showKey()" [disabled]="keyBusy()">{{ shownKey() ? 'Hide key' : 'Show key' }}</button>
+              }
+            </div>
+            @if (shownKey(); as k) {
+              <div class="shutoff-help">
+                <code style="user-select:all; word-break:break-all">{{ k }}</code><br>
+                Type it as the Sensor key on the board's own page (http://{{ s.lastIp ?? 'its address' }}/edit) to change its
+                settings there, or when setting it up.
+              </div>
+            }
+            @if (keyMsg()) {
+              <div class="shutoff-help" [style.color]="keyErr() ? '#f87171' : '#4ade80'">{{ keyMsg() }}</div>
+            }
+          </div>
+        }
+
         <div class="card">
           <h2>Auto-shutoff</h2>
           <div class="shutoff-row">
@@ -318,6 +352,43 @@ export class SensorDetailComponent implements OnInit, AfterViewInit, OnDestroy {
   otaErr         = signal(false);
 
   isAdmin = computed(() => this.auth.user()?.role === 'admin');
+
+  /* The sensor's own key */
+  keyBusy  = signal(false);
+  keyMsg   = signal('');
+  keyErr   = signal(false);
+  shownKey = signal<string | null>(null);
+
+  newKey(): void {
+    const s = this.sensor();
+    if (!s) return;
+    const ask = s.hasOwnKey
+      ? `Make a new key for ${s.alias}?\n\nHomeHub sends it to the board, which reboots; the old key stops working.`
+      : `Give ${s.alias} a key of its own?\n\nHomeHub sends it to the board, which reboots and forgets HomeHub's internal key.`;
+    if (!confirm(ask)) return;
+    this.keyBusy.set(true); this.keyMsg.set(''); this.keyErr.set(false); this.shownKey.set(null);
+    this.svc.newKey(this.sensorId).subscribe({
+      next: (r) => {
+        this.keyBusy.set(false);
+        if (r.key) this.shownKey.set(r.key);
+        this.keyMsg.set(r.sent ? 'Sent. The board is rebooting and will post with its new key in a few seconds.'
+                               : 'Made. Type it as the Sensor key when you set up the board.');
+        this.svc.get(this.sensorId).subscribe((x) => this.sensor.set(x));
+      },
+      error: (err) => {
+        this.keyBusy.set(false); this.keyErr.set(true);
+        this.keyMsg.set(err?.error?.error ?? err?.message ?? 'Couldn’t give it a key');
+      },
+    });
+  }
+
+  showKey(): void {
+    if (this.shownKey()) { this.shownKey.set(null); return; }
+    this.svc.key(this.sensorId).subscribe({
+      next: (r) => this.shownKey.set(r.key),
+      error: (err) => { this.keyErr.set(true); this.keyMsg.set(err?.error?.error ?? 'Couldn’t show the key'); },
+    });
+  }
 
   /* Latest release matching this sensor's target — assumes a single
    * target until multi-product land. The list is sorted DESC by

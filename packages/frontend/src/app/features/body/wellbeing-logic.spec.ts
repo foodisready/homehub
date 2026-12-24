@@ -268,4 +268,21 @@ describe('The Today card', () => {
     assert.equal(rows[5].part, null, 'no number to reach: no bar');
     assert.equal(progressSummary(rows), '2 of 5 reached');
   });
+
+  it('says an earlier day picked on the date bar as that day, that week and the night before', async () => {
+    const { progressRows, progressHeading } = await import('./wellbeing-logic.ts');
+    const rows = progressRows([
+      { key: 'protein', now: 90, of: 90, unit: 'g', per: 'day' },
+      { key: 'strength', now: 1, of: 2, unit: 'days', per: 'week', today: true },
+      { key: 'movement', now: 40, of: 150, unit: 'min', per: 'week', today: false },
+      { key: 'sleep', now: 6, of: 7, unit: 'hours', per: 'day' },
+    ], true);
+    assert.deepEqual(rows.map((r) => r.when), ['that day', 'that week · ✓ that day', 'that week', 'the night before']);
+    const now = new Date(2026, 11, 24, 18, 8);
+    assert.equal(progressHeading(null, now), 'Today');
+    assert.equal(progressHeading('2026-12-24', now), 'Today');
+    assert.equal(progressHeading('2026-12-23', now), 'Yesterday');
+    assert.equal(progressHeading('2026-12-20', now), 'Sun, Dec 20');
+    assert.equal(progressHeading('2025-12-20', now), 'Sat, Dec 20, 2025');
+  });
 });

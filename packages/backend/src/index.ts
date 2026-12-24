@@ -31,7 +31,7 @@ import { lockRouter } from './routes/lock';
 import { devicesRouter } from './routes/devices';
 import { notifyScheduler, schedulesRouter } from './routes/schedules';
 import { usersRouter } from './routes/users';
-import { internalRouter } from './routes/internal';
+import { internalRouter, sensorReadingsRouter } from './routes/internal';
 import { nlpRouter } from './routes/nlp';
 import { energyRouter } from './routes/energy';
 import { pushRouter } from './routes/push';
@@ -136,6 +136,8 @@ app.use('/api/auth', authRouter);
 
 // ── Internal service-to-service routes (key auth, no JWT) ──────
 app.use('/internal', internalRouter);
+// An AuraFlow board's readings, with the sensor's own key rather than the internal one (sensors/sensor-key.ts).
+app.use('/sensors', sensorReadingsRouter);
 
 // ── Public ack endpoint — token IS the auth, single-use, must precede JWT
 app.use('/api/notifications/ack', notificationsAckRouter);

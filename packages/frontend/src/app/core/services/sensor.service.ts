@@ -69,4 +69,14 @@ export class SensorService {
       { reason },
     );
   }
+
+  /** Gives the sensor a new key of its own: sent to the board, or, for one never heard from, shown to type in. */
+  newKey(id: number): Observable<{ sent: boolean; key?: string }> {
+    return this.http.post<{ sent: boolean; key?: string }>(`/api/sensors/${id}/key`, {});
+  }
+
+  /** The sensor's own key, for the board's settings page. Admins only. */
+  key(id: number): Observable<{ key: string }> {
+    return this.http.get<{ key: string }>(`/api/sensors/${id}/key`);
+  }
 }
