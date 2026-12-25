@@ -1,6 +1,6 @@
 import { Component, OnInit, signal, computed, inject } from '@angular/core';
 import { AutomationsService } from '../../core/services/automations.service';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../core/auth/auth.service';
 import { Device } from '../../shared/models/device.model';
@@ -94,6 +94,8 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
     .btn-save { flex:2; }
     .error-msg { color:var(--red); font-size:0.82rem; margin-top:0.4rem; }
     .empty { text-align:center; padding:3rem 1rem; color:var(--text-muted); }
+    .undo-bar { display:flex; align-items:center; gap:0.75rem; justify-content:space-between; padding:0.6rem 1rem; margin-bottom:1rem; font-size:0.9rem; }
+    .undo-bar.err { color:var(--red); }
 
     /* Voice may pause cameras */
     .check { display:flex; align-items:flex-start; gap:0.5rem; font-size:0.85rem; color:var(--text); font-weight:500; margin:0; cursor:pointer; }
@@ -114,6 +116,13 @@ const SCENE_ICONS = ['💡','🌙','🌅','🎬','🏠','🎉','😴','🔒','�
           <button class="btn-primary" style="padding:0.5rem 1.1rem;font-weight:600" (click)="openNew()">+ New Scene</button>
         }
       </div>
+
+      @if (undo(); as u) {
+        <div class="card undo-bar" role="status" [class.err]="u.error">
+          <span>{{ u.error || 'Deleted “' + u.name + '”. It’s kept on Activity for 30 days.' }}</span>
+          @if (!u.error) { <button class="btn-primary" style="padding:0.35rem 0.9rem" type="button" (click)="bringBack(u.id)">Undo</button> }
+        </div>
+      }
 
       @if (scenes().length === 0) {
         <div class="empty">
@@ -519,10 +528,30 @@ export class ScenesComponent implements OnInit {
     });
   }
 
+  /** The scene just deleted, offered back for a while (activity/deleted-scenes.ts keeps it 30 days). */
+  readonly undo = signal<{ id: number; name: string; error?: string } | null>(null);
+  private undoTimer?: ReturnType<typeof setTimeout>;
+
   deleteScene(scene: Scene): void {
     if (!confirm(`Delete scene "${scene.name}"?`)) return;
-    this.http.delete(`/api/scenes/${scene.id}`).subscribe({
-      next: () => this._scenes.update((list) => list.filter((s) => s.id !== scene.id)),
+    this.http.delete<{ id: number; name: string }>(`/api/scenes/${scene.id}`).subscribe({
+      next: (d) => {
+        this._scenes.update((list) => list.filter((s) => s.id !== scene.id));
+        this.showUndo({ id: d.id, name: d.name }, 15_000);
+      },
     });
+  }
+
+  bringBack(deletedId: number): void {
+    this.http.post<Scene>(`/api/scenes/deleted/${deletedId}/restore`, {}).subscribe({
+      next: (s) => { this.undo.set(null); this._scenes.update((list) => [...list, s].sort((a, b) => a.name.localeCompare(b.name))); },
+      error: (e: HttpErrorResponse) => this.showUndo({ id: deletedId, name: '', error: e.error?.error ?? 'It couldn’t be brought back. Try again from Activity.' }, 8000),
+    });
+  }
+
+  private showUndo(u: { id: number; name: string; error?: string }, ms: number): void {
+    clearTimeout(this.undoTimer);
+    this.undo.set(u);
+    this.undoTimer = setTimeout(() => this.undo.set(null), ms);
   }
 }

@@ -717,7 +717,8 @@ async function send(p: AdcPartition, command: ArmCommand, target: ArmState, bypa
     }
     throw new AlarmCommandError('Alarm.com didn’t take the command. Use the keypad or the Alarm.com app.', 502);
   }
-  logger.info({ partition: p.name, command, bypass, user: userName }, 'Alarm command sent');
+  // Who is in the alarm's own history (alarm_events), not the log: a name can be an email (security pass, 2026-12-25).
+  logger.info({ partition: p.name, command, bypass, byPerson: userName !== null }, 'Alarm command sent');
   confirm(p.id, target, at);
 }
 

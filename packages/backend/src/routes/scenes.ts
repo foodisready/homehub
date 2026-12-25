@@ -8,7 +8,8 @@ import { withActivity } from '../activity/activity';
 import { requireAdmin } from '../middleware/auth';
 import { RANDOM_PLAY, moodOf, configWithPlay, isPlayChoice, playChoiceOf, sceneVolumeOf } from '../drivers/SonosDriver';
 import { armForScene, isSceneAlarm, sceneAlarmOf } from '../alarmcom/scene-alarm';
-import { MAX_STAY_ON_MINUTES } from './schedules';
+import { MAX_STAY_ON_MINUTES, notifyScheduler } from './schedules';
+import { deleteScene, deletedScenes, restoreScene } from '../activity/deleted-scenes';
 import { setSceneTimer, endKeptOff } from '../devices/power';
 import { personalScenesOf } from '../nlp/personal-scenes';
 
@@ -202,11 +203,30 @@ scenesRouter.patch('/:id', requireAdmin, (req: Request, res: Response) => {
   res.json(withActions(updated));
 });
 
-// DELETE /api/scenes/:id
+// DELETE /api/scenes/:id: kept for 30 days to bring back (activity/deleted-scenes.ts), with its schedules and gestures.
 scenesRouter.delete('/:id', requireAdmin, (req: Request, res: Response) => {
-  const result = getDb().prepare('DELETE FROM scenes WHERE id = ?').run(req.params.id);
-  if (result.changes === 0) return res.status(404).json({ error: 'Scene not found', code: 'NOT_FOUND' });
-  res.status(204).send();
+  const deleted = deleteScene(Number(req.params.id), req.user?.name ?? null);
+  if (!deleted) return res.status(404).json({ error: 'Scene not found', code: 'NOT_FOUND' });
+  logger.info({ sceneId: deleted.sceneId, name: deleted.name, userId: req.user?.sub }, 'Scene deleted');
+  // Its schedules went with it.
+  if (deleted.schedules) notifyScheduler();
+  res.json(deleted);
+});
+
+// GET /api/scenes/deleted: scenes deleted in the last 30 days, newest first, for Activity.
+scenesRouter.get('/deleted', (_req: Request, res: Response) => {
+  res.json(deletedScenes());
+});
+
+// POST /api/scenes/deleted/:id/restore: brings a deleted scene back as it was.
+scenesRouter.post('/deleted/:id/restore', requireAdmin, (req: Request, res: Response) => {
+  const r = restoreScene(Number(req.params.id));
+  if (!r.ok && r.reason === 'not-found') return res.status(404).json({ error: 'That deleted scene is no longer kept', code: 'NOT_FOUND' });
+  if (!r.ok) return res.status(409).json({ error: `There’s already a scene called “${r.name}”. Rename that one first.`, code: 'CONFLICT' });
+  logger.info({ sceneId: r.sceneId, name: r.name, missingDevices: r.missingDevices, userId: req.user?.sub }, 'Scene brought back');
+  notifyScheduler();
+  const scene = getDb().prepare('SELECT * FROM scenes WHERE id = ?').get(r.sceneId) as SceneRow;
+  res.json({ ...withActions(scene), missingDevices: r.missingDevices });
 });
 
 // POST /api/scenes/:id/run

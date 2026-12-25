@@ -101,6 +101,9 @@ Public. Creates a family (member) login from an invite and signs it in, like `/l
 
 ---
 
+### `/internal/*`
+Every route requires `X-Internal-Key` (compared in constant time; **401** when wrong). After 10 wrong keys from one address within an hour, that address gets **429** `RATE_LIMITED` with `Retry-After` for 1 minute, doubling with each further miss up to 15 minutes, whatever key it sends (`middleware/internal.ts`, 2026-12-25). This machine (127.0.0.1, ::1) and Docker networks (172.16.0.0/12), where HomeHub's own services run, are never held back.
+
 ### `POST /internal/service-token`
 Requires `X-Internal-Key`. Returns `{ accessToken }` for the first admin account; the MCP server signs in with it. **503** `NOT_SET_UP` before any admin exists.
 
@@ -677,7 +680,13 @@ Every scene, by name: `{ id, name, icon, nicknames, voiceMayPause, alarm, action
 **Body** `{ "voiceMayPause": true }`. Whether running this scene by voice or Chat may pause its cameras. Without it, voice and Chat leave cameras on, since anyone who says the wake word could otherwise turn them off. When voice or Chat does pause cameras, everyone with notifications on gets one. **200** with the scene, **400** for anything but true or false, **404** for an unknown scene. Also takes `name`, `icon`, `actions` (replacing them all) and `alarm` (`"stay"`, `"away"` or null); **400** if that would leave a scene with no actions and no `alarm`.
 
 ### `DELETE /api/scenes/:id` — `admin` only
-**Response 204**
+Deletes the scene, keeping a copy for 30 days (`activity/deleted-scenes.ts`, table `deleted_scenes`, not in JSON backups) with its actions, its schedules and the wave-sensor gestures that ran it. **Response 200** `{ id, sceneId, name, icon, devices, schedules, by, at }`: `id` is the deleted copy's, for restoring. **404** when there's no such scene.
+
+### `GET /api/scenes/deleted`
+Anyone signed in. Scenes deleted in the last 30 days, newest first, in the shape above (`by`: who deleted it; `devices` and `schedules`: how many it had). Shown on Activity.
+
+### `POST /api/scenes/deleted/:id/restore` — `admin` only
+Puts the scene back as it was, with its own id (and its actions' and schedules' ids, unless taken), so pages, schedules and taught names that knew it still do. Actions for devices removed since are left out (`missingDevices` counts them); a gesture given something else since keeps it. **Response 200**: the scene as in `GET /api/scenes`, plus `missingDevices`. **404** when it's no longer kept, **409** `CONFLICT` when a scene with its name exists now.
 
 ### `POST /api/scenes/:id/run`
 Runs it from the app, switching every device in it. Returns `{ scene, actions: [{ alias, state }], failed, alarm? }`. With the scene's `alarm` set, `alarm` is `{ armed, said }`: the alarm is armed (`"stay"` or `"away"`) unless a door or window on it is open (never bypassed), it's already armed or arming (left as it is), or HomeHub isn't connected to Alarm.com; `said` is the sentence to show, such as "Arming the alarm: Stay." or "I didn't arm the alarm: Back Dr is open." A request from the AI assistant server (`x-homehub-client`) never arms. Run by Chat, voice or Siri (`nlp/commands.ts`), a scene arms `"stay"` the same way and never `"away"`; nothing disarms. The rules are in `alarmcom/scene-alarm.ts`.

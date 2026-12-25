@@ -957,6 +957,17 @@ function migrate(db: Database.Database): void {
   // number, so importing the same file again adds nothing. kind 'online' for what isn't groceries.
   try { db.exec('ALTER TABLE shopping_trips ADD COLUMN order_ref TEXT'); } catch {}
   db.exec('CREATE INDEX IF NOT EXISTS idx_shopping_trips_order ON shopping_trips(order_ref)');
+  // Deleted scenes, kept 30 days so they can be brought back (activity/deleted-scenes.ts, 2026-12-25).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS deleted_scenes (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      scene_id   INTEGER NOT NULL,
+      name       TEXT    NOT NULL,
+      snapshot   TEXT    NOT NULL,   -- the scene, its devices, schedules and gestures, as JSON
+      user_name  TEXT,
+      at         TEXT    NOT NULL
+    );
+  `);
   db.exec('CREATE INDEX IF NOT EXISTS idx_shopping_trip_items_product ON shopping_trip_items(product_id)');
   // Dishes the family made (family/dinner.ts): "We made it" on a dinner idea. One a dish a day; made_by is the user.
   db.exec(`

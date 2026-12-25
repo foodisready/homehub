@@ -11,6 +11,8 @@ import {
 
 const PAGE = 60;
 
+interface DeletedScene { id: number; name: string; icon: string | null; devices: number; schedules: number; by: string | null; at: string }
+
 /** Causes to filter by, grouped the way people think of them. */
 const CAUSES: { value: ActivitySource | ''; label: string }[] = [
   { value: '', label: 'Any cause' },
@@ -59,6 +61,8 @@ const CAUSES: { value: ActivitySource | ''; label: string }[] = [
     .settings .label { flex: 1; min-width: 12rem; font-size: 0.9rem; }
     .settings .label small { display: block; color: var(--text-muted); font-size: 0.75rem; }
     .settings input { width: 5.5rem; text-align: right; font-size: 0.9rem; padding: 0.35rem 0.5rem; }
+    .gone { margin-top: 1rem; }
+    .gone .item { align-items: center; }
     .msg { font-size: 0.8rem; }
     .msg.ok { color: var(--green); }
     .msg.err { color: var(--red); }
@@ -79,6 +83,24 @@ const CAUSES: { value: ActivitySource | ''; label: string }[] = [
         </select>
       </div>
       </div>
+
+      @if (deleted().length) {
+        <div class="day">Deleted scenes</div>
+        <div class="card list gone">
+          @for (d of deleted(); track d.id) {
+            <div class="item">
+              <div class="body">
+                <div class="title">{{ d.icon ?? '💡' }} {{ d.name }}</div>
+                <div class="sub">Deleted{{ d.by ? ' by ' + d.by : '' }}, {{ when(d.at) }} · {{ d.devices }} device{{ d.devices === 1 ? '' : 's' }}@if (d.schedules) {, {{ d.schedules }} schedule{{ d.schedules === 1 ? '' : 's' }}}</div>
+                @if (goneMsg()[d.id]; as m) { <div class="msg err">{{ m }}</div> }
+              </div>
+              @if (isAdmin()) { <button class="btn-sm ghost" type="button" (click)="bringBack(d)">Bring back</button> }
+            </div>
+          }
+        </div>
+        <p class="muted" style="font-size:0.78rem;margin-top:0.35rem">Kept for 30 days, with their schedules.</p>
+      }
+      @if (restoredMsg()) { <p class="msg ok" role="status" style="margin-top:0.5rem">{{ restoredMsg() }}</p> }
 
       @if (loaded() && !events().length) {
         <p class="muted" style="margin-top:1rem">Nothing yet. Changes appear here as devices are switched.</p>
@@ -135,6 +157,10 @@ export class ActivityComponent implements OnInit, OnDestroy {
   readonly deviceId = signal<number | null>(null);
   readonly source = signal<ActivitySource | ''>('');
   readonly keepDays = signal<number | null>(null);
+  /** Scenes deleted in the last 30 days, to bring back (GET /api/scenes/deleted). */
+  readonly deleted = signal<DeletedScene[]>([]);
+  readonly goneMsg = signal<Record<number, string>>({});
+  readonly restoredMsg = signal('');
   readonly settingsMsg = signal('');
   readonly settingsErr = signal(false);
 
@@ -158,6 +184,7 @@ export class ActivityComponent implements OnInit, OnDestroy {
     this.http.get<Device[]>('/api/devices').subscribe((d) => this.devices.set([...d].sort((a, b) => a.alias.localeCompare(b.alias))));
     if (this.isAdmin()) this.http.get<{ keepDays: number }>('/api/activity/settings').subscribe((s) => this.keepDays.set(s.keepDays));
     this.load();
+    this.http.get<DeletedScene[]>('/api/scenes/deleted').subscribe((d) => this.deleted.set(d));
     // A switch anywhere shows up here a moment later.
     this.stopState = this.socket.onDeviceState(() => {
       clearTimeout(this.reloadTimer);
@@ -204,6 +231,21 @@ export class ActivityComponent implements OnInit, OnDestroy {
   setSource(source: ActivitySource | ''): void {
     this.source.set(source);
     this.load();
+  }
+
+  when(at: string): string {
+    return new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+
+  bringBack(d: DeletedScene): void {
+    this.http.post<{ missingDevices: number }>(`/api/scenes/deleted/${d.id}/restore`, {}).subscribe({
+      next: (r) => {
+        this.deleted.update((list) => list.filter((x) => x.id !== d.id));
+        const missing = r.missingDevices ? ` ${r.missingDevices} of its devices ${r.missingDevices === 1 ? 'was' : 'were'} removed from HomeHub since, so ${r.missingDevices === 1 ? 'it’s' : 'they’re'} left out.` : '';
+        this.restoredMsg.set(`“${d.name}” is back on Scenes.${missing}`);
+      },
+      error: (e: HttpErrorResponse) => this.goneMsg.update((m) => ({ ...m, [d.id]: e.error?.error ?? 'It couldn’t be brought back. Try again.' })),
+    });
   }
 
   saveKeep(days: number): void {

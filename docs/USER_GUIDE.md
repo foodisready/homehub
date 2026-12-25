@@ -49,7 +49,9 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Make the alert hard to miss](#make-the-alert-hard-to-miss)
 - [Intercom](#intercom)
 - [Call for help (SOS)](#call-for-help-sos)
+- [Spoken reminders](#spoken-reminders)
 - [Tai chi and stretches](#tai-chi-and-stretches)
+- [Voice command card](#voice-command-card)
 - [Body (bathroom scale)](#body-bathroom-scale)
   - [Set up the scale](#set-up-the-scale)
   - [Whose weigh-in](#whose-weigh-in)
@@ -73,6 +75,10 @@ This guide covers everyday use, from adding devices to automating your lights. T
   - [Several lights from one sensor](#several-lights-from-one-sensor)
   - [Only when it's dark](#only-when-its-dark)
 - [Wave sensors](#wave-sensors)
+- [Water sensors](#water-sensors)
+  - [A water sensor's page](#a-water-sensors-page)
+  - [Water alerts](#water-alerts)
+  - [Firmware library](#firmware-library)
 - [Protected devices](#protected-devices)
 - [Backups](#backups)
   - [Moving to another HomeHub](#moving-to-another-homehub)
@@ -93,6 +99,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 - [Remote access](#remote-access)
 - [Health](#health)
   - [Low batteries](#low-batteries)
+  - [Outside watchdog](#outside-watchdog)
   - [Restart the voice bridge](#restart-the-voice-bridge)
   - [Go back a version](#go-back-a-version)
 - [Voice control](#voice-control)
@@ -102,7 +109,7 @@ This guide covers everyday use, from adding devices to automating your lights. T
 
 ## Find a setting
 
-**Settings** (**More** on a phone) shows its sections as tiles, grouped into Your home, Talking to HomeHub, Connections and More. Each tile says how that part is doing, such as "24 devices · 7 offline" or "Last backup 5 hours ago", and a yellow **Look** badge means something there needs you: a device offline, an account to sign in to again, a backup that's late or a voice speaker that isn't answering. Tap a tile to open it; the arrow at the top, or your phone's Back button, goes back to the tiles. On a phone, that arrow and the page's name stay at the top while the page scrolls under them, as do **Settings** and its **Tiles**/**List** switch on the screen of all settings. Every page keeps its title line at the top too, with any button or switch on it and the controls just under it, such as **+ New scene**, Energy's month arrows, Activity's filters, the settings search, Cameras' tabs with its search, **Rooms**/**All** and **Pause all**, or Shopping's **List** and **Spending** with the **Add** box (or the month, on Spending). Every window that opens over a page, such as editing a scene or a schedule, has a **✕** in its top-right corner that stays there as you scroll, so you can close it without scrolling down to **Cancel**. Closing it this way doesn't save, just as **Cancel** doesn't. Search finds a setting by its name or what's in it, such as "password", "wake word" or "Honeywell"; press Enter when it finds just one to open it. **List** at the top shows the sections as one list instead, and HomeHub remembers your choice on each browser.
+**Settings** (**More** on a phone) shows its sections as tiles, grouped into Your home, Talking to HomeHub, Connections and More. Each tile says how that part is doing, such as "24 devices · 7 offline" or "Last backup 5 hours ago", and a yellow **Look** badge means something there needs you: a device offline, an account to sign in to again, a backup that's late or a voice speaker that isn't answering. Tap a tile to open it; the arrow at the top, or your phone's Back button, goes back to the tiles. On a phone, that arrow and the page's name stay at the top while the page scrolls under them, as do **Settings** and its **Tiles**/**List** switch on the screen of all settings. Every page keeps its title line at the top too, with any button or switch on it and the controls just under it, such as **+ New Scene**, Energy's month arrows, Activity's filters, the settings search, Cameras' tabs with its search, **Rooms**/**All** and **Pause all**, or Shopping's **List** and **Spending** with the **Add** box (or the month, on Spending). Every window that opens over a page, such as editing a scene or a schedule, has a **✕** in its top-right corner that stays there as you scroll, so you can close it without scrolling down to **Cancel**. Closing it this way doesn't save, just as **Cancel** doesn't. Search finds a setting by its name or what's in it, such as "password", "wake word" or "Honeywell"; press Enter when it finds just one to open it. **List** at the top shows the sections as one list instead, and HomeHub remembers your choice on each browser. In the list, one section is open at a time: select a section's name to open it, and the one that was open closes; select it again to close it. Devices starts open, and each browser remembers the section open last.
 
 ## Devices HomeHub supports
 
@@ -412,8 +419,8 @@ If your alarm system has the Alarm.com app, HomeHub can show whether it's armed 
 
 The **Alarm** card on the Dashboard and the wall display shows:
 
-- **Disarmed** in green or **Armed · Stay** or **Armed · Away** in red, and whether any doors or windows are open.
-- **Arm Stay** and **Arm Away**, or **Disarm**. Arming asks you to confirm. If a door or window is open, it says which and asks before arming anyway: the alarm then bypasses that sensor, so it isn't protected until disarmed. Disarming asks for the alarm PIN every time. After 5 wrong PINs, HomeHub makes everyone wait before trying again, longer after each further miss.
+- **Disarmed** in green or **Armed · Stay**, **Armed · Away** or **Armed · Night** in red, and whether any doors or windows are open.
+- **Arm Stay** and **Arm Away** (and **Arm Night**, when your panel has a night mode), or **Disarm**. Arming asks you to confirm. If a door or window is open, it says which and asks before arming anyway: the alarm then bypasses that sensor, so it isn't protected until disarmed. Disarming asks for the alarm PIN every time. After 5 wrong PINs, HomeHub makes everyone wait before trying again, longer after each further miss.
 - **No open/closed status:** a sensor that doesn't report open or closed to Alarm.com (Alarm.com calls it "Not Monitored"), so HomeHub can't tell whether it's open. It's only about reporting: the alarm panel itself still uses the sensor when armed, and still reports its low battery. The card's line counts them ("All doors and windows closed · 4 with no status"); hover over or tap one for why. Your alarm company may be able to turn on reporting. A bypassed sensor says **Bypassed** instead.
 - **Low battery:** when Alarm.com says a sensor's battery is low (the panel beeps for it, and lists it under *2 on the keypad), the card says so on its second line, such as "Low battery: Basement Center Window", and that sensor is listed first when you open the card. See [Low batteries](#low-batteries).
 - Tap the card for every sensor and the latest arming, disarming and doors opening, with who armed or disarmed it from HomeHub. That history is kept as long as Activity.
@@ -557,7 +564,7 @@ Motion lights can't use an IP camera as their sensor yet.
 
 ## Control your devices
 
-On a phone, the tabs at the bottom take you to Home, Scenes, Chat and Schedules. **More** has everything else, plus **Sign out**. On a computer, the same pages are along the top, and your name at the top right has **Sign out**.
+On a phone, the tabs at the bottom take you to Home, Scenes, Chat and Schedules. **More** has everything else: Shopping, Family, Body, Activity, Cameras (unless they're turned off), Music, Sensors, Energy, Alerts, Firmware (administrators), Health, Wall display, Settings and **QR code**, with **Sign out** at the bottom. On a computer, the same pages are along the top, and your name at the top right has **Sign out**.
 
 To make a page bigger on a phone or tablet, pinch it with two fingers: the page grows, up to 175%, and its words wrap to the screen, while the tabs at the bottom stay as they are. A label shows how big it is while you pinch. Pinch in to go back to normal (it snaps to 100%). Each phone remembers its size. Pinching the floor map, a room's tiles, a camera or the lyrics zooms just that, and the wall display keeps its own size.
 
@@ -632,6 +639,8 @@ Under the line, **Checked just now** (or **Checked 3 min ago**) says how up to d
 Causes include someone in the app, a scene, a schedule, a timer, a motion rule, Chat, voice, an AI assistant and automatic water shutoff. **Outside HomeHub** means a wall switch, the device's own app, or a change made while HomeHub was off. HomeHub notices those at its next check, within about a minute, and can't tell who made them.
 
 A device HomeHub can't reach in its first two minutes after starting (after an update, say) isn't listed as offline, since devices often answer a few seconds late while HomeHub starts. One still out of reach after that is. One that was offline before HomeHub started and answers again is listed as **came back online**. A Tuya plug is asked twice before it's listed as offline, since it takes one connection at a time and can be busy for a moment.
+
+Scenes deleted in the last 30 days are listed under **Deleted scenes**, with who deleted each one and when. An administrator can select **Bring back** to put one back as it was (see [Scenes](#scenes)).
 
 Filter by device or cause at the top. On the dashboard, a device that's on shows when it came on, and its details panel shows its recent activity.
 
@@ -815,7 +824,9 @@ The day back is in your home's time zone, even when you set it from a phone some
 
 ## Daily check-in
 
-For someone who lives alone. Open **Family**, then **Daily check-in**, enter who it's for, a time to start looking and a time to check by, and the days. If nothing at home shows they're up by that time, everyone with HomeHub notifications on, and the email addresses for alerts, are told. They're told again at the first sign of activity after that.
+For someone who lives alone. Open **Family** (under **More** on a phone), and under **Daily check-in** an administrator selects **Set up a check-in** (or **+ Another check-in**), enters who it's for, a time to start looking and a time to check by, and the days. If nothing at home shows they're up by that time, everyone with HomeHub notifications on, and the email addresses for alerts, are told. They're told again at the first sign of activity after that.
+
+Each check-in's card says when it checks and how today is going. An administrator has **Edit**, **Send a test alert**, **Pause for a trip** (until a day you choose; **Resume** ends it early) and **Turn off** there. **Who's told**, under the check-ins, says which phones and email addresses get the alerts; **Get alerts on this device** turns them on for the phone you're holding, so each family member does it on their own phone, signed in as themselves.
 
 Signs they're up: lights and plugs switched by a person (at the wall, by voice, by a wave at a wave sensor or in an app, not by schedules or timers), voice commands HomeHub understood, water used (with a water sensor) and motion sensors. The last two weeks show what the check-in would have done each day, so you can pick a time that wouldn't have raised a false alarm.
 
@@ -898,6 +909,16 @@ It goes out at once, with no "are you sure?". Everyone with HomeHub notification
 
 An administrator sets it up under **Call for help → Settings**: the name the alerts use ("Mum asked for help"), texts and calls, and the buttons. **Test it** there sends a test alert the same ways, labelled as a test. To make the alert ring through Do Not Disturb, see [Make the alert hard to miss](#make-the-alert-hard-to-miss). HomeHub doesn't call 911 and isn't a monitored service.
 
+## Spoken reminders
+
+The voice speakers can say a reminder at a set time, in the family's language, such as 食藥喇 at 9 every morning. On **Family**, under **Spoken reminders**, type **What to say** (or tap an example), choose the **Language** (or **From how it's written**), the time (**At**) and the days, and select **Add reminder**. **Hear it on the speakers** tries it first.
+
+- **Ask if it's done:** tick it and, after the reminder, the speakers ask whether it's done. If nobody says yes after 3 tries, 10 minutes apart, the family is told. Each reminder then shows today's answer, with **Mark done** if it was done but not answered, and dots for the last few days (done, or family told).
+- Each reminder has **Say it now**, **Edit** and **Turn off**. **Delete** is under **Edit**, and asks once more.
+- Reminders need voice control on (**Settings → Voice control**), and the page says so if it's off or a speaker isn't answering.
+
+With Claude Haiku, reminders can also be added by typing in Chat (see [Set things up from Chat](#set-things-up-from-chat)), including ones said only once. They wait while Away mode is on.
+
 ## Tai chi and stretches
 
 Movement to follow at home, on the **Family** page under **Tai chi and stretches**, in English, Cantonese, Mandarin or Vietnamese (choose at the top; the recipes use the same choice). Each is marked **Gentle**, for anyone, or **Workout, for younger family**:
@@ -914,6 +935,10 @@ Movement to follow at home, on the **Family** page under **Tai chi and stretches
 **Tai chi times:** a speaker can ask at a set time, such as 嫲嫲 at 8:30 on weekdays on the master bedroom speaker: 「嫲嫲，打太極時間喇。要唔要開始八式太極拳？」 ("Tai chi time for Grandma. Shall we start Eight-Form Tai Chi?"). Answer "yes", 好, 要, 好的 or "có" and it leads the routine there and then; "not today", 唔要, 遲啲先, 不了 or "để sau" and it says "OK, another time". With no answer it asks once more 10 minutes later, then leaves it: it's an invitation, so nobody is told. Under the routines, **＋ Add a time**: who it's for (optional, said as a greeting), the time, the routine, the speaker, the language (English, Cantonese, Mandarin or Vietnamese) and the days. Each time shows how today's went, such as "Today: asked at 8:30, said yes and did it". It isn't asked while Away mode pauses reminders, while a routine is already going, or when that speaker isn't connected, and the time says why.
 
 Move slowly, and only as far as is comfortable; stop if anything hurts or you feel dizzy.
+
+## Voice command card
+
+A card to print and keep by the speaker or on the fridge: what to say, in each language you use, with your own devices' nicknames, scenes and a few questions to ask. On **Family**, under **Voice command card**, select **Open the card**. Type each language's wake word in the space for it, tick **Larger text** if it helps, and select **Print**.
 
 ## Body (bathroom scale)
 
@@ -1143,7 +1168,7 @@ From a photo or text, Claude reads it into the form for you to check: it keeps t
 **Recipes:** every dish HomeHub can suggest is also on the Shopping page's **Recipes** tab, 88 of them (a lucky number), in every HomeHub, with nothing to set up. Search by any name or ingredient in any language ("pho", 牛肉, "gà"; Vietnamese with or without its marks), or show only Chinese, Vietnamese or American dishes. What needs using soon (⏳) and what you have everything for (✓) come first, and each says how much of it you have, such as 2/3. From there, or from a dinner idea, tap a dish (📖 **Recipe**) to see how to make it, in English, 粵語, 普通话 or Tiếng Việt: switch at the top, and your phone remembers the choice. Each ingredient says whether you have it (orange: use it soon), it's on the list, or it's still to buy, and **Add to the list** adds what's missing in one tap. Sauces and the like are listed together as from the pantry. Tap a step when it's done. A timer still going once the recipe is closed stays at the bottom of the screen; tap it to go back to the recipe. A step that waits, such as steaming or simmering, has a timer: tap it to start, tap again to stop; your phone buzzes and beeps when it's up, only on your phone. **Start cooking** shows one step at a time in big letters, keeps the screen on, and shows what's next; swipe or tap **Next**. 🥢 shows the ingredients, 🔊 reads the step aloud on your phone, and a timer still going on another step stays at the top, so the fish steaming in step 3 isn't forgotten while you mix the sauce. **We made it** on the recipe is the same as under the dish; at the end of cooking, one tap marks it. **Watch how** looks for a video of it in your language, and a dish Wikibooks Cookbook also has links there for another way to make it. The recipes are HomeHub's own and built in, so they open without the internet or Claude.
 
 - **What's in the kitchen** comes from your trips: fresh food still within how long it keeps and not marked used or thrown out, and things that keep, bought in the last two months. Not what's on the list, since that's still to buy. Rice, garlic, oil and the usual sauces are taken as always there.
-- **The dishes** come from HomeHub's own recipe book: about 60 Cantonese, Mandarin, Vietnamese and American family dishes, such as 番茄炒蛋, 薑蔥蒸魚, canh chua, phở bò, chili and tacos. Nothing is sent anywhere.
+- **The dishes** come from HomeHub's own recipe book: 88 Cantonese, Mandarin, Vietnamese and American family dishes, such as 番茄炒蛋, 薑蔥蒸魚, canh chua, phở bò, chili and tacos. Nothing is sent anywhere.
 - **By voice or in Chat:** "what's for dinner?", 今晚食咩好？, 今晚吃什么？, "tối nay ăn gì?" gets "今晚不如煮麻婆豆腐？用到豆腐、免治豬肉。", with what else to buy and a second idea.
 - **Dishes your family likes:** tap **We made it** under a dish you cooked (**Undo** if it was a slip). A dish made twice in the last six months becomes a **♥ family favourite**: it's suggested first, even with just one thing for it at home, and **Add to list** gets the rest. By voice, it's "Mapo tofu, a family favourite". One place is still kept for a dish that uses food needing eating in the next two days. A dish you made in the last three days isn't suggested again yet.
 
@@ -1151,16 +1176,18 @@ From a photo or text, Claude reads it into the form for you to check: it keeps t
 
 A scene sets several devices at once, and each one can do something different. For example, "Goodnight" could turn off the living room but turn on the porch light.
 
-1. Open **Scenes** and create a new scene.
-2. Choose **On**, **Off** or **Skip** for each device. For a camera, the choices are **Resume** and **Pause**.
+1. Open **Scenes** and select **+ New Scene** (administrators only).
+2. Choose **On**, **Off** or **Skip** for each device. For a camera, the choices are **Resume** and **Pause**; for a Sonos, **Play** and **Pause**; for a Roomba, **Clean** and **Send home**.
 3. For a device turned on, you can choose **Turn off after** 15 minutes to 4 hours (**Pause after** for a Sonos), so "Good night" can play sleep music for 45 minutes and then stop. A Sonos playing Spotify can pass its pause on to another speaker playing the same Spotify account, such as a Google display: when the timer pauses a Sonos and Spotify on another speaker stops with it, HomeHub plays that one again a few seconds later. The timer is named after the scene on the device's row, and switching the device yourself cancels it, as with any timer. Cameras, garage doors and thermostats don't take one.
-4. Save it.
+4. Select **Save Scene**.
 
 Run it from the Scenes page, or in Chat or voice with "run Goodnight". Chat and voice skip protected devices.
 
 A scene can have other names, in any language, such as 廚房早晨 or "Chúc ngủ ngon" for a Cantonese or Vietnamese speaker: when Chat or a voice speaker doesn't understand one, teach it under **Settings → Teach HomeHub** and choose the scene. Simplified and traditional characters (厨房 and 廚房), and Vietnamese with or without accents, match the same. To speak English to a voice speaker, wake it with its English wake word: after the Cantonese one, it listens for Cantonese.
 
 To change a scene, select **Edit** on its card (administrators only). You can change its name, icon, and what each device does. The scene's devices are listed first, with bold names and their choice filled in (green for **On**, blue for **Off**); devices it skips are greyed, and the heading counts the devices in the scene. Select **Save Changes**. Other names HomeHub has learned for the scene, in **Teach HomeHub**, still work. After a rename, say the new name in Chat or voice. If you change a scene so it no longer pauses a camera, **Voice may pause cameras** turns off, and you tick it again if you later add a camera pause back.
+
+To delete a scene, select **✕ Delete** on its card (administrators only) and confirm. Deleted by mistake? Select **Undo** in the bar that appears at the top of the page. After that, the scene stays under **Deleted scenes** on [Activity](#activity) for 30 days, with who deleted it and when; **Bring back** there puts it back as it was, with its schedules and the wave-sensor gestures that ran it. A device removed from HomeHub since is left out, and a gesture given something else to do since keeps it. If a scene with the same name has been made since, rename that one first.
 
 ### Arm the alarm with a scene
 
@@ -1188,7 +1215,7 @@ The answer, on the Scenes page, the wall display, in Chat or by voice, ends with
 The same words can do something different for each person. When Brenden says "good night", it can turn off only his lamps, while yours turns off the bedroom lamps, plays sleep music and arms the alarm.
 
 1. Make a scene for that person, such as **Brenden good night**, with their devices.
-2. In **Settings → People** (administrators only), tap that person, and under **Their own scenes** select **+ Add one**. Choose **Asks for** Good night and **Runs instead** Brenden good night. It's saved straight away.
+2. In **Settings → People** (administrators only), tap that person, and under their **own scenes** (such as **Brenden's own scenes**) select **+ Add one**. Choose **Asks for** Good night and **Runs instead** Brenden good night. It's saved straight away.
 
 This works when HomeHub knows who's asking: through **Siri on their own iPhone or iPad** (their own Siri key, see [Siri on iPhone and iPad](#siri-on-iphone-and-ipad)), or in **Chat** signed in as themselves. A voice speaker can't tell voices apart, so it runs the house's Good night, and so does anyone without their own. Tapping a scene runs the scene you tapped. The answer names the scene that ran, such as "Ran Brenden good night", and their scene keeps its own settings: it arms the alarm only if it's set to.
 
@@ -1215,15 +1242,15 @@ Motion lights turn a light on when someone arrives, and off once the room has be
 1. Set up the sensor on your Wi-Fi with the Shelly app or its setup page, and reserve its address on your router.
 2. Open **Sensors**, and under **Motion lights** select **+ Add motion light**.
 3. Enter a name, choose a light and set the minutes, then select **Add**. The new motion light opens on its own page.
-4. Press the sensor's button to wake it. A new rule searches for sensors straight away; for an existing one, select **Connect sensor**, then **Find sensors**.
+4. Press the sensor's button to wake it. A new rule searches for sensors straight away; for an existing one, select **Use a Shelly Motion** (or **Reconnect the Shelly Motion**) on its page, then **Find sensors**.
 5. Pick your sensor from the list. HomeHub fills in its address, and the username `admin` if it has a login. Enter its password if it has one, then select **Connect**. If the sensor isn't listed, press its button and search again, or type its address.
+6. Wave at the sensor to activate the rule.
 
 A sensor already used by another rule is marked. Picking it moves it to this rule.
 
 **+ Discover on network** in Settings leaves sensors out, since they have nothing to switch.
-6. Wave at the sensor to activate the rule.
 
-A Ring doorbell or camera can be a rule's sensor instead of a Shelly Motion (a rule has one sensor, so choosing Ring replaces the Shelly): choose it under **Ring camera** on the rule's card, after adding it on the Cameras page. Its motion counts, and so does the doorbell ringing, so a porch light can come on for whoever's at the door. Ring sends no "motion over", so the rule hears it a minute after the last motion. Ring has no light reading, so **When the room is dark** needs a Shelly Motion; use **Between sunset and sunrise** instead.
+A Ring doorbell or camera can be a rule's sensor instead of a Shelly Motion (a rule has one sensor, so choosing Ring replaces the Shelly): choose it under **Use a Ring camera…** on the rule's page, after adding it on the Cameras page. Its motion counts, and so does the doorbell ringing, so a porch light can come on for whoever's at the door. Ring sends no "motion over", so the rule hears it a minute after the last motion. Ring has no light reading, so **When the room is dark** needs a Shelly Motion; use **Between sunset and sunrise** instead.
 
 Each motion light shows on the Sensors page as a card that reads as one line, such as "Hallway sensor → Hallway ceiling + Stair lamp", with how it works ("On with motion, off after 10 min without motion · between sunset and sunrise") and what it's doing now. Tap a card to change it on its own page; the arrow at the top, or your phone's Back button, goes back. **Remove** there asks first.
 
@@ -1252,7 +1279,7 @@ This only stops motion turning the light on. The light still turns off after no 
 
 After the sensor detects motion, it ignores new motion for about a minute. If you turn the light off in HomeHub during that time, HomeHub resets the sensor so your next movement counts, usually within about 5 seconds. A wall switch can't do this, so wait about a minute before motion will turn the light back on.
 
-A light on a keep-on timer stays on, and protected devices can't be used. If a sensor's battery runs out, HomeHub isn't told, so the light still turns off after the set time. If HomeHub moves to a new address, select **Connect sensor** again. When the sensor gets a new address from the router, HomeHub follows it the next time it reports motion, once it has recognised the sensor's hardware from an earlier report.
+A light on a keep-on timer stays on, and protected devices can't be used. If a sensor's battery runs out, HomeHub isn't told, so the light still turns off after the set time. If HomeHub moves to a new address, select **Reconnect the Shelly Motion** on its page. When the sensor gets a new address from the router, HomeHub follows it the next time it reports motion, once it has recognised the sensor's hardware from an earlier report.
 
 ## Wave sensors
 
@@ -1278,6 +1305,42 @@ Make a gesture and it shows on the sensor's card as **Last gesture**, so you can
 - Gestures still work while automations are paused (**Settings → Preferences**), because a wave is someone's own action. A backup HomeHub shows them but doesn't act on them.
 - Protected devices can't be chosen.
 - **Can't reach it** means HomeHub can't connect: check the sensor has power and is on Wi-Fi. HomeHub notes the sensor's hardware address once it connects, so when the router later gives it a new address, HomeHub follows it there by itself within about 10 minutes. **It refused the password** means the password is wrong: enter it again under **Sensor address and password**.
+
+## Water sensors
+
+An AuraFlow water sensor watches the water coming into the house on the main pipe, and tells you when it keeps running, as it would from a burst pipe or a toilet that won't stop. It's a small ESP32 board with a flow meter, on your Wi-Fi, and it can close a shutoff valve for you.
+
+**Sensors** (under **More** on a phone) shows each water sensor as a tile under **Water flow**, saying what it's doing: **No flow · seen 2 min ago**, **Water flowing now**, **Alerts snoozed**, **Never reported**, **Not reporting · last seen 3 h ago**, or **Online, but the flow meter isn't answering**. A yellow **Look** badge means it needs you, and **update v…** means newer firmware is ready for it. Administrators also find [Motion lights](#motion-lights), [Wave sensors](#wave-sensors) and **Bluetooth relays** (see [Set up the scale](#set-up-the-scale)) on the same page.
+
+To add one, an administrator selects **+ Add sensor**, enters the **Sensor ID** set in the board (such as `auraflow-mainline-01`) and a **Display name** (such as Main line), and selects **Create**. It says **Never reported** until the board sends its first reading.
+
+**When water keeps running,** the alert goes up a step at a time:
+
+- **L1 — flowing:** water has run for 5 minutes, or is running very fast. Phones with HomeHub notifications on are told.
+- **L2 — 30+ min:** still running after half an hour. The email addresses for alerts are told too.
+- **L3 — possible leak:** still running after an hour. Texts go too, with Twilio set up in **Settings → Integrations**, and the shutoff valve closes, if one is chosen (below).
+
+In [Away mode](#away-mode), water that starts after you leave is treated as a leak straight away. If a sensor stops reporting, phones with notifications on are told, and again when it's back; **Health** names it under **Water sensors**. Activity shows the valve closing "by automatic water shutoff", and the valve is always a [protected device](#protected-devices).
+
+### A water sensor's page
+
+Tap a sensor's tile for its page. **← All sensors** goes back. At the top: its ID, when it was last seen, its Wi-Fi signal, its firmware (**fw**) and whether water is flowing.
+
+- **Live flow rate (last hour):** a chart that moves as readings come in.
+- **Snooze:** **Suppress L1/L2 alerts for** a number of hours (1 to 72), then **Snooze**, for filling a pool or watering the garden. L3 still fires. A banner says until when, with **Unsnooze**; **Cancel snooze** does the same. Anyone signed in can snooze.
+- **Polling cadence:** how often the board reads the meter while water is flowing (5 seconds at first) and while it's idle (30 seconds), from 1 to 300 seconds. **Save**, and the board picks it up at its next report.
+- **Firmware:** what it's running and the latest in the [Firmware library](#firmware-library). An administrator chooses a release and selects **Update firmware**, after a question: the board fetches it over your home network, restarts on it, and the card says **✓ Update complete** once it reports the new version. It needs the board's first reading, which tells HomeHub its address.
+- **Sensor key** (administrators): a board on firmware 0.4.0-c or later can have a key of its own, so it doesn't use HomeHub's internal key, which can do anything in HomeHub. **Give it its own key** sends one to the board, which restarts and forgets the internal key. Then **Make a new key** replaces it (the old one stops working), and **Show key** shows it, to type as the Sensor key on the board's own page (its address followed by `/edit`) when changing its settings there or setting it up. Giving or making a key asks first.
+- **Auto-shutoff** (administrators): choose the device that closes the valve and **Save**. On an L3 alert it's turned off, and HomeHub checks that the flow drops within 60 seconds; if it doesn't, everyone gets a critical "valve failed to close" alert, by every way they're set up. **Test fire valve** closes the valve now, after asking: watch the chart for the flow to drop.
+- **Recent events:** each time water ran long enough to alert, with its level (**L1** to **L3**), when it started and stopped (or **ongoing**), its peak rate, how many gallons, and what the valve did: **valve closing…**, **✓ valve closed** or **⚠ valve failed**.
+
+### Water alerts
+
+**Alerts** (under **More** on a phone) lists every water alert sent, newest first: when, which sensor (tap it for its page), the level, how it went (push, email, SMS or voice), to whom, and whether it was acknowledged. Filter by **Channel** and **Level**, choose how many to show, and **Refresh** for the latest.
+
+### Firmware library
+
+**Firmware** (under **More**, administrators only) keeps the firmware for the water sensors. Under **Upload a release**, enter the **Version**, its **Target** and optional **Notes**, choose the `.bin` file and select **Upload**. **Releases** lists each one with its size, when it was uploaded and its SHA-256, the newest marked **latest**, with **Delete**. Send one to a sensor from the sensor's own page, under **Firmware**.
 
 ## Protected devices
 
@@ -1476,8 +1539,6 @@ Everyone can switch devices and set timers. Only administrators can add, edit or
 
 Tick **Home Wi-Fi only** for a family member (tap their name in **Settings → People**) to keep their HomeHub at home. Away from home they can't sign in, use the app, get live updates or use Siri, and the sign-in page tells them it works only on the home Wi-Fi. At home they open HomeHub at its home address, such as `http://192.168.86.88:4200`, not the Tailscale one, which counts as away. Administrators can't be limited, so no one can lock HomeHub's admins out. Who can reach HomeHub from outside at all is set in Tailscale: only phones on your Tailscale network, or ones you shared it with, can ([Remote Access](./REMOTE_ACCESS.md)).
 
-Settings shows one section at a time. Select a section's name to open it, and the one that was open closes. Select it again to close it. Devices starts open, and each browser remembers the section open last.
-
 ## Wall display
 
 A tablet that's always on, on a wall or the kitchen counter, can be HomeHub's screen. On the tablet, open **More → Wall display**, or go straight to `/wall` (for example `http://192.168.86.88:4200/wall`) and add that to the home screen.
@@ -1549,6 +1610,19 @@ HomeHub watches the batteries of the devices that report one: the alarm's door, 
 
 Most alarm sensors take a 3 V lithium cell, such as a CR2032 or CR123A; the type is printed inside the sensor's cover. After you replace it, the panel and HomeHub clear the warning by themselves once the sensor next reports, which can take a few hours.
 
+### Outside watchdog
+
+If HomeHub stops (the power goes off, the computer crashes or the Wi-Fi drops), it can't tell anyone, and a missed check-in would go unnoticed. A watchdog is a free service outside the house that emails you when HomeHub stops checking in with it. Only the check-in leaves the house, never any of your data.
+
+Under **Health → HomeHub**, **Outside watchdog** says whether one is set up; an administrator selects **Set up** (or **Change**):
+
+1. Sign up at healthchecks.io.
+2. Add a check named HomeHub, with **Period** 5 minutes and **Grace** 10 minutes.
+3. Under **Integrations** there, add the email address of each family member who should hear about it.
+4. Copy the check's ping URL (it starts with `https://hc-ping.com/`), paste it under **Ping URL**, and select **Save and check in**.
+
+HomeHub then checks in every 5 minutes. **Check in now** tries it straight away, and **Remove** stops it. If HomeHub can't reach the watchdog for a while, Health says so, since the watchdog may be telling the family HomeHub is down. Any service that takes a heartbeat URL works too, such as Uptime Kuma or Better Stack.
+
 ### Restart the voice bridge
 
 If speakers stop answering, administrators can select **Restart voice bridge** under **Voice**, here or in **Settings → Voice control**, which also lists each speaker as Connected or Not connected. The bridge restarts when it next checks in, within a minute, and the page shows it restarting. You don't need it for new nicknames: the bridge picks those up by itself within a minute.
@@ -1619,7 +1693,7 @@ Voice also understands Mandarin, and answers in it, in simplified characters. Ti
 
 An iPhone or iPad can't listen for HomeHub's wake words: only Siri can listen with the screen off. So HomeHub works with Siri through a Shortcut. Say **"Hey Siri, HomeHub"**, then your command, such as "turn on the kitchen lights for 30 minutes", and Siri says HomeHub's answer. It understands what Chat understands, in English, Cantonese, Mandarin and Vietnamese, and it works with the phone locked and away from home.
 
-Set it up in **Settings → Siri on iPhone and iPad**, on the iPhone or iPad itself, opened from HomeHub's address starting with **https://** (the Tailscale one):
+Set it up in **Settings → Siri**, on the iPhone or iPad itself, opened from HomeHub's address starting with **https://** (the Tailscale one):
 
 1. Under **Your Siri keys**, name the device and select **Make a Siri key**. Copy the key: it's shown only once. **Try** sends a command with it, to check it works.
 2. Choose your language, and follow the steps shown to make the Shortcut in the **Shortcuts** app: **Dictate Text**, **Get Contents of URL** (with the address and key, which the page lets you copy), **Get Dictionary Value** for `say`, and **Speak Text**.

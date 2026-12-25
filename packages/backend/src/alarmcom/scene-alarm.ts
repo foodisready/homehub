@@ -69,7 +69,7 @@ export async function armForScene(
   arming.catch(() => {});   // a late failure is noted in the alarm's history by alarmcom
   try {
     await Promise.race([arming, new Promise((r) => setTimeout(r, WAIT_MS).unref())]);
-    logger.info({ scene: sceneName, mode, by: how.userName, tapped: how.tapped }, 'Scene armed the alarm');
+    logger.info({ scene: sceneName, mode, byPerson: how.userName !== null, tapped: how.tapped }, 'Scene armed the alarm');
     return { armed: true, said: `Arming the alarm: ${MODE[mode]}.` };
   } catch (err) {
     if (err instanceof AlarmCommandError) {
