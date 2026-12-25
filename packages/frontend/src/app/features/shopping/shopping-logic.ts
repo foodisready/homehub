@@ -550,7 +550,7 @@ export function sharedNames(hash: string): string[] | null {
 }
 
 export interface CsvTrip {
-  day: string; store: string | null; kind?: 'groceries' | 'dining'; totalCents: number; taxCents?: number | null; tipCents?: number | null;
+  day: string; store: string | null; kind?: 'groceries' | 'dining' | 'online'; totalCents: number; taxCents?: number | null; tipCents?: number | null;
   items: { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit?: string | null }[];
 }
 
@@ -569,7 +569,7 @@ const dollars = (c: number | null | undefined) => (c === null || c === undefined
 export function tripsCsv(trips: readonly CsvTrip[]): string {
   const rows: (string | number | null)[][] = [['Date', 'Shop', 'Kind', 'Item', 'Aisle', 'Quantity', 'Unit', 'Price', 'Trip total']];
   for (const t of [...trips].sort((a, b) => a.day.localeCompare(b.day))) {
-    const kind = t.kind === 'dining' ? 'Eating out' : 'Groceries';
+    const kind = t.kind === 'dining' ? 'Eating out' : t.kind === 'online' ? 'Online order' : 'Groceries';
     const base = [t.day, t.store ?? '', kind];
     for (const i of t.items) rows.push([...base, i.name, i.category ? CATEGORY_NAME[i.category] : '', i.quantity, i.unit ?? '', dollars(i.priceCents), dollars(t.totalCents)]);
     if (t.taxCents) rows.push([...base, 'Tax', '', null, '', dollars(t.taxCents), dollars(t.totalCents)]);

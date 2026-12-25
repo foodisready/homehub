@@ -210,6 +210,10 @@ export const purchases = {
     en: 'Eating out was another {price}.', yue: '出街食飯另外使咗{price}。', zh: '在外面吃饭另外花了{price}。', vi: 'Ăn ngoài thêm {price}.',
     params: ['price'], note: 'After purchases.spent, when meals out were saved in the same period',
   },
+  'purchases.online_also': {
+    en: 'Online orders were another {price}.', yue: '網上買嘢另外使咗{price}。', zh: '网上购物另外花了{price}。', vi: 'Mua hàng trực tuyến thêm {price}.',
+    params: ['price'], note: 'After purchases.spent, when online orders that aren’t groceries (Amazon, Temu) were saved in the same period',
+  },
   'purchases.spent_none': {
     en: 'No spending saved {period}.', yue: '{period}冇記低使過錢。', zh: '{period}没有消费记录。', vi: '{period:cap} không có khoản chi nào được lưu.',
     params: ['period'],

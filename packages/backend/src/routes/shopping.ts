@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { aisleOrder, setAisle, setAisleOrder, shopInfo } from '../family/aisles';
 import {
-  addItems, CATEGORIES, deleteItem, deleteTrip, listItems, recentStores, renameItem, setCart, saveTrip, ShoppingError, spending, spendingPace, splitItems,
+  addItems, CATEGORIES, deleteItem, deleteTrip, importOrders, listItems, recentStores, renameItem, setCart, saveTrip, ShoppingError, spending, spendingPace, splitItems,
   setHeld, tickItem, usualItems,
 } from '../family/shopping';
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
@@ -169,6 +169,13 @@ shoppingRouter.post('/trips', (req: Request, res: Response) => {
     }, who(req));
     res.status(201).json({ trip, ...view() });
   } catch (err) { bad(res, err); }
+});
+
+// POST /api/shopping/orders/import { orders: [{ orderRef, day, store, totalCents, taxCents?, kind, items }] }: online
+// orders read from a shop's file on the phone (2026-12-24). Groceries in an order are a groceries trip, the rest an
+// online one; an order already here is left out. Up to 500 at a time. → { added, already }
+shoppingRouter.post('/orders/import', (req: Request, res: Response) => {
+  try { res.json(importOrders((req.body as Record<string, unknown>)?.['orders'], who(req))); } catch (err) { bad(res, err); }
 });
 
 // GET /api/shopping/products: everything bought, by name, for the item sheet's "Same as…".

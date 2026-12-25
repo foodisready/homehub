@@ -235,6 +235,30 @@ describe('shopping list', () => {
       s.deleteItem(beef.id);
     });
 
+    it('brings in online orders from a shop’s file, by shop and apart from groceries, once each (2026-12-24)', () => {
+      s.saveTrip({ day: '2026-12-03', store: 'Kroger', totalCents: 2000, source: 'typed' }, 'user:1');
+      const orders = [
+        { orderRef: '111-1', day: '2026-12-05', store: 'Amazon', totalCents: 2599, kind: 'online', items: [{ name: 'USB-C charger', priceCents: 2599, quantity: 1, category: null }] },
+        { orderRef: '111-2', day: '2026-12-08', store: 'Amazon', totalCents: 1200, kind: 'groceries', items: [{ name: 'Almonds', priceCents: 1200, quantity: 1, category: 'snacks' }] },
+        { orderRef: '111-2', day: '2026-12-08', store: 'Amazon', totalCents: 3400, kind: 'online', items: [{ name: 'Printer ink', priceCents: 3400, quantity: 1, category: null }] },
+        { orderRef: 'T-9', day: '2026-12-09', store: 'Temu', totalCents: 800, kind: 'online', items: [{ name: 'Phone case', priceCents: 800, quantity: 1, category: null }] },
+      ];
+      assert.deepEqual(s.importOrders(orders, 'user:1'), { added: 4, already: 0 });
+      assert.deepEqual(s.importOrders(orders, 'user:1'), { added: 0, already: 4 }, 'the same file again adds nothing');
+      const dec = s.spending('2026-12');
+      assert.equal(dec.totalCents, 3200, 'groceries: Kroger and the almonds');
+      assert.deepEqual(dec.online, [{ store: 'Amazon', cents: 5999, orders: 2 }, { store: 'Temu', cents: 800, orders: 1 }]);
+      assert.deepEqual(dec.byStore.map((b) => b.store), ['Kroger', 'Amazon'], 'Amazon groceries count as groceries');
+      assert.equal(dec.months.at(-1)!.onlineCents, 6799);
+      const ink = dec.trips.find((t) => t.items[0]?.name === 'Printer ink')!;
+      assert.deepEqual([ink.kind, ink.orderRef, ink.items[0].productId], ['online', '111-2', null], 'no product for an online thing');
+      assert.ok(dec.trips.find((t) => t.items[0]?.name === 'Almonds')!.items[0].productId, 'groceries learn their price');
+      assert.throws(() => s.importOrders([{ ...orders[0], orderRef: '' }], 'user:1'), /order number/);
+      assert.throws(() => s.importOrders([{ ...orders[0], orderRef: '222', day: 'soon' }], 'user:1'), /date/);
+      assert.equal(s.spending('2026-12').trips.length, 5, 'a bad one saves none');
+      assert.throws(() => s.importOrders([], 'user:1'), /no orders/);
+    });
+
     it('a month’s spending by shop and kind, and the months before', () => {
       s.saveTrip({ day: '2026-12-02', store: 'Kroger', totalCents: 2150, taxCents: 150, source: 'receipt', items: [
         { name: 'Milk', priceCents: 400, quantity: 1, category: 'dairy' },
@@ -251,7 +275,7 @@ describe('shopping list', () => {
       assert.equal(dec.taxCents, 150);
       assert.equal(dec.notItemizedCents, 4000);
       assert.deepEqual(dec.months.map((m) => [m.month, m.totalCents]), [['2026-10', 9900], ['2026-11', 0], ['2026-12', 6150]]);
-      assert.deepEqual(s.spending('2027-01').months.at(-1), { month: '2027-01', totalCents: 0, trips: 0, diningCents: 0 });
+      assert.deepEqual(s.spending('2027-01').months.at(-1), { month: '2027-01', totalCents: 0, trips: 0, diningCents: 0, onlineCents: 0 });
       assert.throws(() => s.spending('December'), s.ShoppingError);
       const id = dec.trips[0].id;
       s.deleteTrip(id);

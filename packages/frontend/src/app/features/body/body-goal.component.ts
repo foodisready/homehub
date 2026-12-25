@@ -52,6 +52,7 @@ const LATER_KEY = 'homehub.body.goalLater.';
     li .own { display: flex; gap: 0.4rem; align-items: center; margin-top: 0.35rem; flex-wrap: wrap; }
     li .own input { width: 6rem; }
     li a { font-size: 0.82rem; }
+    .also { margin: 0.1rem 0 0; font-size: 0.78rem; color: var(--text-muted); }
     .logged { margin: -0.4rem 0 0.8rem; font-size: 0.84rem; color: var(--text-muted); }
     .fine { margin: 0.75rem 0 0; font-size: 0.75rem; color: var(--text-muted); }
     .err { color: var(--red); font-size: 0.82rem; }
@@ -81,8 +82,9 @@ const LATER_KEY = 'homehub.body.goalLater.';
           </div>
           @if (w.week; as wk) { <app-body-ring [week]="wk" [canFill]="w.canEdit" (fill)="filling.set($event)" /> }
           @if (also().length) {
-            <details>
+            <details open>
               <summary>Also good for you</summary>
+              <p class="also">Counted on the Today card too, whatever the goal.</p>
               <ul>
                 @for (t of also(); track t.key) {
                   @let x = say(t);
@@ -132,7 +134,7 @@ const LATER_KEY = 'homehub.body.goalLater.';
             <div class="chips">
               @for (c of w.choices; track c) { <button type="button" (click)="open(c)">{{ text[c].icon }} {{ text[c].label }}</button> }
             </div>
-            <p class="fine">HomeHub works out daily targets from {{ mine() ? 'your' : 'their' }} weigh-ins. General guidance, not medical advice.</p>
+            <p class="fine">Pick what matters most: water, sleep, moving and fruit and veg are counted for everyone anyway. General guidance, not medical advice.</p>
           </section>
         }
       }
@@ -198,6 +200,9 @@ export class BodyGoalComponent {
   readonly text = GOAL_TEXT;
   readonly title = TARGET_TITLE;
   readonly unitWord = unitWord;
+  /** The goal as the Today card names it ("⚡ More energy"), and whether whoever's looking may change it. */
+  readonly goalName = computed(() => { const g = this.w()?.goal?.goal; return g ? `${GOAL_TEXT[g].icon} ${GOAL_TEXT[g].label}` : null; });
+  readonly canChange = computed(() => !!this.w()?.canEdit);
   readonly main = computed(() => this.w()?.targets.filter((t) => t.main) ?? []);
   readonly also = computed(() => this.w()?.targets.filter((t) => !t.main) ?? []);
 

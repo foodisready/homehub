@@ -132,6 +132,18 @@ describe('what was bought', () => {
     for (const id of ids) s.deleteTrip(id);
   });
 
+  it('online orders: named after the groceries, asked about by shop or thing, and not a shopping trip (2026-12-24)', () => {
+    s.importOrders([
+      { orderRef: '111-1', day: '2026-12-05', store: 'Amazon', totalCents: 3400, kind: 'online', items: [{ name: 'Printer ink', priceCents: 3400, quantity: 1, category: null }] },
+      { orderRef: 'T-1', day: '2026-12-06', store: 'Temu', totalCents: 800, kind: 'online', items: [{ name: 'Phone case', priceCents: 800, quantity: 1, category: null }] },
+    ], 'user:1');
+    assert.equal(ask('How much did we spend this month?'), '$23.98 on shopping this month, over one trip. Online orders were another $42.');
+    assert.equal(ask('how much did we spend at Amazon'), '$34 at Amazon so far, over one trip.');
+    assert.match(ask('這個月使咗幾多錢？')!, /網上買嘢另外使咗42蚊。$/);
+    assert.equal(ask('what was the biggest shopping trip this month'), 'The biggest shop this month was today at H Mart ($23.98).', 'an online order isn’t a shopping trip');
+    for (const t of s.spending('2026-12').trips.filter((x) => x.kind === 'online')) s.deleteTrip(t.id);
+  });
+
   it('a trip, a shop, and the most', () => {
     assert.equal(ask('What did we buy at Kroger last time?'), 'On November 29 at Kroger ($26.50): egg, milk and beef.');
     assert.equal(ask('what did we get today'), 'Today at H Mart ($23.98): garlic, milk and egg.');

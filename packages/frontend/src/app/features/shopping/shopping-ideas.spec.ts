@@ -48,6 +48,11 @@ describe('the month in a sentence', () => {
     assert.equal(monthSentence(s, '2026-12', false),
       'November 2026: $412.00 on groceries in 6 trips, $38.00 less than October 2026. Most at H Mart ($210.00). $86.00 eating out.');
   });
+  it('says online orders after eating out, and doesn’t count them as grocery trips (2026-12-24)', () => {
+    const o = { ...s, trips: [...s.trips, { kind: 'online' as const }], online: [{ store: 'Amazon', cents: 5_999, orders: 2 }, { store: 'Temu', cents: 800, orders: 1 }] };
+    assert.equal(monthSentence(o, '2026-12', false),
+      'November 2026: $412.00 on groceries in 6 trips, $38.00 less than October 2026. Most at H Mart ($210.00). $86.00 eating out. $67.99 in online orders.');
+  });
   it('about the same, more, and nothing to compare with', () => {
     assert.match(monthSentence({ ...s, totalCents: 44_000 }, '2026-12', false)!, /about the same as October 2026/);
     assert.match(monthSentence({ ...s, totalCents: 50_000 }, '2026-12', false)!, /\$50\.00 more than October 2026/);

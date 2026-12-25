@@ -18,7 +18,9 @@ export interface DemoItem {
 export interface DemoTripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit: string | null }
 export interface DemoTrip {
   id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; source: 'typed' | 'receipt';
-  kind: 'groceries' | 'dining'; tipCents: number | null; items: DemoTripItem[];
+  kind: 'groceries' | 'dining' | 'online'; tipCents: number | null; items: DemoTripItem[];
+  /** An order brought in from Amazon's file: its order number, so the same file again adds nothing (2026-12-24). */
+  orderRef?: string | null;
   /** From Try with a sample list: shown, but never saved to the file for HomeHub. */
   sample?: boolean;
 }
@@ -171,6 +173,22 @@ export function saveTrip(s: DemoState, b: Record<string, unknown>, now = new Dat
   return { state: { nextId: s.nextId + 1, trips: [...s.trips, trip], items: s.items.filter((i) => !bought.has(i.id)) }, trip };
 }
 
+/** POST /api/shopping/orders/import: Amazon orders read on the phone (amazon-orders.ts), each once by order number and kind. */
+export function importOrders(s: DemoState, raw: unknown, now = new Date()): { state: DemoState; added: number; already: number } {
+  if (!Array.isArray(raw) || !raw.length) throw new Error(t('There are no orders to bring in.'));
+  let state = s, added = 0, already = 0;
+  for (const o of raw as Record<string, unknown>[]) {
+    const ref = typeof o['orderRef'] === 'string' ? o['orderRef'].trim().slice(0, 60) : '';
+    const kind = o['kind'] === 'groceries' ? 'groceries' : 'online';
+    if (!ref) throw new Error(t('An order has no order number.'));
+    if (state.trips.some((x) => x.orderRef === ref && x.kind === kind)) { already++; continue; }
+    const r = saveTrip(state, { ...o, kind: 'groceries', bought: [], source: 'typed' }, now);
+    state = { ...state, nextId: r.state.nextId, trips: [...state.trips, { ...r.trip, kind, orderRef: ref }] };
+    added++;
+  }
+  return { state, added, already };
+}
+
 export function deleteTrip(s: DemoState, id: number): DemoState {
   return { ...s, trips: s.trips.filter((t) => t.id !== id) };
 }
@@ -185,6 +203,12 @@ const shift = (month: string, n: number) => {
 export function spending(s: DemoState, month: string, guess: Guess) {
   const inMonth = s.trips.filter((t) => t.day.startsWith(month)).sort((a, b) => b.day.localeCompare(a.day) || b.id - a.id);
   const groceries = inMonth.filter((t) => t.kind === 'groceries'), dining = inMonth.filter((t) => t.kind === 'dining');
+  const online = new Map<string, { store: string; cents: number; orders: number }>();
+  for (const t of inMonth.filter((x) => x.kind === 'online')) {
+    const name = t.store ?? 'Online', o = online.get(name.toLowerCase()) ?? { store: name, cents: 0, orders: 0 };
+    o.cents += t.totalCents; o.orders++;
+    online.set(name.toLowerCase(), o);
+  }
   const total = groceries.reduce((a, t) => a + t.totalCents, 0);
   const byStore = new Map<string | null, { store: string | null; cents: number; trips: number }>();
   for (const t of groceries) { const g = byStore.get(t.store) ?? { store: t.store, cents: 0, trips: 0 }; g.cents += t.totalCents; g.trips++; byStore.set(t.store, g); }
@@ -202,7 +226,8 @@ export function spending(s: DemoState, month: string, guess: Guess) {
   const months = Array.from({ length: 6 }, (_, k) => shift(month, k - 5)).map((m) => {
     const ts = s.trips.filter((t) => t.day.startsWith(m));
     return { month: m, totalCents: ts.filter((t) => t.kind === 'groceries').reduce((a, t) => a + t.totalCents, 0), trips: ts.length,
-      diningCents: ts.filter((t) => t.kind === 'dining').reduce((a, t) => a + t.totalCents, 0) };
+      diningCents: ts.filter((t) => t.kind === 'dining').reduce((a, t) => a + t.totalCents, 0),
+      onlineCents: ts.filter((t) => t.kind === 'online').reduce((a, t) => a + t.totalCents, 0) };
   });
   return {
     month, totalCents: total,
@@ -212,6 +237,7 @@ export function spending(s: DemoState, month: string, guess: Guess) {
     taxCents: tax, notItemizedCents: Math.max(0, total - itemized - tax),
     months,
     dining: { cents: dining.reduce((a, t) => a + t.totalCents, 0), trips: dining.length, tipCents: dining.reduce((a, t) => a + (t.tipCents ?? 0), 0) },
+    online: [...online.values()].sort((a, b) => b.cents - a.cents),
     thrownOut: { cents: 0, items: 0 },
     pace: null,
   };
@@ -222,7 +248,7 @@ export function exportFile(s: DemoState, now = new Date()) {
   return {
     homehub: 'shopping-list', version: 1, saved: now.toISOString(),
     items: s.items.map((i) => ({ name: i.name, ticked: i.ticked, cartQuantity: i.cartQuantity, cartPriceCents: i.cartPriceCents, cartUnit: i.cartUnit })),
-    trips: s.trips.filter((t) => !t.sample).map((t) => ({ day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, kind: t.kind, tipCents: t.tipCents, items: t.items })),
+    trips: s.trips.filter((t) => !t.sample).map((t) => ({ day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, kind: t.kind, tipCents: t.tipCents, items: t.items, ...(t.orderRef ? { orderRef: t.orderRef } : {}) })),
   };
 }
 
@@ -262,7 +288,7 @@ export function stateFromPlan(p: ImportPlan, now = new Date()): DemoState {
     cartQuantity: i.quantity, cartPriceCents: i.priceCents, cartUnit: i.unit,
   }));
   const trips: DemoTrip[] = p.trips.map((t) => ({
-    id: id++, day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, source: 'typed', kind: t.kind, tipCents: t.tipCents,
+    id: id++, day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, source: 'typed', kind: t.kind, tipCents: t.tipCents, ...(t.orderRef ? { orderRef: t.orderRef } : {}),
     items: t.items.map((i) => ({ name: i.name, priceCents: i.priceCents, quantity: i.quantity, category: i.category, unit: i.unit })),
   }));
   return { nextId: id, items, trips };

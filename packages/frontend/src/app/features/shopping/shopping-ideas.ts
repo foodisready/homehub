@@ -49,8 +49,10 @@ export interface MonthFacts {
   month: string; totalCents: number;
   months: { month: string; totalCents: number; trips: number }[];
   byStore: { store: string | null; cents: number; trips: number }[];
-  trips: { kind?: 'groceries' | 'dining' }[];
+  trips: { kind?: 'groceries' | 'dining' | 'online' }[];
   dining?: { cents: number; trips: number } | null;
+  /** Online orders that aren't groceries, by shop (2026-12-24). */
+  online?: { store: string; cents: number; orders: number }[] | null;
   thrownOut?: { cents: number; items: number } | null;
 }
 
@@ -64,7 +66,7 @@ const SAME_SHARE = 0.05;
  */
 export function monthSentence(s: MonthFacts, thisMonth: string, withThrownOut: boolean): string | null {
   if (s.month >= thisMonth) return null;
-  const trips = s.trips.filter((x) => x.kind !== 'dining').length;
+  const trips = s.trips.filter((x) => (x.kind ?? 'groceries') === 'groceries').length;
   if (!trips || s.totalCents <= 0) return null;
   const parts: string[] = [];
   const spent = trips === 1
@@ -82,6 +84,8 @@ export function monthSentence(s: MonthFacts, thisMonth: string, withThrownOut: b
   const top = s.byStore.filter((b) => b.store)[0];
   if (top && s.byStore.filter((b) => b.store).length > 1) parts.push(t('Most at {store} ({amount}).', { store: top.store!, amount: money(top.cents) }));
   if (s.dining?.trips) parts.push(t('{amount} eating out.', { amount: money(s.dining.cents) }));
+  const ordered = (s.online ?? []).reduce((a, o) => a + o.cents, 0);
+  if (ordered > 0) parts.push(t('{amount} in online orders.', { amount: money(ordered) }));
   if (withThrownOut && s.thrownOut) {
     parts.push(s.thrownOut.items ? t('{amount} thrown out.', { amount: money(s.thrownOut.cents) }) : t('Nothing thrown out.'));
   }
@@ -140,7 +144,7 @@ export function holidayWindow(h: Holiday): { from: string; to: string; months: s
   return { from, to, months };
 }
 
-export interface PastTrip { day: string; kind?: 'groceries' | 'dining'; items: { name: string; priceCents: number | null }[] }
+export interface PastTrip { day: string; kind?: 'groceries' | 'dining' | 'online'; items: { name: string; priceCents: number | null }[] }
 
 /** At most this many things are offered. */
 const HOLIDAY_MOST = 8;
@@ -154,7 +158,7 @@ export function holidayBuys(trips: readonly PastTrip[], h: Holiday, onList: read
   const w = holidayWindow(h);
   const key = (n: string) => n.trim().toLowerCase();
   const inWindow = (d: string) => d >= w.from && d <= w.to;
-  const groceries = trips.filter((x) => x.kind !== 'dining' && w.months.includes(x.day.slice(0, 7)));
+  const groceries = trips.filter((x) => (x.kind ?? 'groceries') === 'groceries' && w.months.includes(x.day.slice(0, 7)));
   const usual = new Set(groceries.filter((x) => !inWindow(x.day)).flatMap((x) => x.items.map((i) => key(i.name))));
   const listed = new Set(onList.map(key));
   const found = new Map<string, { name: string; cents: number }>();

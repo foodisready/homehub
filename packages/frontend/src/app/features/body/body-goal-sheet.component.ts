@@ -43,7 +43,7 @@ import { GOAL_TEXT, VOICE_LANG_NAME, type Goal, type SpeakerOption, type VoiceLa
       <div class="popup-card card" role="dialog" aria-modal="true" aria-labelledby="goal-title" (click)="$event.stopPropagation()">
         <app-close-x (closed)="closed.emit()" />
         <div class="form-head"><h2 id="goal-title">{{ mine() ? 'Your goal' : person().name + '’s goal' }}</h2></div>
-        <p class="lead">Pick one. HomeHub works out daily and weekly targets from it and {{ mine() ? 'your' : 'their' }} weigh-ins, and you can change it any time.</p>
+        <p class="lead">Pick the one that matters most. Its targets come first, and HomeHub still counts water, sleep, moving and fruit and veg for everyone. You can change it any time.</p>
 
         <form (ngSubmit)="save()">
           <fieldset>

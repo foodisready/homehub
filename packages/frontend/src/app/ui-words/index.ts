@@ -10,6 +10,7 @@ import { SHOPPING_WORDS } from './shopping';
 import { DONE_SHOPPING_WORDS } from './done-shopping';
 import { TRYOUT_WORDS } from './tryout';
 import { KITCHEN_WORDS } from './kitchen';
+import { ONLINE_ORDER_WORDS } from './online-orders';
 
-export const PARTS: Record<string, Words> = { 'shop-mode': SHOP_MODE_WORDS, shopping: SHOPPING_WORDS, 'done-shopping': DONE_SHOPPING_WORDS, tryout: TRYOUT_WORDS, kitchen: KITCHEN_WORDS };
+export const PARTS: Record<string, Words> = { 'shop-mode': SHOP_MODE_WORDS, shopping: SHOPPING_WORDS, 'done-shopping': DONE_SHOPPING_WORDS, tryout: TRYOUT_WORDS, kitchen: KITCHEN_WORDS, 'online-orders': ONLINE_ORDER_WORDS };
 export const WORDS: Words = Object.assign({}, ...Object.values(PARTS));

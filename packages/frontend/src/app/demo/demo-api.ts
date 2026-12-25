@@ -3,7 +3,7 @@ import { of, throwError } from 'rxjs';
 // HomeHub's own words for which part of the store something is in (a copy of the backend's), so the try-out guesses the same.
 import { guessAisle } from '../features/shopping/aisle-words';
 import type { Category } from '../features/shopping/shopping-logic';
-import { addItems, changeItem, deleteTrip, removeItem, saveTrip, setAisleOrder, spending, view } from './demo-home';
+import { addItems, changeItem, deleteTrip, importOrders, removeItem, saveTrip, setAisleOrder, spending, view } from './demo-home';
 import { productSheet, setRemind, snooze } from './demo-home';
 import { loadState, saveState } from './demo-store';
 import { t } from '../shared/ui-lang';
@@ -57,6 +57,11 @@ export const demoApi: HttpInterceptorFn = (req) => {
       const r = saveTrip(s, body);
       void saveState(r.state);
       return ok({ trip: { id: r.trip.id, day: r.trip.day }, ...view(r.state, guess) }, 201);
+    }
+    if (key === 'POST /api/shopping/orders/import') {
+      const r = importOrders(s, body['orders']);
+      void saveState(r.state);
+      return ok({ added: r.added, already: r.already });
     }
     const trip = /^DELETE \/api\/shopping\/trips\/(\d+)$/.exec(key);
     if (trip) { void saveState(deleteTrip(s, Number(trip[1]))); return ok({ ok: true }); }

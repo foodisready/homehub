@@ -953,6 +953,10 @@ function migrate(db: Database.Database): void {
   // and the list aren't touched. tip_cents: the tip, when the receipt shows one.
   try { db.exec("ALTER TABLE shopping_trips ADD COLUMN kind TEXT NOT NULL DEFAULT 'groceries'"); } catch {}
   try { db.exec('ALTER TABLE shopping_trips ADD COLUMN tip_cents INTEGER'); } catch {}
+  // An online order brought in from a shop's file (2026-12-24, docs/ONLINE_PURCHASES_PLAN.md): the shop's order
+  // number, so importing the same file again adds nothing. kind 'online' for what isn't groceries.
+  try { db.exec('ALTER TABLE shopping_trips ADD COLUMN order_ref TEXT'); } catch {}
+  db.exec('CREATE INDEX IF NOT EXISTS idx_shopping_trips_order ON shopping_trips(order_ref)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_shopping_trip_items_product ON shopping_trip_items(product_id)');
   // Dishes the family made (family/dinner.ts): "We made it" on a dinner idea. One a dish a day; made_by is the user.
   db.exec(`

@@ -8,7 +8,9 @@ import { t } from '../../shared/ui-lang';
 
 export interface ImportItem { name: string; ticked: boolean; quantity: number | null; priceCents: number | null; unit: CartUnit | null }
 export interface ImportTrip {
-  day: string; store: string | null; totalCents: number; taxCents: number | null; kind: 'groceries' | 'dining'; tipCents: number | null;
+  day: string; store: string | null; totalCents: number; taxCents: number | null; kind: 'groceries' | 'dining' | 'online'; tipCents: number | null;
+  /** An order brought in from Amazon's file in the try-out: HomeHub leaves it out when it's already there. */
+  orderRef?: string | null;
   items: { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit: string | null }[];
 }
 export interface ImportPlan { items: ImportItem[]; trips: ImportTrip[] }
@@ -37,13 +39,15 @@ export function readImport(text: string): ImportPlan | string {
     });
   }
   const trips: ImportTrip[] = [];
-  for (const raw of Array.isArray(f['trips']) ? (f['trips'] as Record<string, unknown>[]).slice(0, 500) : []) {
+  for (const raw of Array.isArray(f['trips']) ? (f['trips'] as Record<string, unknown>[]).slice(0, 5000) : []) {
     const day = typeof raw?.['day'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw['day']) ? raw['day'] : null;
     const total = cents(raw?.['totalCents']);
     if (!day || total === null) continue;
-    const kind = raw['kind'] === 'dining' ? 'dining' : 'groceries';
+    const orderRef = str(raw['orderRef'], 60);
+    // An online order only with its order number, so bringing it in twice adds it once.
+    const kind = raw['kind'] === 'dining' ? 'dining' : raw['kind'] === 'online' && orderRef ? 'online' : 'groceries';
     trips.push({
-      day, store: str(raw['store'], 60), totalCents: total, taxCents: cents(raw['taxCents']), kind, tipCents: kind === 'dining' ? cents(raw['tipCents']) : null,
+      day, store: str(raw['store'], 60), totalCents: total, taxCents: cents(raw['taxCents']), kind, tipCents: kind === 'dining' ? cents(raw['tipCents']) : null, ...(orderRef ? { orderRef } : {}),
       items: kind === 'dining' ? [] : (Array.isArray(raw['items']) ? (raw['items'] as Record<string, unknown>[]) : []).slice(0, 200).flatMap((i) => {
         const name = str(i?.['name'], 80);
         if (!name) return [];

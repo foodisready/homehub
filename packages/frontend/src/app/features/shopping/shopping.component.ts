@@ -22,6 +22,7 @@ import { cheaperAt, cheaperText, monthSentence, holidayAhead, holidayWindow, hol
 import { splitRun } from './aisle-words';
 import { cartChange, importText, readImport } from './shopping-import';
 import { catchError, firstValueFrom, forkJoin, of } from 'rxjs';
+import { AmazonImportComponent } from './amazon-import.component';
 import { listJoin, t, uiLang } from '../../shared/ui-lang';
 import { CATEGORY_NAME, waitingTrips, itemsForDone, type WaitingTrip, cartSubtotal, cartTax, savedTaxRate, reasonText, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace, TRYOUT_URL, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic';
 
@@ -29,17 +30,21 @@ type View = ShoppingView;
 interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
 interface Trip {
   id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[];
-  /** dining: a meal out, kept for spending only, apart from groceries. */
-  kind?: 'groceries' | 'dining'; tipCents?: number | null;
+  /** dining: a meal out, kept for spending only, apart from groceries. online: an online order that isn't groceries. */
+  kind?: 'groceries' | 'dining' | 'online'; tipCents?: number | null;
+  /** The shop's order number, for an order brought in from its file (Import Amazon orders). */
+  orderRef?: string | null;
 }
 interface Spending {
   month: string; totalCents: number; trips: Trip[];
   byStore: { store: string | null; cents: number; trips: number }[];
   byCategory: { category: Category; cents: number }[];
   taxCents: number; notItemizedCents: number;
-  months: { month: string; totalCents: number; trips: number; diningCents?: number }[];
+  months: { month: string; totalCents: number; trips: number; diningCents?: number; onlineCents?: number }[];
   /** Eating out that month: not in totalCents. */
   dining?: { cents: number; trips: number; tipCents: number };
+  /** Online orders that aren't groceries, by shop: not in totalCents (2026-12-24). */
+  online?: { store: string; cents: number; orders: number }[];
   /** Thrown out that month, from Use soon. */
   thrownOut?: { cents: number; items: number };
   /** On pace for…: this month only, once there are three whole months before it (null until then). */
@@ -57,7 +62,7 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent],
+  imports: [FormsModule, NgTemplateOutlet, AmazonImportComponent, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -329,9 +334,16 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
         }
         @if (spending(); as s) {
           @let shops = groceryTrips(s);
-          <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ s.dining?.trips ? (shops === 1 ? t('1 trip, groceries') : t('{n} trips, groceries', { n: shops })) : (shops === 1 ? t('1 trip') : t('{n} trips', { n: shops })) }}</span>
-            @if (s.dining?.trips) {
+          @let ordered = onlineCents(s);
+          <div class="total"><strong>{{ money(s.totalCents) }}</strong><span>{{ s.dining?.trips || ordered ? (shops === 1 ? t('1 trip, groceries') : t('{n} trips, groceries', { n: shops })) : (shops === 1 ? t('1 trip') : t('{n} trips', { n: shops })) }}</span>
+            @if (s.dining?.trips && !ordered) {
               <span class="eat">🍽 {{ s.dining!.trips === 1 ? t('{amount} eating out, 1 meal · {all} in all', { amount: money(s.dining!.cents), all: money(s.totalCents + s.dining!.cents) }) : t('{amount} eating out, {n} meals · {all} in all', { amount: money(s.dining!.cents), n: s.dining!.trips, all: money(s.totalCents + s.dining!.cents) }) }}</span>
+            } @else if (ordered) {
+              @if (s.dining?.trips) { <span class="eat">🍽 {{ s.dining!.trips === 1 ? t('{amount} eating out, 1 meal', { amount: money(s.dining!.cents) }) : t('{amount} eating out, {n} meals', { amount: money(s.dining!.cents), n: s.dining!.trips }) }}</span> }
+              @for (o of s.online!; track o.store) {
+                <span class="eat">📦 {{ o.orders === 1 ? t('{amount} at {store}, 1 order', { amount: money(o.cents), store: o.store }) : t('{amount} at {store}, {n} orders', { amount: money(o.cents), store: o.store, n: o.orders }) }}</span>
+              }
+              <span class="eat">{{ t('{all} in all', { all: money(s.totalCents + (s.dining?.cents ?? 0) + ordered) }) }}</span>
             }
           </div>
           @if (monthLine(); as m) { <p class="pace" style="line-height:1.5">{{ m }}</p> }
@@ -374,6 +386,17 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
                 </div>
               </div>
             }
+            @if (ordered) {
+              <div class="card">
+                <h3>{{ t('Online orders') }}</h3>
+                <div class="rows">
+                  @for (o of s.online!; track o.store) {
+                    <div class="row plain"><span>📦 {{ o.store }} <small>· {{ o.orders === 1 ? t('1 order') : t('{n} orders', { n: o.orders }) }}</small></span><span class="amt">{{ money(o.cents) }}</span></div>
+                  }
+                  <div class="row plain"><span>{{ t('Not in the groceries total above. Food and drink from an order count as groceries.') }}</span></div>
+                </div>
+              </div>
+            }
             <div class="card">
               <h3>{{ t('By shop') }}</h3>
               <div class="rows">
@@ -390,7 +413,7 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
                   <li class="trip">
                     <button type="button" (click)="toggleTrip(trip.id)" [attr.aria-expanded]="openTrip() === trip.id">
                       <span class="shop">{{ trip.store || t('Shop not given') }}</span><span class="amt">{{ money(trip.totalCents) }}</span>
-                      <small>{{ dayName(trip.day) }} · {{ trip.kind === 'dining' ? '🍽 ' + (trip.tipCents ? t('Eating out, tip {amount}', { amount: money(trip.tipCents) }) : t('Eating out')) : trip.source === 'receipt' ? t('{n} items from the receipt', { n: trip.items.length }) : trip.items.length ? t('{n} from the list', { n: trip.items.length }) : t('total only') }}{{ trip.addedBy ? ' · ' + trip.addedBy : '' }}</small>
+                      <small>{{ dayName(trip.day) }} · {{ trip.kind === 'dining' ? '🍽 ' + (trip.tipCents ? t('Eating out, tip {amount}', { amount: money(trip.tipCents) }) : t('Eating out')) : trip.kind === 'online' ? '📦 ' + (trip.items.length === 1 ? t('Online order, 1 thing') : t('Online order, {n} things', { n: trip.items.length })) : trip.orderRef ? (trip.items.length === 1 ? t('1 grocery from an online order') : t('{n} groceries from an online order', { n: trip.items.length })) : trip.source === 'receipt' ? t('{n} items from the receipt', { n: trip.items.length }) : trip.items.length ? t('{n} from the list', { n: trip.items.length }) : t('total only') }}{{ trip.addedBy ? ' · ' + trip.addedBy : '' }}</small>
                     </button>
                     @if (openTrip() === trip.id) {
                       @if (trip.items.length) {
@@ -438,7 +461,10 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
             <button type="button" class="btn-primary" (click)="openDone('typed')">{{ t('Add a trip') }}</button>
           }
           @if (spending()?.trips?.length) { <button type="button" class="btn-ghost" (click)="downloadCsv()">⬇ {{ t('Spreadsheet (.csv)') }}</button> }
+          <button type="button" class="btn-ghost" (click)="amazon.set(true)">📦 {{ t('Import Amazon orders') }}</button>
         </div>
+        @if (amazon()) { <app-amazon-import (done)="amazonDone($event)" /> }
+        @if (notice()) { <p role="status" style="margin:0.6rem 0 0;font-size:0.88rem;color:var(--green)">✓ {{ notice() }}</p> }
       }
     </div>
 
@@ -507,7 +533,18 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   readonly money = money;
   /** Shopping trips this month, not meals out. */
-  groceryTrips(s: Spending): number { return s.trips.filter((t) => t.kind !== 'dining').length; }
+  groceryTrips(s: Spending): number { return s.trips.filter((t) => (t.kind ?? 'groceries') === 'groceries').length; }
+  /** Online orders that aren't groceries, all shops together. */
+  onlineCents(s: Spending): number { return (s.online ?? []).reduce((a, o) => a + o.cents, 0); }
+
+  /** Import Amazon orders is open (amazon-import.component.ts). */
+  readonly amazon = signal(false);
+  amazonDone(said: string | null): void {
+    this.amazon.set(false);
+    if (!said) return;
+    this.notice.set(said);
+    this.loadSpending();
+  }
   readonly monthName = monthName;
   readonly paceText = paceText;
   readonly dayName = dayName;
@@ -842,7 +879,10 @@ export class ShoppingComponent implements OnInit, OnDestroy {
           if (change && on) await firstValueFrom(this.http.patch<View>(`/api/shopping/items/${on.id}`, change));
         }
       }
-      for (const t of plan.trips) await firstValueFrom(this.http.post('/api/shopping/trips', { ...t, source: 'typed' }));
+      // Orders from Amazon's file go in by order number, so one already here isn't added twice.
+      const orders = plan.trips.filter((x) => x.orderRef);
+      for (let i = 0; i < orders.length; i += 400) await firstValueFrom(this.http.post('/api/shopping/orders/import', { orders: orders.slice(i, i + 400) }));
+      for (const t of plan.trips.filter((x) => !x.orderRef)) await firstValueFrom(this.http.post('/api/shopping/trips', { ...t, source: 'typed' }));
       this.notice.set(t('Brought in {what}.', { what: importText(plan) }));
     } catch (err) {
       this.error.set((err as { error?: { error?: string } })?.error?.error ?? t('Some of it couldn’t be brought in. What was added is on the list.'));

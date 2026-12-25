@@ -58,7 +58,7 @@ These are chosen on the Body page, in the person's language:
 | `energy` | "More energy" | Water, sleep, movement | 6+ |
 | `veg` | "More vegetables and fruit" | Fruit and veg, water | 6+ |
 
-Each person has one goal at a time, changeable any time. Changing it keeps the history.
+Each person has one goal at a time, changeable any time. Changing it keeps the history. Kept as one on 2026-12-24 after multi-select was asked about: several goals would lengthen the daily question, crowd the tiles and mix protein ranges (lose with gain), and every target is counted whatever the goal. Instead the goal sheet says "Pick the one that matters most… HomeHub still counts water, sleep, moving and fruit and veg for everyone", **Also good for you** shows open, and the Today card names the goal with **Change goal**. Several goals (one weight goal at most, three in all) stays possible if the family keeps asking.
 
 ### Targets
 

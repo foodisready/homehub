@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { setAisleOrder, addItems, changeItem, emptyState, exportFile, lastPrice, productId, productSheet, rhythmOf, setRemind, snooze, removeItem, sampleState, saveTrip, spending, stateFromPlan, view, type DemoState } from './demo-home.ts';
+import { setAisleOrder, addItems, changeItem, emptyState, exportFile, importOrders, lastPrice, productId, productSheet, rhythmOf, setRemind, snooze, removeItem, sampleState, saveTrip, spending, stateFromPlan, view, type DemoState } from './demo-home.ts';
 import { readImport, type ImportPlan } from '../features/shopping/shopping-import.ts';
 // The page itself uses the backend's family/aisle-words.ts; a stand-in here.
 const guess = (n: string) => (/milk|egg/i.test(n) ? 'dairy' : null) as never;
@@ -75,6 +75,28 @@ describe('the shopping try-out', () => {
     assert.deepEqual(back.trips.map((t) => [t.day, t.store, t.totalCents, t.items.length]), [['2026-12-18', 'Fresh Foods', 449, 1]]);
     assert.equal(back.nextId, 4);
     assert.equal(lastPrice('eggs', back.trips)!.cents, 449);
+  });
+});
+
+describe('Amazon orders in the try-out (2026-12-24)', () => {
+  it('brings them in once each, by shop and apart from groceries, and keeps them in the saved file', () => {
+    const orders = [
+      { orderRef: '111-1', day: '2026-12-05', store: 'Amazon', totalCents: 2599, kind: 'online', items: [{ name: 'USB-C charger', priceCents: 2599, quantity: 1, category: null }] },
+      { orderRef: '111-2', day: '2026-12-08', store: 'Amazon', totalCents: 1200, kind: 'groceries', items: [{ name: 'Almonds', priceCents: 1200, quantity: 1, category: 'snacks' }] },
+    ];
+    const r = importOrders(emptyState(), orders, now);
+    assert.deepEqual([r.added, r.already], [2, 0]);
+    const again = importOrders(r.state, orders, now);
+    assert.deepEqual([again.added, again.already], [0, 2]);
+    const sp = spending(again.state, '2026-12', guess);
+    assert.equal(sp.totalCents, 1200);
+    assert.deepEqual(sp.online, [{ store: 'Amazon', cents: 2599, orders: 1 }]);
+    assert.equal(sp.months.at(-1)!.onlineCents, 2599);
+    const file = exportFile(again.state, now);
+    assert.deepEqual(file.trips.map((t) => [t.kind, t.orderRef]), [['online', '111-1'], ['groceries', '111-2']]);
+    const plan = readImport(JSON.stringify(file)) as ImportPlan;
+    assert.deepEqual(plan.trips.map((t) => [t.kind, t.orderRef]), [['online', '111-1'], ['groceries', '111-2']], 'HomeHub’s Import keeps them as orders');
+    assert.throws(() => importOrders(emptyState(), [{ ...orders[0], orderRef: '' }], now), /order number/);
   });
 });
 

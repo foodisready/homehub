@@ -61,14 +61,20 @@ export interface TripItem {
 /** An item as sent to be saved: what the receipt said it is, and the list item it was. */
 /** frozen: went into the freezer that day (the receipt's "Going in the freezer"). */
 interface NewTripItem extends TripItem { hint?: ProductHint | null; listItemId?: number | null; frozen?: boolean }
-/** groceries: brought home. dining: a restaurant's bill, kept for spending only, with no items (2026-12-14). */
-export type TripKind = 'groceries' | 'dining';
-export const tripKind = (v: unknown): TripKind => (v === 'dining' ? 'dining' : 'groceries');
+/**
+ * groceries: brought home. dining: a restaurant's bill, kept for spending only, with no items (2026-12-14). online:
+ * an online order that isn't groceries (Amazon, Temu), kept for spending with its items, apart from groceries, and
+ * not in prices, the kitchen or the list (2026-12-24).
+ */
+export type TripKind = 'groceries' | 'dining' | 'online';
+export const tripKind = (v: unknown): TripKind => (v === 'dining' || v === 'online' ? v : 'groceries');
 
 export interface Trip {
   id: number; day: string; store: string | null; totalCents: number; taxCents: number | null;
   source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[];
   kind: TripKind; tipCents: number | null;
+  /** The shop's order number, for an order brought in from its file. */
+  orderRef: string | null;
 }
 export interface NewTrip {
   day: string; store: string | null; totalCents: number; taxCents?: number | null; source: 'typed' | 'receipt';
@@ -78,6 +84,8 @@ export interface NewTrip {
   items?: NewTripItem[];
   /** List items bought on this trip: they come off the list. */
   bought?: number[];
+  /** An imported order's number at its shop (importOrders). */
+  orderRef?: string | null;
 }
 
 export class ShoppingError extends Error {}
@@ -304,7 +312,7 @@ function tripItems(items: unknown): NewTripItem[] {
 }
 
 /** Records a trip, and takes what was bought off the list. */
-export function saveTrip(trip: NewTrip, who: string): Trip {
+export function saveTrip(trip: NewTrip, who: string, quiet = false): Trip {
   if (typeof trip.day !== 'string' || !DAY.test(trip.day) || Number.isNaN(Date.parse(trip.day))) throw new ShoppingError('The day isn’t a date.');
   if (trip.day > dayKey(new Date(Date.now() + 86_400_000))) throw new ShoppingError('The day is in the future.');
   const totalCents = cents(trip.totalCents, 'The total');
@@ -328,13 +336,15 @@ export function saveTrip(trip: NewTrip, who: string): Trip {
     return { name: r.name, priceCents: c === null ? null : Math.round(c * (q ?? 1)), quantity: q ?? (weighed && c !== null ? 1 : null), category: null, unit };
   });
   const by = byWho(who);
+  const orderRef = typeof trip.orderRef === 'string' && trip.orderRef.trim() ? trip.orderRef.trim().slice(0, 60) : null;
   const id = db.transaction(() => {
-    const tripId = Number(db.prepare('INSERT INTO shopping_trips (day, store, total_cents, tax_cents, source, added_by, kind, tip_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(trip.day, store, totalCents, taxCents, source, by, kind, tipCents).lastInsertRowid);
+    const tripId = Number(db.prepare('INSERT INTO shopping_trips (day, store, total_cents, tax_cents, source, added_by, kind, tip_cents, order_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(trip.day, store, totalCents, taxCents, source, by, kind, tipCents, orderRef).lastInsertRowid);
     const add = db.prepare('INSERT INTO shopping_trip_items (trip_id, name, price_cents, quantity, category, product_id, unit, frozen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     const listName = new Map(onList.map((r) => [r.id, r.name]));
     for (const i of items) {
-      const productId = productFor({ name: i.name, priceCents: i.priceCents, category: i.category, hint: i.hint });
+      // An online order's things (a phone case, ink) aren't food the household keeps: no product, so no prices.
+      const productId = kind === 'online' ? null : productFor({ name: i.name, priceCents: i.priceCents, category: i.category, hint: i.hint });
       add.run(tripId, i.name, i.priceCents, i.quantity, i.category, productId, i.unit ?? null, i.frozen && productId !== null ? trip.day : null);
       // The receipt's line was this list item, and the household agreed it was bought: the list's word is another name for it.
       const said = i.listItemId !== null && i.listItemId !== undefined ? listName.get(i.listItemId) : undefined;
@@ -344,12 +354,45 @@ export function saveTrip(trip: NewTrip, who: string): Trip {
     for (const r of onList) del.run(r.id);
     return tripId;
   })();
-  logger.info({ trip: id, source, kind, items: items.length, cleared: onList.length }, 'Shopping trip recorded');
-  emitShopping();
+  if (!quiet) {
+    logger.info({ trip: id, source, kind, items: items.length, cleared: onList.length }, 'Shopping trip recorded');
+    emitShopping();
+  }
   return getTrip(id)!;
 }
 
-interface TripRow { id: number; day: string; store: string | null; total_cents: number; tax_cents: number | null; source: 'typed' | 'receipt'; added_by: string | null; kind: string | null; tip_cents: number | null }
+/** At most this many orders in one import call; the page sends a long history in parts. */
+export const IMPORT_MOST = 500;
+
+/**
+ * Orders brought in from a shop's file (Amazon's order history, read on the phone: features/shopping/amazon-orders.ts),
+ * each a groceries or online trip with its order number. One already here (same number and kind) is left out, so
+ * importing the same file again adds nothing. All or nothing: a bad one saves none.
+ */
+export function importOrders(raw: unknown, who: string): { added: number; already: number } {
+  if (!Array.isArray(raw) || !raw.length) throw new ShoppingError('There are no orders to bring in.');
+  if (raw.length > IMPORT_MOST) throw new ShoppingError(`At most ${IMPORT_MOST} orders at a time.`);
+  const db = getDb();
+  const here = db.prepare('SELECT 1 FROM shopping_trips WHERE order_ref = ? AND kind = ?');
+  let added = 0, already = 0;
+  db.transaction(() => {
+    for (const o of raw as Record<string, unknown>[]) {
+      const ref = typeof o?.['orderRef'] === 'string' ? o['orderRef'].trim() : '';
+      if (!ref) throw new ShoppingError('An order has no order number.');
+      const kind: TripKind = o['kind'] === 'groceries' ? 'groceries' : 'online';
+      if (here.get(ref.slice(0, 60), kind)) { already++; continue; }
+      saveTrip({ day: o['day'] as string, store: (o['store'] as string | null) ?? null, totalCents: o['totalCents'] as number,
+        taxCents: (o['taxCents'] as number | null | undefined) ?? null, source: 'typed', kind, orderRef: ref,
+        items: Array.isArray(o['items']) ? o['items'] as never : [] }, who, true);
+      added++;
+    }
+  })();
+  logger.info({ added, already }, 'Orders imported');
+  if (added) emitShopping();
+  return { added, already };
+}
+
+interface TripRow { id: number; day: string; store: string | null; total_cents: number; tax_cents: number | null; source: 'typed' | 'receipt'; added_by: string | null; kind: string | null; tip_cents: number | null; order_ref?: string | null }
 interface TripItemRow { trip_id: number; name: string; price_cents: number | null; quantity: number | null; category: string | null; product_id: number | null; unit: string | null }
 
 function withItems(rows: TripRow[]): Trip[] {
@@ -358,7 +401,7 @@ function withItems(rows: TripRow[]): Trip[] {
     .all(...rows.map((r) => r.id)) as TripItemRow[];
   return rows.map((r) => ({
     id: r.id, day: r.day, store: r.store, totalCents: r.total_cents, taxCents: r.tax_cents, source: r.source, addedBy: r.added_by,
-    kind: tripKind(r.kind), tipCents: r.tip_cents,
+    kind: tripKind(r.kind), tipCents: r.tip_cents, orderRef: r.order_ref ?? null,
     items: items.filter((i) => i.trip_id === r.id).map((i) => ({
       name: i.name, priceCents: i.price_cents, quantity: i.quantity,
       category: CATEGORIES.includes(i.category as Category) ? (i.category as Category) : null,
@@ -384,10 +427,12 @@ export interface MonthSpending {
   byCategory: { category: Category; cents: number }[];
   taxCents: number;
   notItemizedCents: number;
-  /** The months before and including this one, oldest first: up to 12. Groceries; dining out apart. */
-  months: { month: string; totalCents: number; trips: number; diningCents: number }[];
+  /** The months before and including this one, oldest first: up to 12. Groceries; dining out and online apart. */
+  months: { month: string; totalCents: number; trips: number; diningCents: number; onlineCents: number }[];
   /** Eating out this month: restaurants' bills, not in totalCents. */
   dining: { cents: number; trips: number; tipCents: number };
+  /** Online orders this month that aren't groceries, by shop, the most first: not in totalCents. */
+  online: { store: string; cents: number; orders: number }[];
 }
 
 const monthAfter = (m: string) => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
@@ -402,8 +447,15 @@ export function spending(month = dayKey(new Date()).slice(0, 7)): MonthSpending 
   const kinds = new Map<Category, number>();
   let taxCents = 0, notItemizedCents = 0;
   const dining = { cents: 0, trips: 0, tipCents: 0 };
+  const online = new Map<string, { store: string; cents: number; orders: number }>();
   for (const t of trips) {
     if (t.kind === 'dining') { dining.cents += t.totalCents; dining.trips += 1; dining.tipCents += t.tipCents ?? 0; continue; }
+    if (t.kind === 'online') {
+      const name = t.store?.trim() || 'Online', o = online.get(name.toLowerCase()) ?? { store: name, cents: 0, orders: 0 };
+      o.cents += t.totalCents; o.orders += 1;
+      online.set(name.toLowerCase(), o);
+      continue;
+    }
     const key = (t.store ?? '').toLowerCase();
     const s = stores.get(key) ?? { store: t.store, cents: 0, trips: 0 };
     s.cents += t.totalCents; s.trips += 1;
@@ -415,15 +467,16 @@ export function spending(month = dayKey(new Date()).slice(0, 7)): MonthSpending 
   }
   const first = monthBefore(month, 11);
   const months = db.prepare(`SELECT substr(day, 1, 7) AS month,
-      SUM(CASE WHEN kind = 'dining' THEN 0 ELSE total_cents END) AS total, SUM(kind != 'dining') AS trips,
-      SUM(CASE WHEN kind = 'dining' THEN total_cents ELSE 0 END) AS dining FROM shopping_trips
-    WHERE day >= ? AND day < ? GROUP BY month ORDER BY month`).all(`${first}-01`, `${monthAfter(month)}-01`) as { month: string; total: number; trips: number; dining: number }[];
+      SUM(CASE WHEN kind = 'groceries' THEN total_cents ELSE 0 END) AS total, SUM(kind = 'groceries') AS trips,
+      SUM(CASE WHEN kind = 'dining' THEN total_cents ELSE 0 END) AS dining,
+      SUM(CASE WHEN kind = 'online' THEN total_cents ELSE 0 END) AS online FROM shopping_trips
+    WHERE day >= ? AND day < ? GROUP BY month ORDER BY month`).all(`${first}-01`, `${monthAfter(month)}-01`) as { month: string; total: number; trips: number; dining: number; online: number }[];
   const byMonth = new Map(months.map((m) => [m.month, m]));
   const series: MonthSpending['months'] = [];
   for (let n = 11; n >= 0; n--) {
     const m = monthBefore(month, n);
     const row = byMonth.get(m);
-    if (row || series.length) series.push({ month: m, totalCents: row?.total ?? 0, trips: row?.trips ?? 0, diningCents: row?.dining ?? 0 });
+    if (row || series.length) series.push({ month: m, totalCents: row?.total ?? 0, trips: row?.trips ?? 0, diningCents: row?.dining ?? 0, onlineCents: row?.online ?? 0 });
   }
   return {
     month,
@@ -433,8 +486,9 @@ export function spending(month = dayKey(new Date()).slice(0, 7)): MonthSpending 
     byCategory: [...kinds.entries()].filter(([, c]) => c > 0).map(([category, c]) => ({ category, cents: c })).sort((a, b) => b.cents - a.cents),
     taxCents,
     notItemizedCents,
-    months: series.length ? series : [{ month, totalCents: 0, trips: 0, diningCents: 0 }],
+    months: series.length ? series : [{ month, totalCents: 0, trips: 0, diningCents: 0, onlineCents: 0 }],
     dining,
+    online: [...online.values()].sort((a, b) => b.cents - a.cents),
   };
 }
 
@@ -685,7 +739,7 @@ export const SHOPPING_TOOL = {
       + '"read" to say what is on it; "use_soon" for fresh food to eat first; "freezer" for what is in the freezer; "dinner" for dinner ideas from what is in the kitchen; "usual" to add what the household is running low on ("add the usual"); "price" for what things cost, from the household’s receipts (mode "last": last time, "usual": usually, '
       + '"cheapest": which shop is cheapest); "history" for what was bought, from the household’s saved trips: say which "question" '
       + '(bought: whether and when a thing was bought; last: when it was last bought; often: how often; amount: how much of it; cost: what it cost each time; '
-      + 'spent: money spent on groceries, on a thing in items, a category, at a store, or in all; dining: money spent eating out (restaurant bills, kept apart from groceries); trip: what was bought on a trip, at a store or on a day; where: which shops it was bought at; '
+      + 'spent: money spent on groceries, on a thing in items, a category, at a store, or in all; dining: money spent eating out (restaurant bills, kept apart from groceries); online orders that aren’t groceries (Amazon, Temu) are kept apart too: ask spent with that store; trip: what was bought on a trip, at a store or on a day; where: which shops it was bought at; '
       + 'last_visit: the last trip to a store; top_items: what most was spent on; dearest: the most expensive thing; top_stores: the shops gone to most; '
       + 'biggest: the biggest trip; tax: tax paid; trend: whether a thing’s price went up or down; good_price: whether "price" is a good price for it), '
       + 'with "from" and "to" (YYYY-MM-DD, both included) when a time was said ("in November": its first and last day). Never make up an answer: say what it returns. '

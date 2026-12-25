@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';import { HttpClient } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { SocketService } from '../../core/socket/socket.service';
@@ -169,7 +169,8 @@ const UNDO_MS = 10_000;
         } @else if (person(); as p) {
           @if (progress(); as pr) {
             @let dp = dayProgress();
-            <app-body-progress [items]="dp ?? pr" [day]="dp ? viewedDay() : null" [loading]="!dp && !!viewedDay()" />
+            <app-body-progress [items]="dp ?? pr" [day]="dp ? viewedDay() : null" [loading]="!dp && !!viewedDay()"
+              [goal]="goalCard()?.goalName() ?? null" [canChange]="!!goalCard()?.canChange()" (changeGoal)="goalCard()?.open(null)" />
           }
           @let latest = shown();
           @let past = !!viewing();
@@ -273,6 +274,8 @@ export class BodyComponent implements OnInit, OnDestroy {
   readonly state = signal<BodyState | null>(null);
   /** The Today card at the top: the person's targets and how far today has gone (from app-body-goal, which loads them). */
   readonly progress = signal<Progress[] | null>(null);
+  /** The Goal card, whose goal the Today card names and whose sheet its Change goal opens. */
+  readonly goalCard = viewChild(BodyGoalComponent);
   readonly selectedId = signal<number | null>(this.savedPerson());
   readonly readings = signal<Reading[]>([]);
   /** The weigh-in picked to look at (from the list or the chart); null shows the latest. */

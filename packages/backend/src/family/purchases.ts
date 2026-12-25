@@ -99,7 +99,9 @@ function dayWhen(day: string, lang: Lang, today: string): string {
 // ── What was saved ──────────────────────────────────────────────
 
 interface Line { name: string; priceCents: number | null; quantity: number | null; unit: Unit | null; category: Category | null; productId: number | null }
-interface SavedTrip { id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; items: Line[]; dining: boolean; tipCents: number | null }
+interface SavedTrip { id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; items: Line[]; dining: boolean; tipCents: number | null;
+  /** An online order that isn't groceries (Amazon, Temu): asked about by its shop or its things, not in groceries' spending. */
+  online: boolean }
 
 function tripsIn(p: Period): SavedTrip[] {
   const db = getDb();
@@ -110,7 +112,7 @@ function tripsIn(p: Period): SavedTrip[] {
     WHERE trip_id IN (${rows.map(() => '?').join(',')}) ORDER BY id`).all(...rows.map((r) => r.id)) as
     { trip_id: number; name: string; price_cents: number | null; quantity: number | null; unit: string | null; category: string | null; product_id: number | null }[];
   return rows.map((r) => ({
-    id: r.id, day: r.day, store: r.store, totalCents: r.total_cents, taxCents: r.tax_cents, dining: r.kind === 'dining', tipCents: r.tip_cents,
+    id: r.id, day: r.day, store: r.store, totalCents: r.total_cents, taxCents: r.tax_cents, dining: r.kind === 'dining', online: r.kind === 'online', tipCents: r.tip_cents,
     items: items.filter((i) => i.trip_id === r.id).map((i) => ({
       name: i.name, priceCents: i.price_cents, quantity: i.quantity, unit: unitOf(i.unit),
       category: CATEGORIES.includes(i.category as Category) ? (i.category as Category) : null, productId: i.product_id,
@@ -254,7 +256,7 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
       return answer([say('purchases.bought_many', lang, { item, times: times(hits.length, lang), period: when, last: line(last.day, last.store, last.cents, lang, today) })], lang);
     }
     case 'trip': {
-      const all = tripsIn(ask.period ?? period('ever', today)).filter((t) => (store ? atStore(t, store) : !t.dining));
+      const all = tripsIn(ask.period ?? period('ever', today)).filter((t) => (store ? atStore(t, store) : !t.dining && !t.online));
       if (!all.length) return store ? noStore(store, ask.period ? p : null, lang, today) : answer([say('purchases.no_trips', lang, { period: when })], lang);
       // A day: each trip that day; otherwise the last one.
       const shown = ask.period?.kind === 'day' || ask.period?.kind === 'today' || ask.period?.kind === 'yesterday' ? all.slice(-3) : all.slice(-1);
@@ -334,9 +336,9 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
     return { ...said, actions: [{ tool: 'show_table', args: {}, result: table }] };
   }
 
-  // Spending, the most, tax: over a period. Groceries, unless a place is named (a restaurant, asked by name).
+  // Spending, the most, tax: over a period. Groceries, unless a place is named (a restaurant or an online shop, asked by name).
   const inPeriod = tripsIn(p);
-  const all = inPeriod.filter((t) => (store ? atStore(t, store) : !t.dining));
+  const all = inPeriod.filter((t) => (store ? atStore(t, store) : !t.dining && !t.online));
   if (!all.length) return store ? noStore(store, p, lang, today) : answer([say(ask.q === 'spent' ? 'purchases.spent_none' : 'purchases.no_trips', lang, { period: when })], lang);
   const lines = all.flatMap((t) => t.items.filter((i) => (i.priceCents ?? 0) > 0).map((i) => ({ ...i, day: t.day, store: t.store })));
   switch (ask.q) {
@@ -347,10 +349,12 @@ export function runPurchaseAsk(ask: PurchaseAsk, today = dayKey(new Date())): Sh
       }
       const cents = all.reduce((s, t) => s + t.totalCents, 0);
       const out = store ? 0 : inPeriod.filter((t) => t.dining).reduce((s, t) => s + t.totalCents, 0);
+      const ordered = store ? 0 : inPeriod.filter((t) => t.online).reduce((s, t) => s + t.totalCents, 0);
       return answer([store
         ? say('purchases.spent_store', lang, { price: $(cents, lang), store: all[all.length - 1].store ?? store, period: when, trips: trips(all.length, lang) })
         : say('purchases.spent', lang, { price: $(cents, lang), period: when, trips: trips(all.length, lang) }),
-        out > 0 ? say('purchases.dining_also', lang, { price: $(out, lang) }) : ''], lang);
+        out > 0 ? say('purchases.dining_also', lang, { price: $(out, lang) }) : '',
+        ordered > 0 ? say('purchases.online_also', lang, { price: $(ordered, lang) }) : ''], lang);
     }
     case 'tax':
       return answer([say('purchases.tax', lang, { price: $(all.reduce((s, t) => s + (t.taxCents ?? 0), 0), lang), period: when })], lang);
