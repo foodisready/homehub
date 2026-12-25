@@ -1,6 +1,6 @@
 # Online orders: Amazon and Temu beside groceries and eating out
 
-Status: researched and planned 2026-12-24; step 1 built 12-24 (Import Amazon orders on Spending, in HomeHub and HomeHub Shopping), not yet released. Step 2 only if step 1 gets used.
+Status: researched and planned 2026-12-24; step 1 (Import Amazon orders on Spending, in HomeHub and HomeHub Shopping) released v0.10.30 (12-25). Step 2 only if step 1 gets used.
 
 The family's spending on **Shopping → Spending** already has groceries (from receipts, read line by line) and
 eating out. This adds a third kind, **Online**, for orders from Amazon and Temu, so there is one place that shows
