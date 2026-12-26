@@ -5,10 +5,9 @@
  * first time 📷 is used here, then kept (the service worker, and the reader's own store for the English data), so it
  * works with no signal after that.
  */
-import { nameFromLines, priceFromLines, type ReadLine, type ReadPrice } from './price-tag-text';
+import { TAG_READER_PARAMS, tagFromBlocks, type ReadBlock, type ReadPrice } from './price-tag-text';
 
-type Worker = { recognize(image: string, opts: object, output: object): Promise<{ data: { blocks: Block[] | null } }> };
-interface Block { paragraphs: { lines: { text: string; bbox: { y0: number; y1: number } }[] }[] }
+type Worker = { recognize(image: string, opts: object, output: object): Promise<{ data: { blocks: ReadBlock[] | null } }>; setParameters(p: Record<string, string>): Promise<unknown> };
 
 let worker: Promise<Worker> | null = null;
 
@@ -19,10 +18,12 @@ function reader(progress: (p: number) => void): Promise<Worker> {
     worker = import('tesseract.js').then(async (t) => {
       const create = (t as unknown as { createWorker: (lang: string, oem: number, opts: object) => Promise<Worker> }).createWorker
         ?? (t as unknown as { default: { createWorker: (lang: string, oem: number, opts: object) => Promise<Worker> } }).default.createWorker;
-      return create('eng', 1, {
+      const w = await create('eng', 1, {
         workerPath: `${base}worker.min.js`, corePath: base, langPath: base, workerBlobURL: false,
         logger: (m: { status: string; progress: number }) => { if (/loading/.test(m.status)) progress(m.progress); },
       });
+      await w.setParameters(TAG_READER_PARAMS);
+      return w;
     });
     worker.catch(() => { worker = null; });
   }
@@ -46,8 +47,5 @@ export function warmReader(): void {
 export async function readPriceOnPhone(image: string, progress: (p: number) => void = () => undefined): Promise<ReadPrice | null> {
   const w = await reader(progress);
   const { data } = await w.recognize(image, {}, { blocks: true });
-  const lines: ReadLine[] = [];
-  for (const b of data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) lines.push({ text: l.text, height: l.bbox.y1 - l.bbox.y0 });
-  const price = priceFromLines(lines);
-  return price ? { ...price, name: nameFromLines(lines) } : null;
+  return tagFromBlocks(data.blocks ?? []);
 }

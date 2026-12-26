@@ -21,6 +21,8 @@ describe('a price read on the phone', () => {
   it('reads a scale’s sticker', () => {
     assert.deepEqual(priceFromLines(L(['PORK BELLY', 14], ['NET WT 1.23 LB', 12], ['PRICE/LB $4.99', 12], ['TOTAL PRICE $6.14', 18])), { priceCents: 499, unit: 'lb', quantity: 1.23 });
     assert.deepEqual(priceFromLines(L(['SALMON', 14], ['NET WT 0.80 LB', 12], ['TOTAL $10.39', 18])), { priceCents: 1299, unit: 'lb', quantity: 0.8 });
+    // Read in pieces, labels apart from their numbers and out of order (the practice tags, a photo at an angle).
+    assert.deepEqual(priceFromLines(L(['CHICKEN THIGHS', 83], ['2.14 1b', 27], ['NET WT', 25], ['$2.49', 29], ['PRICE/LB', 28], ['TOTAL PRICE', 31], ['$5.33', 44])), { priceCents: 249, unit: 'lb', quantity: 2.14 });
   });
 
   it('puts right what big print is misread as', () => {
@@ -34,6 +36,14 @@ describe('a price read on the phone', () => {
     assert.equal(tidyLine('SKU 40113'), 'SKU 40113');
     assert.deepEqual(priceFromLines(L(['ROMA TOMATOES', 39], ['Product of Mexico', 22], ['S 1 [| 2 9', 198], ['per Ib', 56], ['UNIT PRICE $0.08 per oz SKU 40113', 24])),
       { priceCents: 129, unit: 'lb', quantity: null });
+  });
+
+  it('reads a price with a stray mark after it, and per lb said elsewhere on the tag', () => {
+    // As read from the practice tags (tryout/public/tags.html): the small "/lb" beside the price came out as a dot.
+    assert.deepEqual(priceFromLines(L(['BANANAS', 49], ['Sold by the pound', 37], ['$0.59.', 131], ['PLU 4011', 26])), { priceCents: 59, unit: 'lb', quantity: null });
+    assert.deepEqual(priceFromLines(L(['ATLANTIC SALMON', 49], ['$11.99,', 131], ['Price per lb', 30])), { priceCents: 1199, unit: 'lb', quantity: null });
+    assert.deepEqual(priceFromLines(L(['JASMINE RICE', 49], ['20 lb bag', 37], ['$16.99', 131], ['Reg $18.99', 46], ['Unit price 85¢ per lb', 34])), { priceCents: 1699, unit: 'each', quantity: null }, 'its size and comparison price aren’t its unit');
+    assert.deepEqual(priceFromLines(L(['MILK', 40], ['$3.49', 100], ['12.5% off', 20])), { priceCents: 349, unit: 'each', quantity: null });
   });
 
   it('finds nothing in text with no price', () => {

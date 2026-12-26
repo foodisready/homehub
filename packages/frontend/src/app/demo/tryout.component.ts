@@ -95,6 +95,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <button type="button" role="menuitem" (click)="openBox.click()">{{ t('Open a saved copy') }}</button>
             <button type="button" role="menuitem" (click)="startOver()">{{ t('Start over') }}</button>
             <button type="button" role="menuitem" (click)="menu.set(false); sharing.set(true)">{{ t('Share with a friend (QR code)') }}</button>
+            <a role="menuitem" href="tags.html">{{ t('🏷 Price tags to practise scanning') }}</a>
             <a role="menuitem" href="../">{{ t('What is HomeHub?') }}</a>
             <a role="menuitem" [href]="setupUrl" target="_blank" rel="noopener">{{ t('Set up HomeHub at home') }}</a>
             <a role="menuitem" [href]="feedbackUrl" target="_blank" rel="noopener">{{ t('💬 Send feedback') }}</a>

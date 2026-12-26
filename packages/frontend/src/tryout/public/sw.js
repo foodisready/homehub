@@ -26,14 +26,16 @@ self.addEventListener('fetch', (e) => {
   const scope = new URL(self.registration.scope);
   if (req.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
   if (req.mode === 'navigate') {
+    // A page of its own beside the app (tags.html, the price tags to practise with) is kept as itself, not as the app.
+    const page = /\.html$/.test(url.pathname) && !url.pathname.endsWith('/index.html') ? url.origin + url.pathname : scope.href;
     e.respondWith((async () => {
       const net = fetch(req);
       try {
         const res = await Promise.race([net, new Promise((_, no) => setTimeout(() => no(new Error('slow')), 3000))]);
-        if (res.ok) e.waitUntil(keep(scope.href, res.clone()));
+        if (res.ok) e.waitUntil(keep(page, res.clone()));
         return res;
       } catch {
-        return (await caches.match(scope.href)) ?? net;
+        return (await caches.match(page)) ?? net;
       }
     })());
     return;

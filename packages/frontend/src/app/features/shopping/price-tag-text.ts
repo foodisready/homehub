@@ -10,11 +10,13 @@ import type { CartUnit } from './shopping-logic';
 export interface ReadLine { text: string; height: number }
 export interface ReadPrice { priceCents: number; unit: CartUnit; quantity: number | null; name?: string | null }
 
-const UNIT_WORD: Record<string, CartUnit> = { lb: 'lb', lbs: 'lb', pound: 'lb', kg: 'kg', oz: 'oz', ea: 'each', each: 'each' };
+const UNIT_WORD: Record<string, CartUnit> = { lb: 'lb', lbs: 'lb', pound: 'lb', kg: 'kg', kilo: 'kg', oz: 'oz', ea: 'each', each: 'each' };
 /** The unit just after a price: "/lb", "per lb", "lb", "ea". */
 const UNIT_AFTER = /^\s*(?:\/|per\s+|a\s+)?\s*(lbs?|pound|kg|oz|ea|each)\b/i;
 const OLD_PRICE = /\b(?:reg(?:ular)?|was|orig(?:inal)?|you\s+save|save|list)\b/i;
 const COMPARE = /\bunit\s+price\b/i;
+/** A tag saying it's sold by weight, away from the price: "per lb", "/lb", "by the pound". */
+const PER_ON_TAG = /(?:\bper\s+|\/\s*)(lbs?|pound|kg)\b|\bby\s+the\s+(pound|kg|kilo)\b/i;
 
 const cents = (n: number) => Math.round(n * 100);
 const sane = (c: number) => c >= 1 && c <= 100_000;
@@ -78,6 +80,19 @@ export function priceFromLines(lines: readonly ReadLine[]): ReadPrice | null {
     }
   }
 
+  // The same sticker read in pieces, its labels apart from what they label ("2.14 lb" on one line, "NET WT" on
+  // another, in any order): a price per pound and a weight that come to the total on it.
+  if (/\b(?:net\s*wt|net\s*weight|weight)\b/i.test(all)) {
+    const w = ls.map((l) => /^(\d{1,2}[.,]\d{1,3})\s*(lbs?|kg)$/i.exec(l.text)).find(Boolean);
+    const qty = w ? Number(w[1].replace(',', '.')) : 0;
+    const prices = [...all.matchAll(/\$\s*(\d{1,3}[.,]\d{2})/g)].map((m) => amount(m[1], false)).filter((c): c is number => c !== null && sane(c));
+    for (const per of prices) for (const total of prices) {
+      if (w && qty > 0 && per < total && Math.abs(per * qty - total) <= Math.max(2, per * 0.006)) {
+        return { priceCents: per, unit: UNIT_WORD[w[2].toLowerCase()], quantity: Math.round(qty * 100) / 100 };
+      }
+    }
+  }
+
   // "2 for $5", "3/$10": one of them.
   for (const l of [...ls].sort((a, b) => b.height - a.height)) {
     const m = /\b(\d{1,2})\s*(?:for|\/)\s*\$\s*(\d{1,3}(?:[.,]\d{2})?)\b/i.exec(l.text) ?? /\b(\d{1,2})\s+for\s+\$?\s*(\d{1,3}(?:[.,]\d{2})?)\b/i.exec(l.text);
@@ -91,7 +106,8 @@ export function priceFromLines(lines: readonly ReadLine[]): ReadPrice | null {
   interface Found { cents: number; height: number; unit: CartUnit | null; old: boolean; compare: boolean; sure: boolean }
   const found: Found[] = [];
   ls.forEach((l, k) => {
-    const re = /(\$\s*)?(\d{1,4}[.,]\d{2}|\d{1,3} \d{2}(?!\d)|\d{1,4})(?![\d.,%])/g;
+    // A stray mark after it ("$0.59.", a small "/lb" read as a dot) doesn't stop it being a price; more digits do.
+    const re = /(\$\s*)?(\d{1,4}[.,]\d{2}|\d{1,3} \d{2}(?!\d)|\d{1,4})(?![\d%]|[.,]\d)/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(l.text))) {
       const dollar = !!m[1];
@@ -111,7 +127,11 @@ export function priceFromLines(lines: readonly ReadLine[]): ReadPrice | null {
   if (!from.length) return null;
   from.sort((a, b) => b.height - a.height || Number(b.sure) - Number(a.sure) || a.cents - b.cents);
   const best = from[0];
-  return { priceCents: best.cents, unit: best.unit ?? 'each', quantity: null };
+  // No unit beside the price (a small "/lb" the reader missed): "per lb" or "by the pound" elsewhere on the tag, not
+  // in its comparison price or the regular one.
+  const elsewhere = best.unit ? null : ls.filter((l) => !COMPARE.test(l.text) && !OLD_PRICE.test(l.text)).map((l) => PER_ON_TAG.exec(l.text)).find(Boolean);
+  const unit = best.unit ?? (elsewhere ? UNIT_WORD[(elsewhere[1] ?? elsewhere[2] ?? 'lb').toLowerCase()] : 'each');
+  return { priceCents: best.cents, unit, quantity: null };
 }
 
 // Words on a tag that aren't the thing's name.
@@ -140,4 +160,35 @@ export function nameFromLines(lines: readonly ReadLine[]): string | null {
   if (!name) return null;
   if (name === name.toUpperCase() && /\p{Lu}/u.test(name)) name = name.charAt(0) + name.slice(1).toLowerCase();
   return name;
+}
+
+/**
+ * How the phone's reader (Tesseract, price-reader.ts) is set for a tag, here so the practice tags' check
+ * (scripts/check-practice-tags.mjs) reads them the same way. Sparse text (11): a tag is a few lines of very
+ * different sizes, not a page; read as one block (the default) it dropped big prices ($3.79 beside "Reg $4.29")
+ * and took the regular one. Sauvola thresholding (2): a yellow sale tag against a darker shelf came out as nothing
+ * at all with the default, which picks one grey for the whole photo (2026-12-26).
+ */
+export const TAG_READER_PARAMS: Record<string, string> = { tessedit_pageseg_mode: '11', thresholding_method: '2' };
+
+/** A word read at less than this was a guess: a barcode scores 0–50, a tag’s words 80–96 (the practice tags, 2026-12-26). */
+const SURE_WORD = 60;
+
+interface Box { y0: number; y1: number }
+/** What the reader gives back, as far as it's used here. */
+export interface ReadBlock { paragraphs: { lines: { text: string; bbox: Box; words: { text: string; confidence: number; bbox: Box }[] }[] }[] }
+
+/** The price, and the name when there is one, from what the reader read off a tag; null with no price. */
+export function tagFromBlocks(blocks: readonly ReadBlock[]): ReadPrice | null {
+  const lines: ReadLine[] = [];
+  // For the name, only the words the reader is sure of, and their own height: a barcode beside small print is read
+  // as letters ("Unit price 33.3¢ per ct IIIANNIN"), tall, and would win as the name.
+  const sure: ReadLine[] = [];
+  for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) {
+    lines.push({ text: l.text, height: l.bbox.y1 - l.bbox.y0 });
+    const words = l.words.filter((w) => w.confidence >= SURE_WORD);
+    if (words.length) sure.push({ text: words.map((w) => w.text).join(' '), height: Math.max(...words.map((w) => w.bbox.y1 - w.bbox.y0)) });
+  }
+  const price = priceFromLines(lines);
+  return price ? { ...price, name: nameFromLines(sure) } : null;
 }

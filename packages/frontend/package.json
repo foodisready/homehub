@@ -7,7 +7,8 @@
     "build": "ng build --configuration production",
     "test": "ng test",
     "test:unit": "node --import ./scripts/ts-resolve.mjs --test 'src/app/**/*.spec.ts'",
-    "build:tryout": "ng build --configuration tryout"
+    "build:tryout": "ng build --configuration tryout",
+    "check:tags": "node scripts/check-practice-tags.mjs"
   },
   "license": "AGPL-3.0-only",
   "dependencies": {

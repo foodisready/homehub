@@ -17,6 +17,7 @@ export const TRYOUT_WORDS: Words = {
   'Open a saved copy': { yue: '開返儲存咗嘅副本', zh: '打开保存的副本', vi: 'Mở bản sao đã lưu' },
   'Start over': { yue: '重新開始', zh: '重新开始', vi: 'Bắt đầu lại' },
   'Share with a friend (QR code)': { yue: '分享俾朋友（QR碼）', zh: '分享给朋友（二维码）', vi: 'Chia sẻ với bạn bè (mã QR)' },
+  '🏷 Price tags to practise scanning': { yue: '🏷 練習影價錢牌', zh: '🏷 练习拍价签', vi: '🏷 Nhãn giá để tập quét' },
   'What is HomeHub?': { yue: 'HomeHub 係咩？', zh: 'HomeHub 是什么？', vi: 'HomeHub là gì?' },
   'Set up HomeHub at home': { yue: '喺屋企裝 HomeHub', zh: '在家安装 HomeHub', vi: 'Cài HomeHub tại nhà' },
   '💬 Send feedback': { yue: '💬 畀意見', zh: '💬 提意见', vi: '💬 Góp ý' },

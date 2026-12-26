@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Price tags to practise with · HomeHub Shopping</title>
+<meta name="description" content="Made-up shelf tags to try HomeHub Shopping's price-tag scanner at home: print them, or point your phone at this screen." />
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+<!--
+  Price tags to practise with (2026-12-26), linked from HomeHub Shopping's ⋯ More: made-up shelf tags and a scale's
+  sticker, so someone trying it at home can scan with 📷 as in a store, on the sample list (Shop mode: a row's price,
+  then 📷) and to add something not on it ("Not on the list? Scan its price tag"). The tags are in English, as the
+  phone's reader reads English; the words around them follow the try-out's language (homehub.ui.lang). Each tag's
+  data-expect is what the phone's reader should get from it (name as it starts|price|unit), checked by
+  packages/frontend/scripts/check-practice-tags.mjs before a release. No real shop's name or look.
+-->
+<style>
+  :root { color-scheme: dark; --bg: #0f172a; --surface: #1e293b; --border: #334155; --text: #e2e8f0; --muted: #94a3b8; --accent: #3b82f6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: calc(0.8rem + env(safe-area-inset-top, 0px)) 1rem 3rem; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; justify-content: space-between; }
+  .top a { color: var(--accent); text-decoration: none; }
+  .top .btns { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  button { min-height: 2.6rem; padding: 0 0.9rem; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 0.9rem; cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 650; }
+  h1 { font-size: 1.45rem; margin: 1rem 0 0.3rem; }
+  .intro { color: var(--muted); margin: 0 0 0.8rem; }
+  ol { margin: 0 0 1rem; padding-left: 1.3rem; }
+  ol li { margin: 0.25rem 0; }
+  h2 { font-size: 1.05rem; margin: 1.4rem 0 0.6rem; }
+  h2 small { color: var(--muted); font-weight: 400; font-size: 0.88rem; display: block; }
+  .tags { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 1rem; }
+  .note { color: var(--muted); font-size: 0.85rem; margin-top: 1.6rem; }
+
+  /* The tags: white shelf tags in black print, as most shops have them. */
+  .tag { background: #fff; color: #111; border-radius: 6px; padding: 0.7rem 0.9rem 0.55rem; font-family: Arial, Helvetica, sans-serif; display: flex; flex-direction: column; min-height: 11rem; }
+  .tag .nm { font-size: 1.35rem; font-weight: 800; line-height: 1.15; text-transform: uppercase; letter-spacing: 0.01em; }
+  .tag .sub { font-size: 0.82rem; color: #333; margin-top: 0.15rem; }
+  .tag .pr { font-size: 3.1rem; font-weight: 800; line-height: 1; margin: auto 0 0.15rem; letter-spacing: -0.02em; }
+  .tag .pr span { font-size: 1.3rem; font-weight: 700; margin-left: 0.2rem; letter-spacing: 0; }
+  .tag .per { font-size: 0.85rem; font-weight: 700; }
+  .tag .deal { font-size: 2.5rem; font-weight: 800; line-height: 1; margin: auto 0 0.15rem; }
+  .tag .reg { font-size: 0.95rem; font-weight: 700; }
+  .tag .unit { font-size: 0.75rem; border-top: 1px solid #111; padding-top: 0.25rem; margin-top: 0.3rem; display: flex; justify-content: space-between; gap: 0.5rem; }
+  .tag .bar { height: 1.1rem; width: 6.5rem; background: repeating-linear-gradient(90deg, #111 0 2px, #fff 2px 3px, #111 3px 4px, #fff 4px 7px, #111 7px 10px, #fff 10px 11px); }
+  .tag.sale { background: #fde047; }
+  .tag.sale .flag { align-self: flex-start; background: #dc2626; color: #fff; font-weight: 800; font-size: 0.85rem; padding: 0.05rem 0.45rem; border-radius: 3px; margin-bottom: 0.25rem; }
+  .tag.sale .unit .bar { background: repeating-linear-gradient(90deg, #111 0 2px, #fde047 2px 3px, #111 3px 4px, #fde047 4px 7px, #111 7px 10px, #fde047 10px 11px); }
+  .tag .zh { font-size: 0.95rem; font-weight: 700; margin-top: 0.1rem; }
+  /* A scale's sticker, as on meat and fish weighed at the counter. */
+  .tag.scale { font-family: "Courier New", monospace; border: 2px solid #111; }
+  .tag.scale .nm { font-family: Arial, Helvetica, sans-serif; }
+  .tag.scale dl { display: grid; grid-template-columns: auto auto; gap: 0.1rem 0.6rem; margin: auto 0 0.2rem; font-size: 1rem; font-weight: 700; }
+  .tag.scale dd { margin: 0; text-align: right; }
+  .tag.scale .tot { font-size: 1.5rem; }
+
+  @media print {
+    body { background: #fff; color: #111; }
+    .top, .intro, ol, .note, h2 small { display: none; }
+    main { max-width: none; padding: 0; }
+    h1 { font-size: 1rem; margin: 0 0 0.3rem; }
+    h2 { font-size: 0.9rem; margin: 0.6rem 0 0.4rem; }
+    .tags { grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+    .tag { border: 1px dashed #777; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <a href="./" data-t="← Back to HomeHub Shopping">← Back to HomeHub Shopping</a>
+    <div class="btns">
+      <span id="langs" class="btns" role="group" aria-label="Language"></span>
+      <button type="button" onclick="print()" data-t="🖨 Print">🖨 Print</button>
+    </div>
+  </div>
+
+  <h1 data-t="Price tags to practise with">Price tags to practise with</h1>
+  <p class="intro" data-t="Try HomeHub Shopping’s 📷 at home, as you would in a shop. Print these, or show this page on a computer or tablet and point your phone at it. They’re made up.">Try HomeHub Shopping’s 📷 at home, as you would in a shop. Print these, or show this page on a computer or tablet and point your phone at it. They’re made up.</p>
+  <ol>
+    <li data-t="On your phone, open HomeHub Shopping and tap ⋯ More → Try with a sample list.">On your phone, open HomeHub Shopping and tap ⋯ More → Try with a sample list.</li>
+    <li data-t="Tap Start shopping.">Tap Start shopping.</li>
+    <li data-t="For something on the list, tap its price, then 📷, and scan its tag below. The price is filled in.">For something on the list, tap its price, then 📷, and scan its tag below. The price is filled in.</li>
+    <li data-t="For something not on the list, tap “Not on the list? Scan its price tag” and scan one from the second group. Its name and price are filled in, to check and put in the cart.">For something not on the list, tap “Not on the list? Scan its price tag” and scan one from the second group. Its name and price are filled in, to check and put in the cart.</li>
+  </ol>
+
+  <h2><span data-t="On the sample list">On the sample list</span> <small data-t="A price per pound, a sale beside the regular price, two for one price, and a scale’s sticker.">A price per pound, a sale beside the regular price, two for one price, and a scale’s sticker.</small></h2>
+  <div class="tags">
+    <div class="tag" data-expect="Bananas|0.59|lb">
+      <div class="nm">Bananas</div>
+      <div class="sub">Sold by the pound</div>
+      <div class="pr">$0.59<span>/lb</span></div>
+      <div class="unit"><span>PLU 4011</span><span class="bar"></span></div>
+    </div>
+    <div class="tag" data-expect="Large eggs|3.99|each">
+      <div class="nm">Large Eggs</div>
+      <div class="sub">Grade A, 12 ct</div>
+      <div class="pr">$3.99</div>
+      <div class="unit"><span>Unit price 33.3¢ per ct</span><span class="bar"></span></div>
+    </div>
+    <div class="tag sale" data-expect="Whole milk|3.79|each">
+      <span class="flag">SALE</span>
+      <div class="nm">Whole Milk</div>
+      <div class="sub">1 gallon</div>
+      <div class="pr">$3.79</div>
+      <div class="reg">Reg $4.29</div>
+      <div class="unit"><span>Unit price 3.0¢ per fl oz</span><span class="bar"></span></div>
+    </div>
+    <div class="tag" data-expect="Bok choy|1.99|lb">
+      <div class="nm">Bok Choy</div>
+      <div class="zh">白菜</div>
+      <div class="pr">$1.99<span>/lb</span></div>
+      <div class="per">Price per lb</div>
+      <div class="unit"><span>PLU 4545</span><span class="bar"></span></div>
+    </div>
+    <div class="tag" data-expect="Atlantic salmon|11.99|lb">
+      <div class="nm">Atlantic Salmon Fillet</div>
+      <div class="sub">Fresh, skin on</div>
+      <div class="pr">$11.99<span>/lb</span></div>
+      <div class="per">Price per lb</div>
+      <div class="unit"><span>Seafood counter</span><span class="bar"></span></div>
+    </div>
+    <div class="tag scale" data-expect="Chicken thighs|2.49|lb">
+      <div class="nm">Chicken Thighs</div>
+      <div class="sub">Boneless skinless</div>
+      <dl>
+        <dt>NET WT</dt><dd>2.14 lb</dd>
+        <dt>PRICE/LB</dt><dd>$2.49</dd>
+        <dt>TOTAL PRICE</dt><dd class="tot">$5.33</dd>
+      </dl>
+      <div class="unit"><span>Packed 12/26</span><span class="bar"></span></div>
+    </div>
+    <div class="tag sale" data-expect="Ground coffee|5.00|each">
+      <span class="flag">SALE</span>
+      <div class="nm">Ground Coffee</div>
+      <div class="sub">Medium roast, 12 oz</div>
+      <div class="deal">2 for $10</div>
+      <div class="reg">Reg $6.49 each</div>
+      <div class="unit"><span>Unit price 41.7¢ per oz</span><span class="bar"></span></div>
+    </div>
+  </div>
+
+  <h2><span data-t="Not on the list">Not on the list</span> <small data-t="To add with “Not on the list? Scan its price tag”.">To add with “Not on the list? Scan its price tag”.</small></h2>
+  <div class="tags">
+    <div class="tag" data-expect="Greek yogurt|5.29|each">
+      <div class="nm">Greek Yogurt</div>
+      <div class="sub">Plain, 32 oz</div>
+      <div class="pr">$5.29</div>
+      <div class="unit"><span>Unit price 16.5¢ per oz</span><span class="bar"></span></div>
+    </div>
+    <div class="tag sale" data-expect="Jasmine rice|16.99|each">
+      <span class="flag">SALE</span>
+      <div class="nm">Jasmine Rice</div>
+      <div class="sub">20 lb bag</div>
+      <div class="pr">$16.99</div>
+      <div class="reg">Reg $18.99</div>
+      <div class="unit"><span>Unit price 85¢ per lb</span><span class="bar"></span></div>
+    </div>
+    <div class="tag" data-expect="Hass avocados|1.25|each">
+      <div class="nm">Hass Avocados</div>
+      <div class="sub">Ripe and ready</div>
+      <div class="pr">$1.25<span>ea</span></div>
+      <div class="unit"><span>PLU 4046</span><span class="bar"></span></div>
+    </div>
+    <div class="tag" data-expect="Orange juice|4.49|each">
+      <div class="nm">Orange Juice</div>
+      <div class="sub">No pulp, 52 fl oz</div>
+      <div class="pr">$4.49</div>
+      <div class="unit"><span>Unit price 8.6¢ per fl oz</span><span class="bar"></span></div>
+    </div>
+    <div class="tag" data-expect="Strawberries|3.99|each">
+      <div class="nm">Strawberries</div>
+      <div class="sub">1 lb box</div>
+      <div class="pr">$3.99</div>
+      <div class="unit"><span>Product of USA</span><span class="bar"></span></div>
+    </div>
+  </div>
+
+  <p class="note" data-t="The first time, the price reader is fetched onto the phone (about 7 MB); after that it works with no signal. Prices in the tags are made up, as is the shop.">The first time, the price reader is fetched onto the phone (about 7 MB); after that it works with no signal. Prices in the tags are made up, as is the shop.</p>
+</main>
+<script>
+  // The words around the tags in the try-out's language (English, Cantonese, Mandarin, Vietnamese); the tags stay in English.
+  const WORDS = {
+    '← Back to HomeHub Shopping': { yue: '← 返去 HomeHub Shopping', zh: '← 返回 HomeHub Shopping', vi: '← Quay lại HomeHub Shopping' },
+    '🖨 Print': { yue: '🖨 列印', zh: '🖨 打印', vi: '🖨 In' },
+    'Price tags to practise with': { yue: '練習用嘅價錢牌', zh: '练习用的价签', vi: 'Nhãn giá để tập' },
+    'Try HomeHub Shopping’s 📷 at home, as you would in a shop. Print these, or show this page on a computer or tablet and point your phone at it. They’re made up.': {
+      yue: '喺屋企試下 HomeHub Shopping 嘅 📷，好似喺舖頭咁。可以印出嚟，或者喺電腦或平板顯示呢頁，再用手機影。呢啲價錢牌係假嘅。',
+      zh: '在家试试 HomeHub Shopping 的 📷，就像在店里一样。可以打印出来，或在电脑或平板上显示这页，再用手机拍。这些价签是虚构的。',
+      vi: 'Thử 📷 của HomeHub Shopping tại nhà, như khi ở cửa hàng. In ra, hoặc mở trang này trên máy tính hay máy tính bảng rồi hướng điện thoại vào. Các nhãn này là giả.' },
+    'On your phone, open HomeHub Shopping and tap ⋯ More → Try with a sample list.': {
+      yue: '喺手機打開 HomeHub Shopping，撳 ⋯ 更多 → 用示範清單試下。',
+      zh: '在手机上打开 HomeHub Shopping，点 ⋯ 更多 → 用示例清单试试。',
+      vi: 'Trên điện thoại, mở HomeHub Shopping và chạm ⋯ Thêm → Thử với danh sách mẫu.' },
+    'Tap Start shopping.': { yue: '撳「開始買嘢」。', zh: '点「开始购物」。', vi: 'Chạm Bắt đầu mua sắm.' },
+    'For something on the list, tap its price, then 📷, and scan its tag below. The price is filled in.': {
+      yue: '清單上有嘅嘢：撳佢個價錢，再撳 📷，影下面佢個價錢牌。價錢會自動填好。',
+      zh: '清单上有的东西：点它的价格，再点 📷，拍下面它的价签。价格会自动填好。',
+      vi: 'Với món có trong danh sách, chạm vào giá của nó, rồi 📷, và chụp nhãn của nó bên dưới. Giá sẽ được điền sẵn.' },
+    'For something not on the list, tap “Not on the list? Scan its price tag” and scan one from the second group. Its name and price are filled in, to check and put in the cart.': {
+      yue: '清單冇嘅嘢：撳「清單冇？影佢個價錢牌」，影第二組其中一個。名同價錢會填好，睇過就可以放入車。',
+      zh: '清单上没有的东西：点「清单上没有？拍它的价签」，拍第二组中的一个。名称和价格会填好，核对后放进购物车。',
+      vi: 'Với món không có trong danh sách, chạm “Không có trong danh sách? Chụp nhãn giá” và chụp một nhãn ở nhóm thứ hai. Tên và giá sẽ được điền sẵn để kiểm tra rồi cho vào giỏ.' },
+    'On the sample list': { yue: '示範清單上有嘅', zh: '示例清单上有的', vi: 'Có trong danh sách mẫu' },
+    'A price per pound, a sale beside the regular price, two for one price, and a scale’s sticker.': {
+      yue: '有按磅計、特價旁邊有原價、兩件一個價，同埋磅秤嘅貼紙。',
+      zh: '有按磅计价、特价旁边有原价、两件一个价，还有秤上打出的标签。',
+      vi: 'Có giá theo pound, giá khuyến mãi cạnh giá thường, hai món một giá, và nhãn cân.' },
+    'Not on the list': { yue: '清單冇嘅', zh: '清单上没有的', vi: 'Không có trong danh sách' },
+    'To add with “Not on the list? Scan its price tag”.': {
+      yue: '用「清單冇？影佢個價錢牌」加入。', zh: '用「清单上没有？拍它的价签」添加。', vi: 'Thêm bằng “Không có trong danh sách? Chụp nhãn giá”.' },
+    'The first time, the price reader is fetched onto the phone (about 7 MB); after that it works with no signal. Prices in the tags are made up, as is the shop.': {
+      yue: '第一次用會將讀價錢功能下載到手機（大約 7 MB），之後冇網絡都用得。價錢牌上嘅價錢同舖頭都係假嘅。',
+      zh: '第一次使用会把读价功能下载到手机（约 7 MB），之后没有网络也能用。价签上的价格和商店都是虚构的。',
+      vi: 'Lần đầu, trình đọc giá được tải về điện thoại (khoảng 7 MB); sau đó dùng được khi không có mạng. Giá trên nhãn và cửa hàng đều là giả.' },
+  };
+  const LANGS = [['en', 'English', 'en'], ['yue', '廣東話', 'zh-HK'], ['zh', '普通话', 'zh-CN'], ['vi', 'Tiếng Việt', 'vi']];
+  const KEY = 'homehub.ui.lang';
+  // As the try-out picks it (shared/ui-lang.ts pickUiLang): what was chosen there, else the phone's language.
+  function pick() {
+    let saved = null; try { saved = localStorage.getItem(KEY); } catch {}
+    if (LANGS.some((l) => l[0] === saved)) return saved;
+    for (const p of (navigator.languages || [navigator.language || 'en']).map((x) => x.toLowerCase())) {
+      if (p.startsWith('en')) return 'en';
+      if (p.startsWith('yue') || p === 'zh-hk' || p === 'zh-mo' || p.startsWith('zh-hant-hk') || p.startsWith('zh-hant-mo')) return 'yue';
+      if (p.startsWith('zh')) return 'zh';
+      if (p.startsWith('vi')) return 'vi';
+    }
+    return 'en';
+  }
+  function show(lang) {
+    document.documentElement.lang = LANGS.find((l) => l[0] === lang)[2];
+    for (const el of document.querySelectorAll('[data-t]')) { const en = el.dataset.t; el.textContent = lang === 'en' ? en : (WORDS[en]?.[lang] ?? en); }
+    for (const b of document.querySelectorAll('#langs button')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+  }
+  const box = document.getElementById('langs');
+  for (const [id, name, speech] of LANGS) {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.lang = id; b.lang = speech; b.textContent = name;
+    b.onclick = () => { try { localStorage.setItem(KEY, id); } catch {} show(id); };
+    box.appendChild(b);
+  }
+  show(pick());
+</script>
+</body>
+</html>

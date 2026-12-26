@@ -54,6 +54,17 @@ Every "Answered differently" must be a change you meant.
 
 Plain logic with no Angular (such as `features/chat/chat-suggest.ts`) is tested with `*.spec.ts` files that Node runs directly: `npm run test:unit` in `packages/frontend`. Import with the `.ts` extension in those files.
 
+## Before a release: practice price tags
+
+Changes to the phone's price-tag reader (`features/shopping/price-reader.ts`, `price-tag-text.ts`) or to HomeHub Shopping's practice tags (`src/tryout/public/tags.html`) are checked by reading every tag as the phone would:
+
+```bash
+cd packages/frontend
+npm run build:tryout && npm run check:tags
+```
+
+It must end with no WRONG lines.
+
 ## Production start
 
 Name the compose file explicitly:
