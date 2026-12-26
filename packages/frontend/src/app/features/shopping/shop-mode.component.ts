@@ -40,7 +40,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
   standalone: true,
   imports: [NgTemplateOutlet, ScanTagComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[style.background]': "cartOnly() ? 'transparent' : null" },
+  host: { '[style.background]': "cartOnly() ? 'transparent' : null", '[style.--kb.px]': 'kb()', '[class.typing]': 'kb() > 0', '[style.--vvh.px]': 'vvh()', '(focusin)': 'showFocused($event)', '(focusout)': 'afterTyping()' },
   styles: [`
     :host { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
     .head { flex: none; padding: calc(0.9rem + env(safe-area-inset-top, 0px)) 1rem 0.75rem; background: var(--surface); border-bottom: 1px solid var(--border); }
@@ -65,14 +65,16 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     .pr { display: flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; font-size: 0.9rem; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .pr small { font-size: 0.68rem; color: var(--text-muted); }
     .scrim { position: fixed; inset: 0; z-index: 2; background: rgba(0, 0, 0, 0.55); }
-    .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; max-height: 86dvh; display: flex; flex-direction: column; background: var(--bg);
+    .sheet { position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 3; max-height: min(86dvh, calc(var(--vvh, 100dvh) - 0.5rem)); display: flex; flex-direction: column; background: var(--bg);
       border-radius: 20px 20px 0 0; border-top: 1px solid var(--border); box-shadow: 0 -12px 40px rgba(0,0,0,0.5); transition: transform 0.18s; }
     .grab { flex: none; padding: 0.55rem 1rem 0.6rem; touch-action: none; }
     .grab::before { content: ''; display: block; width: 2.6rem; height: 5px; margin: 0 auto 0.55rem; border-radius: 3px; background: var(--border); }
     .grab h2 { margin: 0; color: var(--green); }
     .sheet .list { flex: 1; overflow-y: auto; padding: 0 1rem 0.5rem; }
     .sheet li { background: var(--surface); }
-    .sheet .foot { position: static; }
+    .sheet .foot { position: sticky; bottom: 0; }
+    /* Short of room (the keyboard up, big text): the sheet scrolls rather than squeezing its parts. */
+    :host(.typing) .sheet { overflow-y: auto; } .sheet > .grab, .sheet > ul { flex-shrink: 0; }
     .totals { flex: none; padding: 0.6rem 1.25rem 0.4rem; border-top: 1px solid var(--border); background: var(--surface); font-variant-numeric: tabular-nums; }
     .tr { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2rem; color: var(--text-muted); }
     .tr b { color: var(--text); font-weight: 600; }
@@ -89,14 +91,14 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     .cl .nm b { font-size: 1rem; }
     .lt { font-weight: 700; font-variant-numeric: tabular-nums; }
     .lt.none { font-weight: 500; color: var(--text-muted); font-size: 0.8rem; }
-    .ed { display: flex; align-items: center; gap: 0.4rem; padding: 0.15rem 1rem 0.7rem; }
+    .ed { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.15rem 1rem 0.7rem; }
     .qty { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
     .qty button { width: 2.4rem; height: 2.4rem; padding: 0; background: var(--bg); color: var(--text); font-size: 1.1rem; border-radius: 0; }
     .qty span { min-width: 2.2rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
     .unit { position: relative; display: grid; place-items: center; min-width: 2.4rem; height: 2.4rem; padding: 0 0.5rem; border-radius: 10px; background: var(--bg); color: var(--text-muted); font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
     .unit select { position: absolute; inset: 0; opacity: 0; width: 100%; }
-    .price { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.2rem; border: 1px solid var(--border); border-radius: 10px; padding: 0 0.6rem; background: var(--bg); }
-    .price input { width: 100%; min-width: 0; height: 2.3rem; border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; font-variant-numeric: tabular-nums; }
+    .price { flex: 1; min-width: 3.5rem; display: flex; align-items: center; gap: 0.2rem; border: 1px solid var(--border); border-radius: 10px; padding: 0 0.6rem; background: var(--bg); }
+    .price input { width: 100%; min-width: 0; height: 2.3rem; border: 0; padding: 0; background: transparent; color: var(--text); font: inherit; font-size: max(1rem, 16px); font-variant-numeric: tabular-nums; }
     .check { width: 1.6rem; height: 1.6rem; flex: none; border-radius: 50%; background: var(--green); display: grid; place-items: center; }
     .check svg { width: 0.85rem; height: 0.85rem; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
     .all { margin: 1rem 0 0; padding: 1.25rem 1rem; border-radius: 16px; text-align: center; background: color-mix(in srgb, var(--green) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); }
@@ -109,6 +111,25 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     .foot { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem calc(0.9rem + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--border); }
     .foot span { flex: 1; font-size: 0.82rem; color: var(--text-muted); line-height: 1.35; }
     .foot button { min-height: 3rem; padding: 0 1.1rem; font-weight: 700; }
+    @media (max-width: 340px), (max-height: 600px) {
+      :host { display: block; overflow-y: auto; }
+      .body { overflow: visible; }
+      .head { padding-top: calc(0.5rem + env(safe-area-inset-top, 0px)); }
+      .it { flex-wrap: wrap; padding: 0.6rem 0.8rem; gap: 0.2rem 0.7rem; }
+      .nm { flex-basis: calc(100% - 2.45rem); }
+      .pr { flex-direction: row; align-items: baseline; gap: 0.4rem; margin-left: 2.45rem; }
+      .pr small { text-align: left; white-space: normal; }
+      .nm b { overflow-wrap: anywhere; }
+      .price { flex-basis: 6rem; min-width: 6rem; }
+      .sheet { overflow-y: auto; }
+      .sheet .list { flex: none; overflow: visible; }
+      .foot button { padding: 0 0.8rem; }
+      .carts { white-space: normal; }
+      .lt { white-space: nowrap; }
+      .foot > span { display: none; }
+      .foot > button:last-child { margin-left: auto; }
+      .ed { padding: 0.15rem 0.6rem 0.7rem; }
+    }
   `],
   template: `
     @if (!cartOnly()) {
@@ -476,7 +497,48 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   /** How far the sheet is pulled down, in px, while being swiped. */
   readonly drag = signal(0);
 
+  /**
+   * How much of the screen the keyboard covers, and how tall what's left is (the visual viewport). An open sheet sits
+   * above the keyboard, so a price being typed stays in sight; iPhones otherwise leave fixed things under it.
+   */
+  readonly kb = signal(0);
+  readonly vvh = signal<number | null>(null);
+  private readonly onViewport = () => {
+    const v = window.visualViewport;
+    if (!v) return;
+    // Only while typing, and not pinch-zoomed in (which shrinks the visual viewport too): otherwise as before.
+    const typing = !!document.activeElement?.matches('input, select, textarea') && v.scale < 1.01;
+    const kb = typing ? Math.max(0, Math.round(window.innerHeight - v.height - v.offsetTop)) : 0;
+    const rose = kb > 0 && this.kb() === 0;
+    this.kb.set(kb);
+    this.vvh.set(kb ? Math.round(v.height) : null);
+    // The keyboard came up after the tap: bring the box being typed in clear of the sheet's buttons now.
+    if (rose) this.clearOfButtons(document.activeElement as HTMLElement, 120);
+  };
+
+  /** Typing ended: the sheet goes back down as the keyboard does. */
+  afterTyping(): void { setTimeout(this.onViewport, 50); }
+
+  /** A box tapped in a sheet: scrolled into sight once the keyboard is up. */
+  showFocused(e: FocusEvent): void {
+    const el = e.target as HTMLElement | null;
+    this.clearOfButtons(el, 350);
+  }
+
+  /** Within its sheet, just clear of the sheet's buttons (the page's own scrolling goes by the whole screen, keyboard and all). */
+  private clearOfButtons(el: HTMLElement | null, afterMs: number): void {
+    const sheet = el?.matches?.('input, select') ? el.closest<HTMLElement>('.sheet') : null;
+    if (!el || !sheet) return;
+    setTimeout(() => {
+      const box = el.getBoundingClientRect(), foot = sheet.querySelector(':scope > .foot')?.getBoundingClientRect();
+      const below = box.bottom + 8 - (foot ? foot.top : sheet.getBoundingClientRect().bottom);
+      if (below > 0) sheet.scrollTop += below;
+    }, afterMs);
+  }
+
   ngOnInit(): void {
+    window.visualViewport?.addEventListener('resize', this.onViewport);
+    window.visualViewport?.addEventListener('scroll', this.onViewport);
     void loadTagPhotos();
     if (this.cartOnly()) this.cartOpen.set(true);
     else void this.keepAwake();
@@ -492,6 +554,8 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   private warmTimer: ReturnType<typeof setTimeout> | undefined;
 
   ngOnDestroy(): void {
+    window.visualViewport?.removeEventListener('resize', this.onViewport);
+    window.visualViewport?.removeEventListener('scroll', this.onViewport);
     clearTimeout(this.warmTimer);
     clearTimeout(this.undoTimer);
     document.removeEventListener('visibilitychange', this.onVisible);

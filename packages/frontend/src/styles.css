@@ -210,6 +210,15 @@ input.own-clear::-webkit-search-cancel-button { -webkit-appearance: none; appear
   }
   .hh-pagebar h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+/* Large text or zoom on a phone (iPhone Larger Text makes the screen about 260 wide), or a phone on its side:
+   a screen's title bar scrolls away with the page instead of keeping a third of the screen, and Shopping's
+   bottom bar keeps its button and the cart line but not the hint. Shopping's rules are here as its own styles
+   are near their size limit. */
+@media (max-width: 340px), (max-height: 600px) {
+  .hh-sticky { position: static; box-shadow: none; }
+  app-shopping .bar-inner .count .hint { display: none; }
+  app-shopping .add button { padding: 0 0.9rem; }
+}
 .hh-back { width: 2.4rem; height: 2.4rem; border-radius: 50%; display: grid; place-items: center; padding: 0; background: var(--surface); border: 1px solid var(--border); color: var(--text); flex: none; }
 .hh-back svg { width: 1.1rem; height: 1.1rem; }
 @media (prefers-reduced-motion: reduce) { .hh-tiles .section > *, .hh-pagebar { animation: none; } }

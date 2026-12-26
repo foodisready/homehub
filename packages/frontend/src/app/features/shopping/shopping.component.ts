@@ -300,8 +300,8 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
           <div class="bar-inner">
             <span class="count">
               @if (inCart().length) { @let c = cartCount(); <button type="button" style="min-height:46px;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer" (click)="showCart()" [attr.aria-label]="t('Show what’s in the cart')">🛒 {{ c[0] }}<strong>{{ inCart().length }}</strong>{{ c[1] }}@if (cartMoney(); as m) { · <strong>{{ m }}</strong> }</button> }
-              @else if (open().length) { {{ t('{n} to get. Tap each as it goes in the cart.', { n: open().length }) }} }
-              @else { {{ t('Back from the shops?') }} }
+              @else if (open().length) { <span class="hint">{{ t('{n} to get. Tap each as it goes in the cart.', { n: open().length }) }}</span> }
+              @else { <span class="hint">{{ t('Back from the shops?') }}</span> }
             </span>
             <button type="button" class="btn-primary" (click)="doneShopping()">{{ t('Done shopping') }}</button>
           </div>
