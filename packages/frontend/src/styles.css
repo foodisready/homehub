@@ -210,6 +210,10 @@ input.own-clear::-webkit-search-cancel-button { -webkit-appearance: none; appear
   }
   .hh-pagebar h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+/* Shopping's page ends clear of its bottom bar however tall the bar is on the phone (--hh-bar, measured by the page);
+   here as its own styles are near their size limit. */
+app-shopping div.page.page { padding-bottom: max(7rem, calc(var(--hh-bar, 0px) + 1.5rem)); }
+@media (max-width: 899px) { app-shopping div.page.page { padding-bottom: max(11rem, calc(var(--hh-bar, 0px) + 1.5rem)); } }
 /* Large text or zoom on a phone (iPhone Larger Text makes the screen about 260 wide), or a phone on its side:
    a screen's title bar scrolls away with the page instead of keeping a third of the screen, and Shopping's
    bottom bar keeps its button and the cart line but not the hint. Shopping's rules are here as its own styles

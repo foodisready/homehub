@@ -109,7 +109,7 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
     .voice q { color: var(--text); quotes: '“' '”'; }
 
     .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
-      background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(8px); border-top: 1px solid var(--border); }
+      background: var(--bg); border-top: 1px solid var(--border); }
     .bar-inner { max-width: 720px; margin: 0 auto; display: flex; align-items: center; gap: 0.75rem; }
     .bar-inner .count { flex: 1; font-size: 0.88rem; color: var(--text-muted); }
     .bar-inner .count strong { color: var(--text); }
@@ -296,7 +296,7 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
           <p class="muted" style="margin-top:1rem">{{ t('Loading…') }}</p>
         }
 
-        <div class="bar">
+        <div class="bar" #bar>
           <div class="bar-inner">
             <span class="count">
               @if (inCart().length) { @let c = cartCount(); <button type="button" style="min-height:46px;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer" (click)="showCart()" [attr.aria-label]="t('Show what’s in the cart')">🛒 {{ c[0] }}<strong>{{ inCart().length }}</strong>{{ c[1] }}@if (cartMoney(); as m) { · <strong>{{ m }}</strong> }</button> }
@@ -708,6 +708,22 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   };
 
   private readonly addBox = viewChild<ElementRef<HTMLInputElement>>('addBox');
+  private readonly barEl = viewChild<ElementRef<HTMLElement>>('bar');
+  /**
+   * How much of the screen the bottom bar takes, as --hh-bar on the page, so what's at the end of the page (and the
+   * try-out's words under it) can be scrolled clear of it however tall the bar turns out on a phone (2026-12-26).
+   */
+  private readonly barRoom = effect((onCleanup) => {
+    const el = this.barEl()?.nativeElement;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty('--hh-bar', `${Math.ceil(innerHeight - el.getBoundingClientRect().top)}px`);
+    const watch = new ResizeObserver(set);
+    watch.observe(el, { box: 'border-box' });
+    addEventListener('resize', set);
+    set();
+    onCleanup(() => { watch.disconnect(); removeEventListener('resize', set); root.style.removeProperty('--hh-bar'); });
+  });
 
   /** Several dictated with no commas: the split offered before adding (typedPlan). */
   readonly splitOffer = signal<{ names: string[]; split: string[] | null; shared?: boolean } | null>(null);

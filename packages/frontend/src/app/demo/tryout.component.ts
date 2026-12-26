@@ -62,7 +62,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     .welcome li span { width: 1.4rem; flex: none; text-align: center; }
     .welcome .small { margin: 0.7rem 0 0; font-size: 0.8rem; }
     .welcome .link { background: none; border: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; min-height: 0; }
-    .after { max-width: 720px; margin: -5rem auto 9rem; padding: 0 1rem; color: var(--text-muted); font-size: 0.88rem; line-height: 1.55; }
+    .after { max-width: 720px; margin: -5rem auto max(9rem, calc(var(--hh-bar, 0px) + 1.5rem)); padding: 0 1rem; color: var(--text-muted); font-size: 0.88rem; line-height: 1.55; }
     .after a { color: var(--accent); }
     .langs .menu { min-width: 11rem; }
     .lang-row { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0.8rem; }
