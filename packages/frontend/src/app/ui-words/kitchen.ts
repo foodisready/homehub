@@ -69,7 +69,7 @@ export const KITCHEN_WORDS: Words = {
     zh: '每天一次，只在当天有东西该用时才说；离家模式不说。',
     vi: 'Mỗi ngày một lần, chỉ khi có thứ cần dùng hôm đó, và không nói khi ở chế độ Vắng nhà.',
   },
-  'It couldn’t be saved. Try again.': { yue: '儲存唔到，請再試吓。', zh: '没能保存，请再试一次。', vi: 'Không lưu được. Hãy thử lại.' },
+  'It couldn’t be saved. Try again.': { yue: '儲存唔到，請再試吓。', zh: '没能保存，请再试一次。', vi: 'Không lưu được. Hãy thử lại.', es: 'No se pudo guardar. Inténtalo de nuevo.' },
 
   'By voice or in Chat:': { yue: '用把聲或者喺 Chat 講：', zh: '用语音或在 Chat 里说：', vi: 'Bằng giọng nói hoặc trong Chat:' },
   'Prices:': { yue: '價錢：', zh: '价格：', vi: 'Giá:' },

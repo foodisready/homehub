@@ -42,6 +42,17 @@ describe('The words on screen in other languages', () => {
     }
   });
 
+  it('has Spanish, with the same {names}, in every part HomeHub Shopping shows', () => {
+    // Spanish is HomeHub Shopping's only for now (2026-12-26); the Kitchen tab isn't in it.
+    for (const [part, w] of Object.entries(PARTS)) {
+      if (part === 'kitchen') continue;
+      for (const [en, x] of Object.entries(w)) {
+        assert.ok(x.es?.trim(), `es missing for ${JSON.stringify(en)} (${part})`);
+        assert.equal(names(x.es!), names(en), `es for ${JSON.stringify(en)}`);
+      }
+    }
+  });
+
   it('writes Cantonese in traditional characters and Mandarin in simplified', () => {
     // A few characters that differ, to catch one written in the other's script.
     const simplified = /[们这时说买东车来对开发现话钱价单个后体]/, traditional = /[們這時說買東車來對開發現話錢價單個後體]/;

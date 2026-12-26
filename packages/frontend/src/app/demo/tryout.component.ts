@@ -7,7 +7,7 @@ import { TryoutKeepingService } from './tryout-keeping';
 import { importText, readImport } from '../features/shopping/shopping-import';
 import { TRYOUT_URL } from '../features/shopping/shopping-logic';
 import { ShareQrComponent } from '../shared/share-qr.component';
-import { UI_LANGS, saveUiLang, t, uiLang, type UiLang } from '../shared/ui-lang';
+import { SHOPPING_LANGS, saveUiLang, t, uiLang, type UiLang } from '../shared/ui-lang';
 
 const WELCOMED_KEY = 'homehub.tryout.welcomed';
 /** Show me around after the sample list is put in (the page reloads in between). */
@@ -176,10 +176,10 @@ export class TryoutComponent {
   readonly menu = signal(false);
   /** The language on screen (shared/ui-lang.ts): chosen here, kept on this phone; the page reloads in it. */
   readonly langMenu = signal(false);
-  readonly langs = UI_LANGS;
+  readonly langs = SHOPPING_LANGS;
   readonly lang = uiLang();
-  readonly langShort = UI_LANGS.find((l) => l.id === this.lang)!.short;
-  readonly langName = UI_LANGS.find((l) => l.id === this.lang)!.name;
+  readonly langShort = SHOPPING_LANGS.find((l) => l.id === this.lang)!.short;
+  readonly langName = SHOPPING_LANGS.find((l) => l.id === this.lang)!.name;
   setLang(l: UiLang): void {
     this.langMenu.set(false);
     if (l === this.lang) return;
@@ -203,7 +203,7 @@ export class TryoutComponent {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(t(LISTEN_TEXT));
     // The phone's own voice for the language on screen: Cantonese (zh-HK), Mandarin (zh-CN) or Vietnamese.
-    const want = UI_LANGS.find((l) => l.id === this.lang)!.speech.toLowerCase(), base = want.slice(0, 2);
+    const want = SHOPPING_LANGS.find((l) => l.id === this.lang)!.speech.toLowerCase(), base = want.slice(0, 2);
     const norm = (x: string) => x.toLowerCase().replace('_', '-');
     const exact = speechSynthesis.getVoices().filter((v) => norm(v.lang) === want);
     const near = this.lang === 'yue' ? speechSynthesis.getVoices().filter((v) => /yue|zh-hk|cantonese/i.test(norm(v.lang) + ' ' + v.name))

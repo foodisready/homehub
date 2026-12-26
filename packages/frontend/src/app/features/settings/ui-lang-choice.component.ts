@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../core/auth/auth.service';
-import { UI_LANGS, type UiLang } from '../../shared/ui-lang';
+import { UI_LANGS, type HomeHubLang } from '../../shared/ui-lang';
 
 /**
  * The language of a person's Shopping page, Shop mode and Done shopping (2026-12-21): English, 廣東話, 普通话 or
@@ -32,18 +32,18 @@ export class UiLangChoiceComponent {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   readonly userId = input.required<number>();
-  readonly value = input<UiLang>('en');
+  readonly value = input<HomeHubLang>('en');
   readonly label = input('Language of the Shopping page');
-  readonly changed = output<UiLang>();
+  readonly changed = output<HomeHubLang>();
   readonly langs = UI_LANGS;
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
 
-  choose(lang: UiLang): void {
+  choose(lang: HomeHubLang): void {
     if (lang === this.value()) return;
     this.busy.set(true);
     this.error.set(null);
-    this.http.put<{ uiLang: UiLang }>(`/api/users/${this.userId()}/ui-lang`, { lang }).subscribe({
+    this.http.put<{ uiLang: HomeHubLang }>(`/api/users/${this.userId()}/ui-lang`, { lang }).subscribe({
       next: () => {
         this.busy.set(false);
         this.changed.emit(lang);

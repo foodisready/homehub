@@ -6,6 +6,7 @@ import { SHOPPING_TRYOUT, ShoppingStore, type ShoppingView } from './shopping-st
 import { warmReader } from './price-reader';
 import { readTagPhoto } from './tag-reader';
 import { ScanTagComponent, type Scanned } from './scan-tag.component';
+import { CameraIconComponent } from '../../shared/camera-icon.component';
 import { keepTagPhoto, loadTagPhotos, tagPhotoIds } from './tag-photos';
 import { t } from '../../shared/ui-lang';
 
@@ -38,7 +39,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
 @Component({
   selector: 'app-shop-mode',
   standalone: true,
-  imports: [NgTemplateOutlet, ScanTagComponent],
+  imports: [NgTemplateOutlet, ScanTagComponent, CameraIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.background]': "cartOnly() ? 'transparent' : null", '[style.--kb.px]': 'kb()', '[class.typing]': 'kb() > 0', '[style.--vvh.px]': 'vvh()', '(focusin)': 'showFocused($event)', '(focusout)': 'afterTyping()' },
   styles: [`
@@ -341,7 +342,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
                     <label class="price">$<input [id]="'price-' + i.id" inputmode="decimal" autocomplete="off" [value]="priceIn(i)" [placeholder]="pricePlaceholder(i)"
                       (change)="setPrice(i, $any($event.target).value)" (keydown.enter)="$any($event.target).blur()"
                       [attr.aria-label]="unit(i) === 'each' ? t('Price of one {name}', { name: i.name }) : t('Price per {unit} of {name}', { unit: unitWord(unit(i)), name: i.name })" /></label>
-                    <button type="button" class="unit" (click)="snap(i)" [disabled]="reading() === i.id" [attr.aria-label]="t('Take a photo of the price of {name}', { name: i.name })">{{ reading() === i.id ? '…' : '📷' }}</button>
+                    <button type="button" class="unit" (click)="snap(i)" [disabled]="reading() === i.id" [attr.aria-label]="t('Take a photo of the price of {name}', { name: i.name })">@if (reading() === i.id) { … } @else { <app-camera-icon /> }</button>
                   </div>
                   @if (dealLine(i); as d) { <p style="margin:0;padding:0 1rem 0.5rem;font-size:0.8rem;color:var(--text-muted)">{{ d }}</p> }
                   @else if (canBeForAll(i) && dealFor() !== i.id) {

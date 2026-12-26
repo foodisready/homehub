@@ -8,16 +8,27 @@
  * follow it. Cantonese is written in traditional characters as it's spoken (咗, 嘅, 冇), Mandarin in simplified,
  * as HomeHub's message catalog does (packages/backend/src/messages/catalog).
  */
-export type UiLang = 'en' | 'yue' | 'zh' | 'vi';
+export type UiLang = 'en' | 'yue' | 'zh' | 'vi' | 'es';
 export type OtherLang = Exclude<UiLang, 'en'>;
-export type Words = Record<string, Record<OtherLang, string>>;
+/** The languages HomeHub's own app offers (Settings → Preferences); Spanish is HomeHub Shopping's only, for now. */
+export type HomeHubLang = Exclude<UiLang, 'es'>;
+/**
+ * Each English with its Cantonese, Mandarin and Vietnamese, and Spanish where HomeHub Shopping shows it (Spanish is
+ * HomeHub Shopping's only for now, 2026-12-26; ui-words.spec.ts asks for it in every part the try-out shows).
+ */
+export type Words = Record<string, Record<'yue' | 'zh' | 'vi', string> & { es?: string }>;
 
 /** In the order they're always listed: English, then Cantonese, Mandarin and Vietnamese. */
-export const UI_LANGS: readonly { id: UiLang; name: string; short: string; speech: string }[] = [
+export const UI_LANGS: readonly { id: HomeHubLang; name: string; short: string; speech: string }[] = [
   { id: 'en', name: 'English', short: 'EN', speech: 'en-US' },
   { id: 'yue', name: '廣東話', short: '粵', speech: 'zh-HK' },
   { id: 'zh', name: '普通话', short: '普', speech: 'zh-CN' },
   { id: 'vi', name: 'Tiếng Việt', short: 'VI', speech: 'vi-VN' },
+];
+/** HomeHub Shopping's languages: HomeHub's, then Spanish (not in HomeHub's own app yet; docs/SPANISH_PLAN.md). */
+export const SHOPPING_LANGS: readonly { id: UiLang; name: string; short: string; speech: string }[] = [
+  ...UI_LANGS,
+  { id: 'es', name: 'Español', short: 'ES', speech: 'es-US' },
 ];
 
 let lang: UiLang = 'en';
@@ -42,14 +53,15 @@ export function listJoin(parts: readonly string[]): string {
 }
 
 const KEY = 'homehub.ui.lang';
-/** What was chosen before, else the phone's own language: Hong Kong, Macau or Cantonese → Cantonese, other Chinese → Mandarin. */
-export function pickUiLang(saved: string | null, phone: readonly string[]): UiLang {
-  if (saved && UI_LANGS.some((l) => l.id === saved)) return saved as UiLang;
+/** What was chosen before, else the phone's own language: Hong Kong, Macau or Cantonese → Cantonese, other Chinese → Mandarin; of `langs` (HomeHub's, or HomeHub Shopping's with Spanish). */
+export function pickUiLang(saved: string | null, phone: readonly string[], langs: readonly { id: UiLang }[] = UI_LANGS): UiLang {
+  if (saved && langs.some((l) => l.id === saved)) return saved as UiLang;
   for (const p of phone.map((x) => x.toLowerCase())) {
     if (p.startsWith('en')) return 'en';
     if (p.startsWith('yue') || p === 'zh-hk' || p === 'zh-mo' || p.startsWith('zh-hant-hk') || p.startsWith('zh-hant-mo')) return 'yue';
     if (p.startsWith('zh')) return 'zh';
     if (p.startsWith('vi')) return 'vi';
+    if (p.startsWith('es') && langs.some((l) => l.id === 'es')) return 'es';
   }
   return 'en';
 }

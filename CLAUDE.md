@@ -77,7 +77,7 @@ A plain `docker compose up` also applies `docker-compose.override.yml`, which ru
 
 ## Docs
 
-- Languages are always listed Cantonese, then Mandarin, then Vietnamese (after English), in docs and on screen.
+- Languages are always listed Cantonese, then Mandarin, then Vietnamese (after English), in docs and on screen. Spanish, in HomeHub Shopping only for now, comes after Vietnamese (`docs/SPANISH_PLAN.md`).
 - `docs/USER_GUIDE.md` starts with a Contents list of its `##` and `###` headings. Adding, renaming or removing a heading means updating it.
 - Chat answers "how do I…?" from `docs/USER_GUIDE.md` (`packages/backend/src/nlp/help.ts`). After changing the guide, run `node scripts/build-guide.js` in `packages/backend` to rebuild `src/nlp/guide-sections.ts`; `help.test.ts` fails until you do.
 
@@ -85,7 +85,8 @@ A plain `docker compose up` also applies `docker-compose.override.yml`, which ru
 
 - **Words on screen** in the Shopping page (HomeHub's own parts too), Shop mode and the try-out (`app/demo`) go through `t('English', {…})`
   (`packages/frontend/src/app/shared/ui-lang.ts`), with Cantonese, Mandarin and Vietnamese in `src/app/ui-words/`;
-  `ui-words.spec.ts` (`npm run test:unit`) fails until each has all three.
+  `ui-words.spec.ts` (`npm run test:unit`) fails until each has all three, and Spanish (`es`) in every part HomeHub Shopping shows
+  (all but the Kitchen tab's).
 - **Words:** a new reply or message goes in `packages/backend/src/messages/catalog/` (the file for its area), in all four
   languages, with its values declared, and is said with `say(id, lang, {…})` or `answered(id, {…})`. Don't
   write user-facing sentences inline. See `docs/MESSAGE_CATALOG_PLAN.md`.

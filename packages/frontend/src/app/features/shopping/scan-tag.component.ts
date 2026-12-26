@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { CART_UNITS, moneyInput, parseMoney, unitChoice, type CartUnit } from './shopping-logic';
 import { readTagPhoto } from './tag-reader';
 import { t } from '../../shared/ui-lang';
+import { CameraIconComponent } from '../../shared/camera-icon.component';
 
 /** What a scanned tag adds: the name and price (for one, or a pound, ounce or kilogram), and whether it went in the cart. */
 /** photo: the tag as taken, kept with the item on this phone as proof of its price (tag-photos.ts). */
@@ -18,11 +19,17 @@ const key = (n: string) => n.trim().toLowerCase().replace(/\s+/g, ' ');
  */
 @Component({
   selector: 'app-scan-tag',
+  imports: [CameraIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: contents; }
-    .icon { min-width: 3rem; min-height: 3rem; padding: 0 0.7rem; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font-size: 1.25rem; }
-    .line { background: none; border: none; padding: 0; font: inherit; font-size: 0.82rem; color: var(--accent); display: block; text-align: left; }
+    .icon { min-width: 3rem; min-height: 3rem; padding: 0 0.7rem; border-radius: 10px; border: 1.5px solid var(--accent); background: var(--surface); color: #fff; font-size: 1.25rem; display: inline-flex; align-items: center; justify-content: center; }
+    .line { background: none; border: none; padding: 0; font: inherit; font-size: 0.82rem; color: var(--accent); display: flex; align-items: center; gap: 0.35rem; text-align: left; }
+    .line app-camera-icon { color: #93c5fd; }
+    .qty { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.7rem; }
+    .qrow { display: flex; gap: 0.4rem; margin-top: 0.25rem; }
+    .qrow input { flex: 1; min-width: 0; min-height: 2.9rem; padding: 0 0.7rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: 1.05rem; text-align: center; }
+    .qrow button { width: 3rem; min-height: 2.9rem; padding: 0; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 1.3rem; }
     /* A modal <dialog>: drawn above everything, even from inside the list page's sticky header. */
     .sheet { position: fixed; inset: auto 0 0 0; width: 100%; max-width: 100%; margin: 0; border: none; max-height: 90vh; overflow-y: auto; box-sizing: border-box;
       padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
@@ -36,14 +43,14 @@ const key = (n: string) => n.trim().toLowerCase().replace(/\s+/g, ' ');
     .row { display: flex; gap: 0.6rem; }
     .row > * { flex: 1; }
     .btns { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.3rem; }
-    .btns button { min-height: 3rem; padding: 0 1rem; font-weight: 700; }
+    .btns button { min-height: 3rem; padding: 0 1rem; font-weight: 700; white-space: nowrap; }
     .btns .main { flex: 1; }
   `],
   template: `
     @if (variant() === 'icon') {
-      <button type="button" class="icon" (click)="pick()" [attr.aria-label]="t('Scan a price tag to add it')" [title]="t('Scan a price tag to add it')">📷</button>
+      <button type="button" class="icon" (click)="pick()" [attr.aria-label]="t('Scan a price tag to add it')" [title]="t('Scan a price tag to add it')"><app-camera-icon /></button>
     } @else {
-      <button type="button" class="line" (click)="pick()">📷 {{ t('Not on the list? Scan its price tag') }}</button>
+      <button type="button" class="line" (click)="pick()"><app-camera-icon />{{ t('Not on the list? Scan its price tag') }}</button>
     }
     <input #file type="file" accept="image/*" capture="environment" hidden (change)="read($event)" />
 
@@ -66,6 +73,15 @@ const key = (n: string) => n.trim().toLowerCase().replace(/\s+/g, ' ');
               </select>
             </label>
           </div>
+          <!-- How many, or for a price by weight how much: a scale's sticker gives its weight. -->
+          <div class="qty">
+            <span id="scan-qty">{{ unit() === 'each' ? t('How many') : t('How much ({unit})', { unit: unit() }) }}</span>
+            <div class="qrow" role="group" aria-labelledby="scan-qty">
+              <button type="button" (click)="stepQty(-1)" [disabled]="reading()" [attr.aria-label]="t('One less')">−</button>
+              <input name="qty" inputmode="decimal" autocomplete="off" [value]="qty()" (input)="qty.set($any($event.target).value)" [disabled]="reading()" aria-labelledby="scan-qty" />
+              <button type="button" (click)="stepQty(1)" [disabled]="reading()" [attr.aria-label]="t('One more')">+</button>
+            </div>
+          </div>
           @if (onList(); as on) { <p class="note">{{ t('{name} is on the list already: this gives it the price.', { name: on }) }}</p> }
           <div class="btns">
             @if (inShop()) {
@@ -74,7 +90,7 @@ const key = (n: string) => n.trim().toLowerCase().replace(/\s+/g, ' ');
             } @else {
               <button type="submit" class="btn-primary main" [disabled]="!canSave()">{{ t('Add to list') }}</button>
             }
-            <button type="button" class="btn-ghost" (click)="pick()" [disabled]="reading()" [attr.aria-label]="t('Take another photo')">📷</button>
+            <button type="button" class="btn-ghost" (click)="pick()" [disabled]="reading()" [attr.aria-label]="t('Take another photo')"><app-camera-icon /></button>
             <button type="button" class="btn-ghost" (click)="close()">{{ t('Cancel') }}</button>
           </div>
         </form>
@@ -103,7 +119,9 @@ export class ScanTagComponent {
   readonly name = signal('');
   readonly price = signal('');
   readonly unit = signal<CartUnit>('each');
-  private quantity: number | null = null;
+  /** How many, or how much by weight, as typed; the tag's own weight when it gives one. */
+  readonly qty = signal('1');
+  private tagQuantity: number | null = null;
   private readonly file = viewChild<ElementRef<HTMLInputElement>>('file');
   private readonly dlg = viewChild<ElementRef<HTMLDialogElement>>('dlg');
 
@@ -111,7 +129,18 @@ export class ScanTagComponent {
     const k = key(this.name());
     return k ? this.listNames().find((n) => key(n) === k) ?? null : null;
   });
-  readonly canSave = computed(() => !this.reading() && !!this.name().trim() && (this.price().trim() === '' || parseMoney(this.price()) !== null));
+  private readonly qtyNumber = computed(() => {
+    const n = Number(this.qty().trim().replace(',', '.'));
+    return this.qty().trim() && Number.isFinite(n) && n > 0 && n <= 99 ? Math.round(n * 100) / 100 : null;
+  });
+  readonly canSave = computed(() => !this.reading() && !!this.name().trim() && (this.price().trim() === '' || parseMoney(this.price()) !== null) && (this.qty().trim() === '' || this.qtyNumber() !== null));
+
+  /** − and +: by 1 for a count or ounces, ½ for pounds, ¼ for kilograms, as in the cart. */
+  stepQty(dir: 1 | -1): void {
+    const u = this.unit(), step = u === 'lb' ? 0.5 : u === 'kg' ? 0.25 : 1;
+    const next = Math.min(99, Math.max(step, Math.round(((this.qtyNumber() ?? step) + dir * step) * 100) / 100));
+    this.qty.set(String(next));
+  }
 
   pick(): void { this.file()?.nativeElement.click(); }
 
@@ -131,7 +160,8 @@ export class ScanTagComponent {
     if (got.name) this.name.set(got.name);
     this.price.set(moneyInput(got.priceCents));
     this.unit.set(got.unit);
-    this.quantity = got.quantity;
+    this.tagQuantity = got.quantity;
+    this.qty.set(got.quantity !== null ? String(got.quantity) : '1');
     this.note.set(got.name ? t('Check what it read, then add it.') : t('Read the price. Type what it is.'));
   }
 
@@ -140,7 +170,10 @@ export class ScanTagComponent {
   save(cart: boolean): void {
     if (!this.canSave()) return;
     const priceCents = this.price().trim() ? parseMoney(this.price()) : null;
-    this.scanned.emit({ name: this.name().trim(), priceCents, unit: this.unit(), quantity: this.quantity, cart, ...(this.photo ? { photo: this.photo } : {}) });
+    // One of something added to the list is as it always was (no quantity); otherwise what was typed or read.
+    const q = this.qtyNumber();
+    const quantity = q === null || (q === 1 && this.tagQuantity === null && this.unit() === 'each') ? null : q;
+    this.scanned.emit({ name: this.name().trim(), priceCents, unit: this.unit(), quantity, cart, ...(this.photo ? { photo: this.photo } : {}) });
     this.close();
   }
 
@@ -155,6 +188,7 @@ export class ScanTagComponent {
     this.name.set('');
     this.price.set('');
     this.unit.set('each');
-    this.quantity = null;
+    this.qty.set('1');
+    this.tagQuantity = null;
   }
 }

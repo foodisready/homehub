@@ -14,16 +14,16 @@ import { TryoutComponent } from '../app/demo/tryout.component';
 import { startStore } from '../app/demo/demo-store';
 import { TryoutKeepingService } from '../app/demo/tryout-keeping';
 import { TRYOUT_KEEPING } from '../app/features/shopping/tryout-keeping';
-import { UI_LANGS, pickUiLang, saveUiLang, savedUiLang, setUiLang, t, type UiLang } from '../app/shared/ui-lang';
+import { SHOPPING_LANGS, pickUiLang, saveUiLang, savedUiLang, setUiLang, t, type UiLang } from '../app/shared/ui-lang';
 import { WORDS } from '../app/ui-words';
 
 // The language on screen: a link's ?lang= (a flyer or post for one community), else chosen in the try-out, else the
-// phone's own (English, Cantonese, Mandarin or Vietnamese). A link's is kept, as if chosen.
+// phone's own (English, Cantonese, Mandarin, Vietnamese or Spanish). A link's is kept, as if chosen.
 const linked = new URLSearchParams(location.search).get('lang');
-if (linked && UI_LANGS.some((l) => l.id === linked)) saveUiLang(linked as UiLang);
-const lang = pickUiLang(savedUiLang(), navigator.languages ?? [navigator.language]);
+if (linked && SHOPPING_LANGS.some((l) => l.id === linked)) saveUiLang(linked as UiLang);
+const lang = pickUiLang(savedUiLang(), navigator.languages ?? [navigator.language], SHOPPING_LANGS);
 setUiLang(lang, WORDS);
-document.documentElement.lang = UI_LANGS.find((l) => l.id === lang)!.speech;
+document.documentElement.lang = SHOPPING_LANGS.find((l) => l.id === lang)!.speech;
 
 /** Whoever's on this phone: no sign-in in the try-out. */
 const you = { id: 0, name: t('You'), role: 'member' as const };

@@ -203,49 +203,49 @@
   <div class="nav"><button type="button" id="prev" aria-label="Previous">‹</button><span id="count"></span><button type="button" id="next" aria-label="Next">›</button></div>
 </div>
 <script>
-  // The words around the tags in the try-out's language (English, Cantonese, Mandarin, Vietnamese); the tags stay in English.
+  // The words around the tags in the try-out's language (English, Cantonese, Mandarin, Vietnamese, Spanish); the tags stay in English.
   const WORDS = {
-    '← Back to HomeHub Shopping': { yue: '← 返去 HomeHub Shopping', zh: '← 返回 HomeHub Shopping', vi: '← Quay lại HomeHub Shopping' },
+    '← Back to HomeHub Shopping': { yue: '← 返去 HomeHub Shopping', zh: '← 返回 HomeHub Shopping', vi: '← Quay lại HomeHub Shopping', es: '← Volver a HomeHub Shopping' },
     'Scanning needs a second screen: open this page on a computer or tablet, or print it. Its address:': {
       yue: '要第二個螢幕先影到：喺電腦或平板打開呢頁，或者印出嚟。網址：',
       zh: '需要第二个屏幕才能拍：在电脑或平板上打开这页，或打印出来。网址：',
-      vi: 'Cần màn hình thứ hai để quét: mở trang này trên máy tính hoặc máy tính bảng, hoặc in ra. Địa chỉ:' },
-    '✕ Close': { yue: '✕ 關閉', zh: '✕ 关闭', vi: '✕ Đóng' },
+      vi: 'Cần màn hình thứ hai để quét: mở trang này trên máy tính hoặc máy tính bảng, hoặc in ra. Địa chỉ:', es: 'Para escanear necesitas otra pantalla: abre esta página en una computadora o tableta, o imprímela. Su dirección:' },
+    '✕ Close': { yue: '✕ 關閉', zh: '✕ 关闭', vi: '✕ Đóng', es: '✕ Cerrar' },
     'Tap one to show its tag on its own, then point your phone at it.': {
-      yue: '撳一樣，就會單獨顯示佢個價錢牌，再用手機影。', zh: '点一样，就会单独显示它的价签，再用手机拍。', vi: 'Chạm vào một món để hiện riêng nhãn của nó, rồi hướng điện thoại vào.' },
-    '🖨 Print': { yue: '🖨 列印', zh: '🖨 打印', vi: '🖨 In' },
-    'Price tags to practise with': { yue: '練習用嘅價錢牌', zh: '练习用的价签', vi: 'Nhãn giá để tập' },
+      yue: '撳一樣，就會單獨顯示佢個價錢牌，再用手機影。', zh: '点一样，就会单独显示它的价签，再用手机拍。', vi: 'Chạm vào một món để hiện riêng nhãn của nó, rồi hướng điện thoại vào.', es: 'Toca una para mostrar solo su etiqueta y luego apunta tu teléfono hacia ella.' },
+    '🖨 Print': { yue: '🖨 列印', zh: '🖨 打印', vi: '🖨 In', es: '🖨 Imprimir' },
+    'Price tags to practise with': { yue: '練習用嘅價錢牌', zh: '练习用的价签', vi: 'Nhãn giá để tập', es: 'Etiquetas de precio para practicar' },
     'Try HomeHub Shopping’s 📷 at home, as you would in a shop. Print these, or show this page on a computer or tablet and point your phone at it. They’re made up.': {
       yue: '喺屋企試下 HomeHub Shopping 嘅 📷，好似喺舖頭咁。可以印出嚟，或者喺電腦或平板顯示呢頁，再用手機影。呢啲價錢牌係假嘅。',
       zh: '在家试试 HomeHub Shopping 的 📷，就像在店里一样。可以打印出来，或在电脑或平板上显示这页，再用手机拍。这些价签是虚构的。',
-      vi: 'Thử 📷 của HomeHub Shopping tại nhà, như khi ở cửa hàng. In ra, hoặc mở trang này trên máy tính hay máy tính bảng rồi hướng điện thoại vào. Các nhãn này là giả.' },
+      vi: 'Thử 📷 của HomeHub Shopping tại nhà, như khi ở cửa hàng. In ra, hoặc mở trang này trên máy tính hay máy tính bảng rồi hướng điện thoại vào. Các nhãn này là giả.', es: 'Prueba el 📷 de HomeHub Shopping en casa, como lo harías en la tienda. Imprímelas, o abre esta página en una computadora o tableta y apunta tu teléfono hacia ella. Son inventadas.' },
     'On your phone, open HomeHub Shopping and tap ⋯ More → Try with a sample list.': {
       yue: '喺手機打開 HomeHub Shopping，撳 ⋯ 更多 → 用示範清單試下。',
       zh: '在手机上打开 HomeHub Shopping，点 ⋯ 更多 → 用示例清单试试。',
-      vi: 'Trên điện thoại, mở HomeHub Shopping và chạm ⋯ Thêm → Thử với danh sách mẫu.' },
-    'Tap Start shopping.': { yue: '撳「開始買嘢」。', zh: '点「开始购物」。', vi: 'Chạm Bắt đầu mua sắm.' },
+      vi: 'Trên điện thoại, mở HomeHub Shopping và chạm ⋯ Thêm → Thử với danh sách mẫu.', es: 'En tu teléfono, abre HomeHub Shopping y toca ⋯ Más → Prueba con una lista de ejemplo.' },
+    'Tap Start shopping.': { yue: '撳「開始買嘢」。', zh: '点「开始购物」。', vi: 'Chạm Bắt đầu mua sắm.', es: 'Toca Empezar a comprar.' },
     'For something on the list, tap its price, then 📷, and scan its tag below. The price is filled in.': {
       yue: '清單上有嘅嘢：撳佢個價錢，再撳 📷，影下面佢個價錢牌。價錢會自動填好。',
       zh: '清单上有的东西：点它的价格，再点 📷，拍下面它的价签。价格会自动填好。',
-      vi: 'Với món có trong danh sách, chạm vào giá của nó, rồi 📷, và chụp nhãn của nó bên dưới. Giá sẽ được điền sẵn.' },
+      vi: 'Với món có trong danh sách, chạm vào giá của nó, rồi 📷, và chụp nhãn của nó bên dưới. Giá sẽ được điền sẵn.', es: 'Para algo que está en la lista, toca su precio, luego 📷, y escanea su etiqueta abajo. El precio se llena solo.' },
     'For something not on the list, tap “Not on the list? Scan its price tag” and scan one from the second group. Its name and price are filled in, to check and put in the cart.': {
       yue: '清單冇嘅嘢：撳「清單冇？影佢個價錢牌」，影第二組其中一個。名同價錢會填好，睇過就可以放入車。',
       zh: '清单上没有的东西：点「清单上没有？拍它的价签」，拍第二组中的一个。名称和价格会填好，核对后放进购物车。',
-      vi: 'Với món không có trong danh sách, chạm “Không có trong danh sách? Chụp nhãn giá” và chụp một nhãn ở nhóm thứ hai. Tên và giá sẽ được điền sẵn để kiểm tra rồi cho vào giỏ.' },
-    'On the sample list': { yue: '示範清單上有嘅', zh: '示例清单上有的', vi: 'Có trong danh sách mẫu' },
+      vi: 'Với món không có trong danh sách, chạm “Không có trong danh sách? Chụp nhãn giá” và chụp một nhãn ở nhóm thứ hai. Tên và giá sẽ được điền sẵn để kiểm tra rồi cho vào giỏ.', es: 'Para algo que no está en la lista, toca “¿No está en la lista? Escanea su etiqueta de precio” y escanea una del segundo grupo. Su nombre y precio se llenan solos, para revisarlos y ponerlo en el carrito.' },
+    'On the sample list': { yue: '示範清單上有嘅', zh: '示例清单上有的', vi: 'Có trong danh sách mẫu', es: 'En la lista de ejemplo' },
     'A price per pound, a sale beside the regular price, two for one price, and a scale’s sticker.': {
       yue: '有按磅計、特價旁邊有原價、兩件一個價，同埋磅秤嘅貼紙。',
       zh: '有按磅计价、特价旁边有原价、两件一个价，还有秤上打出的标签。',
-      vi: 'Có giá theo pound, giá khuyến mãi cạnh giá thường, hai món một giá, và nhãn cân.' },
-    'Not on the list': { yue: '清單冇嘅', zh: '清单上没有的', vi: 'Không có trong danh sách' },
+      vi: 'Có giá theo pound, giá khuyến mãi cạnh giá thường, hai món một giá, và nhãn cân.', es: 'Un precio por libra, una oferta junto al precio normal, dos por un precio, y la etiqueta de una báscula.' },
+    'Not on the list': { yue: '清單冇嘅', zh: '清单上没有的', vi: 'Không có trong danh sách', es: 'No están en la lista' },
     'To add with “Not on the list? Scan its price tag”.': {
-      yue: '用「清單冇？影佢個價錢牌」加入。', zh: '用「清单上没有？拍它的价签」添加。', vi: 'Thêm bằng “Không có trong danh sách? Chụp nhãn giá”.' },
+      yue: '用「清單冇？影佢個價錢牌」加入。', zh: '用「清单上没有？拍它的价签」添加。', vi: 'Thêm bằng “Không có trong danh sách? Chụp nhãn giá”.', es: 'Para agregar con “¿No está en la lista? Escanea su etiqueta de precio”.' },
     'The first time, the price reader is fetched onto the phone (about 7 MB); after that it works with no signal. Prices in the tags are made up, as is the shop.': {
       yue: '第一次用會將讀價錢功能下載到手機（大約 7 MB），之後冇網絡都用得。價錢牌上嘅價錢同舖頭都係假嘅。',
       zh: '第一次使用会把读价功能下载到手机（约 7 MB），之后没有网络也能用。价签上的价格和商店都是虚构的。',
-      vi: 'Lần đầu, trình đọc giá được tải về điện thoại (khoảng 7 MB); sau đó dùng được khi không có mạng. Giá trên nhãn và cửa hàng đều là giả.' },
+      vi: 'Lần đầu, trình đọc giá được tải về điện thoại (khoảng 7 MB); sau đó dùng được khi không có mạng. Giá trên nhãn và cửa hàng đều là giả.', es: 'La primera vez, el lector de precios se descarga al teléfono (unos 7 MB); después funciona sin señal. Los precios de las etiquetas son inventados, igual que la tienda.' },
   };
-  const LANGS = [['en', 'English', 'en'], ['yue', '廣東話', 'zh-HK'], ['zh', '普通话', 'zh-CN'], ['vi', 'Tiếng Việt', 'vi']];
+  const LANGS = [['en', 'English', 'en'], ['yue', '廣東話', 'zh-HK'], ['zh', '普通话', 'zh-CN'], ['vi', 'Tiếng Việt', 'vi'], ['es', 'Español', 'es-US']];
   const KEY = 'homehub.ui.lang';
   // As the try-out picks it (shared/ui-lang.ts pickUiLang): what was chosen there, else the phone's language.
   function pick() {
@@ -256,6 +256,7 @@
       if (p.startsWith('yue') || p === 'zh-hk' || p === 'zh-mo' || p.startsWith('zh-hant-hk') || p.startsWith('zh-hant-mo')) return 'yue';
       if (p.startsWith('zh')) return 'zh';
       if (p.startsWith('vi')) return 'vi';
+      if (p.startsWith('es')) return 'es';
     }
     return 'en';
   }

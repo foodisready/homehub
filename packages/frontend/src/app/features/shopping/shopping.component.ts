@@ -678,7 +678,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     forkJoin({
       soon: this.http.get<{ items: { name: string }[] }>('/api/shopping/use-soon').pipe(catchError(() => of({ items: [] }))),
       dinner: this.http.get<{ ideas: Record<'en' | 'yue' | 'zh' | 'vi', string>[] }>('/api/shopping/dinner').pipe(catchError(() => of({ ideas: [] }))),
-    }).subscribe(({ soon, dinner }) => this.kitchen.set({ dish: dinner.ideas[0]?.[lang] ?? null, useSoon: new Set(soon.items.map((i) => i.name.toLowerCase())).size }));
+    }).subscribe(({ soon, dinner }) => this.kitchen.set({ dish: dinner.ideas[0]?.[lang === 'es' ? 'en' : lang] ?? null, useSoon: new Set(soon.items.map((i) => i.name.toLowerCase())).size }));
   }
 
   /** A shared list waiting for the list to load, so what's on it already isn't offered again. */

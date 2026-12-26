@@ -4,7 +4,7 @@ import { SocketService } from '../../core/socket/socket.service';
 import { RecipeSheetComponent } from './recipe-sheet.component';
 import { RecipeBookComponent } from './recipe-book.component';
 import { ToBodyDirective } from '../../shared/to-body.directive';
-import { t, uiLang } from '../../shared/ui-lang';
+import { t, uiLang, type HomeHubLang } from '../../shared/ui-lang';
 
 /** A dish that uses what's in the kitchen (the backend's family/dinner.ts). */
 interface Idea {
@@ -134,7 +134,8 @@ export class DinnerIdeasComponent implements OnInit, OnDestroy {
   readonly bookOpen = signal(false);
   readonly t = t;
   /** The dish named in the language on screen first (the person's own, never on the wall display). */
-  readonly lang = uiLang();
+  /** Dinner ideas come in HomeHub's four languages; Spanish (HomeHub Shopping's only) shows the English. */
+  readonly lang: HomeHubLang = uiLang() === 'es' ? 'en' : uiLang() as HomeHubLang;
   /** Between names: ", ", or 、 in Chinese. */
   readonly sep = this.lang === 'yue' || this.lang === 'zh' ? '、' : ', ';
   readonly ideas = signal<Idea[]>([]);

@@ -30,6 +30,16 @@ describe('Grocery words', () => {
     assert.equal(guessAisle('black pepper'), 'pantry');
   });
 
+  it('knows Spanish grocery names (HomeHub Shopping in Spanish)', () => {
+    const cases: [string, string][] = [['leche', 'dairy'], ['huevos', 'dairy'], ['queso fresco', 'dairy'], ['pollo', 'meat'], ['carne molida', 'meat'], ['camarones', 'meat'],
+      ['aguacates', 'produce'], ['plátanos', 'produce'], ['cebolla', 'produce'], ['jitomates', 'produce'], ['arroz', 'pantry'], ['frijoles negros', 'pantry'], ['aceite de oliva', 'pantry'],
+      ['tortillas de maíz', 'bakery'], ['pan dulce', 'bakery'], ['helado', 'frozen'], ['refresco', 'snacks'], ['jabón para trastes', 'household'], ['pañales', 'personal']];
+    for (const [name, aisle] of cases) assert.equal(guessAisle(name), aisle, name);
+    // English words it shouldn't change.
+    assert.equal(guessAisle('frying pan'), null);
+    assert.equal(guessAisle('papa johns pizza'), null);
+  });
+
   it('is the same file as the app’s copy', () => {
     const app = path.join(__dirname, '../../../frontend/src/app/features/shopping/aisle-words.ts');
     const own = path.join(__dirname, '../../src/family/aisle-words.ts');
