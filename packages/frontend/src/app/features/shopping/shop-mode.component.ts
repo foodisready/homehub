@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, comp
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { AISLE_ICON, aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, today, cartTax, parseTaxRate, savedTaxRate, saveTaxRate, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, aisleName, moveAisle, AISLE_ORDER, reasonText, unitWord, unitChoice, type CartUnit, type Category, type ShopItem } from './shopping-logic';
-import { ShoppingStore, type ShoppingView } from './shopping-store';
+import { SHOPPING_TRYOUT, ShoppingStore, type ShoppingView } from './shopping-store';
 import { warmReader } from './price-reader';
 import { readTagPhoto } from './tag-reader';
 import { ScanTagComponent, type Scanned } from './scan-tag.component';
@@ -155,6 +155,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
             </form>
           }
           <div class="sub" style="margin-top:0.2rem"><app-scan-tag variant="line" [inShop]="true" [canRead]="canRead()" [offline]="offline()" [listNames]="listNames()" (scanned)="scanned.emit($event)" /></div>
+          @if (tryout) { <a class="sub" href="tags.html" target="_blank" rel="noopener" style="display:block;margin-top:0.35rem;color:var(--accent);text-decoration:none">{{ t('🏷 Practice price tags') }}</a> }
           @if (offline()) { <div class="sub" role="status">📵 {{ waiting() ? t('Offline · kept on this phone, {n} to send', { n: waiting() }) : t('Offline · kept on this phone') }}</div> }
         </div>
       </div>
@@ -448,6 +449,8 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly tagFile = viewChild<ElementRef<HTMLInputElement>>('tagFile');
   private http = inject(HttpClient);
   private store = inject(ShoppingStore);
+  /** In HomeHub Shopping (the try-out): a link to the practice price tags under the scan line. */
+  readonly tryout = inject(SHOPPING_TRYOUT, { optional: true }) ?? false;
 
   // ── Moving a thing to another part of the store, and the store's own order (2026-12-21) ──
   readonly aisleName = aisleName;

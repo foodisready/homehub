@@ -55,9 +55,23 @@
   .tag.scale dd { margin: 0; text-align: right; }
   .tag.scale .tot { font-size: 1.5rem; }
 
+  /* On screen: a list of the things, and the one chosen shown on its own, large, so a phone pointed at the screen
+     sees one tag (several in view, the reader mixes their lines). Print: every tag, to cut out. */
+  .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 0.5rem; }
+  .picks button { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; min-height: 3.2rem; border-radius: 12px; padding: 0 1rem; text-align: left; font-size: 1rem; }
+  .picks button span { color: var(--muted); }
+  .here { margin: 0 0 1rem; padding: 0.7rem 0.9rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); font-size: 0.92rem; }
+  .here b { overflow-wrap: anywhere; }
+  .viewer { position: fixed; inset: 0; z-index: 10; background: #111827; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3.6rem 0.5rem 4.6rem; }
+  .viewer[hidden] { display: none; }
+  .viewer .tag { width: 16rem; flex: none; }
+  .viewer .close { position: absolute; top: calc(0.6rem + env(safe-area-inset-top, 0px)); right: 0.6rem; }
+  .viewer .nav { position: absolute; bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px)); left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 0.8rem; color: var(--muted); font-size: 0.9rem; }
+  @media screen { .tags { display: none; } }
+
   @media print {
     body { background: #fff; color: #111; }
-    .top, .intro, ol, .note, h2 small { display: none; }
+    .top, .intro, ol, .note, h2 small, .picks, .here, .viewer { display: none !important; }
     main { max-width: none; padding: 0; }
     h1 { font-size: 1rem; margin: 0 0 0.3rem; }
     h2 { font-size: 0.9rem; margin: 0.6rem 0 0.4rem; }
@@ -78,14 +92,17 @@
 
   <h1 data-t="Price tags to practise with">Price tags to practise with</h1>
   <p class="intro" data-t="Try HomeHub Shopping’s 📷 at home, as you would in a shop. Print these, or show this page on a computer or tablet and point your phone at it. They’re made up.">Try HomeHub Shopping’s 📷 at home, as you would in a shop. Print these, or show this page on a computer or tablet and point your phone at it. They’re made up.</p>
+  <p class="here"><span data-t="Scanning needs a second screen: open this page on a computer or tablet, or print it. Its address:">Scanning needs a second screen: open this page on a computer or tablet, or print it. Its address:</span> <b id="here"></b></p>
   <ol>
     <li data-t="On your phone, open HomeHub Shopping and tap ⋯ More → Try with a sample list.">On your phone, open HomeHub Shopping and tap ⋯ More → Try with a sample list.</li>
     <li data-t="Tap Start shopping.">Tap Start shopping.</li>
     <li data-t="For something on the list, tap its price, then 📷, and scan its tag below. The price is filled in.">For something on the list, tap its price, then 📷, and scan its tag below. The price is filled in.</li>
     <li data-t="For something not on the list, tap “Not on the list? Scan its price tag” and scan one from the second group. Its name and price are filled in, to check and put in the cart.">For something not on the list, tap “Not on the list? Scan its price tag” and scan one from the second group. Its name and price are filled in, to check and put in the cart.</li>
   </ol>
+  <p class="intro" data-t="Tap one to show its tag on its own, then point your phone at it.">Tap one to show its tag on its own, then point your phone at it.</p>
 
   <h2><span data-t="On the sample list">On the sample list</span> <small data-t="A price per pound, a sale beside the regular price, two for one price, and a scale’s sticker.">A price per pound, a sale beside the regular price, two for one price, and a scale’s sticker.</small></h2>
+  <div class="picks"></div>
   <div class="tags">
     <div class="tag" data-expect="Bananas|0.59|lb">
       <div class="nm">Bananas</div>
@@ -142,6 +159,7 @@
   </div>
 
   <h2><span data-t="Not on the list">Not on the list</span> <small data-t="To add with “Not on the list? Scan its price tag”.">To add with “Not on the list? Scan its price tag”.</small></h2>
+  <div class="picks"></div>
   <div class="tags">
     <div class="tag" data-expect="Greek yogurt|5.29|each">
       <div class="nm">Greek Yogurt</div>
@@ -179,10 +197,22 @@
 
   <p class="note" data-t="The first time, the price reader is fetched onto the phone (about 7 MB); after that it works with no signal. Prices in the tags are made up, as is the shop.">The first time, the price reader is fetched onto the phone (about 7 MB); after that it works with no signal. Prices in the tags are made up, as is the shop.</p>
 </main>
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true">
+  <button type="button" class="close" data-t="✕ Close">✕ Close</button>
+  <div id="stage"></div>
+  <div class="nav"><button type="button" id="prev" aria-label="Previous">‹</button><span id="count"></span><button type="button" id="next" aria-label="Next">›</button></div>
+</div>
 <script>
   // The words around the tags in the try-out's language (English, Cantonese, Mandarin, Vietnamese); the tags stay in English.
   const WORDS = {
     '← Back to HomeHub Shopping': { yue: '← 返去 HomeHub Shopping', zh: '← 返回 HomeHub Shopping', vi: '← Quay lại HomeHub Shopping' },
+    'Scanning needs a second screen: open this page on a computer or tablet, or print it. Its address:': {
+      yue: '要第二個螢幕先影到：喺電腦或平板打開呢頁，或者印出嚟。網址：',
+      zh: '需要第二个屏幕才能拍：在电脑或平板上打开这页，或打印出来。网址：',
+      vi: 'Cần màn hình thứ hai để quét: mở trang này trên máy tính hoặc máy tính bảng, hoặc in ra. Địa chỉ:' },
+    '✕ Close': { yue: '✕ 關閉', zh: '✕ 关闭', vi: '✕ Đóng' },
+    'Tap one to show its tag on its own, then point your phone at it.': {
+      yue: '撳一樣，就會單獨顯示佢個價錢牌，再用手機影。', zh: '点一样，就会单独显示它的价签，再用手机拍。', vi: 'Chạm vào một món để hiện riêng nhãn của nó, rồi hướng điện thoại vào.' },
     '🖨 Print': { yue: '🖨 列印', zh: '🖨 打印', vi: '🖨 In' },
     'Price tags to practise with': { yue: '練習用嘅價錢牌', zh: '练习用的价签', vi: 'Nhãn giá để tập' },
     'Try HomeHub Shopping’s 📷 at home, as you would in a shop. Print these, or show this page on a computer or tablet and point your phone at it. They’re made up.': {
@@ -241,6 +271,44 @@
     box.appendChild(b);
   }
   show(pick());
+
+  // The list of things, and one tag at a time.
+  document.getElementById('here').textContent = location.origin + location.pathname;
+  const tags = [...document.querySelectorAll('.tags .tag')];
+  const viewer = document.getElementById('viewer'), stage = document.getElementById('stage');
+  let at = 0, back = null;
+  document.querySelectorAll('.tags').forEach((group) => {
+    const picks = group.previousElementSibling;
+    for (const tag of group.querySelectorAll('.tag')) {
+      const b = document.createElement('button'); b.type = 'button';
+      const name = tag.querySelector('.nm').textContent;
+      b.append(name.charAt(0) + name.slice(1).toLowerCase()); const arrow = document.createElement('span'); arrow.textContent = '›'; b.append(arrow);
+      b.onclick = () => open(tags.indexOf(tag), b);
+      picks.append(b);
+    }
+  });
+  // As big as the screen allows: the tag is 16rem wide, scaled with zoom.
+  function fit() {
+    const t = stage.firstElementChild; if (!t) return;
+    t.style.zoom = 1;
+    const r = t.getBoundingClientRect(), cs = getComputedStyle(viewer);
+    const w = innerWidth - 16, h = innerHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    t.style.zoom = Math.max(1, Math.min(w / r.width, h / r.height) * 0.94);
+  }
+  function open(k, from) {
+    at = (k + tags.length) % tags.length; back = from ?? back;
+    stage.replaceChildren(tags[at].cloneNode(true));
+    document.getElementById('count').textContent = `${at + 1} / ${tags.length}`;
+    viewer.hidden = false; document.body.style.overflow = 'hidden'; fit();
+    viewer.querySelector('.close').focus();
+  }
+  function close() { viewer.hidden = true; document.body.style.overflow = ''; back?.focus(); }
+  viewer.querySelector('.close').onclick = close;
+  document.getElementById('prev').onclick = () => open(at - 1);
+  document.getElementById('next').onclick = () => open(at + 1);
+  viewer.onclick = (e) => { if (e.target === viewer || e.target === stage) close(); };
+  addEventListener('keydown', (e) => { if (viewer.hidden) return; if (e.key === 'Escape') close(); if (e.key === 'ArrowRight') open(at + 1); if (e.key === 'ArrowLeft') open(at - 1); });
+  addEventListener('resize', fit);
 </script>
 </body>
 </html>

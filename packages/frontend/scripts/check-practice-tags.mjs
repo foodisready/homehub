@@ -1,7 +1,8 @@
 // Checks the practice price tags (src/tryout/public/tags.html) read right with the phone's own reader, before a
-// release: each tag is photographed in headless Chrome, clean and as a phone might (tilted, a little blurred, on a
-// darker shelf), and read with Tesseract set as on the phone (TAG_READER_PARAMS, tagFromBlocks). Clean, every tag
-// must give its data-expect (name as it starts|price|unit); in the photo-like shots its price and unit.
+// release: each tag is opened on its own, as a visitor does, and the whole screen is read with Tesseract set as on
+// the phone (TAG_READER_PARAMS, tagFromBlocks), on a laptop and a tablet, from further off, and tilted and a little
+// blurred. On the laptop and tablet every tag must give its data-expect (name as it starts|price|unit); in the
+// others its price and unit. KEEP=/some/dir keeps the screenshots.
 //
 //   npm run build:tryout && node scripts/check-practice-tags.mjs
 //
@@ -25,10 +26,13 @@ if (!fs.existsSync(path.join(ROOT, 'tags.html'))) { console.error('Build HomeHub
 const CHROME = process.env.CHROME ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => fs.existsSync(p));
 if (!CHROME) { console.error('No Chrome found: set CHROME=/path/to/chrome'); process.exit(2); }
 
+// The page as a phone would see it with one tag open: on a laptop, on a tablet, from further off with the screen's
+// surround in view, and tilted and a little blurred.
 const LOOKS = [
-  { name: 'clean', scale: 3, css: '', all: true },
-  { name: 'tilted', scale: 2, css: '.tag{transform:rotate(-2deg);filter:blur(0.5px) contrast(0.9)} body{background:#8a8a80 !important}' },
-  { name: 'blurry', scale: 2, css: '.tag{transform:rotate(-3deg) skewX(2deg);filter:blur(0.8px) contrast(0.8) brightness(0.92)} body{background:#7a7a72 !important}' },
+  { name: 'laptop', width: 1280, height: 800, scale: 1, css: '', all: true },
+  { name: 'tablet', width: 820, height: 1180, scale: 1, css: '', all: true },
+  { name: 'further off', width: 1280, height: 800, scale: 1, css: 'html,body{background:#55554f} main{visibility:hidden} #viewer{transform:scale(0.6)}' },
+  { name: 'tilted', width: 1280, height: 800, scale: 1, css: 'html,body{background:#6b6b64} main{visibility:hidden} #viewer{transform:rotate(-3deg) scale(0.9);filter:blur(0.7px) contrast(0.85)}' },
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -61,25 +65,28 @@ try {
   const worker = await Tesseract.createWorker('eng', 1, { langPath: path.join(FE, 'node_modules/@tesseract.js-data/eng/4.0.0_best_int'), cachePath: tmp });
   await worker.setParameters(TAG_READER_PARAMS);
   for (const look of LOOKS) {
-    await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 1400, deviceScaleFactor: look.scale, mobile: false });
+    await send('Emulation.setDeviceMetricsOverride', { width: look.width, height: look.height, deviceScaleFactor: look.scale, mobile: false });
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/homehub/shopping/tags.html` });
     await sleep(1200);
     if (look.css) await evaluate(`document.head.append(Object.assign(document.createElement('style'), { textContent: ${JSON.stringify(look.css)} }))`);
-    await sleep(200);
-    const tags = JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll('.tag')].map((el) => { const r = el.getBoundingClientRect(); return { x: r.x - 12, y: r.y + scrollY - 12, w: r.width + 24, h: r.height + 24, expect: el.dataset.expect } }))`));
+    const expects = JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll('.tags .tag')].map((el) => el.dataset.expect))`));
     let good = 0;
-    for (const t of tags) {
-      const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: t.x, y: t.y, width: t.w, height: t.h, scale: 1 } });
+    for (const [k, expect] of expects.entries()) {
+      await evaluate(`document.querySelectorAll('.picks button')[${k}].click()`);
+      await sleep(250);
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      if (process.env.KEEP) fs.writeFileSync(path.join(process.env.KEEP, `${look.name.replace(/ /g, '-')}-${k + 1}.png`), Buffer.from(shot.data, 'base64'));
+      await evaluate(`document.querySelector('#viewer .close').click()`);
       const { data } = await worker.recognize(Buffer.from(shot.data, 'base64'), {}, { blocks: true });
       const got = tagFromBlocks(data.blocks ?? []);
-      const [name, price, unit] = t.expect.split('|');
+      const [name, price, unit] = expect.split('|');
       const priceOk = got?.priceCents === Math.round(Number(price) * 100) && got?.unit === unit;
       const nameOk = (got?.name ?? '').toLowerCase().startsWith(name.toLowerCase());
       const ok = priceOk && (nameOk || !look.all);
       if (ok) good++; else failed++;
       if (!ok || !nameOk) console.log(`  ${ok ? 'name only' : 'WRONG'} ${look.name}: ${name} ${price}/${unit} → ${got ? `${got.name ?? '(no name)'} ${(got.priceCents / 100).toFixed(2)}/${got.unit}` : 'nothing'}`);
     }
-    console.log(`${look.name}: ${good} of ${tags.length} read right${look.all ? '' : ' (price and unit)'}`);
+    console.log(`${look.name}: ${good} of ${expects.length} read right${look.all ? '' : ' (price and unit)'}`);
   }
   await worker.terminate();
   ws.close();

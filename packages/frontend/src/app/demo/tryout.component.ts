@@ -126,6 +126,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <button type="button" class="btn-ghost" (click)="welcome()">{{ t('Start my own list') }}</button>
           </div>
           <p class="small">{{ t('Free, nothing to sign up for.') }} <button type="button" class="link" (click)="sample()">{{ t('Or try a sample list on your own') }}</button></p>
+          <p class="small"><a class="link" href="tags.html">{{ t('🏷 No shop nearby? Practise 📷 on sample price tags') }}</a></p>
         </div>
       </section>
     }

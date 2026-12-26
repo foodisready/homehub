@@ -181,13 +181,15 @@ export interface ReadBlock { paragraphs: { lines: { text: string; bbox: Box; wor
 /** The price, and the name when there is one, from what the reader read off a tag; null with no price. */
 export function tagFromBlocks(blocks: readonly ReadBlock[]): ReadPrice | null {
   const lines: ReadLine[] = [];
-  // For the name, only the words the reader is sure of, and their own height: a barcode beside small print is read
-  // as letters ("Unit price 33.3¢ per ct IIIANNIN"), tall, and would win as the name.
+  // For the name, only the words the reader is sure of: a barcode beside small print is read as letters ("Unit price
+  // 33.3¢ per ct IIIANNIN"), tall, and would win as the name.
   const sure: ReadLine[] = [];
   for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) {
     lines.push({ text: l.text, height: l.bbox.y1 - l.bbox.y0 });
     const words = l.words.filter((w) => w.confidence >= SURE_WORD);
-    if (words.length) sure.push({ text: words.map((w) => w.text).join(' '), height: Math.max(...words.map((w) => w.bbox.y1 - w.bbox.y0)) });
+    // Its height is its words' middle one (the lower, with two): a word run into a barcode comes out far too tall.
+    const heights = words.map((w) => w.bbox.y1 - w.bbox.y0).sort((a, b) => a - b);
+    if (words.length) sure.push({ text: words.map((w) => w.text).join(' '), height: heights[Math.floor((heights.length - 1) / 2)] });
   }
   const price = priceFromLines(lines);
   return price ? { ...price, name: nameFromLines(sure) } : null;
