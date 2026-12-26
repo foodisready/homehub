@@ -70,7 +70,6 @@ export const SHOP_MODE_WORDS: Words = {
   ', to move it there for next time too.': { yue: '搬過去，下次都會記得。', zh: '移过去，下次也会记住。', vi: ' để chuyển nó sang đó, lần sau cũng vậy.', es: ', para moverlo ahí también la próxima vez.' },
   'Put {name} in the cart': { yue: '將{name}放入購物車', zh: '把{name}放进购物车', vi: 'Bỏ {name} vào giỏ', es: 'Poner {name} en el carrito' },
   'your price': { yue: '你嘅價錢', zh: '你的价格', vi: 'giá của bạn', es: 'tu precio' },
-  '+ price': { yue: '+ 價錢', zh: '+ 价格', vi: '+ giá', es: '+ precio' },
   'running low': { yue: '就快用完', zh: '快用完了', vi: 'sắp hết', es: 'se está acabando' },
   'for {dish}': { yue: '煮{dish}用', zh: '做{dish}用', vi: 'để nấu {dish}', es: 'para {dish}' },
   'Your store’s order': { yue: '你間鋪嘅次序', zh: '你那家店的顺序', vi: 'Thứ tự cửa hàng của bạn', es: 'El orden de tu tienda' },
@@ -259,4 +258,11 @@ export const SHOP_MODE_WORDS: Words = {
   'Or type it below.': { yue: '或者喺下面打入。', zh: '或者在下面输入。', vi: 'Hoặc nhập bên dưới.', es: 'O escríbelo abajo.' },
   'Check what it read, then add it.': { yue: '睇吓讀得啱唔啱，再加入。', zh: '看看读得对不对，再添加。', vi: 'Kiểm tra những gì đã đọc, rồi thêm vào.', es: 'Revisa lo que leyó y luego agrégalo.' },
   'Read the price. Type what it is.': { yue: '讀到價錢。打入係乜嘢。', zh: '读到了价格。输入是什么。', vi: 'Đã đọc được giá. Nhập tên món.', es: 'Se leyó el precio. Escribe qué es.' },
+  'Tap a name to put it in the cart. Tap its price first to change it or scan the tag.': {
+    yue: '撳名放入購物車。想先改價錢或者影價錢牌，就撳價錢。',
+    zh: '点名字放进购物车。想先改价格或扫价签，就点价格。',
+    vi: 'Bấm vào tên để cho vào giỏ. Muốn sửa giá hoặc quét nhãn giá trước thì bấm vào giá.',
+    es: 'Toca un nombre para ponerlo en el carrito. Toca su precio primero para cambiarlo o escanear la etiqueta.',
+  },
+  'Check or scan the price of {name}': { yue: '睇吓或者影{name}嘅價錢', zh: '查看或扫描{name}的价格', vi: 'Xem hoặc quét giá của {name}', es: 'Revisa o escanea el precio de {name}' },
 };

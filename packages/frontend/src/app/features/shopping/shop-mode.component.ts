@@ -19,6 +19,8 @@ function loadBudget(): number | null {
   try { const c = Number(localStorage.getItem(BUDGET_KEY)); return Number.isInteger(c) && c > 0 ? c : null; } catch { return null; }
 }
 /** After Done shopping saves the trip: the next one starts without a budget. */
+const TIP_KEY = 'hh-shop-price-tip';
+function tipSeen(): boolean { try { return localStorage.getItem(TIP_KEY) === '1'; } catch { return false; } }
 export function forgetBudget(): void { try { localStorage.removeItem(BUDGET_KEY); } catch { /* none */ } }
 
 /** Long enough to notice a mis-tap while walking: 10 seconds, or until the next tap. */
@@ -63,8 +65,12 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
     .nm b { font-size: 1.12rem; font-weight: 600; }
     .nm b::first-letter { text-transform: uppercase; }
     .nm small { font-size: 0.75rem; color: var(--text-muted); }
-    .pr { display: flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; font-size: 0.9rem; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    li.row { display: flex; align-items: center; background: var(--surface); }
+    li.row .it { flex: 1; min-width: 0; }
+    .pr { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 0.2rem; padding: 0.5rem 0.9rem 0.5rem 0; font-size: 0.9rem; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .pr small { font-size: 0.68rem; color: var(--text-muted); }
+    .pb { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.5rem; padding: 0 0.7rem 0 0.55rem; border-radius: 10px; border: 1px solid #3b82f6aa; background: #3b82f61f; color: inherit; font: inherit; font-weight: 650; }
+    .pb app-camera-icon, .pb.none { color: #93c5fd; }
     .scrim { position: fixed; inset: 0; z-index: 2; background: rgba(0, 0, 0, 0.55); }
     .sheet { position: fixed; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 3; max-height: min(86dvh, calc(var(--vvh, 100dvh) - 0.5rem)); display: flex; flex-direction: column; background: var(--bg);
       border-radius: 20px 20px 0 0; border-top: 1px solid var(--border); box-shadow: 0 -12px 40px rgba(0,0,0,0.5); transition: transform 0.18s; }
@@ -116,9 +122,10 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
       :host { display: block; overflow-y: auto; }
       .body { overflow: visible; }
       .head { padding-top: calc(0.5rem + env(safe-area-inset-top, 0px)); }
-      .it { flex-wrap: wrap; padding: 0.6rem 0.8rem; gap: 0.2rem 0.7rem; }
-      .nm { flex-basis: calc(100% - 2.45rem); }
-      .pr { flex-direction: row; align-items: baseline; gap: 0.4rem; margin-left: 2.45rem; }
+      li.row { flex-wrap: wrap; }
+      li.row .it { flex-basis: 100%; }
+      .it { padding: 0.6rem 0.8rem; gap: 0.2rem 0.7rem; }
+      .pr { flex: 1 1 0; min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; margin: -0.3rem 0 0 3.25rem; padding: 0 0.8rem 0.6rem 0; white-space: normal; }
       .pr small { text-align: left; white-space: normal; }
       .nm b { overflow-wrap: anywhere; }
       .price { flex-basis: 6rem; min-width: 6rem; }
@@ -172,20 +179,31 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
           <p>{{ t('Done shopping saves the trip. With the receipt, HomeHub keeps the prices.') }}</p>
         </div>
       }
+      @if (groups().length && showTip()) {
+        <div role="note" style="display:flex;align-items:flex-start;gap:0.5rem;margin:0.6rem 0 0.2rem;padding:0.6rem 0.4rem 0.6rem 0.8rem;border-radius:12px;font-size:0.85rem;line-height:1.4;background:color-mix(in srgb,var(--accent) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 40%,transparent)"><p style="flex:1;margin:0">💡 {{ t('Tap a name to put it in the cart. Tap its price first to change it or scan the tag.') }}</p>
+          <button type="button" (click)="hideTip()" [attr.aria-label]="t('Close')" style="flex:none;width:2.2rem;height:2.2rem;margin:-0.3rem 0;padding:0;background:none;border:none;color:var(--text-muted)">✕</button></div>
+      }
       @for (g of groups(); track g.aisle) {
         <section [attr.aria-label]="g.name">
           <h2><span>{{ g.icon }} {{ g.name }}</span><span class="n">{{ g.left.length === g.all ? g.all : t('{n} left', { n: g.left.length }) }}</span></h2>
           @if (g.aisle === 'other') { <p style="margin:-0.2rem 0 0.4rem;font-size:0.78rem;color:var(--text-muted)">{{ t('Somewhere else in your store? Tap its price, then') }} <b>{{ t('In') }}</b>{{ t(', to move it there for next time too.') }}</p> }
           <ul>
             @for (i of g.left; track i.id) {
-              <li>
+              <li class="row">
                 <button type="button" class="it" (click)="put(i)" [attr.aria-label]="t('Put {name} in the cart', { name: i.name })">
                   <span class="ring" aria-hidden="true"></span>
                   <span class="nm"><b>{{ i.name }}</b>@if (i.reason) {<small>{{ reasonText(i.reason) }}</small>}</span>
-                  @if (i.cartPriceCents != null) { <span class="pr" (click)="openPrice(i, $event)">{{ dealText(i) || unitPrice(i.cartPriceCents, unit(i)) }}<small>{{ t('your price') }}</small></span> }
-                  @else if (i.last; as l) { <span class="pr" (click)="openPrice(i, $event)">{{ priceText(l) }}<small>{{ priceNote(l) }}</small></span> }
-                  @else { <span class="pr" (click)="openPrice(i, $event)" style="padding:0.35rem 0.6rem;border:1px dashed var(--border);border-radius:8px;color:var(--text-muted)">{{ t('+ price') }}</span> }
                 </button>
+                <span class="pr">
+                  <button type="button" class="pb" [class.none]="i.cartPriceCents == null && !i.last" (click)="openPrice(i, $event)" [attr.aria-label]="t('Check or scan the price of {name}', { name: i.name })">
+                    <app-camera-icon />
+                    @if (i.cartPriceCents != null) { {{ dealText(i) || unitPrice(i.cartPriceCents, unit(i)) }} }
+                    @else if (i.last; as l) { {{ priceText(l) }} }
+                    @else { {{ t('Price') }} }
+                  </button>
+                  @if (i.cartPriceCents != null) { <small>{{ t('your price') }}</small> }
+                  @else if (i.last; as l) { <small>{{ priceNote(l) }}</small> }
+                </span>
               </li>
             }
           </ul>
@@ -223,7 +241,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
 
     @if (undoFor(); as u) {
       <div class="toast" role="status"><span>{{ u.text }}</span><span style="display: flex">
-        <button type="button" (click)="openCart(u.item.id)">{{ t('Add price') }}</button><button type="button" (click)="undo()">{{ t('Undo') }}</button></span></div>
+        <button type="button" (click)="openCart(u.item.id)" style="display:inline-flex;align-items:center;gap:0.3rem"><app-camera-icon style="font-size:0.85em" />{{ t('Add price') }}</button><button type="button" (click)="undo()">{{ t('Undo') }}</button></span></div>
     }
 
     <div class="foot">
@@ -585,10 +603,17 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     this.undoTimer = setTimeout(() => this.undoFor.set(null), UNDO_MS);
   }
 
-  /** A tap on last time's price: in the cart, and straight to its price box. */
+  /** The tip over the list, until the first price is tapped or it's closed (kept on the phone, 2026-12-26). */
+  readonly showTip = signal(!tipSeen());
+  hideTip(): void {
+    if (!this.showTip()) return;
+    this.showTip.set(false);
+    try { localStorage.setItem(TIP_KEY, '1'); } catch { /* this visit only */ }
+  }
   /** Price first: the price panel for one still on the list, to type or photograph its price, then Put in cart or Not now. */
   openPrice(i: ShopItem, e: Event): void {
     e.stopPropagation();
+    this.hideTip();
     this.tagNote.set(null);
     if (this.priceFor() === null && !this.cartOpen()) history.pushState({ shopCart: true }, '');
     this.priceFor.set(i.id);
