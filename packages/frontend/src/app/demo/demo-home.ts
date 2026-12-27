@@ -253,8 +253,12 @@ export function exportFile(s: DemoState, now = new Date()) {
     homehub: 'shopping-list', version: 1, saved: now.toISOString(),
     items: s.items.map((i) => ({ name: i.name, ticked: i.ticked, cartQuantity: i.cartQuantity, cartPriceCents: i.cartPriceCents, cartUnit: i.cartUnit })),
     trips: s.trips.filter((t) => !t.sample).map((t) => ({ day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, kind: t.kind, tipCents: t.tipCents, items: t.items, ...(t.orderRef ? { orderRef: t.orderRef } : {}) })),
-    // HomeHub Shopping's Kitchen marks, for Open a saved copy; HomeHub's own import leaves them out.
+    // HomeHub Shopping's own, for Open a saved copy: the Kitchen marks, running low's choices, things moved to another
+    // part of the store and the store's order. HomeHub's own import leaves them out.
     ...(s.kitchen?.length ? { kitchen: s.kitchen } : {}),
+    ...(s.products && Object.keys(s.products).length ? { products: s.products } : {}),
+    ...(s.aisles && Object.keys(s.aisles).length ? { aisles: s.aisles } : {}),
+    ...(s.aisleOrder ? { aisleOrder: s.aisleOrder } : {}),
   };
 }
 
@@ -297,7 +301,10 @@ export function stateFromPlan(p: ImportPlan, now = new Date()): DemoState {
     id: id++, day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, source: 'typed', kind: t.kind, tipCents: t.tipCents, ...(t.orderRef ? { orderRef: t.orderRef } : {}),
     items: t.items.map((i) => ({ name: i.name, priceCents: i.priceCents, quantity: i.quantity, category: i.category, unit: i.unit })),
   }));
-  return { nextId: id, items, trips, ...(p.kitchen?.length ? { kitchen: p.kitchen } : {}) };
+  return {
+    nextId: id, items, trips, ...(p.kitchen?.length ? { kitchen: p.kitchen } : {}), ...(p.products ? { products: p.products } : {}),
+    ...(p.aisles ? { aisles: p.aisles } : {}), ...(p.aisleOrder ? { aisleOrder: p.aisleOrder } : {}),
+  };
 }
 
 // ── The price book and running low ─────────────────────────────

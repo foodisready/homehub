@@ -903,9 +903,18 @@ export class ShoppingComponent implements OnInit, OnDestroy {
       }
       // Orders from Amazon's file go in by order number, so one already here isn't added twice.
       const orders = plan.trips.filter((x) => x.orderRef);
-      for (let i = 0; i < orders.length; i += 400) await firstValueFrom(this.http.post('/api/shopping/orders/import', { orders: orders.slice(i, i + 400) }));
-      for (const t of plan.trips.filter((x) => !x.orderRef)) await firstValueFrom(this.http.post('/api/shopping/trips', { ...t, source: 'typed' }));
-      this.notice.set(t('Brought in {what}.', { what: importText(plan) }));
+      // The rest go in the same way: a trip already here (the same day, shop, total and lines) is left out, so the same
+      // file twice adds them once.
+      let added = 0, already = 0;
+      for (const p of [orders, plan.trips.filter((x) => !x.orderRef)]) {
+        for (let i = 0; i < p.length; i += 400) {
+          const r = await firstValueFrom(this.http.post<{ added: number; already: number }>(p === orders ? '/api/shopping/orders/import' : '/api/shopping/trips/import', p === orders ? { orders: p.slice(i, i + 400) } : { trips: p.slice(i, i + 400) }));
+          added += r.added; already += r.already;
+        }
+      }
+      const brought = importText({ items: plan.items, trips: plan.trips.slice(0, added) });
+      const left = already === 1 ? t('1 trip') : t('{n} trips', { n: already });
+      this.notice.set([brought ? t('Brought in {what}.', { what: brought }) : '', already ? t('Already here, so left out: {trips}.', { trips: left }) : ''].filter(Boolean).join(' '));
     } catch (err) {
       this.error.set((err as { error?: { error?: string } })?.error?.error ?? t('Some of it couldn’t be brought in. What was added is on the list.'));
     } finally {

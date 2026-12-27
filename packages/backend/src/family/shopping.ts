@@ -392,6 +392,56 @@ export function importOrders(raw: unknown, who: string): { added: number; alread
   return { added, already };
 }
 
+/**
+ * Trips brought in from HomeHub Shopping's saved copy (the phone's try-out: Import a saved list). A trip already here
+ * (the same day, shop, total, kind and lines, whoever saved it) is left out, so importing the same file again adds
+ * nothing; two alike in the file are both kept when neither is here yet. Orders with a number go through
+ * importOrders. All or nothing: a bad one saves none.
+ */
+export function importTrips(raw: unknown, who: string): { added: number; already: number } {
+  if (!Array.isArray(raw) || !raw.length) throw new ShoppingError('There are no trips to bring in.');
+  if (raw.length > IMPORT_MOST) throw new ShoppingError(`At most ${IMPORT_MOST} trips at a time.`);
+  const db = getDb();
+  const onDay = db.prepare('SELECT * FROM shopping_trips WHERE day = ? AND order_ref IS NULL');
+  // How many of each trip are here: counted per day, as the file's trips come to that day.
+  const here = new Map<string, Map<string, number>>();
+  const hereOn = (day: string) => {
+    let m = here.get(day);
+    if (!m) {
+      m = new Map();
+      for (const t of withItems(onDay.all(day) as TripRow[])) { const k = tripPrint(t); m.set(k, (m.get(k) ?? 0) + 1); }
+      here.set(day, m);
+    }
+    return m;
+  };
+  let added = 0, already = 0;
+  db.transaction(() => {
+    for (const o of raw as Record<string, unknown>[]) {
+      const kind: TripKind = o?.['kind'] === 'dining' ? 'dining' : 'groceries';
+      const trip: NewTrip = { day: o?.['day'] as string, store: (o?.['store'] as string | null) ?? null, totalCents: o?.['totalCents'] as number,
+        taxCents: (o?.['taxCents'] as number | null | undefined) ?? null, source: 'typed', kind,
+        tipCents: kind === 'dining' ? (o['tipCents'] as number | null | undefined) ?? null : null,
+        items: kind === 'dining' ? [] : Array.isArray(o?.['items']) ? o['items'] as never : [] };
+      const m = typeof trip.day === 'string' && DAY.test(trip.day) ? hereOn(trip.day) : null;
+      const k = m ? tripPrint({ ...trip, store: typeof trip.store === 'string' ? trip.store.trim().slice(0, LIMITS.store) : null,
+        items: (trip.items as { name?: unknown; priceCents?: unknown }[]).map((i) => ({ name: cleanName(String(i?.name ?? '')), priceCents: i?.priceCents ?? null })) }) : '';
+      // Counted against what was here before this import, so two alike in the file both go in.
+      if (m && (m.get(k) ?? 0) > 0) { m.set(k, m.get(k)! - 1); already++; continue; }
+      saveTrip(trip, who, true);
+      added++;
+    }
+  })();
+  logger.info({ added, already }, 'Trips imported');
+  if (added) emitShopping();
+  return { added, already };
+}
+
+/** A trip as importTrips compares it: day, shop (any case), kind, total, tax, tip and its lines' names and prices. */
+function tripPrint(t: { day: string; store: string | null; kind?: TripKind | string; totalCents: unknown; taxCents?: unknown; tipCents?: unknown; items?: readonly { name: string; priceCents: unknown }[] }): string {
+  const lines = (t.items ?? []).map((i) => `${sameKey(i.name)}=${i.priceCents ?? ''}`).sort();
+  return [t.day, (t.store ?? '').trim().toLowerCase(), t.kind ?? 'groceries', t.totalCents, t.taxCents ?? '', t.tipCents ?? '', ...lines].join('|');
+}
+
 interface TripRow { id: number; day: string; store: string | null; total_cents: number; tax_cents: number | null; source: 'typed' | 'receipt'; added_by: string | null; kind: string | null; tip_cents: number | null; order_ref?: string | null }
 interface TripItemRow { trip_id: number; name: string; price_cents: number | null; quantity: number | null; category: string | null; product_id: number | null; unit: string | null }
 

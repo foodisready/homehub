@@ -13,12 +13,25 @@ export interface ImportTrip {
   orderRef?: string | null;
   items: { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit: string | null }[];
 }
-/** kitchen: HomeHub Shopping's Kitchen marks (its demo-kitchen.ts), for Open a saved copy there; HomeHub doesn't use them. */
-export interface ImportPlan { items: ImportItem[]; trips: ImportTrip[]; kitchen?: { key: string; done: 'used' | 'frozen' | 'wasted' | 'out'; at: string }[] }
+/**
+ * The rest is HomeHub Shopping's own, for Open a saved copy there; HomeHub doesn't use it. kitchen: the Kitchen tab's
+ * marks (demo-kitchen.ts). products: running low's Not yet and Don't suggest, by name. aisles: things moved to another
+ * part of the store in Shop mode, by name. aisleOrder: the visitor's store's order of its parts. Each only when there's
+ * something in it.
+ */
+export interface ImportPlan {
+  items: ImportItem[]; trips: ImportTrip[];
+  kitchen?: { key: string; done: 'used' | 'frozen' | 'wasted' | 'out'; at: string }[];
+  products?: Record<string, { remind?: 'yes' | 'never'; snoozeUntil?: string }>;
+  aisles?: Record<string, Category>;
+  aisleOrder?: Category[];
+}
 
 const UNITS = ['each', 'lb', 'oz', 'kg'];
 const CATEGORIES = ['produce', 'meat', 'dairy', 'bakery', 'pantry', 'frozen', 'snacks', 'household', 'personal', 'other'];
 const cents = (v: unknown): number | null => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10_000_000 ? (v as number) : null);
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
 /** What's in the file, checked; a sentence when it isn't a saved list. */
@@ -61,10 +74,29 @@ export function readImport(text: string): ImportPlan | string {
   if (!items.length && !trips.length) return t('There’s nothing in that file to bring in.');
   const kitchen = (Array.isArray(f['kitchen']) ? (f['kitchen'] as Record<string, unknown>[]).slice(0, 2000) : []).flatMap((m) => {
     const key = str(m?.['key'], 200), done = m?.['done'], at = m?.['at'];
-    return key && key.includes('|') && (done === 'used' || done === 'frozen' || done === 'wasted' || done === 'out') && typeof at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(at)
+    return key && key.includes('|') && (done === 'used' || done === 'frozen' || done === 'wasted' || done === 'out') && typeof at === 'string' && DAY.test(at)
       ? [{ key, done: done as 'used' | 'frozen' | 'wasted' | 'out', at }] : [];
   });
-  return kitchen.length ? { items, trips, kitchen } : { items, trips };
+  const products: NonNullable<ImportPlan['products']> = {};
+  for (const [k, v] of isObject(f['products']) ? Object.entries(f['products']).slice(0, 2000) : []) {
+    const key = str(k, 80);
+    if (!key || !isObject(v)) continue;
+    const remind = v['remind'] === 'yes' || v['remind'] === 'never' ? v['remind'] : undefined;
+    const snoozeUntil = typeof v['snoozeUntil'] === 'string' && DAY.test(v['snoozeUntil']) ? v['snoozeUntil'] : undefined;
+    if (remind || snoozeUntil) products[key] = { ...(remind ? { remind } : {}), ...(snoozeUntil ? { snoozeUntil } : {}) };
+  }
+  const aisles: NonNullable<ImportPlan['aisles']> = {};
+  for (const [k, v] of isObject(f['aisles']) ? Object.entries(f['aisles']).slice(0, 2000) : []) {
+    const key = str(k, 80);
+    if (key && CATEGORIES.includes(v as string)) aisles[key] = v as Category;
+  }
+  // The store's order only whole: each part once.
+  const order = f['aisleOrder'];
+  const aisleOrder = Array.isArray(order) && order.length === CATEGORIES.length && CATEGORIES.every((c) => order.includes(c)) ? order as Category[] : null;
+  return {
+    items, trips, ...(kitchen.length ? { kitchen } : {}), ...(Object.keys(products).length ? { products } : {}),
+    ...(Object.keys(aisles).length ? { aisles } : {}), ...(aisleOrder ? { aisleOrder } : {}),
+  };
 }
 
 /** The change to an item that puts it in the cart as it was saved; null when it was only on the list. */

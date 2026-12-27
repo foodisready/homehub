@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { aisleOrder, setAisle, setAisleOrder, shopInfo } from '../family/aisles';
 import {
-  addItems, CATEGORIES, deleteItem, deleteTrip, importOrders, listItems, recentStores, renameItem, setCart, saveTrip, ShoppingError, spending, spendingPace, splitItems,
+  addItems, CATEGORIES, deleteItem, deleteTrip, importOrders, importTrips, listItems, recentStores, renameItem, setCart, saveTrip, ShoppingError, spending, spendingPace, splitItems,
   setHeld, tickItem, usualItems,
 } from '../family/shopping';
 import { canReadReceipts, checkPhotos, readReceipt, ReceiptError } from '../family/receipts';
@@ -169,6 +169,13 @@ shoppingRouter.post('/trips', (req: Request, res: Response) => {
     }, who(req));
     res.status(201).json({ trip, ...view() });
   } catch (err) { bad(res, err); }
+});
+
+// POST /api/shopping/trips/import { trips: [{ day, store, totalCents, taxCents?, kind, tipCents?, items }] }: trips from
+// HomeHub Shopping's saved copy (Import a saved list, 2026-12-27). One already here (same day, shop, total, kind and
+// lines) is left out, so the same file again adds nothing. Up to 500 at a time. → { added, already }
+shoppingRouter.post('/trips/import', (req: Request, res: Response) => {
+  try { res.json(importTrips((req.body as Record<string, unknown>)?.['trips'], who(req))); } catch (err) { bad(res, err); }
 });
 
 // POST /api/shopping/orders/import { orders: [{ orderRef, day, store, totalCents, taxCents?, kind, items }] }: online

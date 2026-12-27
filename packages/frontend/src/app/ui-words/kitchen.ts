@@ -81,5 +81,6 @@ export const KITCHEN_WORDS: Words = {
   'Add a receipt': { yue: '加收據', zh: '添加收据', vi: 'Thêm hóa đơn' },
   'Add {what} from the file?': { yue: '由檔案加入{what}？', zh: '从文件添加{what}？', vi: 'Thêm {what} từ tệp?' },
   'Brought in {what}.': { yue: '匯入咗{what}。', zh: '已导入{what}。', vi: 'Đã nhập {what}.' },
+  'Already here, so left out: {trips}.': { yue: '已經有咗，所以冇再加：{trips}。', zh: '已经有了，所以没有再加：{trips}。', vi: 'Đã có rồi nên bỏ qua: {trips}.', es: 'Ya estaban, así que no se añadieron: {trips}.' },
   'Some of it couldn’t be brought in. What was added is on the list.': { yue: '有啲匯入唔到。加咗嘅已經喺清單。', zh: '有些没能导入。已添加的在清单上。', vi: 'Một số không nhập được. Những gì đã thêm có trong danh sách.' },
 };

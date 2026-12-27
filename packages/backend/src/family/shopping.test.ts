@@ -259,6 +259,28 @@ describe('shopping list', () => {
       assert.throws(() => s.importOrders([], 'user:1'), /no orders/);
     });
 
+    it('trips from a saved copy: one already here is left out, so the same file twice adds them once', () => {
+      s.saveTrip({ day: '2026-12-03', store: 'H Mart', totalCents: 1200, source: 'receipt', items: [{ name: 'Bok choy', priceCents: 400, quantity: null, category: 'produce' }, { name: 'Tofu', priceCents: 800, quantity: null, category: null }] }, 'user:2');
+      const trips = [
+        // The same as the receipt above, the shop in another case and the lines in another order.
+        { day: '2026-12-03', store: 'h mart ', totalCents: 1200, taxCents: null, kind: 'groceries', items: [{ name: 'Tofu', priceCents: 800, quantity: null, category: null, unit: null }, { name: 'Bok choy', priceCents: 400, quantity: null, category: 'produce', unit: null }] },
+        // Two alike on one day, neither here yet: both go in.
+        { day: '2026-12-05', store: 'Corner Market', totalCents: 300, taxCents: null, kind: 'groceries', items: [{ name: 'Milk', priceCents: 300, quantity: null, category: null, unit: null }] },
+        { day: '2026-12-05', store: 'Corner Market', totalCents: 300, taxCents: null, kind: 'groceries', items: [{ name: 'Milk', priceCents: 300, quantity: null, category: null, unit: null }] },
+        { day: '2026-12-06', store: 'Pho 79', totalCents: 2400, taxCents: null, kind: 'dining', tipCents: 400, items: [] },
+      ];
+      assert.deepEqual(s.importTrips(trips, 'user:1'), { added: 3, already: 1 });
+      assert.deepEqual(s.importTrips(trips, 'user:1'), { added: 0, already: 4 }, 'the same file again adds nothing');
+      const dec = s.spending('2026-12');
+      assert.equal(dec.totalCents, 1800);
+      assert.deepEqual(dec.dining, { cents: 2400, trips: 1, tipCents: 400 });
+      // A different price is a different trip.
+      assert.deepEqual(s.importTrips([{ ...trips[1], totalCents: 350, items: [{ ...trips[1].items[0], priceCents: 350 }] }], 'user:1'), { added: 1, already: 0 });
+      assert.throws(() => s.importTrips([trips[0], { ...trips[1], day: 'soon' }], 'user:1'), /date/);
+      assert.equal(s.spending('2026-12').trips.length, 5, 'a bad one saves none');
+      assert.throws(() => s.importTrips([], 'user:1'), /no trips/);
+    });
+
     it('a month’s spending by shop and kind, and the months before', () => {
       s.saveTrip({ day: '2026-12-02', store: 'Kroger', totalCents: 2150, taxCents: 150, source: 'receipt', items: [
         { name: 'Milk', priceCents: 400, quantity: 1, category: 'dairy' },

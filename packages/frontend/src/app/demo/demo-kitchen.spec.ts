@@ -90,4 +90,17 @@ describe('HomeHub Shopping’s Kitchen tab', () => {
     assert.equal('kitchen' in plain, false);
     assert.equal(stateFromPlan(plain, now).kitchen, undefined);
   });
+
+  it('keeps running low’s choices, moved things and the store’s order in Save a copy too', () => {
+    const now = new Date(`${TODAY}T15:00:00`);
+    const order = ['pantry', 'produce', 'bakery', 'meat', 'dairy', 'frozen', 'snacks', 'household', 'personal', 'other'] as Category[];
+    const s: DemoState = { ...state([trip(1, '2026-12-20', [['Milk', 389, 'dairy']])]),
+      products: { milk: { remind: 'never' }, egg: { snoozeUntil: '2027-01-02' } }, aisles: { 'oat milk': 'dairy' }, aisleOrder: order };
+    const plan = readImport(JSON.stringify(exportFile(s, now))) as ImportPlan;
+    const back = stateFromPlan(plan, now);
+    assert.deepEqual([back.products, back.aisles, back.aisleOrder], [s.products, s.aisles, order]);
+    // What it can’t use is left out: a made-up choice, an unknown part, an order missing a part.
+    const odd = readImport(JSON.stringify({ ...exportFile(s, now), products: { milk: { remind: 'maybe' } }, aisles: { tea: 'garage' }, aisleOrder: order.slice(1) })) as ImportPlan;
+    assert.deepEqual(['products' in odd, 'aisles' in odd, 'aisleOrder' in odd], [false, false, false]);
+  });
 });
