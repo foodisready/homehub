@@ -135,7 +135,14 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
       <section class="welcome" aria-labelledby="why-h">
         <div>
           <h2 id="why-h">{{ t('{n} trips kept. Why HomeHub?', { n: ownTrips() }) }}</h2>
-          <p>{{ t('With HomeHub at home, the whole family shares one list (by phone, Chat or voice), Claude can read receipts with their short names written out, and it reminds you what to use up before it spoils. It runs on a small box in your home, free and open source.') }}</p>
+          <p>{{ t('With HomeHub at home, you also get:') }}</p>
+          <ul style="margin:0.4rem 0 0.6rem;padding-left:0;list-style:none;display:grid;gap:0.45rem;line-height:1.45">
+            <li><span aria-hidden="true">🥬 </span><b>{{ t('HomeHub’s Kitchen tab does more: it knows how long each thing keeps, tells you on the speakers before something spoils, and suggests tonight’s dinner from what you have.') }}</b></li>
+            <li><span aria-hidden="true">👨‍👩‍👧 </span>{{ t('One list for the whole family, by phone, Chat or voice.') }}</li>
+            <li><span aria-hidden="true">🧾 </span>{{ t('Claude reads receipts, writing out their short names.') }}</li>
+            <li><span aria-hidden="true">♥ </span>{{ t('Family recipes from a photo of a recipe card, in every language.') }}</li>
+          </ul>
+          <p>{{ t('It runs on a small box in your home, free and open source.') }}</p>
           <div class="btns">
             <a class="btn-primary" [href]="setupUrl" target="_blank" rel="noopener" (click)="whySeen()" style="display:inline-flex;align-items:center;min-height:2.8rem;padding:0 1.1rem;text-decoration:none;border-radius:var(--radius)">{{ t('How to set it up') }}</a>
             <button type="button" class="btn-ghost" (click)="whySeen()">{{ t('Not now') }}</button>
@@ -154,7 +161,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
 
     <app-shopping />
 
-    <p class="after">{{ t('With HomeHub at home, the whole family shares one list, by phone, Chat or voice, and it learns prices from your receipts.') }}
+    <p class="after">{{ t('With HomeHub at home, the whole family shares one list, and its Kitchen tab tells you what to use up and what to cook tonight.') }}
       {{ t('To bring this list in, tap ⋯ More → Save a copy here, then Import a saved list on HomeHub’s Shopping page.') }}
       <a [href]="setupUrl" target="_blank" rel="noopener">{{ t('How to set up HomeHub') }}</a>
       <span style="display:block;margin-top:0.8rem">{{ t('HomeHub Shopping and HomeHub are free and open source. If it’s useful to you, a donation helps keep it going (any amount from $3, through Stripe; it doesn’t buy anything extra).') }}

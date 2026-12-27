@@ -49,6 +49,7 @@ const UI = {
   watch: { en: 'Watch how', yue: '睇片學', zh: '看视频', vi: 'Xem video' },
   wikibooks: { en: 'Another way: Wikibooks', yue: '另一個做法：Wikibooks', zh: '另一种做法：Wikibooks', vi: 'Cách khác: Wikibooks' },
   read: { en: 'Read aloud', yue: '讀出嚟', zh: '朗读', vi: 'Đọc to' },
+  tapHave: { en: 'Tap what you already have at home.', yue: '屋企已經有嘅，撳一下。', zh: '家里已经有的，点一下。', vi: 'Bấm vào món nhà đã có sẵn.' },
   ingredientsPeek: { en: 'Ingredients', yue: '材料', zh: '材料', vi: 'Nguyên liệu' },
   close: { en: 'Close', yue: '關閉', zh: '关闭', vi: 'Đóng' },
   favourite: { en: 'Family favourite', yue: '屋企最愛', zh: '家人最爱', vi: 'Món cả nhà thích' },

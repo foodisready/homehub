@@ -4,6 +4,8 @@
  * (CC BY-SA, by its contributors), for another way to make it.
  */
 import { RECIPES, isIngredient, kitchen, type InKitchen } from '../dinner';
+import { KEEP_WORDS, WIKIBOOKS, cuisineOf, type Cuisine } from './book';
+export { WIKIBOOKS, cuisineOf, type Cuisine } from './book';
 import { findProduct } from '../products';
 import { listItems, sameKey } from '../shopping';
 import { CARDS as A } from './batch-a';
@@ -23,37 +25,8 @@ export type { RecipeCard, RecipeIngredient, RecipeStep, Words } from './types';
 
 export const CARDS: ReadonlyMap<string, RecipeCard> = new Map([...A, ...B, ...C, ...D, ...E, ...F, ...G, ...H, ...I, ...J].map((c) => [c.id, c]));
 
-/** Wikibooks Cookbook pages for the same dish (checked 2026-12-11). */
-export const WIKIBOOKS: Readonly<Record<string, string>> = {
-  'tomato-egg': 'Cookbook:Stir-fried tomato and scrambled eggs',
-  'mapo-tofu': 'Cookbook:Mapo Tofu',
-  'sweet-sour-pork': 'Cookbook:Sweet and Sour Chinese Pork',
-  'egg-fried-rice': 'Cookbook:Fried Rice',
-  'shrimp-fried-rice': 'Cookbook:Fried Rice',
-  'chow-mein': 'Cookbook:Chow Mein',
-  'kung-pao': 'Cookbook:Kung Pao Chicken',
-  'pork-congee': 'Cookbook:Chinese Rice Porridge (Congee)',
-  'soy-chicken': 'Cookbook:Soy Sauce Chicken',
-  'pho-bo': 'Cookbook:Phở Bò (Vietnamese Beef Noodle Soup)',
-  'goi-cuon': 'Cookbook:Summer Rolls',
-  'bun-bo-hue': 'Cookbook:Vietnamese Rice Noodle and Beef Soup (Bún bò Huế)',
-  chili: 'Cookbook:Chili con Carne',
-  tacos: 'Cookbook:Tacos',
-  omelette: 'Cookbook:French Omelette',
-  'beef-stew': 'Cookbook:Beef Stew I',
-  'pork-chops': 'Cookbook:Pan-Seared Pork Chops',
-  'grilled-cheese': 'Cookbook:Grilled Cheese Sandwich',
-  'mac-cheese': 'Cookbook:Macaroni and Cheese',
-  'roast-chicken': 'Cookbook:Roast Chicken',
-};
-
-/**
- * Bought now and then and kept for months (sauces, dried things): not counted as needed when HomeHub hasn't seen
- * them bought lately, as the kitchen only knows what keeps for 60 days after a trip. In the pantry, unless seen.
- */
-const KEEPS = new Set(['oyster sauce', 'hoisin sauce', 'peanut butter', 'chili flakes', 'chili oil', 'ketchup', 'sichuan peppercorn',
-  'dried tangerine peel', 'candied date', 'red date', 'dried scallop', 'dried shrimp', 'kelp', 'glass noodle', 'wood ear mushroom',
-  'rice flour', 'coconut milk', 'tamarind', 'peanut', 'curry powder'].map(sameKey));
+/** Kept for months, so in the pantry unless seen (book.ts KEEP_WORDS). */
+const KEEPS = new Set(KEEP_WORDS.map(sameKey));
 
 /** Where an ingredient is: in the kitchen (and how soon it needs using), on the list, always there, or to buy. */
 /** plain: a family recipe's ingredient that names no product, so whether it's home isn't known. */
@@ -114,15 +87,6 @@ export function recipeView(id: string, have: InKitchen[] | Home = kitchen()): Re
   };
 }
 
-/** Where a dish is from, for the Recipes page's groups (dinner.ts lists them in this order). */
-/** Where a dish is from; a family recipe may be from anywhere ('other'). */
-export type Cuisine = 'chinese' | 'vietnamese' | 'american' | 'other';
-const VIETNAMESE = new Set(['pho-bo', 'canh-chua', 'thit-kho', 'ca-kho', 'bun-thit-nuong', 'goi-cuon', 'ga-xao-sa-ot', 'bo-luc-lac', 'bun-bo-hue',
-  'rau-muong', 'tofu-tomato', 'papaya-salad', 'cha-trung', 'banh-xeo', 'taro-soup', 'ca-ri-ga', 'canh-ca-chua',
-  'bun-cha', 'com-tam', 'chao-ga', 'bo-kho', 'banh-mi', 'ga-kho-gung', 'muc-xao', 'suon-ram']);
-const AMERICAN = new Set(['chili', 'spaghetti', 'tacos', 'roast-chicken', 'omelette', 'baked-salmon', 'grilled-cheese', 'mac-cheese', 'burgers',
-  'chicken-salad', 'pancakes', 'beef-stew', 'pork-chops', 'meatloaf', 'chicken-noodle-soup', 'sheet-pan-sausage', 'shrimp-scampi', 'quesadillas', 'french-toast']);
-export const cuisineOf = (id: string): Cuisine => (VIETNAMESE.has(id) ? 'vietnamese' : AMERICAN.has(id) ? 'american' : 'chinese');
 
 export interface RecipeSummary {
   id: string; names: Words; cuisine: Cuisine; minutes: number;

@@ -11,7 +11,6 @@ To install HomeHub at home, follow [INSTALL.md](./INSTALL.md) instead. This page
 - **Raspberry Pi 5** (8GB RAM recommended) running a 64-bit OS (Raspberry Pi OS or Ubuntu 24.04)
 - **Docker** + **Docker Compose v2** installed on the Pi
 - **Node.js v24** (for local development only — not needed on the Pi)
-- **pnpm** package manager (`npm install -g pnpm`)
 - TP-Link Kasa smart plugs on your local network with static IPs assigned via your router
 
 ---
@@ -37,8 +36,9 @@ To run from a clone instead, use `docker compose -f docker-compose.yml up -d --b
 
 1. **Install dependencies**
    ```bash
-   pnpm install
+   npm run install:all   # npm ci in each package, from its own package-lock.json
    ```
+   Each package (`packages/backend`, `frontend`, `mcp-server`, `scheduler`) has its own `package-lock.json`, the same one its Docker image installs from; there is no workspace lockfile.
 
 2. **Start with hot reload**
    ```bash
@@ -47,8 +47,11 @@ To run from a clone instead, use `docker compose -f docker-compose.yml up -d --b
 
 3. **Run backend tests**
    ```bash
-   pnpm --filter backend test
+   cd packages/backend
+   node_modules/.bin/tsc
+   node --test $(find dist -name '*.test.js' ! -path '*matter*')
    ```
+   Never under `tsx` (see `CLAUDE.md`, which also says how to run the Matter tests).
 
 ---
 

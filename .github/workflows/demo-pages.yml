@@ -1,13 +1,14 @@
 # Publishes the browser demo (demo/) to GitHub Pages when it changes on main, with the shopping try-out at
 # shopping/: HomeHub's own Shopping page built with no HomeHub (packages/frontend, `npm run build:tryout`), so it
-# changes with the app. The kitchen demo is plain static files, uploaded as they are.
+# changes with the app; its Recipes read the backend's built-in book (packages/backend/src/family/recipes), so a
+# change there rebuilds it too. The kitchen demo is plain static files, uploaded as they are.
 name: Demo site
 
 on:
   push:
     branches: [main]
     paths: ['demo/**', '.github/workflows/demo-pages.yml', 'packages/frontend/src/**', 'packages/frontend/angular.json',
-      'packages/frontend/package-lock.json']
+      'packages/frontend/package-lock.json', 'packages/backend/src/family/recipes/**']
   workflow_dispatch:
 
 permissions:

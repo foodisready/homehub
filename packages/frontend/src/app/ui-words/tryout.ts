@@ -35,12 +35,17 @@ export const TRYOUT_WORDS: Words = {
   'Free, nothing to sign up for.': { yue: '免費，唔使登記。', zh: '免费，无需注册。', vi: 'Miễn phí, không cần đăng ký.', es: 'Gratis, sin registrarte.' },
   'Or try a sample list on your own': { yue: '或者自己用示範清單試下', zh: '或者自己用示例清单试试', vi: 'Hoặc tự thử với danh sách mẫu', es: 'O prueba una lista de ejemplo por tu cuenta' },
   '{n} trips kept. Why HomeHub?': { yue: '已經記低{n}次買嘢。點解要用 HomeHub？', zh: '已记录{n}次购物。为什么用 HomeHub？', vi: 'Đã lưu {n} lần đi chợ. Sao nên dùng HomeHub?', es: '{n} compras guardadas. ¿Por qué HomeHub?' },
-  'With HomeHub at home, the whole family shares one list (by phone, Chat or voice), Claude can read receipts with their short names written out, and it reminds you what to use up before it spoils. It runs on a small box in your home, free and open source.': {
-    yue: '屋企有 HomeHub，全家共用一張清單（用手機、Chat 或者講嘢都得）；Claude 讀收據仲會將縮寫寫返全名；仲會提你邊啲嘢要趁未壞食咗佢。佢喺你屋企一部細機度運行，免費兼開放源碼。',
-    zh: '家里有 HomeHub，全家共用一张清单（用手机、Chat 或语音都行）；Claude 读小票时还会把缩写写成全名；还会提醒你哪些东西要趁没坏先吃掉。它在你家里一台小机器上运行，免费且开源。',
-    vi: 'Có HomeHub ở nhà, cả nhà dùng chung một danh sách (qua điện thoại, Chat hoặc giọng nói); Claude đọc hóa đơn và viết đầy đủ các tên viết tắt; và nó nhắc bạn dùng món nào trước khi hư. HomeHub chạy trên một máy nhỏ trong nhà bạn, miễn phí và mã nguồn mở.',
-    es: 'Con HomeHub en casa, toda la familia comparte una lista (por teléfono, Chat o voz), Claude puede leer los recibos y escribir completos sus nombres abreviados, y te recuerda qué usar antes de que se eche a perder. Funciona en una cajita en tu casa, gratis y de código abierto.',
+  'With HomeHub at home, you also get:': { yue: '屋企有 HomeHub，仲有：', zh: '家里有 HomeHub，还有：', vi: 'Có HomeHub ở nhà, bạn còn có:', es: 'Con HomeHub en casa, también tienes:' },
+  'HomeHub’s Kitchen tab does more: it knows how long each thing keeps, tells you on the speakers before something spoils, and suggests tonight’s dinner from what you have.': {
+    yue: 'HomeHub 嘅「廚房」做得更多：知道每樣嘢放得幾耐，嘢未壞之前喺喇叭提你，仲會就住屋企有嘅嘢建議今晚食乜。',
+    zh: 'HomeHub 的“厨房”能做更多：知道每样东西能放多久，东西坏之前用音箱提醒你，还会根据家里有的东西推荐今晚吃什么。',
+    vi: 'Mục Bếp của HomeHub làm được nhiều hơn: biết mỗi món để được bao lâu, nhắc qua loa trước khi món nào bị hư, và gợi ý bữa tối nay từ những gì nhà đang có.',
+    es: 'La pestaña Cocina de HomeHub hace más: sabe cuánto dura cada cosa, te avisa por los altavoces antes de que algo se eche a perder y te sugiere la cena de hoy con lo que tienes.',
   },
+  'One list for the whole family, by phone, Chat or voice.': { yue: '全家共用一張清單，用手機、Chat 或者講嘢都得。', zh: '全家共用一张清单，用手机、Chat 或语音都行。', vi: 'Cả nhà dùng chung một danh sách, qua điện thoại, Chat hoặc giọng nói.', es: 'Una sola lista para toda la familia, por teléfono, Chat o voz.' },
+  'Claude reads receipts, writing out their short names.': { yue: 'Claude 讀收據，仲會將縮寫寫返全名。', zh: 'Claude 读小票，还会把缩写写成全名。', vi: 'Claude đọc hóa đơn và viết đầy đủ các tên viết tắt.', es: 'Claude lee los recibos y escribe completos sus nombres abreviados.' },
+  'Family recipes from a photo of a recipe card, in every language.': { yue: '影低食譜卡就變成屋企食譜，每種語言都有。', zh: '拍下食谱卡就成为家传食谱，每种语言都有。', vi: 'Món nhà làm từ ảnh chụp thẻ công thức, bằng mọi thứ tiếng.', es: 'Recetas familiares a partir de una foto de la tarjeta, en todos los idiomas.' },
+  'It runs on a small box in your home, free and open source.': { yue: '佢喺你屋企一部細機度運行，免費兼開放源碼。', zh: '它在你家里一台小机器上运行，免费且开源。', vi: 'HomeHub chạy trên một máy nhỏ trong nhà bạn, miễn phí và mã nguồn mở.', es: 'Funciona en una cajita en tu casa, gratis y de código abierto.' },
   'How to set it up': { yue: '點樣安裝', zh: '如何安装', vi: 'Cách cài đặt', es: 'Cómo instalarlo' },
   'Try HomeHub’s shopping list': { yue: '試下 HomeHub 嘅購物清單', zh: '试试 HomeHub 的购物清单', vi: 'Dùng thử danh sách mua sắm HomeHub', es: 'Prueba la lista de compras de HomeHub' },
   'Scan with a phone’s camera to open it. Free, nothing to sign up for, and the list stays on that phone.': {
@@ -49,11 +54,11 @@ export const TRYOUT_WORDS: Words = {
     vi: 'Quét bằng camera điện thoại để mở. Miễn phí, không cần đăng ký, danh sách chỉ lưu trên điện thoại đó.',
     es: 'Escanea con la cámara de un teléfono para abrirla. Gratis, sin registrarte, y la lista se queda en ese teléfono.',
   },
-  'With HomeHub at home, the whole family shares one list, by phone, Chat or voice, and it learns prices from your receipts.': {
-    yue: '屋企有 HomeHub，全家共用一張清單，用手機、Chat 或者講嘢都得，仲會由收據學識啲價錢。',
-    zh: '家里有 HomeHub，全家共用一张清单，用手机、Chat 或语音都行，还会从小票里学会价格。',
-    vi: 'Có HomeHub ở nhà, cả nhà dùng chung một danh sách qua điện thoại, Chat hoặc giọng nói, và nó học giá từ hóa đơn của bạn.',
-    es: 'Con HomeHub en casa, toda la familia comparte una lista, por teléfono, Chat o voz, y aprende los precios de tus recibos.',
+  'With HomeHub at home, the whole family shares one list, and its Kitchen tab tells you what to use up and what to cook tonight.': {
+    yue: '屋企有 HomeHub，全家共用一張清單，「廚房」分頁仲會話你知邊啲要快啲用、今晚煮乜好。',
+    zh: '家里有 HomeHub，全家共用一张清单，“厨房”页还会告诉你哪些要尽快用、今晚做什么。',
+    vi: 'Có HomeHub ở nhà, cả nhà dùng chung một danh sách, và mục Bếp cho bạn biết món nào cần dùng sớm và tối nay nấu gì.',
+    es: 'Con HomeHub en casa, toda la familia comparte una lista, y su pestaña Cocina te dice qué usar pronto y qué cocinar esta noche.',
   },
   'To bring this list in, tap ⋯ More → Save a copy here, then Import a saved list on HomeHub’s Shopping page.': {
     yue: '想將呢張清單搬過去：喺度撳「⋯ 更多 → 儲存副本」，再喺 HomeHub 嘅購物頁撳「匯入儲存咗嘅清單」。',

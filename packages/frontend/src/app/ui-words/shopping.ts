@@ -205,4 +205,27 @@ export const SHOPPING_WORDS: Words = {
   'Add these ({n})': { yue: '加呢啲（{n}）', zh: '添加这些（{n}）', vi: 'Thêm các món này ({n})', es: 'Agregar estas ({n})' },
   'Not this year': { yue: '今年唔使', zh: '今年不用', vi: 'Năm nay thôi', es: 'Este año no' },
   'How {month} went ›': { yue: '{month}點樣 ›', zh: '{month}怎么样 ›', vi: '{month} thế nào ›', es: 'Cómo te fue en {month} ›' },
+  'Recipes': { yue: '食譜', zh: '食谱', vi: 'Công thức', es: 'Recetas' },
+  // HomeHub Shopping's own Kitchen tab (phone-kitchen.component.ts).
+  'Nothing in the kitchen yet.': { yue: '廚房暫時未有嘢。', zh: '厨房里还没有东西。', vi: 'Trong bếp chưa có gì.', es: 'Todavía no hay nada en la cocina.' },
+  'After Done shopping, the fresh food you bought shows here. Tap Used, Freezer or Thrown out as it goes, and Recipes know what you have.': {
+    yue: '撳「買完嘢」之後，買咗嘅新鮮食物會喺度出現。用咗、放咗入冰格或者掉咗，就撳「用咗」、「冰格」或者「掉咗」；食譜就知道你有乜。',
+    zh: '点“购物完成”后，买的新鲜食物会显示在这里。用掉、放进冷冻室或扔掉时，点“用了”、“冷冻室”或“扔了”；食谱就知道你有什么。',
+    vi: 'Sau khi bấm Đi chợ xong, đồ tươi bạn mua sẽ hiện ở đây. Bấm Đã dùng, Ngăn đá hoặc Đã bỏ khi dùng đến, và mục Công thức sẽ biết nhà có gì.',
+    es: 'Después de Terminé de comprar, la comida fresca que compraste aparece aquí. Toca Usado, Congelador o Tirado según la uses, y Recetas sabrá lo que tienes.',
+  },
+  'In the kitchen': { yue: '廚房有', zh: '厨房里', vi: 'Trong bếp', es: 'En la cocina' },
+  'Fresh food from your trips in the last two weeks. Tap what happened to it.': {
+    yue: '過去兩個禮拜買嘅新鮮食物。佢點咗，就撳一下。',
+    zh: '最近两周买的新鲜食物。它怎么样了，点一下。',
+    vi: 'Đồ tươi mua trong hai tuần qua. Bấm vào để ghi lại đã làm gì với nó.',
+    es: 'Comida fresca de tus compras de las últimas dos semanas. Toca lo que pasó con ella.',
+  },
+  'in the freezer since {day}': { yue: '{day}起放咗喺冰格', zh: '{day}起放在冷冻室', vi: 'trong ngăn đá từ {day}', es: 'en el congelador desde {day}' },
+  '{name}: taken out of the freezer.': { yue: '{name}：由冰格攞咗出嚟。', zh: '{name}：已从冷冻室拿出来。', vi: '{name}: đã lấy ra khỏi ngăn đá.', es: '{name}: sacado del congelador.' },
+  'HomeHub’s Kitchen tab does more': { yue: 'HomeHub 嘅「廚房」做得更多', zh: 'HomeHub 的“厨房”能做更多', vi: 'Mục Bếp của HomeHub làm được nhiều hơn', es: 'La pestaña Cocina de HomeHub hace más' },
+  'Knows how long each thing keeps, and what to use first.': { yue: '知道每樣嘢放得幾耐，邊樣要先用。', zh: '知道每样东西能放多久，哪样要先用。', vi: 'Biết mỗi món để được bao lâu và món nào nên dùng trước.', es: 'Sabe cuánto dura cada cosa y qué usar primero.' },
+  'Tells you on the speakers before something spoils.': { yue: '嘢未壞之前，喺喇叭提你。', zh: '东西坏之前，用音箱提醒你。', vi: 'Nhắc bạn qua loa trước khi món nào bị hư.', es: 'Te avisa por los altavoces antes de que algo se eche a perder.' },
+  'Suggests tonight’s dinner from what you have.': { yue: '就住屋企有嘅嘢，建議今晚食乜。', zh: '根据家里有的东西，推荐今晚吃什么。', vi: 'Gợi ý bữa tối nay từ những gì nhà đang có.', es: 'Te sugiere la cena de hoy con lo que tienes.' },
+  'Kept for the whole family, from everyone’s receipts.': { yue: '全家一齊用，由每個人嘅收據得嚟。', zh: '全家共用，来自每个人的小票。', vi: 'Dùng chung cả nhà, từ hóa đơn của mọi người.', es: 'Para toda la familia, con los recibos de todos.' },
 };

@@ -13,7 +13,8 @@ export interface ImportTrip {
   orderRef?: string | null;
   items: { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit: string | null }[];
 }
-export interface ImportPlan { items: ImportItem[]; trips: ImportTrip[] }
+/** kitchen: HomeHub Shopping's Kitchen marks (its demo-kitchen.ts), for Open a saved copy there; HomeHub doesn't use them. */
+export interface ImportPlan { items: ImportItem[]; trips: ImportTrip[]; kitchen?: { key: string; done: 'used' | 'frozen' | 'wasted' | 'out'; at: string }[] }
 
 const UNITS = ['each', 'lb', 'oz', 'kg'];
 const CATEGORIES = ['produce', 'meat', 'dairy', 'bakery', 'pantry', 'frozen', 'snacks', 'household', 'personal', 'other'];
@@ -58,7 +59,12 @@ export function readImport(text: string): ImportPlan | string {
     });
   }
   if (!items.length && !trips.length) return t('There’s nothing in that file to bring in.');
-  return { items, trips };
+  const kitchen = (Array.isArray(f['kitchen']) ? (f['kitchen'] as Record<string, unknown>[]).slice(0, 2000) : []).flatMap((m) => {
+    const key = str(m?.['key'], 200), done = m?.['done'], at = m?.['at'];
+    return key && key.includes('|') && (done === 'used' || done === 'frozen' || done === 'wasted' || done === 'out') && typeof at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(at)
+      ? [{ key, done: done as 'used' | 'frozen' | 'wasted' | 'out', at }] : [];
+  });
+  return kitchen.length ? { items, trips, kitchen } : { items, trips };
 }
 
 /** The change to an item that puts it in the cart as it was saved; null when it was only on the list. */

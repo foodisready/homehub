@@ -25,6 +25,9 @@ the other four:
 - **Price tags and receipts:** the phone's tag reader reads English print. Spanish names come through
   without accents (it reads "jalapeno" for "jalapeño"). Bilingual tags at Latin American markets read in
   English.
+- **Recipes:** the built-in recipes (HomeHub Shopping's Recipes tab, since 2026-12-26) are in English,
+  Cantonese, Mandarin and Vietnamese only; in Spanish they show in English. A Spanish column for the 88
+  cards (`family/recipes/batch-*.ts`) belongs with Stage 1, after the native-speaker review.
 - **Not in HomeHub yet:** `SHOPPING_LANGS` (shared/ui-lang.ts) is HomeHub's `UI_LANGS` plus Spanish, so
   HomeHub's own Settings → Preferences doesn't offer it.
 

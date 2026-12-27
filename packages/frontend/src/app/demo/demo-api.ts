@@ -1,11 +1,12 @@
 import { HttpErrorResponse, HttpResponse, type HttpInterceptorFn } from '@angular/common/http';
-import { of, throwError } from 'rxjs';
+import { from, map, of, throwError } from 'rxjs';
 // HomeHub's own words for which part of the store something is in (a copy of the backend's), so the try-out guesses the same.
 import { guessAisle } from '../features/shopping/aisle-words';
 import type { Category } from '../features/shopping/shopping-logic';
 import { addItems, changeItem, deleteTrip, importOrders, removeItem, saveTrip, setAisleOrder, spending, view } from './demo-home';
 import { productSheet, setRemind, snooze } from './demo-home';
 import { loadState, saveState } from './demo-store';
+import { kitchenView, marksOf, setMarks, thrownOutIn, type MarkChange } from './demo-kitchen';
 import { t } from '../shared/ui-lang';
 
 const guess = guessAisle as (n: string) => Category | null;
@@ -18,7 +19,6 @@ const EMPTY: Record<string, unknown> = {
   'GET /api/shopping/dinner': { ideas: [] },
   'GET /api/shopping/products': { products: [] },
   'GET /api/shopping/reminder': { on: false, at: '16:00', lang: null },
-  'GET /api/shopping/recipes': { recipes: [], canRead: false, me: 0, admin: false },
 };
 
 /**
@@ -36,7 +36,7 @@ export const demoApi: HttpInterceptorFn = (req) => {
     if (key === 'GET /api/shopping') return ok(view(s, guess));
     if (key === 'GET /api/shopping/spending') {
       const m = url.searchParams.get('month') ?? new Date().toISOString().slice(0, 7);
-      return ok(spending(s, m, guess));
+      return ok({ ...spending(s, m, guess), thrownOut: thrownOutIn(s, m) });
     }
     if (key === 'POST /api/shopping/items') {
       const names = Array.isArray(body['names']) ? (body['names'] as unknown[]).filter((n): n is string => typeof n === 'string') : [];
@@ -74,6 +74,31 @@ export const demoApi: HttpInterceptorFn = (req) => {
         void saveState(s);
         return ok(view(s, guess));
       }
+    }
+    // The Kitchen tab (demo-kitchen.ts): what's in the kitchen and the freezer, from the trips, and the marks on them.
+    if (key === 'GET /api/shopping/phone-kitchen') return ok(kitchenView(s, today(), guess));
+    if (key === 'POST /api/shopping/phone-kitchen/marks') {
+      const marks = Array.isArray(body['marks']) ? (body['marks'] as MarkChange[]).slice(0, 200) : [];
+      const before = marksOf(s, marks.map((m) => m.key));
+      s = setMarks(s, marks, today());
+      void saveState(s);
+      return ok({ ...kitchenView(s, today(), guess), before });
+    }
+    // The recipe book (demo-recipes.ts), fetched the first time Recipes opens; what's in the kitchen counts as home.
+    const listed = () => s.items.map((i) => i.name);
+    const home = () => { const k = kitchenView(s, today(), guess); return [...k.kitchen, ...k.freezer].map((x) => x.name); };
+    const reply = (v: unknown) => new HttpResponse({ status: 200, body: v, url: req.url });
+    if (key === 'GET /api/shopping/recipes') {
+      return from(import('./demo-recipes')).pipe(map((m) => reply({ recipes: m.recipeList(listed(), home()), canRead: false, me: 0, admin: false })));
+    }
+    const dish = /^GET \/api\/shopping\/dinner\/([^/]+)\/recipe$/.exec(key);
+    if (dish) {
+      const id = decodeURIComponent(dish[1]);
+      return from(import('./demo-recipes')).pipe(map((m) => {
+        const v = m.recipeView(id, listed(), home());
+        if (!v) throw new HttpErrorResponse({ status: 404, error: { error: t('That didn’t work.') }, url: req.url });
+        return reply(v);
+      }));
     }
     if (key === 'GET /api/shopping/running-low') return ok({ items: view(s, guess).due });
     if (key in EMPTY) return ok(EMPTY[key]);

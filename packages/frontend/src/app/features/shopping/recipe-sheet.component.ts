@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { SHOPPING_TRYOUT } from './shopping-store';
 import { speakOnPhone } from '../../shared/sonos/lyrics-speak';
 import { holdAwake } from '../../core/awake';
 import { ToBodyDirective } from '../../shared/to-body.directive';
@@ -92,9 +93,12 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
               }
 
               <h3>{{ t('ingredients') }}</h3>
+              @if (tryout && bought().length) { <p class="pantry" style="margin-top:-0.3rem">{{ t('tapHave') }}</p> }
               <ul class="ings">
                 @for (i of bought(); track $index) {
-                  <li [class]="stateClass(i)">
+                  <li [class]="stateClass(i)" [attr.role]="tryout && (i.have === 'need' || i.have === 'kitchen') ? 'checkbox' : null"
+                      [attr.aria-checked]="tryout && (i.have === 'need' || i.have === 'kitchen') ? i.have === 'kitchen' : null"
+                      [attr.tabindex]="tryout && (i.have === 'need' || i.have === 'kitchen') ? 0 : null" (click)="atHome(i)" (keydown.enter)="atHome(i)" (keydown.space)="$event.preventDefault(); atHome(i)">
                     <span class="dot" aria-hidden="true"></span>
                     <span class="nm">{{ i[lang()] }}@if (i.optional) { <span class="opt"> ({{ t('optional') }})</span> }
                       <small>{{ stateText(i) }}</small></span>
@@ -141,8 +145,10 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
           </div>
           <div class="bar" [attr.lang]="tag()">
             <button type="button" class="go" (click)="startCooking()">▶ {{ t('start') }}</button>
+            @if (!tryout) {
             <button type="button" class="made" [class.on]="v.madeToday !== null" (click)="toggleMade()" [disabled]="busy()">
               {{ v.madeToday !== null ? '✓ ' + t('madeToday') : t('madeIt') }}</button>
+            }
           </div>
 
           @if (cooking()) {
@@ -186,7 +192,7 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
                 @if (step() < v.card.steps.length) {
                   <button type="button" class="rc-next" (click)="go(1)">{{ step() === v.card.steps.length - 1 ? t('done') : t('next') }} ›</button>
                 } @else {
-                  <button type="button" class="rc-next" (click)="finish()" [disabled]="busy()">{{ v.madeToday !== null ? '✓ ' + t('madeToday') : '✓ ' + t('madeIt') }}</button>
+                  <button type="button" class="rc-next" (click)="finish()" [disabled]="busy()">{{ tryout ? t('done') : v.madeToday !== null ? '✓ ' + t('madeToday') : '✓ ' + t('madeIt') }}</button>
                 }
               </div>
             </section>
@@ -203,6 +209,8 @@ const store = (k: string, v: string): void => { try { localStorage.setItem(k, v)
 export class RecipeSheetComponent implements OnDestroy {
   private http = inject(HttpClient);
   private zone = inject(NgZone);
+  /** HomeHub Shopping: no kitchen to know what's home, so a tap on an ingredient says you have it; no We made it. */
+  readonly tryout = inject(SHOPPING_TRYOUT, { optional: true }) ?? false;
 
   /** The dish to show; null when closed. */
   readonly recipeId = input<string | null>(null);
@@ -284,6 +292,12 @@ export class RecipeSheetComponent implements OnDestroy {
   otherNames(n: Words): string { return RECIPE_LANGS.filter((l) => l.id !== this.lang()).map((l) => n[l.id]).filter((x, i, all) => x !== n[this.lang()] && all.indexOf(x) === i).join(' · '); }
 
   setLang(l: RecipeLang): void { this.lang.set(l); store(LANG_KEY, l); this.sayNote.set(''); }
+
+  /** HomeHub Shopping: an ingredient to buy is at home after all, or not (this card only). */
+  atHome(i: Ingredient): void {
+    if (!this.tryout || (i.have !== 'need' && i.have !== 'kitchen')) return;
+    this.view.update((v) => (v ? { ...v, ingredients: v.ingredients.map((x) => (x === i ? { ...x, have: (i.have === 'need' ? 'kitchen' : 'need') as HaveState } : x)) } : v));
+  }
 
   stateClass(i: Ingredient): string {
     if ((i.have === 'need' && i.optional) || i.have === 'plain') return 'extra';
@@ -518,7 +532,7 @@ export class RecipeSheetComponent implements OnDestroy {
   private releaseWake(): void { void this.wake?.release().catch(() => undefined); this.wake = null; }
 
   finish(): void {
-    if (this.view()?.madeToday === null) this.toggleMade();
+    if (this.view()?.madeToday === null && !this.tryout) this.toggleMade();
     this.cooking.set(false);
     this.releaseWake();
   }

@@ -32,7 +32,11 @@ export interface DemoState {
   aisles?: Record<string, Category>;
   /** The visitor's store's order of its parts; missing for the usual one. */
   aisleOrder?: Category[] | null;
+  /** The Kitchen tab's marks (demo-kitchen.ts): a trip's thing used, in the freezer, thrown out or taken out. */
+  kitchen?: KitchenMark[];
 }
+/** key: the trip's day and the thing's name (demo-kitchen.ts markKey); at: the day it was marked. */
+export interface KitchenMark { key: string; done: 'used' | 'frozen' | 'wasted' | 'out'; at: string }
 
 export const emptyState = (): DemoState => ({ nextId: 1, items: [], trips: [] });
 
@@ -249,6 +253,8 @@ export function exportFile(s: DemoState, now = new Date()) {
     homehub: 'shopping-list', version: 1, saved: now.toISOString(),
     items: s.items.map((i) => ({ name: i.name, ticked: i.ticked, cartQuantity: i.cartQuantity, cartPriceCents: i.cartPriceCents, cartUnit: i.cartUnit })),
     trips: s.trips.filter((t) => !t.sample).map((t) => ({ day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, kind: t.kind, tipCents: t.tipCents, items: t.items, ...(t.orderRef ? { orderRef: t.orderRef } : {}) })),
+    // HomeHub Shopping's Kitchen marks, for Open a saved copy; HomeHub's own import leaves them out.
+    ...(s.kitchen?.length ? { kitchen: s.kitchen } : {}),
   };
 }
 
@@ -291,7 +297,7 @@ export function stateFromPlan(p: ImportPlan, now = new Date()): DemoState {
     id: id++, day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, source: 'typed', kind: t.kind, tipCents: t.tipCents, ...(t.orderRef ? { orderRef: t.orderRef } : {}),
     items: t.items.map((i) => ({ name: i.name, priceCents: i.priceCents, quantity: i.quantity, category: i.category, unit: i.unit })),
   }));
-  return { nextId: id, items, trips };
+  return { nextId: id, items, trips, ...(p.kitchen?.length ? { kitchen: p.kitchen } : {}) };
 }
 
 // ── The price book and running low ─────────────────────────────

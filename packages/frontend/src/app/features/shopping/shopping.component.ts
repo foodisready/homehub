@@ -10,6 +10,7 @@ import { RunningLowComponent } from './running-low.component';
 import { UseSoonCardComponent } from './use-soon-card.component';
 import { FreezerComponent } from './freezer.component';
 import { RecipeBookComponent } from './recipe-book.component';
+import { PhoneKitchenComponent } from './phone-kitchen.component';
 import { DinnerIdeasComponent } from './dinner-ideas.component';
 import { UseSoonReminderComponent } from './use-soon-reminder.component';
 import { ShopModeComponent, forgetBudget, type CartChange } from './shop-mode.component';
@@ -46,7 +47,7 @@ interface Spending {
   /** Online orders that aren't groceries, by shop: not in totalCents (2026-12-24). */
   online?: { store: string; cents: number; orders: number }[];
   /** Thrown out that month, from Use soon. */
-  thrownOut?: { cents: number; items: number };
+  thrownOut?: { cents: number; items: number } | null;
   /** On pace for…: this month only, once there are three whole months before it (null until then). */
   pace?: SpendingPace | null;
 }
@@ -62,7 +63,7 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, AmazonImportComponent, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent],
+  imports: [FormsModule, NgTemplateOutlet, AmazonImportComponent, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, PhoneKitchenComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -174,9 +175,9 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
           <h1>{{ t('Shopping') }}</h1>
           <div class="tabs" role="tablist" [attr.aria-label]="t('Shopping')">
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">{{ t('List') }}</button>
-            @if (!tryout) { <button type="button" role="tab" [attr.aria-selected]="tab() === 'kitchen'" (click)="setTab('kitchen')">{{ t('Kitchen') }}</button> }
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'kitchen'" (click)="setTab('kitchen')">{{ t('Kitchen') }}</button>
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'spending'" (click)="setTab('spending')">{{ t('Spending') }}</button>
-            @if (!tryout) { <button type="button" role="tab" [attr.aria-selected]="tab() === 'recipes'" (click)="setTab('recipes')">{{ t('Recipes') }}</button> }
+            <button type="button" role="tab" [attr.aria-selected]="tab() === 'recipes'" (click)="setTab('recipes')">{{ t('Recipes') }}</button>
           </div>
         </div>
         @if (tab() === 'list') {
@@ -309,13 +310,18 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
       }
 
       @if (tab() === 'kitchen') {
-        <app-dinner-ideas />
-        <app-use-soon-card />
-        <app-freezer />
-        <app-use-soon-reminder />
+        @if (tryout) {
+          <!-- HomeHub Shopping: the phone's own simple Kitchen (phone-kitchen.component.ts), not HomeHub's. -->
+          @defer (on immediate) { <app-phone-kitchen /> } @placeholder { <p style="color:var(--text-muted);padding:1rem 0">…</p> }
+        } @else {
+          <app-dinner-ideas />
+          <app-use-soon-card />
+          <app-freezer />
+          <app-use-soon-reminder />
+        }
       }
 
-      @if (tab() === 'recipes') { <app-recipe-book /> }
+      @if (tab() === 'recipes') { <app-recipe-book [canAdd]="!tryout" /> }
 
       @if (tab() === 'spending') {
         @if (keeping; as k) {
@@ -520,7 +526,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   private http = inject(HttpClient);
   private socket = inject(SocketService);
   readonly store = inject(ShoppingStore);
-  /** The try-out on GitHub Pages: no Recipes, kitchen cards or voice. */
+  /** The try-out on GitHub Pages: the built-in Recipes and its own simple Kitchen (phone-kitchen), no family recipes or voice. */
   readonly tryout = inject(SHOPPING_TRYOUT, { optional: true }) ?? false;
   /** The try-out's QR code, to pass it on to someone without HomeHub. */
   readonly sharingTryout = signal(false);
@@ -558,7 +564,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   readonly cheaper = computed(() => cheaperAt(this.open()));
   readonly cheaperText = cheaperText;
   /** A finished month in a sentence, at the top of Spending. */
-  readonly monthLine = computed(() => { const s = this.spending(); return s ? monthSentence(s, this.thisMonth, !this.tryout) : null; });
+  readonly monthLine = computed(() => { const s = this.spending(); return s ? monthSentence(s, this.thisMonth, !this.tryout || s.thrownOut != null) : null; });
   lastMonthHad(s: Spending): boolean { return (s.months.find((m) => m.month === shiftMonth(s.month, -1))?.trips ?? 0) > 0; }
 
   /** Before the holidays: what was bought for it last year, offered once a year until added or put off. */
@@ -650,7 +656,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     try {
       const asked = new URLSearchParams(location.search).get('tab');
       const t = asked ?? localStorage.getItem(TAB_KEY);
-      return t === 'spending' || ((t === 'recipes' || t === 'kitchen') && !this.tryout) ? t : 'list';
+      return t === 'spending' || t === 'recipes' || t === 'kitchen' ? t : 'list';
     } catch { return 'list'; }
   }
 
