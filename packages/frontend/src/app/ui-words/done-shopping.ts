@@ -246,4 +246,9 @@ export const DONE_SHOPPING_WORDS: Words = {
   'The trip adds up on Spending, and its prices show next time you shop.': { yue: '呢次買嘢會計入「開支」，下次買嘢會顯示佢嘅價錢。', zh: '这次购物会计入“支出”，下次购物时会显示它的价格。', vi: 'Chuyến này được cộng vào Chi tiêu, và giá của nó hiện ra lần sau bạn đi chợ.', es: 'La compra se suma en Gastos, y sus precios aparecen la próxima vez que compres.' },
   'Going on to another shop?': { yue: '仲要去另一間鋪？', zh: '还要去另一家店？', vi: 'Còn đi cửa hàng khác?', es: '¿Vas a otra tienda?' },
   'Read this receipt later': { yue: '遲啲先讀呢張收據', zh: '稍后再读这张小票', vi: 'Đọc hóa đơn này sau', es: 'Leer este recibo más tarde' },
+  // A meal out from Spending, Ask or a tip (2026-12-28)
+  '🍽 A meal out': { yue: '🍽 出街食飯', zh: '🍽 外出就餐', vi: '🍽 Một bữa ăn ngoài', es: '🍽 Una comida fuera' },
+  'Keep what the meal cost: it’s added up on Spending on its own line, apart from groceries. Nothing goes on the list, the prices or the kitchen.': { yue: '記低呢餐使咗幾多：喺「開支」另外一行計，唔同買餸分開。唔會加落清單、價錢或者廚房。', zh: '记下这顿饭花了多少：在“支出”里单独一行计算，和日常采购分开。不会加到清单、价格或厨房里。', vi: 'Lưu số tiền bữa ăn: được cộng riêng một dòng trong Chi tiêu, tách khỏi tiền đi chợ. Không gì được thêm vào danh sách, giá hay bếp.', es: 'Guarda lo que costó la comida: se suma en Gastos en su propia línea, aparte de los comestibles. Nada va a la lista, a los precios ni a la cocina.' },
+  'Take a photo of the bill: the restaurant, total, tax and tip are filled in for you to check.': { yue: '影低張單：餐廳、總數、稅同貼士會自動填好，等你睇一睇。', zh: '拍下账单：餐厅、总计、税和小费会自动填好，供你核对。', vi: 'Chụp hóa đơn: nhà hàng, tổng cộng, thuế và tiền tip được điền sẵn để bạn kiểm tra.', es: 'Tómale una foto a la cuenta: el restaurante, el total, el impuesto y la propina se llenan para que los revises.' },
+  'Just the restaurant and what it came to.': { yue: '淨係餐廳同埋幾多錢。', zh: '只填餐厅和花了多少。', vi: 'Chỉ nhà hàng và số tiền.', es: 'Solo el restaurante y cuánto fue.' },
 };

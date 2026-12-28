@@ -169,7 +169,7 @@ const KINDS: [RegExp, Category][] = [
 // ── What's asked ────────────────────────────────────────────────
 
 const SPEND = /\b(?:spend|spent|spending|expenses?)\b|grocery bill|使(?:咗|左|了)|使幾多|使咗幾|洗(?:咗|左)|花(?:咗|左|了)|花多少|花費|花费|開支|开支|開銷|开销|消費|消费|支出|\b(?:tieu|xai|chi tieu|chi phi|het bao nhieu)\b|\b(?:gaste|gastado|gastamos|gasto|gastos|gastar|gastando)\b/;
-const DINING = /\beat(?:ing)? out\b|\brestaurants?\b|\bdining\b|\btake ?out\b|\bmeals? out\b|出街食|出去食|外出食|外出吃|出去吃|食飯|下館子|下馆子|餐廳|餐厅|飲茶|饮茶|外食|\ban (?:ngoai|tiem|hang)\b|\bnha hang\b|\bquan an\b|\bcomer fuera\b|\brestaurantes?\b|\bcomidas? fuera\b/;
+const DINING = /\beat(?:ing)? out\b|\brestaurants?\b|\bdining\b|\btake ?out\b|\bmeals? out\b|出街食|出去食|外出食|外出吃|出去吃|外面吃|外面食|食飯|下館子|下馆子|餐廳|餐厅|飲茶|饮茶|外食|\ban (?:ngoai|tiem|hang)\b|\bnha hang\b|\bquan an\b|\bcomer fuera\b|\brestaurantes?\b|\bcomidas? fuera\b/;
 const MOST = /\b(?:spend|spent) (?:the )?most\b|\bmost (?:money )?on\b|\bbiggest (?:spend|expense)s?\b|(?:使|花)(?:錢|钱)?最多|最多(?:錢|钱)|\b(?:tieu|xai|chi) (?:nhieu nhat|nhieu tien nhat)\b|\bnhieu (?:tien )?nhat\b|\b(?:gasto|gaste|gastamos) mas\b|\ben que (?:gasto|gastamos|gaste)\b/;
 const PRICE = /\bhow much\b|\bprices?\b|\bcosts?\b|\bcosted\b|幾錢|幾多錢|几多钱|價錢|价钱|價格|价格|多少钱|多少錢|几块|幾蚊|乜價|\bbao nhieu\b|\bgia\b|\bcuanto\b|\bprecios?\b|\bcuestan?\b|\bcostaba\b|\bcosto\b|\bvalen?\b/;
 const CHEAP = /\bcheap(?:est|er)?\b|\bbest price\b|\blowest price\b|\bwhere (?:should|do|can|did) (?:i|we) (?:buy|get)\b|\bwhich (?:store|shop)\b|邊度.*平|邊間.*平|邊度買|最平|哪里.*便宜|哪儿.*便宜|哪家.*便宜|最便宜|在哪(?:里|儿)?买|哪里买|\bre nhat\b|\bre hon\b|\b(?:o dau|cho nao) re\b|\bmua o dau\b|\bmas barat[oa]s?\b|\bdonde .*barat|\bdonde (?:lo |la |los |las )?compr|\bmejor precio\b/;
@@ -182,6 +182,8 @@ const TAX = /\btax(?:es)?\b|稅|税|\bthue\b|\bimpuestos?\b/;
 const LIST = /\bwhat(?:'s| is) on (?:my|the|our) (?:shopping )?list\b|\b(?:show|read)(?: me)? (?:my|the|our) (?:shopping )?list\b|\bwhat do (?:i|we) (?:need|have to buy|still need)\b|^(?:my |the )?(?:shopping )?list\??$|清單(?:有|上面有|入面有)(?:咩|乜|啲咩|乜嘢)|要買(?:咩|乜|啲咩)|清单(?:上|里)?有(?:什么|啥|哪些)|要买(?:什么|啥|哪些)|\bdanh sach (?:co )?(?:gi|nhung gi)\b|\bcan mua (?:gi|nhung gi)\b|\bque (?:hay|tengo) en (?:la|mi) lista\b|\bque (?:necesito|tengo que) comprar\b|^(?:mi )?lista\??$/;
 const ON_LIST = /\bon (?:my|the|our) (?:shopping )?list\b|\bin (?:my|the) list\b|清單(?:有冇|有無|入面有冇)|有冇.*清單|喺唔喺清單|清单(?:上|里)?有没有|有没有.*清单|在不在清单|在清单(?:上|里)?吗|\btrong danh sach\b|\besta en (?:la|mi) lista\b/;
 const WHAT = /\bwhat\b|\bwhich\b|咩|乜|什么|什麼|啥|哪些|\bgi\b|\bque\b|\bcuales?\b|有冇|有没有/;
+/** Keeping meals out, not what they came to: "how do I…" (not "how much"), keep track, add, scan. */
+const DINING_HOW = /\bhow (?:do|can|to|should|would)\b|\b(?:track|log|record|add|enter|scan)\b|點樣記|点样记|怎麼記|怎么记|點記|记录|記錄|\btheo doi\b|\bghi (?:lai|chep)\b|\blam sao (?:ghi|luu|them)\b|\bcomo (?:anoto|registro|agrego|guardo|llevo)\b|\bregistrar\b|\banotar\b|\bagregar\b/;
 const HOW = /\bhow\b|點樣|点样|怎么|怎麼|怎樣|怎样|\blam sao\b|\bcach\b|\bcomo\b/;
 const FREEZER_WORD = /\bfreezer\b|冰格|冷凍|冷冻|急凍|急冻|\bngan da\b|\btu dong\b|\bcongelador\b/;
 const KITCHEN_WORD = /\bkitchen\b|\bfridge\b|\bat home\b|雪櫃|冰箱|廚房|厨房|屋企|家里|家裡|\btu lanh\b|\bbep\b|\bo nha\b|\bnevera\b|\brefri\w*|\bcocina\b|\ben casa\b/;
@@ -245,6 +247,8 @@ export function readAsk(text: string, known: Known, today: string): Ask {
   if (!f) return { q: 'none' };
   if (HELLO.test(f)) return { q: 'hello' };
   if (THANKS.test(f)) return { q: 'thanks' };
+  // "How do I keep track of eating out?", "add a restaurant receipt": how to, not what was spent (chat-help.ts).
+  if (DINING.test(f) && DINING_HOW.test(f)) return { q: 'none' };
   const adding = readAdd(text);
   if (adding) return { q: 'add', names: adding };
   const onList = findItem(text, [...(known.listed ?? []), ...known.items]);

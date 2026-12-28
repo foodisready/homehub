@@ -145,21 +145,25 @@ const MAX_PHOTOS = 4;
 
         @switch (step()) {
           @case ('choose') {
-            <p class="sub">{{ tickedIds().length ? t('Record what it cost, and take what you bought off the list.') : t('Record what it cost.') }}
-              {{ t('The trip adds up on Spending, and its prices show next time you shop.') }}</p>
+            @if (dining()) {
+              <p class="sub">{{ t('Keep what the meal cost: it’s added up on Spending on its own line, apart from groceries. Nothing goes on the list, the prices or the kitchen.') }}</p>
+            } @else {
+              <p class="sub">{{ tickedIds().length ? t('Record what it cost, and take what you bought off the list.') : t('Record what it cost.') }}
+                {{ t('The trip adds up on Spending, and its prices show next time you shop.') }}</p>
+            }
             <div class="ways">
               <button type="button" class="way" (click)="pickPhotos()" [disabled]="!canRead() && !phoneCanRead">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>
                 <strong>{{ t('Read the receipt') }}</strong>
-                <span>{{ t('Take a photo: the shop, total and every item are filled in for you to check.') }}</span>
+                <span>{{ dining() ? t('Take a photo of the bill: the restaurant, total, tax and tip are filled in for you to check.') : t('Take a photo: the shop, total and every item are filled in for you to check.') }}</span>
               </button>
               <button type="button" class="way" (click)="step.set('typed')">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7M17 14v6M14 17h6"/></svg>
                 <strong>{{ t('Type the total') }}</strong>
-                <span>{{ t('Just the shop and what it cost.') }}</span>
+                <span>{{ dining() ? t('Just the restaurant and what it came to.') : t('Just the shop and what it cost.') }}</span>
               </button>
             </div>
-            @if (canSetAside() && tickedIds().length) {
+            @if (canSetAside() && tickedIds().length && !dining()) {
               <button type="button" class="later" (click)="aside.emit()"><span aria-hidden="true">🏪</span><span>{{ t('Going on to another shop?') }} <b>{{ t('Read this receipt later') }}</b></span></button>
             }
             @if (!phoneCanRead && !canRead()) {
@@ -365,6 +369,8 @@ export class DoneShoppingComponent {
   readonly privacyUrl = input<string>('');
   /** Straight to the photos (Spending → Add a receipt). */
   readonly start = input<'choose' | 'photos' | 'typed'>('choose');
+  /** A meal out (Spending → 🍽 Add a meal out, 2026-12-28): Dining out from the start, and kept so after a photo is read. */
+  readonly dining = input(false);
   /** The cart in hand (not one set aside): it can be set aside at this shop, its receipt read later (2026-12-28). */
   readonly canSetAside = input(false);
   readonly aside = output<void>();
@@ -428,7 +434,7 @@ export class DoneShoppingComponent {
   readonly first = viewChild<ElementRef<HTMLInputElement>>('first');
 
   readonly tickedIds = computed(() => this.listItems().filter((i) => i.ticked).map((i) => i.id));
-  readonly title = computed(() => ({ choose: t('Done shopping'), typed: t('What did it cost?'), photos: t('Photos of the receipt'), reading: t('Reading the receipt'), review: t('Check the receipt') })[this.step()]);
+  readonly title = computed(() => ({ choose: this.dining() ? t('🍽 A meal out') : t('Done shopping'), typed: t('What did it cost?'), photos: t('Photos of the receipt'), reading: t('Reading the receipt'), review: t('Check the receipt') })[this.step()]);
   /** The receipt against the prices typed in the shop (Shop mode's cart): only what differs. */
   /** Price-tag photos taken in Shop mode, shown beside a line charged differently (tag-photos.ts). */
   readonly tagPhotoIds = tagPhotoIds;
@@ -458,6 +464,7 @@ export class DoneShoppingComponent {
       // For a cart set aside at a shop: its shop and day, until a receipt says otherwise.
       if (this.shop() && !this.store) this.store = this.shop();
       if (this.onDay()) this.day = this.onDay();
+      if (this.dining()) this.kind.set('dining');
       const s = this.start();
       const reads = this.canRead() || this.phoneCanRead;
       if (s === 'photos' && reads) this.pickPhotos();
@@ -519,7 +526,7 @@ export class DoneShoppingComponent {
         this.day = d.day ?? today();
         this.total = moneyInput(d.totalCents);
         this.tax = moneyInput(d.taxCents);
-        this.kind.set(d.kind === 'dining' ? 'dining' : 'groceries');
+        this.kind.set(d.kind === 'dining' || this.dining() ? 'dining' : 'groceries');
         this.tip = moneyInput(d.tipCents ?? null);
         this.lines.set(d.items.map((i) => ({
           name: i.name, price: moneyInput(i.priceCents), quantity: i.quantity, category: i.category, frozen: i.category === 'meat',
@@ -566,7 +573,7 @@ export class DoneShoppingComponent {
       this.total = moneyInput(r.totalCents);
       this.tax = moneyInput(r.taxCents);
       this.tip = moneyInput(r.tipCents);
-      this.kind.set(r.kind);
+      this.kind.set(this.dining() ? 'dining' : r.kind);
       this.lines.set(r.items.map((i) => ({
         name: i.name, price: moneyInput(i.priceCents), quantity: i.quantity, category: i.category, frozen: i.category === 'meat',
         readName: i.name, readPrice: moneyInput(i.priceCents), product: null, unit: i.unit, listItemId: i.listItemId, unsure: i.unsure,

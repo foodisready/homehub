@@ -111,6 +111,13 @@ describe('HomeHub Shopping’s Ask: answers from the trips', () => {
     for (const q of ['I shop at two stores, how does that work?', 'can I scan the receipt later?', '去幾間舖點算？', '可以之后再拍收据吗？', 'mua ở hai cửa hàng thì sao?', '¿y si compro en dos tiendas?', 'how do I read a receipt']) {
       assert.equal(helpTopic(q), q === 'how do I read a receipt' ? 'receipt' : 'shops', q);
     }
+    // Keeping meals out (2026-12-28): how to, in each language; what was spent eating out stays a sum.
+    for (const q of ['How do I track eating out?', 'add a restaurant receipt', '出街食點樣記？', '怎么记录在外面吃饭？', 'làm sao ghi ăn ngoài?', '¿Cómo anoto comer fuera?']) {
+      assert.equal(helpTopic(q), 'dining', q);
+      assert.match(await ask(q), /Dining out/, q);
+    }
+    assert.match(await ask('how much did we spend eating out this month?'), /^Eating out came to/);
+    assert.doesNotMatch(await ask('how much did we spend eating out this month?'), /keep track/);
     assert.equal(helpTopic('where did my list go?'), 'keep');
     assert.equal(helpTopic('how do I set a budget'), 'budget');
     assert.equal(helpTopic('how do I delete a trip'), 'delete');

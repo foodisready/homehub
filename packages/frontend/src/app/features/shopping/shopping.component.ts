@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { SocketService } from '../../core/socket/socket.service';
 import { DoneShoppingComponent, type SavedTrip, type ShoppingItem } from './done-shopping.component';
 import { SHOPPING_USED } from './shopping-used';
-import { HowItWorksComponent, TripSavedComponent } from './how-it-works.component';
+import { DiningHintComponent, HowItWorksComponent, TripSavedComponent } from './how-it-works.component';
 import { ItemSheetComponent } from './item-sheet.component';
 import { ShareQrComponent } from '../../shared/share-qr.component';
 import { RunningLowComponent } from './running-low.component';
@@ -59,6 +59,7 @@ const TAB_KEY = 'homehub.shopping.tab';
 const SAVE_LATER_KEY = 'homehub.shop.save-later';
 /** HomeHub Shopping's three steps were put away with Got it. */
 const STEPS_KEY = 'homehub.tryout.steps';
+const DINING_HINT_KEY = 'homehub.shopping.diningHint';
 
 /**
  * Shopping: the household's list, shared by everyone and by voice, ticked off in the shop; Done shopping
@@ -67,7 +68,7 @@ const STEPS_KEY = 'homehub.tryout.steps';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, AmazonImportComponent, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, PhoneKitchenComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent, HowItWorksComponent, TripSavedComponent],
+  imports: [FormsModule, NgTemplateOutlet, AmazonImportComponent, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, PhoneKitchenComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent, HowItWorksComponent, TripSavedComponent, DiningHintComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -372,6 +373,7 @@ const STEPS_KEY = 'homehub.tryout.steps';
             <p class="pace"><button type="button" (click)="go(-1)" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ t('How {month} went ›', { month: monthName(shiftMonth(s.month, -1)) }) }}</button></p>
           }
           @if (s.pace) { <p class="pace">{{ paceText(s.pace) }}</p> }
+          @if (diningHint(s)) { <app-dining-hint (add)="addMeal()" (hide)="hideDiningHint()" /> }
           @if (s.months.length > 1) {
             <div class="chart" role="img" [attr.aria-label]="chartLabel(s)">
               @for (m of s.months; track m.month) {
@@ -527,7 +529,7 @@ const STEPS_KEY = 'homehub.tryout.steps';
     }
     @if (done(); as start) {
       <app-done-shopping [listItems]="doneItems()" [shop]="doneTrip()?.store ?? ''" [onDay]="doneTrip()?.day ?? ''" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead" [offline]="store.offline()"
-        [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" [canSetAside]="!doneFor()" (aside)="receiptLater()" (closed)="done.set(null); doneFor.set(null)" (saved)="saved($event)" />
+        [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" [dining]="doneDining()" [canSetAside]="!doneFor()" (aside)="receiptLater()" (closed)="done.set(null); doneFor.set(null); doneDining.set(false)" (saved)="saved($event)" />
     }
     @if (sharingTryout()) {
       <app-share-qr [url]="tryoutUrl" [title]="t('HomeHub Shopping')" [note]="t('Scan with a phone’s camera: the shopping list and Shop mode, free, kept on that phone, with no HomeHub needed.')" (closed)="sharingTryout.set(false)" />
@@ -977,7 +979,26 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   }
   readonly notice = signal<string | null>(null);
 
-  openDone(start: 'choose' | 'photos' | 'typed'): void { this.error.set(null); this.done.set(start); }
+  openDone(start: 'choose' | 'photos' | 'typed'): void { this.error.set(null); this.doneDining.set(false); this.done.set(start); }
+
+  /** Done shopping for a meal out: Dining out from the start (2026-12-28). */
+  readonly doneDining = signal(false);
+  /** 🍽 Add a meal out (Spending's eating-out line, and HomeHub Shopping's tip and Ask): a restaurant's bill. */
+  addMeal(): void {
+    if (this.tab() !== 'spending') this.setTab('spending');
+    // Read the bill from a photo, or type what it came to: Done shopping's first step, as a meal out.
+    this.openDone('choose');
+    this.doneDining.set(true);
+  }
+  /**
+   * Spending's eating-out line: while there are grocery trips but no meal out has ever been kept (in the months
+   * shown), until ✕.
+   */
+  diningHint(s: Spending): boolean {
+    return !this.diningHintHidden() && !s.dining?.trips && s.months.some((m) => m.trips > 0) && !s.months.some((m) => (m.diningCents ?? 0) > 0);
+  }
+  readonly diningHintHidden = signal(((): boolean => { try { return localStorage.getItem(DINING_HINT_KEY) === 'off'; } catch { return false; } })());
+  hideDiningHint(): void { this.diningHintHidden.set(true); try { localStorage.setItem(DINING_HINT_KEY, 'off'); } catch { /* this visit only */ } }
 
   /**
    * After Done shopping: Spending, at the trip's own month (a receipt from last month is filed there) with the trip
@@ -985,6 +1006,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
    */
   saved(trip: SavedTrip | null): void {
     this.done.set(null);
+    this.doneDining.set(false);
     this.doneFor.set(null);
     forgetBudget();
     this.load();

@@ -13,7 +13,7 @@ function read<T>(key: string, empty: T): T { try { return (JSON.parse(localStora
 function keep(key: string, value: unknown): void { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* this visit only */ } }
 
 /** What a tip's button does: the try-out page carries it out (tryout.component.ts tipAct). */
-export type TipAction = 'tab:kitchen' | 'tab:recipes' | 'tags' | 'ask' | 'send' | 'lang' | 'share';
+export type TipAction = 'tab:kitchen' | 'tab:recipes' | 'tags' | 'ask' | 'send' | 'lang' | 'share' | 'dining';
 
 /**
  * What HomeHub Shopping's visitor has used, told by the Shopping page and Shop mode (SHOPPING_USED), and the tip to
@@ -63,6 +63,7 @@ function tipText(id: TipId): TipText {
     case 'scan': return { text: t('📷 In Shop mode, tap a thing’s Price to scan its shelf tag: the price goes in for you.'), action: { label: t('🏷 Practice on sample tags'), do: 'tags' } };
     case 'aside': return { text: t('🏪 Shopping at more than one shop? At each one, tap Done shopping, then Read this receipt later. Read each receipt at home.') };
     case 'recipes': return { text: t('🍳 Recipes has 88 dishes. Open one to see what you already have, and add the rest to the list.'), action: { label: t('Open Recipes'), do: 'tab:recipes' } };
+    case 'dining': return { text: t('🍽 Eating out too? Keep a restaurant’s bill: meals out are added up on Spending on their own line, apart from groceries.'), action: { label: t('🍽 Add a meal out'), do: 'dining' } };
     case 'budget': return { text: t('💵 In Shop mode, ＋ Set a budget shows what’s left as things go in the cart.') };
     case 'ask': return { text: t('💬 Ask anything about your shopping: how much you spent this month, or where something is cheapest.'), action: { label: t('Try Ask'), do: 'ask' } };
     case 'send': return { text: t('📤 Someone else doing the shopping? Send list sends it by text, WhatsApp or email.'), action: { label: '📤 ' + t('Send list'), do: 'send' } };

@@ -133,6 +133,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <li><span aria-hidden="true">🧮</span>{{ t('Know your total before the till') }}</li>
             <li><span aria-hidden="true">✓</span>{{ t('Catch checkout mistakes') }}</li>
             <li><span aria-hidden="true">🏷️</span>{{ t('Know a good price when you see one') }}</li>
+            <li><span aria-hidden="true">🍽</span>{{ t('See what goes on groceries and on eating out') }}</li>
             <li><span aria-hidden="true">📵</span>{{ t('Works with no signal') }}</li>
             <li><span aria-hidden="true">🔒</span>{{ t('Private: kept on your phone, nothing sent anywhere') }}</li>
           </ul>
@@ -393,6 +394,7 @@ export class TryoutComponent {
       case 'send': void this.page().sendList(); break;
       case 'lang': scrollTo({ top: 0 }); this.langMenu.set(true); this.tips.used('lang'); break;
       case 'share': this.share(); break;
+      case 'dining': this.page().addMeal(); scrollTo({ top: 0 }); break;
     }
   }
   readonly note = signal<string | null>(null);
@@ -418,6 +420,7 @@ export class TryoutComponent {
       case 'sample': this.sample(); break;
       case 'feedback': this.openFeedback(); break;
       case 'share': this.share(); break;
+      case 'dining': this.page().addMeal(); scrollTo({ top: 0 }); break;
     }
   }
   private readonly openBox = viewChild<{ nativeElement: HTMLInputElement }>('openBox');

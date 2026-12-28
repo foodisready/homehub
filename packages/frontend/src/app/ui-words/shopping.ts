@@ -245,4 +245,8 @@ export const SHOPPING_WORDS: Words = {
   '{n} things came off your list.': { yue: '清單剔走咗{n}樣。', zh: '清单上去掉了{n}样。', vi: '{n} món đã được xóa khỏi danh sách.', es: 'Se quitaron {n} cosas de tu lista.' },
   'Next time, Shop mode shows what each thing cost.': { yue: '下次購物模式會顯示每樣幾錢。', zh: '下次购物模式会显示每样东西的价格。', vi: 'Lần sau, Chế độ mua sắm sẽ hiện giá từng món.', es: 'La próxima vez, el Modo tienda muestra cuánto costó cada cosa.' },
   'Next time, add prices in Shop mode or read the receipt, and they’re remembered.': { yue: '下次喺購物模式加價錢或者讀收據，就會記住。', zh: '下次在购物模式里加上价格或读取小票，就会被记住。', vi: 'Lần sau, thêm giá trong Chế độ mua sắm hoặc đọc hóa đơn, giá sẽ được nhớ.', es: 'La próxima vez, agrega precios en el Modo tienda o lee el recibo, y se recordarán.' },
+  // Eating out on Spending (2026-12-28)
+  'Eating out too? Keep a restaurant’s bill here: it’s added up on its own line, apart from groceries.': { yue: '都有出街食飯？餐廳張單都可以記喺度：會另外一行計，唔同買餸分開。', zh: '也在外面吃饭？餐厅的账单也可以记在这里：会单独一行计算，和日常采购分开。', vi: 'Có ăn ngoài nữa? Lưu hóa đơn nhà hàng ở đây: được cộng riêng một dòng, tách khỏi tiền đi chợ.', es: '¿También comes fuera? Guarda aquí la cuenta del restaurante: se suma en su propia línea, aparte de los comestibles.' },
+  '🍽 Add a meal out': { yue: '🍽 加一餐出街食', zh: '🍽 添加一次外出就餐', vi: '🍽 Thêm một bữa ăn ngoài', es: '🍽 Agregar una comida fuera' },
+  'Hide': { yue: '收埋', zh: '隐藏', vi: 'Ẩn', es: 'Ocultar' },
 };

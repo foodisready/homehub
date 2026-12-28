@@ -64,3 +64,33 @@ export class TripSavedComponent {
   readonly line = input.required<string>();
   readonly back = output<void>();
 }
+
+/**
+ * Eating out, on Spending (2026-12-28): while there are grocery trips but no meal out yet, one line says a restaurant's
+ * bill can be kept too, apart from groceries, with a button straight to it; it goes after the first meal out, or ✕.
+ */
+@Component({
+  selector: 'app-dining-hint',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: [`
+    :host { display: block; }
+    p { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin: 0.6rem 0 0.2rem; padding: 0.6rem 0.75rem; border-radius: 12px;
+      border: 1px dashed var(--border); font-size: 0.88rem; line-height: 1.45; color: var(--text-muted); }
+    span { flex: 1 1 14rem; }
+    .go { min-height: 2.5rem; padding: 0 0.9rem; }
+    .x { min-height: 2.5rem; min-width: 2.5rem; background: none; border: none; color: var(--text-muted); font-size: 1rem; }
+  `],
+  template: `
+    <p role="note">
+      <span>🍽 {{ t('Eating out too? Keep a restaurant’s bill here: it’s added up on its own line, apart from groceries.') }}</span>
+      <button type="button" class="btn-ghost go" (click)="add.emit()">{{ t('🍽 Add a meal out') }}</button>
+      <button type="button" class="x" [attr.aria-label]="t('Hide')" (click)="hide.emit()">✕</button>
+    </p>
+  `,
+})
+export class DiningHintComponent {
+  readonly t = t;
+  readonly add = output<void>();
+  readonly hide = output<void>();
+}

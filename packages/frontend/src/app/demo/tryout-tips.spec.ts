@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { TIP_DAYS, pickTip, putAway, tipFacts, type TipFacts, type TipMemo } from './tryout-tips.ts';
 
-const facts = (f: Partial<TipFacts> = {}): TipFacts => ({ ownTrips: 0, pricedTrips: 0, sameDay: false, freshRecent: false, listed: 0, visitDays: 1, used: {}, ...f });
+const facts = (f: Partial<TipFacts> = {}): TipFacts => ({ ownTrips: 0, pricedTrips: 0, meals: 0, sameDay: false, freshRecent: false, listed: 0, visitDays: 1, used: {}, ...f });
 const fresh: TipMemo = { done: [] };
 
 describe('HomeHub Shopping tips', () => {
@@ -47,6 +47,16 @@ describe('HomeHub Shopping tips', () => {
     assert.ok(r.memo.done.includes('kitchen'));
   });
 
+  it('suggests keeping meals out after two grocery trips, until one is kept', () => {
+    const f = facts({ ownTrips: 2, used: { recipes: 1 } });
+    assert.equal(pickTip(f, fresh, '2026-12-28').tip, 'dining');
+    assert.equal(pickTip(facts({ ownTrips: 1, used: { recipes: 1 } }), fresh, '2026-12-28').tip, null, 'not after one');
+    const a = pickTip(f, fresh, '2026-12-28');
+    const kept = pickTip({ ...f, meals: 1 }, a.memo, '2026-12-28');
+    assert.equal(kept.tip, null, 'a meal out kept: it goes');
+    assert.ok(kept.memo.done.includes('dining'));
+  });
+
   it('No more tips means none', () => {
     const f = facts({ ownTrips: 3, freshRecent: true, sameDay: true });
     assert.equal(pickTip(f, { done: [], off: true }, '2026-12-28').tip, null);
@@ -65,6 +75,7 @@ describe('HomeHub Shopping tips', () => {
     assert.equal(f.ownTrips, 3);
     assert.equal(f.pricedTrips, 1);
     assert.equal(f.sameDay, true);
+    assert.equal(f.meals, 1, 'the dining trip, not the sample');
     assert.equal(f.freshRecent, true, 'bananas, by their name');
     assert.equal(tipFacts([trip('2026-12-01', [{ name: 'Bananas', priceCents: null, category: 'produce' }])], 0, 1, {}, '2026-12-28').freshRecent, false, 'four weeks ago');
   });

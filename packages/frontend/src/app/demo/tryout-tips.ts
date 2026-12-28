@@ -6,7 +6,7 @@
  */
 import type { UsedFeature } from '../features/shopping/shopping-used';
 
-export type TipId = 'kitchen' | 'prices' | 'scan' | 'aside' | 'recipes' | 'budget' | 'ask' | 'send' | 'lang' | 'share';
+export type TipId = 'kitchen' | 'prices' | 'scan' | 'aside' | 'recipes' | 'dining' | 'budget' | 'ask' | 'send' | 'lang' | 'share';
 
 /** What the phone knows of how it's been used. */
 export interface TipFacts {
@@ -18,6 +18,8 @@ export interface TipFacts {
   sameDay: boolean;
   /** One of them in the last two weeks has fresh food (the Kitchen tab has it). */
   freshRecent: boolean;
+  /** Meals out kept (a restaurant's bill, 2026-12-28). */
+  meals: number;
   /** Things on the list now. */
   listed: number;
   /** Days it's been opened (up to three). */
@@ -38,6 +40,7 @@ export const TIPS: readonly Tip[] = [
   { id: 'scan', feature: 'scan', when: (f) => f.ownTrips >= 1 && (f.used.shop ?? 0) >= 1 },
   { id: 'aside', feature: 'aside', when: (f) => f.sameDay || f.ownTrips >= 3 },
   { id: 'recipes', feature: 'recipes', when: (f) => f.ownTrips >= 1 },
+  { id: 'dining', when: (f) => f.ownTrips >= 2 && f.meals === 0 },
   { id: 'budget', feature: 'budget', when: (f) => (f.used.shop ?? 0) >= 2 },
   { id: 'ask', feature: 'ask', when: (f) => f.ownTrips >= 2 },
   { id: 'send', feature: 'send', when: (f) => f.listed >= 3 && f.visitDays >= 2 },
@@ -90,6 +93,7 @@ export function tipFacts(
     ownTrips: own.length,
     pricedTrips: own.filter((x) => x.items.some((it) => (it.priceCents ?? 0) > 0)).length,
     sameDay: new Set(days).size < days.length,
+    meals: trips.filter((x) => !x.sample && x.kind === 'dining').length,
     freshRecent, listed, visitDays, used,
   };
 }

@@ -185,4 +185,7 @@ export const TRYOUT_WORDS: Words = {
   'Open the Kitchen tab': { yue: '打開「廚房」', zh: '打开“厨房”', vi: 'Mở thẻ Bếp', es: 'Abrir Cocina' },
   'Open Recipes': { yue: '打開「食譜」', zh: '打开“食谱”', vi: 'Mở Công thức', es: 'Abrir Recetas' },
   'Show the QR code': { yue: '睇 QR 碼', zh: '显示二维码', vi: 'Hiện mã QR', es: 'Mostrar el código QR' },
+  // Eating out (2026-12-28)
+  '🍽 Eating out too? Keep a restaurant’s bill: meals out are added up on Spending on their own line, apart from groceries.': { yue: '🍽 都有出街食飯？記低餐廳張單：喺「開支」另外一行計，唔同買餸分開。', zh: '🍽 也在外面吃饭？记下餐厅的账单：在“支出”里单独一行计算，和日常采购分开。', vi: '🍽 Có ăn ngoài nữa? Lưu hóa đơn nhà hàng: bữa ăn ngoài được cộng riêng một dòng trong Chi tiêu, tách khỏi tiền đi chợ.', es: '🍽 ¿También comes fuera? Guarda la cuenta del restaurante: las comidas fuera se suman en Gastos en su propia línea, aparte de los comestibles.' },
+  'See what goes on groceries and on eating out': { yue: '睇清楚買餸同出街食飯各使幾多', zh: '看清日常采购和外出吃饭各花多少', vi: 'Thấy rõ tiền đi chợ và tiền ăn ngoài', es: 'Ve cuánto va en comestibles y cuánto en comer fuera' },
 };

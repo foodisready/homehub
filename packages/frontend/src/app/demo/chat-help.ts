@@ -8,7 +8,7 @@ import { t } from '../shared/ui-lang';
 import { fold } from './chat-read';
 
 /** What a button under an answer does (tryout-chat.component.ts). */
-export type ChatAction = 'add' | 'tab:list' | 'tab:spending' | 'tab:kitchen' | 'tab:recipes' | 'save' | 'open' | 'tags' | 'tour' | 'sample' | 'feedback' | 'share' | 'setup';
+export type ChatAction = 'add' | 'tab:list' | 'tab:spending' | 'tab:kitchen' | 'tab:recipes' | 'save' | 'open' | 'tags' | 'tour' | 'sample' | 'feedback' | 'share' | 'setup' | 'dining';
 /** A button under an answer; `names` for Add: the things to put on the list. */
 export interface ChatButton { label: string; do: ChatAction; names?: string[] }
 export interface Reply { text: string; actions?: ChatButton[]; chips?: string[] }
@@ -24,6 +24,8 @@ const TOPICS: Topic[] = [
     reply: () => ({ text: t('This is HomeHub Shopping: HomeHub’s shopping list and Shop mode, free on your phone, with no HomeHub needed. Your list, prices and trips stay on this phone. It’s on GitHub because HomeHub is open source; nothing you keep here goes there.'), actions: [{ label: t('▶ Show me around (20 seconds)'), do: 'tour' }] }) },
   { id: 'shops', words: /\b(?:several|multiple|two|2|three|more than one|different|many|other|another|next)\s+(?:shops?|stores?|supermarkets?)\b|\breceipts?\b.*\blater\b|\blater\b.*\breceipts?\b|\bset (?:the |this |my )?cart aside\b|幾間|几家|多間|多家|兩間|两家|另一間|另一家|下一間|下一家|遲啲.*收據|迟点.*收据|之後.*收據|之后.*收据|\b(?:nhieu|hai|vai)\s+(?:cua hang|sieu thi|cho)\b|\bcua hang khac\b|\bhoa don\b.*\bsau\b|\b(?:varias|dos|otra|otras|distintas)\s+tiendas?\b|\brecibos?\b.*\b(?:despues|mas tarde|luego)\b/,
     reply: () => ({ text: t('At each shop, tap Done shopping, then Read this receipt later, and choose the shop: its cart waits, and the next shop starts with an empty cart. At home, each shop is on the list under Waiting for a receipt: tap its Done shopping and take a photo of that receipt, or type its total.'), actions: [{ label: t('Open the list'), do: 'tab:list' }] }) },
+  { id: 'dining', words: /\beat(?:ing)? out\b|\brestaurants?\b|\bdining\b|\btake ?out\b|\bmeals? out\b|出街食|出去食|外出食|外出吃|出去吃|外面吃|外面食|下館子|下馆子|餐廳|餐厅|飲茶|饮茶|\ban (?:ngoai|tiem|hang)\b|\bnha hang\b|\bquan an\b|\bcomer fuera\b|\brestaurantes?\b|\bcomidas? fuera\b/,
+    reply: () => ({ text: t('To keep track of eating out, tap 🍽 Add a meal out and take a photo of the bill, or type its total. Any time after, on Spending, tap Add a trip and choose 🍽 Dining out. Meals out are added up on their own line under the month’s total, apart from groceries; nothing goes on the list, the prices or the Kitchen tab. Then ask me “How much on eating out this month?”'), actions: [{ label: t('🍽 Add a meal out'), do: 'dining' }] }) },
   { id: 'receipt', words: /\breceipts?\b|收據|收据|單據|单据|小票|\bhoa don\b|\bbien lai\b|\brecibos?\b|\bticket\b/,
     reply: () => ({ text: t('After paying, tap Done shopping, then Read the receipt, and take a photo of it. Your phone reads the shop, the day, what you bought, the tax and the total. Check them, then save. Or just type the total: it tells you if it doesn’t match your cart.') }) },
   { id: 'tag', words: /\bprice ?tags?\b|\btags?\b|\bscan|\bcamera\b|\bshelf\b|📷|價錢牌|价签|價簽|標籤|标签|貨架|货架|影相|拍照|掃描|扫描|\bnhan gia\b|\bchup\b|\bquet\b|\bmay anh\b|\betiquetas?\b|\bescane|\bcamara\b|\bfoto\b/,
