@@ -23,6 +23,11 @@ const LISTEN_TEXT = 'This is HomeHub’s shopping list, and you can use it right
 
 /** Needs a free GitHub account; it warns not to paste anything private, since it's public. */
 const FEEDBACK_URL = 'https://github.com/foodisready/homehub/issues/new?template=shopping-feedback.yml';
+/**
+ * HomeHub Shopping's own feedback address (2026-12-27): Send feedback opens the phone's email app with it, the GitHub
+ * form beside it. Empty until the address is made; Send feedback then goes straight to GitHub, as before.
+ */
+const FEEDBACK_EMAIL = 'homehub2628@gmail.com';
 const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING_STARTED.md';
 
 /**
@@ -60,6 +65,8 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     .welcome ul { list-style: none; margin: 0 0 0.9rem; padding: 0; display: grid; gap: 0.35rem; }
     .welcome li { display: flex; gap: 0.55rem; align-items: baseline; font-size: 0.95rem; }
     .welcome li span { width: 1.4rem; flex: none; text-align: center; }
+    .welcome .steps { list-style: none; counter-reset: step; margin: 0 0 0.9rem; padding: 0; display: grid; gap: 0.4rem; font-size: 0.92rem; }
+    .welcome .steps li::before { counter-increment: step; content: counter(step); flex: none; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--accent); color: #fff; font-size: 0.78rem; font-weight: 700; display: grid; place-items: center; }
     .welcome .small { margin: 0.7rem 0 0; font-size: 0.8rem; }
     .welcome .link { background: none; border: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; min-height: 0; }
     .after { max-width: 720px; margin: -5rem auto max(9rem, calc(var(--hh-bar, 0px) + 1.5rem)); padding: 0 1rem; color: var(--text-muted); font-size: 0.88rem; line-height: 1.55; }
@@ -98,7 +105,8 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <a role="menuitem" href="tags.html">{{ t('🏷 Price tags to practise scanning') }}</a>
             <a role="menuitem" href="../">{{ t('What is HomeHub?') }}</a>
             <a role="menuitem" [href]="setupUrl" target="_blank" rel="noopener">{{ t('Set up HomeHub at home') }}</a>
-            <a role="menuitem" [href]="feedbackUrl" target="_blank" rel="noopener">{{ t('💬 Send feedback') }}</a>
+            @if (feedbackEmail) { <button type="button" role="menuitem" (click)="openFeedback()">{{ t('💬 Send feedback') }}</button> }
+            @else { <a role="menuitem" [href]="feedbackUrl" target="_blank" rel="noopener">{{ t('💬 Send feedback') }}</a> }
             <a role="menuitem" [href]="donateUrl" target="_blank" rel="noopener">{{ t('♥ Support HomeHub') }}</a>
           </div>
         }
@@ -151,6 +159,57 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
       </section>
     }
 
+    @if (feedback()) {
+      <section class="welcome" aria-labelledby="fb-h">
+        <div>
+          <h2 id="fb-h">{{ t('💬 Send feedback') }}</h2>
+          <p>{{ t('What’s wrong, missing or confusing? A line or two is plenty, and a screenshot helps.') }}</p>
+          <div class="btns">
+            <a class="btn-primary" [href]="mailUrl()" (click)="feedback.set(false)" style="display:inline-flex;align-items:center;min-height:2.8rem;padding:0 1.1rem;text-decoration:none;border-radius:var(--radius)">{{ t('✉️ Email it') }}</a>
+            <button type="button" class="btn-ghost" (click)="feedback.set(false)">{{ t('Close') }}</button>
+          </div>
+          <p class="small">{{ t('Your list isn’t sent: only what you write. Or use') }} <a class="link" [href]="feedbackUrl" target="_blank" rel="noopener">{{ t('GitHub (public, needs an account)') }}</a>.</p>
+        </div>
+      </section>
+    }
+
+    @if (homeCard(); as kind) {
+      <section class="welcome" aria-labelledby="home-h">
+        <div>
+          @if (kind === 'in-app') {
+            <h2 id="home-h">{{ t('Open it in your phone’s browser') }}</h2>
+            <p>{{ t('This page is open inside {app}, and what you keep here may not stay. Open it in Safari or Chrome and keep it there.', { app: keeping.inApp ?? '' }) }}</p>
+            <ol class="steps">
+              <li>{{ t('Tap ⋯ at the top, then Open in browser. Or copy the address and paste it there.') }}</li>
+              @if (hasOwn()) { <li>{{ t('Your list doesn’t move by itself: Save a copy here, then ⋯ More → Open a saved copy there.') }}</li> }
+            </ol>
+            <div class="btns">
+              <button type="button" class="btn-primary" (click)="copyAddress()">{{ copied() ? t('Copied') : t('Copy the address') }}</button>
+              @if (hasOwn()) { <button type="button" class="btn-ghost" (click)="save()">{{ t('Save a copy') }}</button> }
+              <button type="button" class="btn-ghost" (click)="keeping.homeTipLater()">{{ t('Not now') }}</button>
+            </div>
+          } @else {
+            <h2 id="home-h">{{ t('Keep it on your Home Screen') }}</h2>
+            @if (kind === 'install') {
+              <p>{{ t('It opens like an app, with one tap, and works with no signal.') }}</p>
+            } @else {
+              <p>{{ t('On an iPhone, what’s kept here is erased if it isn’t opened for 7 days. On the Home Screen it stays, and opens like an app.') }}</p>
+              <ol class="steps">
+                <li>{{ kind === 'safari' ? t('Tap Share ⬆︎ in Safari (under ⋯ if you don’t see it).') : t('Tap Share ⬆︎ by the address bar.') }}</li>
+                <li>{{ t('Tap Add to Home Screen (scroll down if it isn’t there), then Add.') }}</li>
+                <li>{{ t('Open it from its icon from then on. If your list isn’t there, use ⋯ More → Open a saved copy.') }}</li>
+              </ol>
+            }
+            <div class="btns">
+              @if (kind === 'install') { <button type="button" class="btn-primary" (click)="keeping.install()">{{ t('Add to home screen') }}</button> }
+              @else if (hasOwn()) { <button type="button" class="btn-primary" (click)="save()">{{ t('Save a copy first') }}</button> }
+              <button type="button" class="btn-ghost" (click)="keeping.homeTipLater()">{{ t('Not now') }}</button>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
     @if (touring()) { <app-tryout-tour (closed)="touring.set(false)" (ownList)="ownList()" /> }
 
     @if (sharing()) {
@@ -199,6 +258,33 @@ export class TryoutComponent {
   readonly shareUrl = TRYOUT_URL;
   /** What's wrong, missing or confusing: a public form on GitHub (.github/ISSUE_TEMPLATE/shopping-feedback.yml). */
   readonly feedbackUrl = FEEDBACK_URL;
+  /** HomeHub Shopping's feedback address; empty until there is one (Send feedback goes to GitHub). */
+  readonly feedbackEmail = FEEDBACK_EMAIL;
+  readonly feedback = signal(false);
+  openFeedback(): void { this.menu.set(false); this.feedback.set(true); scrollTo({ top: 0 }); }
+  /** The email, ready to write: two questions to answer, and which language and phone, to help put it right. */
+  mailUrl(): string {
+    const ua = navigator.userAgent;
+    const phone = /iPad/.test(ua) ? 'iPad' : /iPhone|iPod/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : 'computer';
+    const body = `${t('What were you trying to do?')}\n\n\n${t('What happened?')}\n\n\n— HomeHub Shopping · ${this.langName} · ${phone}${this.keeping.inApp ? ` (${this.keeping.inApp})` : ''}`;
+    return `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(t('HomeHub Shopping feedback'))}&body=${encodeURIComponent(body)}`;
+  }
+
+  /**
+   * Keep it on your Home Screen (2026-12-27, TryoutKeepingService.homeTip): from the second day it's opened, or after
+   * a trip of their own; inside an app's own browser (WeChat, Zalo…) straight away, since what's kept there may not stay.
+   */
+  readonly homeCard = computed(() => {
+    const kind = this.keeping.homeTip();
+    if (!kind || !this.welcomed() || this.why() || this.touring() || this.feedback()) return null;
+    return kind === 'in-app' || this.keeping.visitDays >= 2 || this.ownTrips() > 0 ? kind : null;
+  });
+  /** Something of their own to bring along: a list or a trip. */
+  readonly hasOwn = computed(() => { changed(); const s = loadState(); return s.trips.some((x) => !x.sample) || s.items.length > 0; });
+  readonly copied = signal(false);
+  copyAddress(): void {
+    void navigator.clipboard?.writeText(location.href).then(() => { this.copied.set(true); setTimeout(() => this.copied.set(false), 2500); });
+  }
   /** The same donation link as HomeHub's Settings and the README (Stripe). */
   readonly donateUrl = 'https://buy.stripe.com/aFabIUfbD70fgk7fmY2B200';
 
@@ -279,7 +365,7 @@ export class TryoutComponent {
     void saveState(emptyState()).then(() => { forgetPageCopy(); location.reload(); });
   }
 
-  private keeping = inject(TryoutKeepingService);
+  readonly keeping = inject(TryoutKeepingService);
   readonly note = signal<string | null>(null);
 
   /** The file HomeHub's Import a saved list reads, and Open a saved copy here. */

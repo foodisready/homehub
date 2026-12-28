@@ -7,6 +7,23 @@ import { t } from '../shared/ui-lang';
 type InstallPrompt = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
 
 /**
+ * How to keep HomeHub Shopping on this phone (2026-12-27): `safari` on an iPhone or iPad (Share → Add to Home Screen,
+ * or Safari erases it after 7 days unopened), `ios-browser` for Chrome, Firefox or Edge there (their Share has it too),
+ * `in-app` inside a messaging or social app's own browser (WeChat, Zalo…: what's kept there may not stay, and it
+ * can't be added), `install` where the browser offers Install (Android). Null once it's on the Home Screen.
+ */
+export type HomeTip = 'safari' | 'ios-browser' | 'in-app' | 'install';
+/** Apps whose own browser a shared link opens in, by what their user agent says. */
+const IN_APP: [RegExp, string][] = [
+  [/MicroMessenger/i, 'WeChat'], [/Zalo/i, 'Zalo'], [/WhatsApp/i, 'WhatsApp'], [/FBAN|FBAV|FB_IAB/, 'Facebook'],
+  [/Instagram/, 'Instagram'], [/\bLine\//, 'LINE'], [/musical_ly|TikTok|BytedanceWebview/i, 'TikTok'], [/Snapchat/, 'Snapchat'],
+];
+const DAYS_KEY = 'homehub.tryout.days';
+const TIP_KEY = 'homehub.tryout.hometip';
+const LATER_DAYS = 14;
+const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
  * Keeping the try-out's records (2026-12-21): Save a copy through the phone's share sheet (so it can go to Google
  * Drive, iCloud Files or email) or a download, what isn't saved yet, and the ways to keep the browser from clearing it.
  */
@@ -19,9 +36,45 @@ export class TryoutKeepingService implements TryoutKeeping {
   private prompt: InstallPrompt | null = null;
   readonly canInstall = signal(false);
 
+  private readonly onHomeScreen = !!(navigator as Navigator & { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches;
+  /** The app whose own browser this is (WeChat, Zalo…), or null. */
+  readonly inApp = IN_APP.find(([re]) => re.test(navigator.userAgent))?.[1] ?? null;
+  private readonly ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  /** Days this phone has opened it (up to three): the Home Screen card waits for a second day, or a trip. */
+  readonly visitDays: number;
+  private readonly later = signal(this.readLater());
+  /** Which way to keep it on this phone, if any (HomeTip); the card says it when `later` has passed. */
+  readonly homeTip = computed<HomeTip | null>(() => {
+    if (this.onHomeScreen || this.later()) return null;
+    if (this.inApp) return 'in-app';
+    if (this.ios) return /CriOS|FxiOS|EdgiOS/.test(navigator.userAgent) ? 'ios-browser' : 'safari';
+    return this.canInstall() ? 'install' : null;
+  });
+
   constructor() {
+    this.visitDays = this.countDay();
     addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); this.prompt = e as InstallPrompt; this.canInstall.set(true); });
     addEventListener('appinstalled', () => { this.prompt = null; this.canInstall.set(false); });
+  }
+
+  /** Not now: the card comes back in two weeks. */
+  homeTipLater(): void {
+    const until = dayOf(new Date(Date.now() + LATER_DAYS * 86_400_000));
+    try { localStorage.setItem(TIP_KEY, until); } catch { /* this visit only */ }
+    this.later.set(true);
+  }
+
+  private readLater(): boolean {
+    try { const until = localStorage.getItem(TIP_KEY); return !!until && until > dayOf(new Date()); } catch { return false; }
+  }
+
+  private countDay(): number {
+    try {
+      const today = dayOf(new Date()), had = (JSON.parse(localStorage.getItem(DAYS_KEY) ?? '[]') as unknown[]).filter((d): d is string => typeof d === 'string');
+      const days = had.includes(today) ? had : [...had, today].slice(-3);
+      localStorage.setItem(DAYS_KEY, JSON.stringify(days));
+      return days.length;
+    } catch { return 1; }
   }
 
   install(): void {
