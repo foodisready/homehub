@@ -454,19 +454,30 @@ export function saveTaxRate(rate: number | null): void {
   try { if (rate === null) localStorage.removeItem(TAX_RATE_KEY); else localStorage.setItem(TAX_RATE_KEY, String(rate)); } catch { /* private browsing */ }
 }
 
-/** The next quantity: ± 1 for a count or ounces (1–99), ± ½ for pounds, ± ¼ for kilograms. */
+/** How far − and + go: 1 for a count or ounces, ¼ for pounds (deli by the quarter pound) and kilograms. */
+export function quantityStep(u: CartUnit | null | undefined): number { return u === 'lb' || u === 'kg' ? 0.25 : 1; }
+
+/** The next quantity: ± 1 for a count or ounces (1–99), ± ¼ for pounds and kilograms. */
 export function stepQuantity(i: ShopItem, dir: 1 | -1): number {
-  const u = cartUnit(i), step = u === 'lb' ? 0.5 : u === 'kg' ? 0.25 : 1, min = step, q = cartQuantity(i);
+  const step = quantityStep(cartUnit(i)), min = step, q = cartQuantity(i);
   // − at the least there is takes it out: 0, and it goes back on the list.
   if (dir < 0 && q <= min) return 0;
-  return Math.min(99, Math.max(min, Math.round((q + dir * step) * 100) / 100));
+  return Math.min(99, Math.max(min, snapQuantity(q, dir, step)));
 }
 
-/** "1½", "2", "0.75": a quantity as shown. */
+/** One step up or down, to the next whole step: 1.3 lb goes to 1.5 or 1.25, a weight off the scale onto the quarters. */
+export function snapQuantity(q: number, dir: 1 | -1, step: number): number {
+  const n = Math.round((q / step) * 1000) / 1000;
+  const next = dir > 0 ? Math.floor(n) + 1 : Math.ceil(n) - 1;
+  return Math.round(next * step * 100) / 100;
+}
+
+/** "1½", "2", "¾", "1.3": a quantity as shown, quarters as fractions. */
 export function quantityText(q: number): string {
   const whole = Math.floor(q), frac = Math.round((q - whole) * 100) / 100;
   if (frac === 0) return String(whole);
-  if (frac === 0.5) return whole ? `${whole}½` : '½';
+  const f = ({ 0.25: '¼', 0.5: '½', 0.75: '¾' } as Record<number, string>)[frac];
+  if (f) return whole ? `${whole}${f}` : f;
   return String(q);
 }
 

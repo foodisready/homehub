@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { CART_UNITS, moneyInput, parseMoney, unitChoice, type CartUnit } from './shopping-logic';
+import { CART_UNITS, moneyInput, parseMoney, quantityStep, snapQuantity, unitChoice, type CartUnit } from './shopping-logic';
 import { readTagPhoto } from './tag-reader';
 import { t } from '../../shared/ui-lang';
 import { CameraIconComponent } from '../../shared/camera-icon.component';
@@ -137,10 +137,10 @@ export class ScanTagComponent {
   });
   readonly canSave = computed(() => !this.reading() && !!this.name().trim() && (this.price().trim() === '' || parseMoney(this.price()) !== null) && (this.qty().trim() === '' || this.qtyNumber() !== null));
 
-  /** − and +: by 1 for a count or ounces, ½ for pounds, ¼ for kilograms, as in the cart. */
+  /** − and +: by 1 for a count or ounces, ¼ for pounds and kilograms, as in the cart. */
   stepQty(dir: 1 | -1): void {
-    const u = this.unit(), step = u === 'lb' ? 0.5 : u === 'kg' ? 0.25 : 1;
-    const next = Math.min(99, Math.max(step, Math.round(((this.qtyNumber() ?? step) + dir * step) * 100) / 100));
+    const step = quantityStep(this.unit());
+    const next = Math.min(99, Math.max(step, snapQuantity(this.qtyNumber() ?? step, dir, step)));
     this.qty.set(String(next));
   }
 

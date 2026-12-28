@@ -164,10 +164,15 @@ describe('Shop mode: prices and the cart', () => {
     assert.deepEqual(items.map((i) => cartUnit(i)), ['each', 'lb', 'each', 'each']);
     assert.deepEqual(items.map((i) => cartLine(i)), [258, 749, null, 399]);
     assert.deepEqual(cartSubtotal(items), { cents: 1007, unpriced: 1 }, 'only what is in the cart');
-    assert.deepEqual([stepQuantity(items[0], 1), stepQuantity(items[1], -1), stepQuantity(items[2], -1), stepQuantity({ id: 5, name: 'x', ticked: true, cartQuantity: 99 }, 1)], [3, 1, 0, 99]);
-    assert.equal(stepQuantity({ id: 6, name: 'y', ticked: true, cartQuantity: 0.5, cartUnit: 'lb' }, -1), 0, 'the last half pound out');
-    assert.equal(stepQuantity({ id: 7, name: 'z', ticked: true, cartQuantity: 0.75, cartUnit: 'lb' }, -1), 0.5, 'down to half a pound first');
-    assert.deepEqual([quantityText(1), quantityText(1.5), quantityText(0.5), quantityText(0.75)], ['1', '1½', '½', '0.75']);
+    assert.deepEqual([stepQuantity(items[0], 1), stepQuantity(items[1], -1), stepQuantity(items[2], -1), stepQuantity({ id: 5, name: 'x', ticked: true, cartQuantity: 99 }, 1)], [3, 1.25, 0, 99]);
+    assert.equal(stepQuantity({ id: 6, name: 'y', ticked: true, cartQuantity: 0.25, cartUnit: 'lb' }, -1), 0, 'the last quarter pound out');
+    assert.equal(stepQuantity({ id: 7, name: 'z', ticked: true, cartQuantity: 0.5, cartUnit: 'lb' }, -1), 0.25, 'down to a quarter pound first');
+    assert.equal(stepQuantity({ id: 8, name: 'w', ticked: true, cartQuantity: 0.75, cartUnit: 'lb' }, 1), 1, 'by the quarter pound');
+    assert.equal(stepQuantity({ id: 9, name: 'v', ticked: true, cartQuantity: 1.3, cartUnit: 'lb' }, 1), 1.5, 'a weight off the scale goes to the next quarter');
+    assert.equal(stepQuantity({ id: 11, name: 't', ticked: true, cartQuantity: 1.3, cartUnit: 'lb' }, -1), 1.25, 'or down to the one before');
+    assert.equal(stepQuantity({ id: 12, name: 's', ticked: true, cartQuantity: 0.2, cartUnit: 'lb' }, -1), 0, 'under a quarter pound, out');
+    assert.equal(stepQuantity({ id: 10, name: 'u', ticked: true, cartQuantity: 2, cartUnit: 'oz' }, 1), 3, 'ounces by one');
+    assert.deepEqual([quantityText(1), quantityText(1.5), quantityText(0.5), quantityText(0.75), quantityText(0.25), quantityText(1.25), quantityText(2.75), quantityText(1.3)], ['1', '1½', '½', '¾', '¼', '1¼', '2¾', '1.3']);
   });
 });
 
