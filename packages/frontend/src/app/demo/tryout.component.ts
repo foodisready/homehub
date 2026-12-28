@@ -6,6 +6,7 @@ import { TryoutTourComponent } from './tryout-tour.component';
 import { TryoutChatComponent } from './tryout-chat.component';
 import type { ChatButton } from './chat-help';
 import { TryoutKeepingService } from './tryout-keeping';
+import { TryoutTipComponent, TryoutTipsService, type TipAction } from './tryout-tip.component';
 import { importText, readImport } from '../features/shopping/shopping-import';
 import { TRYOUT_URL } from '../features/shopping/shopping-logic';
 import { ShareQrComponent } from '../shared/share-qr.component';
@@ -40,7 +41,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
 @Component({
   selector: 'app-tryout',
   standalone: true,
-  imports: [ShoppingComponent, ShareQrComponent, TryoutTourComponent, TryoutChatComponent],
+  imports: [ShoppingComponent, ShareQrComponent, TryoutTourComponent, TryoutChatComponent, TryoutTipComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
@@ -88,7 +89,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
         <button type="button" class="listen" (click)="listen()" [attr.aria-pressed]="speaking()" [attr.aria-label]="speaking() ? t('Stop') : t('Listen to what this does')">{{ speaking() ? t('■ Stop') : t('🔊 Listen') }}</button>
       }
       <div class="more langs">
-        <button type="button" class="listen" (click)="langMenu.set(!langMenu())" [attr.aria-expanded]="langMenu()" [attr.aria-label]="t('Language') + ': ' + langName">🌐 {{ langShort }}</button>
+        <button type="button" class="listen" (click)="langMenu.set(!langMenu()); tips.used('lang')" [attr.aria-expanded]="langMenu()" [attr.aria-label]="t('Language') + ': ' + langName">🌐 {{ langShort }}</button>
         @if (langMenu()) {
           <div class="menu" role="menu">
             @for (l of langs; track l.id) {
@@ -106,7 +107,8 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <button type="button" role="menuitem" (click)="save()">{{ t('Save a copy') }}</button>
             <button type="button" role="menuitem" (click)="openBox.click()">{{ t('Open a saved copy') }}</button>
             <button type="button" role="menuitem" (click)="startOver()">{{ t('Start over') }}</button>
-            <button type="button" role="menuitem" (click)="menu.set(false); sharing.set(true)">{{ t('Share with a friend (QR code)') }}</button>
+            <button type="button" role="menuitem" (click)="menu.set(false); share()">{{ t('Share with a friend (QR code)') }}</button>
+            @if (tips.off()) { <button type="button" role="menuitem" (click)="menu.set(false); tips.again()">{{ t('Show tips again') }}</button> }
             <a role="menuitem" href="tags.html">{{ t('🏷 Price tags to practice scanning') }}</a>
             <a role="menuitem" href="../">{{ t('What is HomeHub?') }}</a>
             <a role="menuitem" [href]="setupUrl" target="_blank" rel="noopener">{{ t('Set up HomeHub at home') }}</a>
@@ -224,7 +226,8 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     @if (note()) { <p role="status" style="max-width:720px;margin:0.6rem auto 0;padding:0 1rem;color:var(--green);font-size:0.9rem">{{ note() }}</p> }
 
     <app-shopping>
-      <button shopping-head type="button" class="ask" (click)="chat.set(true)" [attr.aria-label]="t('Ask a question about your shopping, or how to use it')">💬 {{ t('Ask|button') }}</button>
+      <button shopping-head type="button" class="ask" (click)="openChat()" [attr.aria-label]="t('Ask a question about your shopping, or how to use it')">💬 {{ t('Ask|button') }}</button>
+      @if (!homeCard() && !why() && !touring()) { <app-tryout-tip shopping-tip (act)="tipAct($event)" /> }
     </app-shopping>
 
     @defer (when chat()) {
@@ -287,7 +290,7 @@ export class TryoutComponent {
    */
   readonly homeCard = computed(() => {
     const kind = this.keeping.homeTip();
-    if (!kind || !this.welcomed() || this.why() || this.touring() || this.feedback()) return null;
+    if (!kind || !this.welcomed() || this.why() || this.touring() || this.feedback() || this.shown()?.justSaved()) return null;
     return kind === 'in-app' || this.keeping.visitDays >= 2 || this.ownTrips() > 0 ? kind : null;
   });
   /** Something of their own to bring along: a list or a trip. */
@@ -377,11 +380,28 @@ export class TryoutComponent {
   }
 
   readonly keeping = inject(TryoutKeepingService);
+  /** What's been used, and the tip under the list (tryout-tip.component.ts). */
+  readonly tips = inject(TryoutTipsService);
+  openChat(): void { this.chat.set(true); this.tips.used('ask'); }
+  share(): void { this.sharing.set(true); this.tips.used('share'); }
+  /** A tip's button: the part it's about. */
+  tipAct(a: TipAction): void {
+    if (a.startsWith('tab:')) { this.page().setTab(a.slice(4) as 'kitchen' | 'recipes'); scrollTo({ top: 0 }); return; }
+    switch (a) {
+      case 'tags': location.href = 'tags.html'; break;
+      case 'ask': this.openChat(); break;
+      case 'send': void this.page().sendList(); break;
+      case 'lang': scrollTo({ top: 0 }); this.langMenu.set(true); this.tips.used('lang'); break;
+      case 'share': this.share(); break;
+    }
+  }
   readonly note = signal<string | null>(null);
 
   /** 💬 Ask (tryout-chat.component.ts, loaded the first time it opens): answered on the phone, nothing sent. */
   readonly chat = signal(false);
   private readonly page = viewChild.required(ShoppingComponent);
+  /** The same, for what's shown before it's there: the Home Screen card waits while Trip saved is said. */
+  private readonly shown = viewChild(ShoppingComponent);
   /** A button under an answer: the part it's about. */
   chatAct(b: ChatButton): void {
     const a = b.do;
@@ -397,7 +417,7 @@ export class TryoutComponent {
       case 'tour': this.showMe(); break;
       case 'sample': this.sample(); break;
       case 'feedback': this.openFeedback(); break;
-      case 'share': this.sharing.set(true); break;
+      case 'share': this.share(); break;
     }
   }
   private readonly openBox = viewChild<{ nativeElement: HTMLInputElement }>('openBox');
@@ -405,6 +425,7 @@ export class TryoutComponent {
   /** The file HomeHub's Import a saved list reads, and Open a saved copy here. */
   save(): void {
     this.menu.set(false);
+    this.tips.used('save');
     void this.keeping.save();
   }
 

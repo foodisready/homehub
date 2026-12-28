@@ -7,6 +7,8 @@ import { InjectionToken, type Signal } from '@angular/core';
 export interface TryoutKeeping {
   /** Trips of the visitor's own not in any saved copy. */
   unsaved: Signal<number>;
+  /** Trips of the visitor's own (not the sample's): the three steps show until the first. */
+  ownTrips: Signal<number>;
   /** When a copy was last saved; null when never. */
   lastSaved: Signal<string | null>;
   /** On an iPhone or iPad, not added to the Home Screen: Safari clears a site's data after 7 days without a visit. */

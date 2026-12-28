@@ -20,6 +20,17 @@ describe('the shopping try-out', () => {
     assert.throws(() => changeItem(s, 99, { ticked: true }), /isn’t on the list/);
   });
 
+  it('keeps the Kitchen marks, running low’s choices and moved aisles when a trip is saved', () => {
+    const s: DemoState = { ...addItems(emptyState(), ['Milk'], now).state,
+      products: { milk: { remind: 'never' } }, aisles: { milk: 'dairy' }, aisleOrder: ['dairy', 'produce'],
+      kitchen: [{ key: '2026-12-18|milk', done: 'used', at: '2026-12-19' }] };
+    const r = saveTrip(s, { day: '2026-12-20', store: 'Kroger', totalCents: 399, source: 'typed', bought: [1] }, now);
+    assert.deepEqual(r.state.products, s.products);
+    assert.deepEqual(r.state.aisles, s.aisles);
+    assert.deepEqual(r.state.aisleOrder, s.aisleOrder);
+    assert.deepEqual(r.state.kitchen, s.kitchen);
+  });
+
   it('saves a trip from the cart, takes it off the list, and remembers the prices', () => {
     let s = addItems(emptyState(), ['Bananas', 'Eggs', 'Salt', 'Salmon'], now).state;
     s = changeItem(s, 1, { ticked: true, quantity: 2.5, priceCents: 69, unit: 'lb' }, now);

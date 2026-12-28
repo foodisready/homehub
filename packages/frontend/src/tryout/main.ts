@@ -14,6 +14,8 @@ import { TryoutComponent } from '../app/demo/tryout.component';
 import { startStore } from '../app/demo/demo-store';
 import { TryoutKeepingService } from '../app/demo/tryout-keeping';
 import { TRYOUT_KEEPING } from '../app/features/shopping/tryout-keeping';
+import { SHOPPING_USED } from '../app/features/shopping/shopping-used';
+import { TryoutTipsService } from '../app/demo/tryout-tip.component';
 import { SHOPPING_LANGS, pickUiLang, saveUiLang, savedUiLang, setUiLang, t, type UiLang } from '../app/shared/ui-lang';
 import { WORDS } from '../app/ui-words';
 
@@ -36,6 +38,7 @@ startStore().then(() => bootstrapApplication(TryoutComponent, {
     provideHttpClient(withInterceptors([demoApi])),
     { provide: SHOPPING_TRYOUT, useValue: true },
     { provide: TRYOUT_KEEPING, useExisting: TryoutKeepingService },
+    { provide: SHOPPING_USED, useExisting: TryoutTipsService },
     { provide: AuthService, useValue: { user: signal(you), isLoggedIn: signal(true), offline: signal(false), accessToken: signal(null) } },
   ],
 })).catch((err) => console.error(err));

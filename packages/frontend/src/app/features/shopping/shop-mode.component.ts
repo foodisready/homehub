@@ -9,6 +9,7 @@ import { ScanTagComponent, type Scanned } from './scan-tag.component';
 import { CameraIconComponent } from '../../shared/camera-icon.component';
 import { keepTagPhoto, loadTagPhotos, tagPhotoIds } from './tag-photos';
 import { t } from '../../shared/ui-lang';
+import { SHOPPING_USED } from './shopping-used';
 
 /** A change to an item in the cart: how many, one's (or a pound's, ounce's or kilogram's) price, or which. */
 export interface CartChange { id: number; quantity?: number; priceCents?: number | null; unit?: CartUnit; aisle?: Category; held?: { store: string; day: string } | null }
@@ -387,6 +388,9 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   readonly waiting = input(0);
   /** Only the cart, opened from the Shopping page's bar: closing it closes this too. */
   readonly cartOnly = input(false);
+  /** Opened from Done shopping's "Going on to another shop?": the cart, asking which shop this was. */
+  readonly aside = input(false);
+  private readonly usedBy = inject(SHOPPING_USED, { optional: true });
   readonly tick = output<ShopItem>();
   readonly cart = output<CartChange>();
   readonly closed = output<void>();
@@ -410,6 +414,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     const t = typed.trim(), c = t ? parseMoney(t) : null;
     if (t && (c === null || c <= 0)) return;
     this.budget.set(c);
+    if (c !== null) this.usedBy?.used('budget');
     try { if (c === null) localStorage.removeItem(BUDGET_KEY); else localStorage.setItem(BUDGET_KEY, String(c)); } catch { /* this visit only */ }
     this.editBudget.set(false);
   }
@@ -429,6 +434,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     const items = this.inCart(), day = today(), cents = this.sub().cents;
     for (const i of items) this.cart.emit({ id: i.id, held: { store, day } });
     this.asideOpen.set(false);
+    this.usedBy?.used('aside');
     this.asideNote.set(t('{shop}’s cart is set aside: {n} items, {amount}. Read its receipt later with Done shopping.', { shop: store, n: items.length, amount: money(cents) }));
     setTimeout(() => this.asideNote.set(null), 8000);
     this.closeCart();
@@ -563,6 +569,8 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     window.visualViewport?.addEventListener('scroll', this.onViewport);
     void loadTagPhotos();
     if (this.cartOnly()) this.cartOpen.set(true);
+    if (this.aside()) { this.cartOpen.set(true); this.asideOpen.set(true); }
+    if (!this.cartOnly()) this.usedBy?.used('shop');
     else void this.keepAwake();
     // The phone's own price reader, fetched once with a signal, for 📷 where there's none.
     // With no Claude to read receipts (the try-out, or a HomeHub without it), the phone's receipt reader too, for the till.
@@ -712,6 +720,7 @@ export class ShopModeComponent implements OnInit, OnDestroy {
     void keepTagPhoto(i.id, file);
     this.reading.set(i.id);
     const got = await readTagPhoto(file, { canRead: this.canRead(), offline: this.offline(), http: this.http, note: (text) => this.tagNote.set({ id: i.id, text }) });
+    this.usedBy?.used('scan');
     if ('error' in got) { this.reading.set(null); this.tagNote.set({ id: i.id, text: got.error }); return; }
     this.gotTag(i, got);
   }

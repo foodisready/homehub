@@ -3,7 +3,9 @@ import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SocketService } from '../../core/socket/socket.service';
-import { DoneShoppingComponent, type ShoppingItem } from './done-shopping.component';
+import { DoneShoppingComponent, type SavedTrip, type ShoppingItem } from './done-shopping.component';
+import { SHOPPING_USED } from './shopping-used';
+import { HowItWorksComponent, TripSavedComponent } from './how-it-works.component';
 import { ItemSheetComponent } from './item-sheet.component';
 import { ShareQrComponent } from '../../shared/share-qr.component';
 import { RunningLowComponent } from './running-low.component';
@@ -55,6 +57,8 @@ interface Spending {
 type Tab = 'list' | 'kitchen' | 'spending' | 'recipes';
 const TAB_KEY = 'homehub.shopping.tab';
 const SAVE_LATER_KEY = 'homehub.shop.save-later';
+/** HomeHub Shopping's three steps were put away with Got it. */
+const STEPS_KEY = 'homehub.tryout.steps';
 
 /**
  * Shopping: the household's list, shared by everyone and by voice, ticked off in the shop; Done shopping
@@ -63,7 +67,7 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, AmazonImportComponent, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, PhoneKitchenComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent],
+  imports: [FormsModule, NgTemplateOutlet, AmazonImportComponent, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, PhoneKitchenComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent, HowItWorksComponent, TripSavedComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -226,8 +230,9 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
           @for (w of waiting(); track w.key) {
             <div role="group" [attr.aria-label]="t('Waiting for a receipt')" style="margin:0 0 0.8rem;padding:0.75rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid #f59e0b">
               <div style="font-size:0.75rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#f59e0b">🧾 {{ t('Waiting for a receipt') }}</div>
-              <div style="margin-top:0.25rem;font-size:1rem"><b>{{ w.store }}</b> · {{ waitingDay(w.day) }} · {{ w.ids.length === 1 ? t('1 item') : t('{n} items', { n: w.ids.length }) }} · <b>{{ waitingMoney(w) }}</b></div>
+              <div style="margin-top:0.25rem;font-size:1rem"><b>{{ w.store }}</b> · {{ waitingDay(w.day) }} · {{ w.ids.length === 1 ? t('1 item') : t('{n} items', { n: w.ids.length }) }}@if (waitingMoney(w); as m) { · <b>{{ m }}</b> }</div>
               <div style="font-size:0.82rem;color:var(--text-muted);margin-top:0.15rem">{{ w.names.slice(0, 5).join(', ') }}{{ w.names.length > 5 ? '…' : '' }}</div>
+              <div style="font-size:0.85rem;margin-top:0.4rem;line-height:1.45">{{ t('When you have {shop}’s receipt, tap Done shopping and take a photo of it, or type its total.', { shop: w.store }) }}</div>
               <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.6rem">
                 <button type="button" class="btn-primary" style="min-height:40px;padding:0 0.9rem" (click)="doneWith(w.key)">{{ t('Done shopping') }} ›</button>
                 <button type="button" class="btn-ghost" style="min-height:40px;padding:0 0.9rem" (click)="backInCart(w)">{{ t('Back in the cart') }}</button>
@@ -277,8 +282,12 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
             @if (open().length) {
               <button type="button" class="btn-ghost" (click)="sendList()" style="margin-top:0.7rem;font-size:0.88rem">📤 {{ t('Send list') }}</button>
             }
-          } @else {
+          } @else if (!steps()) {
             <div class="empty"><strong>{{ t('The list is empty') }}</strong>{{ tryout ? t('Add what you need above.') : t('Add what you need above, or say it to a voice speaker.') }}</div>
+          }
+          @if (steps()) {
+            <!-- HomeHub Shopping, until the first trip of their own is saved (2026-12-28): what to do, in three steps. -->
+            <app-how-it-works [empty]="!v.items.length" (seen)="stepsSeen()" />
           }
           @if (view()?.due?.length) {
             <app-running-low [due]="view()!.due!" (add)="addOne($event, true)" (open)="sheetFor.set($event)" (notYet)="notYet($event)" (dontSuggest)="dontSuggest($event)" />
@@ -289,6 +298,7 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
               @for (u of view()!.usual; track u) { <button type="button" class="chip" (click)="addOne(u)" [attr.aria-label]="t('Add {name}', { name: u })"><b>+</b><span class="cap">{{ u }}</span></button> }
             </div>
           }
+          @if (!waiting().length && !saveNudge() && !steps()) { <ng-content select="[shopping-tip]" /> }
           @if (!tryout) {
           <p class="voice">{{ t('By voice or in Chat:') }} <q>add milk to the shopping list</q>, <q>加牛奶落購物清單</q>, <q>把牛奶加到购物清单</q>, <q>thêm sữa vào danh sách mua sắm</q>, <q>what’s on the shopping list?</q>. {{ t('Prices:') }} <q>how much was milk last time?</q>, <q>上次牛奶幾錢？</q>, <q>哪里买鸡蛋最便宜？</q>, <q>sữa lần trước bao nhiêu?</q></p>
           <p class="voice">{{ t('Someone without HomeHub?') }} <button type="button" (click)="sharingTryout.set(true)" style="background:none;border:none;padding:0;color:var(--accent);font:inherit;text-decoration:underline">{{ t('Show them HomeHub Shopping’s QR code') }}</button>{{ t(': they can keep a list and shop with it on their phone, free.') }}</p>
@@ -326,6 +336,9 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
       @if (tab() === 'recipes') { <app-recipe-book [canAdd]="!tryout" /> }
 
       @if (tab() === 'spending') {
+        @if (justSaved(); as j) {
+          <app-trip-saved [line]="savedLine(j)" (back)="setTab('list'); scrollTop()" />
+        }
         @if (keeping; as k) {
           <div role="note" [style.border-color]="k.unsaved() ? '#f59e0b' : null" style="margin:0 0 1rem;padding:0.8rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:0.88rem;line-height:1.5;color:var(--text-muted)">
             <strong style="color:var(--text)">{{ t('Kept in this browser only.') }}</strong>
@@ -495,14 +508,14 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
     </ng-template>
 
     @if (shopping() && view(); as v) {
-      <app-shop-mode [cartOnly]="cartOnly()" [items]="current()" [stores]="v.stores" [order]="v.aisleOrder ?? null" [canRead]="!!v.receipts.canRead" [offline]="store.offline()" [waiting]="store.waiting()" (tick)="tick($any($event))" (cart)="setCart($event)" (scanned)="addScanned($event)" (closed)="shopping.set(false)" (done)="doneShopping()" />
+      <app-shop-mode [cartOnly]="cartOnly()" [items]="current()" [stores]="v.stores" [order]="v.aisleOrder ?? null" [canRead]="!!v.receipts.canRead" [offline]="store.offline()" [waiting]="store.waiting()" (tick)="tick($any($event))" (cart)="setCart($event)" (scanned)="addScanned($event)" (closed)="shopping.set(false); asideNow.set(false)" (done)="doneShopping()" [aside]="asideNow()" />
     }
     @if (choosingTrip()) {
       <div style="position:fixed;inset:0;z-index:70;background:rgba(0,0,0,0.55)" (click)="choosingTrip.set(false)" aria-hidden="true"></div>
       <section role="dialog" aria-modal="true" aria-labelledby="which-trip" style="position:fixed;left:0;right:0;bottom:0;z-index:71;max-width:720px;margin:0 auto;padding:1.1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));border-radius:18px 18px 0 0;background:var(--surface);border:1px solid var(--border)">
         <h2 id="which-trip" style="margin:0 0 0.8rem;font-size:1.1rem">{{ t('Which shop is it for?') }}</h2>
         @for (w of waiting(); track w.key) {
-          <button type="button" (click)="doneWith(w.key)" style="display:block;width:100%;text-align:left;margin:0 0 0.5rem;padding:0.75rem 0.9rem;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit">🧾 <b>{{ w.store }}</b> · {{ waitingDay(w.day) }} · {{ w.ids.length === 1 ? t('1 item') : t('{n} items', { n: w.ids.length }) }} · {{ waitingMoney(w) }}</button>
+          <button type="button" (click)="doneWith(w.key)" style="display:block;width:100%;text-align:left;margin:0 0 0.5rem;padding:0.75rem 0.9rem;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit">🧾 <b>{{ w.store }}</b> · {{ waitingDay(w.day) }} · {{ w.ids.length === 1 ? t('1 item') : t('{n} items', { n: w.ids.length }) }}@if (waitingMoney(w); as m) { · {{ m }} }</button>
         }
         @if (inCart().length) {
           <button type="button" (click)="doneWith(null)" style="display:block;width:100%;text-align:left;margin:0 0 0.5rem;padding:0.75rem 0.9rem;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit">🛒 <b>{{ t('The cart now') }}</b> · {{ inCart().length === 1 ? t('1 item') : t('{n} items', { n: inCart().length }) }}@if (cartMoney(); as m) { · {{ m }} }</button>
@@ -514,7 +527,7 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
     }
     @if (done(); as start) {
       <app-done-shopping [listItems]="doneItems()" [shop]="doneTrip()?.store ?? ''" [onDay]="doneTrip()?.day ?? ''" [stores]="view()?.stores ?? []" [canRead]="!!view()?.receipts?.canRead" [offline]="store.offline()"
-        [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" (closed)="done.set(null); doneFor.set(null)" (saved)="saved($event)" />
+        [privacyUrl]="view()?.receipts?.privacy ?? ''" [start]="start" [canSetAside]="!doneFor()" (aside)="receiptLater()" (closed)="done.set(null); doneFor.set(null)" (saved)="saved($event)" />
     }
     @if (sharingTryout()) {
       <app-share-qr [url]="tryoutUrl" [title]="t('HomeHub Shopping')" [note]="t('Scan with a phone’s camera: the shopping list and Shop mode, free, kept on that phone, with no HomeHub needed.')" (closed)="sharingTryout.set(false)" />
@@ -535,6 +548,38 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   readonly tryoutUrl = TRYOUT_URL;
   /** The try-out's records, kept in the browser: the note on Spending (tryout-keeping.ts). */
   readonly keeping = inject(TRYOUT_KEEPING, { optional: true });
+  /** HomeHub Shopping: what's been used, so its tips suggest only the rest (shopping-used.ts). */
+  private readonly usedBy = inject(SHOPPING_USED, { optional: true });
+
+  /** HomeHub Shopping's three steps, shown until the first trip of their own is saved, or Got it. */
+  private readonly stepsDone = signal(this.readSteps());
+  readonly steps = computed(() => !!this.keeping && this.keeping.ownTrips() === 0 && !this.stepsDone());
+  stepsSeen(): void {
+    try { localStorage.setItem(STEPS_KEY, '1'); } catch { /* this visit only */ }
+    this.stepsDone.set(true);
+  }
+  private readSteps(): boolean { try { return localStorage.getItem(STEPS_KEY) === '1'; } catch { return false; } }
+
+  /** The trip just saved (Done shopping), said first on Spending until the tab changes. */
+  readonly justSaved = signal<SavedTrip | null>(null);
+  savedLine(j: SavedTrip): string {
+    const amount = money(j.totalCents);
+    const first = j.store ? t('{shop}, {amount}.', { shop: j.store, amount }) : t('{amount}.', { amount });
+    if (j.kind === 'dining') return first + ' ' + t('Kept as eating out, apart from groceries.');
+    const off = j.off === 1 ? t('1 thing came off your list.') : j.off ? t('{n} things came off your list.', { n: j.off }) : '';
+    const next = j.priced ? t('Next time, Shop mode shows what each thing cost.') : t('Next time, add prices in Shop mode or read the receipt, and they’re remembered.');
+    return [first, off, next].filter(Boolean).join(' ');
+  }
+  scrollTop(): void { scrollTo({ top: 0 }); }
+
+  /** Done shopping's "Going on to another shop?": the cart, asking which shop this was, to set it aside. */
+  readonly asideNow = signal(false);
+  receiptLater(): void {
+    this.done.set(null);
+    this.asideNow.set(true);
+    this.cartOnly.set(true);
+    this.shopping.set(true);
+  }
   readonly ago = ago;
   readonly t = t;
   readonly pending = pendingText;
@@ -664,6 +709,8 @@ export class ShoppingComponent implements OnInit, OnDestroy {
 
   setTab(t: Tab): void {
     this.tab.set(t);
+    this.justSaved.set(null);
+    if (t !== 'list') this.usedBy?.used(t);
     this.error.set(null);
     try { localStorage.setItem(TAB_KEY, t); } catch { /* private browsing */ }
     if (t === 'spending') this.loadSpending();
@@ -759,6 +806,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   async sendList(): Promise<void> {
     const names = this.open().map((i) => i.name);
     if (!names.length) return;
+    this.usedBy?.used('send');
     const base = this.tryout ? new URL('.', document.baseURI).href : TRYOUT_URL;
     const text = shareText(names, shareLink(base, names));
     try {
@@ -879,7 +927,9 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   /** A set-aside cart put back in the cart in hand. */
   backInCart(w: WaitingTrip): void { for (const id of w.ids) this.store.change(id, { held: null }); }
   waitingDay(day: string): string { return day === today() ? t('today') : dayName(day); }
+  /** What it came to, with tax; nothing when no price was typed for any of it. */
   waitingMoney(w: WaitingTrip): string {
+    if (!w.cents) return '';
     return money(w.cents + (cartTax(w.cents, savedTaxRate()) ?? 0)) + (w.unpriced ? ' + ' + (w.unpriced === 1 ? t('1 without a price') : t('{n} without a price', { n: w.unpriced })) : '');
   }
 
@@ -933,7 +983,7 @@ export class ShoppingComponent implements OnInit, OnDestroy {
    * After Done shopping: Spending, at the trip's own month (a receipt from last month is filed there) with the trip
    * open, so its items can be checked. The tab isn't remembered, so the page still opens on the list next time.
    */
-  saved(trip: { id: number; day: string } | null): void {
+  saved(trip: SavedTrip | null): void {
     this.done.set(null);
     this.doneFor.set(null);
     forgetBudget();
@@ -945,6 +995,8 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     this.tab.set('spending');
     this.error.set(null);
     this.loadSpending();
+    this.justSaved.set(trip);
+    scrollTo({ top: 0 });
   }
 
   go(n: number): void { this.setMonth(shiftMonth(this.month(), n)); }

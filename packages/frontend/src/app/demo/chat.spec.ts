@@ -107,6 +107,10 @@ describe('HomeHub Shopping’s Ask: answers from the trips', () => {
   it('says when a thing isn’t in the trips, and answers how-to questions and what it can’t', async () => {
     assert.equal(await ask('how much is saffron?'), 'I don’t see “saffron” in your trips yet. Once a trip with it is saved, I can tell you its price.');
     assert.equal(helpTopic('How do I scan a price tag?'), 'tag');
+    // Several shops, each receipt read later (2026-12-28), before "receipt".
+    for (const q of ['I shop at two stores, how does that work?', 'can I scan the receipt later?', '去幾間舖點算？', '可以之后再拍收据吗？', 'mua ở hai cửa hàng thì sao?', '¿y si compro en dos tiendas?', 'how do I read a receipt']) {
+      assert.equal(helpTopic(q), q === 'how do I read a receipt' ? 'receipt' : 'shops', q);
+    }
     assert.equal(helpTopic('where did my list go?'), 'keep');
     assert.equal(helpTopic('how do I set a budget'), 'budget');
     assert.equal(helpTopic('how do I delete a trip'), 'delete');

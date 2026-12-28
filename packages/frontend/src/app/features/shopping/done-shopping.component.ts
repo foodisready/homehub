@@ -45,6 +45,9 @@ interface Draft {
   bought: number[];
 }
 
+/** A trip just saved (2026-12-28): what the Trip saved card says. off: things taken off the list. */
+export interface SavedTrip { id: number; day: string; store: string | null; totalCents: number; kind: 'groceries' | 'dining'; off: number; priced: boolean }
+
 type Step = 'choose' | 'typed' | 'photos' | 'reading' | 'review';
 
 const MAX_PHOTOS = 4;
@@ -72,6 +75,9 @@ const MAX_PHOTOS = 4;
     .way svg { width: 26px; height: 26px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
     .way:disabled svg { stroke: var(--text-muted); }
     .needs { font-size: 0.82rem; color: var(--text-muted); margin: 0.6rem 0 0; }
+    .later { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 2.9rem; margin: 0.75rem 0 0; padding: 0.55rem 0.9rem; border-radius: var(--radius); background: none;
+      border: 1px dashed var(--border); color: var(--text); font-size: 0.88rem; text-align: left; line-height: 1.35; }
+    .later b { color: var(--accent); }
     .grid { display: grid; grid-template-columns: 1fr 9rem; gap: 0.75rem; }
     .grid .wide { grid-column: 1 / -1; }
     .grid > * { min-width: 0; }
@@ -139,7 +145,8 @@ const MAX_PHOTOS = 4;
 
         @switch (step()) {
           @case ('choose') {
-            <p class="sub">{{ tickedIds().length ? t('Record what it cost, and take what you bought off the list.') : t('Record what it cost.') }}</p>
+            <p class="sub">{{ tickedIds().length ? t('Record what it cost, and take what you bought off the list.') : t('Record what it cost.') }}
+              {{ t('The trip adds up on Spending, and its prices show next time you shop.') }}</p>
             <div class="ways">
               <button type="button" class="way" (click)="pickPhotos()" [disabled]="!canRead() && !phoneCanRead">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>
@@ -152,6 +159,9 @@ const MAX_PHOTOS = 4;
                 <span>{{ t('Just the shop and what it cost.') }}</span>
               </button>
             </div>
+            @if (canSetAside() && tickedIds().length) {
+              <button type="button" class="later" (click)="aside.emit()"><span aria-hidden="true">🏪</span><span>{{ t('Going on to another shop?') }} <b>{{ t('Read this receipt later') }}</b></span></button>
+            }
             @if (!phoneCanRead && !canRead()) {
               <p class="needs">{{ t('This phone’s browser can’t read receipts. Type the total instead.') }}</p>
             } @else if (tryout) {
@@ -355,9 +365,12 @@ export class DoneShoppingComponent {
   readonly privacyUrl = input<string>('');
   /** Straight to the photos (Spending → Add a receipt). */
   readonly start = input<'choose' | 'photos' | 'typed'>('choose');
+  /** The cart in hand (not one set aside): it can be set aside at this shop, its receipt read later (2026-12-28). */
+  readonly canSetAside = input(false);
+  readonly aside = output<void>();
   readonly closed = output<void>();
   /** The trip just saved, so Spending can show it in its own month. */
-  readonly saved = output<{ id: number; day: string } | null>();
+  readonly saved = output<SavedTrip | null>();
 
   readonly categories = Object.keys(CATEGORY_NAME) as Category[];
   readonly categoryName = CATEGORY_NAME;
@@ -612,11 +625,21 @@ export class DoneShoppingComponent {
     this.post({ day: this.day, store: this.store.trim() || null, totalCents, taxCents: tax, source: 'receipt', items, bought: [...this.clearIds()] });
   }
 
+  /** What was saved, for the Trip saved card: the shop, total, what came off the list and whether it has prices. */
+  private what(trip: { id: number; day: string }, body: Record<string, unknown>): SavedTrip {
+    const bought = (body['bought'] as number[] | undefined) ?? [];
+    const items = (body['items'] as { priceCents: number | null }[] | undefined) ?? [];
+    const priced = items.some((i) => (i.priceCents ?? 0) > 0)
+      || this.listItems().some((i) => bought.includes(i.id) && (i.cartPriceCents ?? 0) > 0);
+    return { id: trip.id, day: trip.day, store: (body['store'] as string | null) ?? null, totalCents: body['totalCents'] as number,
+      kind: body['kind'] === 'dining' ? 'dining' : 'groceries', off: bought.length, priced };
+  }
+
   private post(body: Record<string, unknown>): void {
     this.saving.set(true);
     this.error.set(null);
     this.http.post<{ trip?: { id: number; day: string } }>('/api/shopping/trips', body).subscribe({
-      next: (r) => { this.saving.set(false); this.saved.emit(r?.trip ? { id: r.trip.id, day: r.trip.day } : null); },
+      next: (r) => { this.saving.set(false); this.saved.emit(r?.trip ? this.what(r.trip, body) : null); },
       error: (e) => { this.saving.set(false); this.error.set(e?.error?.error ?? t('It couldn’t be saved. Try again.')); },
     });
   }

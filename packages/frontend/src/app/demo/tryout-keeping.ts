@@ -31,6 +31,7 @@ const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 export class TryoutKeepingService implements TryoutKeeping {
   readonly unsaved = computed(() => { changed(); savedCopy(); return unsavedTrips(); });
   readonly lastSaved = computed(() => savedCopy()?.at ?? null);
+  readonly ownTrips = computed(() => { changed(); return loadState().trips.filter((x) => !x.sample).length; });
   readonly iphoneTip = /iPhone|iPad|iPod/.test(navigator.userAgent)
     && !(navigator as Navigator & { standalone?: boolean }).standalone && !matchMedia('(display-mode: standalone)').matches;
   private prompt: InstallPrompt | null = null;

@@ -242,4 +242,8 @@ export const DONE_SHOPPING_WORDS: Words = {
   'The tip isn’t an amount.': { yue: '貼士唔係一個金額。', zh: '小费不是一个金额。', vi: 'Tiền boa không phải là số tiền.', es: 'La propina no es una cantidad.' },
   'Each item needs a name.': { yue: '每樣嘢都要有名。', zh: '每样东西都需要名称。', vi: 'Mỗi món cần có tên.', es: 'Cada artículo necesita un nombre.' },
   '{name}’s price isn’t an amount.': { yue: '{name} 嘅價錢唔係一個金額。', zh: '{name} 的价格不是一个金额。', vi: 'Giá của {name} không phải là số tiền.', es: 'El precio de {name} no es una cantidad.' },
+  // Why save it, and several shops (2026-12-28)
+  'The trip adds up on Spending, and its prices show next time you shop.': { yue: '呢次買嘢會計入「開支」，下次買嘢會顯示佢嘅價錢。', zh: '这次购物会计入“支出”，下次购物时会显示它的价格。', vi: 'Chuyến này được cộng vào Chi tiêu, và giá của nó hiện ra lần sau bạn đi chợ.', es: 'La compra se suma en Gastos, y sus precios aparecen la próxima vez que compres.' },
+  'Going on to another shop?': { yue: '仲要去另一間鋪？', zh: '还要去另一家店？', vi: 'Còn đi cửa hàng khác?', es: '¿Vas a otra tienda?' },
+  'Read this receipt later': { yue: '遲啲先讀呢張收據', zh: '稍后再读这张小票', vi: 'Đọc hóa đơn này sau', es: 'Leer este recibo más tarde' },
 };

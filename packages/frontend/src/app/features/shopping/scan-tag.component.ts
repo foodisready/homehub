@@ -4,6 +4,7 @@ import { CART_UNITS, moneyInput, parseMoney, unitChoice, type CartUnit } from '.
 import { readTagPhoto } from './tag-reader';
 import { t } from '../../shared/ui-lang';
 import { CameraIconComponent } from '../../shared/camera-icon.component';
+import { SHOPPING_USED } from './shopping-used';
 
 /** What a scanned tag adds: the name and price (for one, or a pound, ounce or kilogram), and whether it went in the cart. */
 /** photo: the tag as taken, kept with the item on this phone as proof of its price (tag-photos.ts). */
@@ -103,6 +104,7 @@ export class ScanTagComponent {
   readonly unitChoice = unitChoice;
   readonly units = CART_UNITS;
   private http = inject(HttpClient);
+  private readonly usedBy = inject(SHOPPING_USED, { optional: true });
 
   readonly variant = input<'icon' | 'line'>('icon');
   /** In Shop mode: Put in cart first. */
@@ -155,6 +157,7 @@ export class ScanTagComponent {
     this.reading.set(true);
     this.note.set(t('Reading the tag…'));
     const got = await readTagPhoto(file, { canRead: this.canRead(), offline: this.offline(), http: this.http, note: (text) => this.note.set(text) });
+    this.usedBy?.used('scan');
     this.reading.set(false);
     if ('error' in got) { this.note.set(got.error + ' ' + t('Or type it below.')); return; }
     if (got.name) this.name.set(got.name);

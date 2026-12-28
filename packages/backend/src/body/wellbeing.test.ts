@@ -279,7 +279,8 @@ describe('well-being goals', () => {
   it('asks moving, strength and balance as one “What did you do yesterday?”, counted on each', async () => {
     const { recordAnswer, todayFor, ringFor, questionById } = await import('./daily');
     const w = await j(await call('dad', 'PATCH', `/api/body/people/${dadPerson}/wellbeing`, { goal: 'steady', limits: { protein: false, fluids: false } }));
-    const today: string = w.today.day;
+    // A Wednesday, so yesterday is in the same week (Monday to Sunday): on a real Monday it would be last week's.
+    const today = '2026-12-23';
     db.prepare('DELETE FROM wellbeing_answers WHERE person_id = ?').run(dadPerson);
     const ctx = { personId: dadPerson, age: 70, goal: 'steady' as const, targets: w.targets, today };
     const view = (await import('./daily')).questionView(questionById('strength')!, ctx);

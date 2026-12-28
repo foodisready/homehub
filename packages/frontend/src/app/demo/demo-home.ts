@@ -174,7 +174,7 @@ export function saveTrip(s: DemoState, b: Record<string, unknown>, now = new Dat
     taxCents: typeof tax === 'number' ? tax : null, source: b['source'] === 'receipt' ? 'receipt' : 'typed', kind,
     tipCents: kind === 'dining' && typeof tip === 'number' ? tip : null, items,
   };
-  return { state: { nextId: s.nextId + 1, trips: [...s.trips, trip], items: s.items.filter((i) => !bought.has(i.id)) }, trip };
+  return { state: { ...s, nextId: s.nextId + 1, trips: [...s.trips, trip], items: s.items.filter((i) => !bought.has(i.id)) }, trip };
 }
 
 /** POST /api/shopping/orders/import: Amazon orders read on the phone (amazon-orders.ts), each once by order number and kind. */
