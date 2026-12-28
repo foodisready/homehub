@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal, viewChild } from '@angular/core';
 import { ShoppingComponent } from '../features/shopping/shopping.component';
 import { sampleState, emptyState, stateFromPlan } from './demo-home';
 import { changed, loadState, markSaved, saveState } from './demo-store';
 import { TryoutTourComponent } from './tryout-tour.component';
+import { TryoutChatComponent } from './tryout-chat.component';
+import type { ChatButton } from './chat-help';
 import { TryoutKeepingService } from './tryout-keeping';
 import { importText, readImport } from '../features/shopping/shopping-import';
 import { TRYOUT_URL } from '../features/shopping/shopping-logic';
@@ -38,7 +40,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
 @Component({
   selector: 'app-tryout',
   standalone: true,
-  imports: [ShoppingComponent, ShareQrComponent, TryoutTourComponent],
+  imports: [ShoppingComponent, ShareQrComponent, TryoutTourComponent, TryoutChatComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
@@ -75,6 +77,9 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     .lang-row { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0 0 0.8rem; }
     .lang-row button { min-height: 2.2rem; padding: 0 0.75rem; border-radius: 999px; background: none; border: 1px solid var(--border); color: var(--text-muted); font-size: 0.85rem; }
     .lang-row button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 650; }
+    /* 💬 Ask, beside the Shopping page's title (kept at the top on a phone), so it never covers the list. */
+    .ask { margin-left: auto; min-height: 2.4rem; padding: 0 0.95rem 0 0.8rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--accent);
+      color: var(--text); font-size: 0.9rem; font-weight: 650; white-space: nowrap; }
   `],
   template: `
     <header class="top">
@@ -218,7 +223,13 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
     <input #openBox type="file" accept=".json,application/json" hidden (change)="open($event)" />
     @if (note()) { <p role="status" style="max-width:720px;margin:0.6rem auto 0;padding:0 1rem;color:var(--green);font-size:0.9rem">{{ note() }}</p> }
 
-    <app-shopping />
+    <app-shopping>
+      <button shopping-head type="button" class="ask" (click)="chat.set(true)" [attr.aria-label]="t('Ask a question about your shopping, or how to use it')">💬 {{ t('Ask|button') }}</button>
+    </app-shopping>
+
+    @defer (when chat()) {
+      @if (chat()) { <app-tryout-chat (closed)="chat.set(false)" (act)="chatAct($event)" /> }
+    }
 
     <p class="after">{{ t('With HomeHub at home, the whole family shares one list, and its Kitchen tab tells you what to use up and what to cook tonight.') }}
       {{ t('To bring this list in, tap ⋯ More → Save a copy here, then Import a saved list on HomeHub’s Shopping page.') }}
@@ -367,6 +378,29 @@ export class TryoutComponent {
 
   readonly keeping = inject(TryoutKeepingService);
   readonly note = signal<string | null>(null);
+
+  /** 💬 Ask (tryout-chat.component.ts, loaded the first time it opens): answered on the phone, nothing sent. */
+  readonly chat = signal(false);
+  private readonly page = viewChild.required(ShoppingComponent);
+  /** A button under an answer: the part it's about. */
+  chatAct(b: ChatButton): void {
+    const a = b.do;
+    // Added from Ask: on the list as if typed (ShoppingStore), and Ask stays open to say so.
+    if (a === 'add') { for (const n of b.names ?? []) this.page().addOne(n); return; }
+    if (a === 'setup') { window.open(SETUP_URL, '_blank', 'noopener'); return; }
+    this.chat.set(false);
+    if (a.startsWith('tab:')) { this.page().setTab(a.slice(4) as 'list' | 'kitchen' | 'spending' | 'recipes'); scrollTo({ top: 0 }); return; }
+    switch (a) {
+      case 'save': this.save(); break;
+      case 'open': this.openBox()?.nativeElement.click(); break;
+      case 'tags': location.href = 'tags.html'; break;
+      case 'tour': this.showMe(); break;
+      case 'sample': this.sample(); break;
+      case 'feedback': this.openFeedback(); break;
+      case 'share': this.sharing.set(true); break;
+    }
+  }
+  private readonly openBox = viewChild<{ nativeElement: HTMLInputElement }>('openBox');
 
   /** The file HomeHub's Import a saved list reads, and Open a saved copy here. */
   save(): void {

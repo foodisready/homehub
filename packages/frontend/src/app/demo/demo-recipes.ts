@@ -107,3 +107,12 @@ export function recipeList(listed: readonly string[], home: readonly string[] = 
     }];
   });
 }
+
+/** Every ingredient's name in English, Cantonese, Mandarin and Vietnamese, once each: HomeHub Shopping's Ask finds a thing named in another language by them (chat-answer.ts). */
+export function ingredientWords(): Words[] {
+  const seen = new Map<string, Words>();
+  for (const c of CARDS.values()) for (const i of c.ingredients) {
+    if (i.en && !seen.has(i.en.toLowerCase())) seen.set(i.en.toLowerCase(), { en: i.en, yue: i.yue, zh: i.zh, vi: i.vi });
+  }
+  return [...seen.values()];
+}

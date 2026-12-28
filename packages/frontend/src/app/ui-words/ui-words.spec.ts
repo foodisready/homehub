@@ -2,7 +2,12 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PARTS, WORDS } from './index.ts';
+import { PARTS as FIRST, WORDS as FIRST_WORDS } from './index.ts';
+import { CHAT_WORDS } from './chat.ts';
+
+// HomeHub Shopping's Ask loads its words when it opens (shared/ui-lang.ts addUiWords): checked with the rest.
+const PARTS = { ...FIRST, chat: CHAT_WORDS };
+const WORDS = { ...FIRST_WORDS, ...CHAT_WORDS };
 import { pickUiLang, setUiLang, t, listJoin } from '../shared/ui-lang.ts';
 
 const APP = path.join(import.meta.dirname, '..');

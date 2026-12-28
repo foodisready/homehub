@@ -36,6 +36,8 @@ let words: Words = {};
 
 export function setUiLang(l: UiLang, w: Words): void { lang = l; words = w; }
 export function uiLang(): UiLang { return lang; }
+/** Words for a part loaded later, on its own (HomeHub Shopping's Ask, ui-words/chat.ts), added when it opens. */
+export function addUiWords(w: Words): void { words = { ...words, ...w }; }
 
 /**
  * The text in the language chosen, with {name} filled in; English when there's no word for it. When one English

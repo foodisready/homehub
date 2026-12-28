@@ -22,6 +22,8 @@ export const TRYOUT_WORDS: Words = {
   '🏷 Price tags to practise scanning': { yue: '🏷 練習影價錢牌', zh: '🏷 练习拍价签', vi: '🏷 Nhãn giá để tập quét', es: '🏷 Etiquetas de precio para practicar el escaneo' },
   'What is HomeHub?': { yue: 'HomeHub 係咩？', zh: 'HomeHub 是什么？', vi: 'HomeHub là gì?', es: '¿Qué es HomeHub?' },
   'Set up HomeHub at home': { yue: '喺屋企裝 HomeHub', zh: '在家安装 HomeHub', vi: 'Cài HomeHub tại nhà', es: 'Instala HomeHub en casa' },
+  'Ask|button': { yue: '問', zh: '提问', vi: 'Hỏi', es: 'Preguntar' },
+  'Ask a question about your shopping, or how to use it': { yue: '問下你買嘢嘅嘢，或者點樣用', zh: '问问你的购物情况，或者怎么使用', vi: 'Hỏi về việc mua sắm của bạn, hoặc cách dùng', es: 'Haz una pregunta sobre tus compras o cómo usarlo' },
   '💬 Send feedback': { yue: '💬 畀意見', zh: '💬 提意见', vi: '💬 Góp ý', es: '💬 Enviar comentarios' },
   '♥ Support HomeHub': { yue: '♥ 支持 HomeHub', zh: '♥ 支持 HomeHub', vi: '♥ Ủng hộ HomeHub', es: '♥ Apoya a HomeHub' },
   'A shopping list that does the sums': { yue: '幫你計數嘅購物清單', zh: '帮你算账的购物清单', vi: 'Danh sách mua sắm biết tính tiền', es: 'Una lista de compras que hace las cuentas' },

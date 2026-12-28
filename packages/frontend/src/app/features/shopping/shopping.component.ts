@@ -173,6 +173,8 @@ const SAVE_LATER_KEY = 'homehub.shop.save-later';
       <div class="top hh-sticky">
         <div class="head">
           <h1>{{ t('Shopping') }}</h1>
+          <!-- HomeHub Shopping's 💬 Ask goes here (demo/tryout.component.ts); HomeHub's own page puts nothing. -->
+          <ng-content select="[shopping-head]" />
           <div class="tabs" role="tablist" [attr.aria-label]="t('Shopping')">
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'list'" (click)="setTab('list')">{{ t('List') }}</button>
             <button type="button" role="tab" [attr.aria-selected]="tab() === 'kitchen'" (click)="setTab('kitchen')">{{ t('Kitchen') }}</button>
