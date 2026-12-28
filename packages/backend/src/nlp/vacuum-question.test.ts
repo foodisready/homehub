@@ -81,7 +81,7 @@ describe('Asking about the robot vacuum', () => {
     assert.equal(roomsAnswer(robot, 'yue', true), '掃地機識3間房：廚房、客廳同另外1間。仲有1間等緊你喺主頁改名。', 'a Chinese voice can’t say English names');
     assert.equal(roomsAnswer(robot, 'zh', true), '扫地机认识3个房间：厨房、客厅和另外1间。还有1个在等你在主页命名。');
     assert.match(roomsAnswer(robot, 'vi'), /^Robot hút bụi biết 3 phòng: nhà bếp, phòng khách và Master Closet\./);
-    assert.match(roomsAnswer({ alias: 'Roomba', named: [], waiting: 0 }, 'en'), /^Roomba hasn't learnt any rooms yet\. .*iRobot app/);
+    assert.match(roomsAnswer({ alias: 'Roomba', named: [], waiting: 0 }, 'en'), /^Roomba hasn't learned any rooms yet\. .*iRobot app/);
   });
 
   it('says what it’s doing, as its row does', () => {

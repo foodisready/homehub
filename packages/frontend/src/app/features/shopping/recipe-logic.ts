@@ -52,7 +52,7 @@ const UI = {
   tapHave: { en: 'Tap what you already have at home.', yue: '屋企已經有嘅，撳一下。', zh: '家里已经有的，点一下。', vi: 'Bấm vào món nhà đã có sẵn.' },
   ingredientsPeek: { en: 'Ingredients', yue: '材料', zh: '材料', vi: 'Nguyên liệu' },
   close: { en: 'Close', yue: '關閉', zh: '关闭', vi: 'Đóng' },
-  favourite: { en: 'Family favourite', yue: '屋企最愛', zh: '家人最爱', vi: 'Món cả nhà thích' },
+  favourite: { en: 'Family favorite', yue: '屋企最愛', zh: '家人最爱', vi: 'Món cả nhà thích' },
   done: { en: 'Done', yue: '完成', zh: '完成', vi: 'Xong' },
   search: { en: 'Search: pho, 牛肉, gà…', yue: '搵：牛肉、pho、gà…', zh: '搜索：牛肉、pho、gà…', vi: 'Tìm: gà, pho, 牛肉…' },
   all: { en: 'All', yue: '全部', zh: '全部', vi: 'Tất cả' },

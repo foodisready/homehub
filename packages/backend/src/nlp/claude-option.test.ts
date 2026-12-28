@@ -944,7 +944,7 @@ describe('Claude Haiku option', () => {
     const req = anthropic.requests.at(-1);
     assert.match(req.system, /This message asks how to use HomeHub/);
     assert.match(req.system, /## Daily check-in/);
-    assert.match(req.system, /Tell us if there’s no activity at Mum’s by 10 AM/);
+    assert.match(req.system, /Tell us if there’s no activity at Mom’s by 10 AM/);
     assert.ok(req.tools.some((t: any) => t.name === 'create_checkin'), 'Claude can set it up');
     assert.equal(switched.length, 0);
     // Asked through a help question, a check-in is still read back and saved only on a yes.

@@ -57,7 +57,7 @@ function usable(code: unknown, now: Date): InviteRow {
   if (typeof code !== 'string' || code.length < 10 || code.length > 64) throw new InviteError('This invite link isn’t valid.', 404);
   const row = getDb().prepare('SELECT * FROM invites WHERE code_hash = ?').get(hash(code)) as InviteRow | undefined;
   if (!row) throw new InviteError('This invite link isn’t valid.', 404);
-  if (row.cancelled) throw new InviteError('This invite was cancelled. Ask for a new one.', 410);
+  if (row.cancelled) throw new InviteError('This invite was canceled. Ask for a new one.', 410);
   if (row.expires_at <= now.toISOString()) throw new InviteError('This invite has expired. Ask for a new one.', 410);
   if (row.uses >= row.max_uses) throw new InviteError('This invite has been used up. Ask for a new one.', 410);
   return row;

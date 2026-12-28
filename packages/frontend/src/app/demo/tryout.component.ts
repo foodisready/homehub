@@ -107,7 +107,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <button type="button" role="menuitem" (click)="openBox.click()">{{ t('Open a saved copy') }}</button>
             <button type="button" role="menuitem" (click)="startOver()">{{ t('Start over') }}</button>
             <button type="button" role="menuitem" (click)="menu.set(false); sharing.set(true)">{{ t('Share with a friend (QR code)') }}</button>
-            <a role="menuitem" href="tags.html">{{ t('🏷 Price tags to practise scanning') }}</a>
+            <a role="menuitem" href="tags.html">{{ t('🏷 Price tags to practice scanning') }}</a>
             <a role="menuitem" href="../">{{ t('What is HomeHub?') }}</a>
             <a role="menuitem" [href]="setupUrl" target="_blank" rel="noopener">{{ t('Set up HomeHub at home') }}</a>
             @if (feedbackEmail) { <button type="button" role="menuitem" (click)="openFeedback()">{{ t('💬 Send feedback') }}</button> }
@@ -139,7 +139,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <button type="button" class="btn-ghost" (click)="welcome()">{{ t('Start my own list') }}</button>
           </div>
           <p class="small">{{ t('Free, nothing to sign up for.') }} <button type="button" class="link" (click)="sample()">{{ t('Or try a sample list on your own') }}</button></p>
-          <p class="small"><a class="link" href="tags.html">{{ t('🏷 No shop nearby? Practise 📷 on sample price tags') }}</a></p>
+          <p class="small"><a class="link" href="tags.html">{{ t('🏷 No shop nearby? Practice 📷 on sample price tags') }}</a></p>
         </div>
       </section>
     }

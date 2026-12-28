@@ -43,7 +43,7 @@ export const KITCHEN_WORDS: Words = {
   'Recipe for {name}': { yue: '{name}嘅食譜', zh: '{name}的食谱', vi: 'Công thức món {name}' },
   'family recipe': { yue: '屋企食譜', zh: '家里的食谱', vi: 'công thức nhà mình' },
   'Made {n} times lately': { yue: '最近整過 {n} 次', zh: '最近做过 {n} 次', vi: 'Gần đây đã nấu {n} lần' },
-  'family favourite': { yue: '屋企最愛', zh: '全家最爱', vi: 'món cả nhà thích' },
+  'family favorite': { yue: '屋企最愛', zh: '全家最爱', vi: 'món cả nhà thích' },
   'Recipe': { yue: '食譜', zh: '食谱', vi: 'Công thức' },
   'Uses': { yue: '用到', zh: '用到', vi: 'Dùng' },
   'from the freezer': { yue: '冰格嘅', zh: '冷冻室的', vi: 'từ ngăn đá' },

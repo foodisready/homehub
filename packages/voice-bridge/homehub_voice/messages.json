@@ -1,5 +1,5 @@
 {
-  "version": "cac1344b6eda",
+  "version": "2775ea1ea609",
   "messages": {
     "voice.not_understood": {
       "en": "Sorry, I didn't catch that.",
@@ -86,7 +86,7 @@
       "vi": "{by} đã biết rồi, đang đến giúp."
     },
     "sos.cancelled": {
-      "en": "OK, cancelled. I'll tell the family you're OK.",
+      "en": "OK, canceled. I'll tell the family you're OK.",
       "yue": "好，已經取消，我話返俾屋企人知你冇事。",
       "zh": "好的，已经取消，我会告诉家人你没事。",
       "vi": "Được rồi, đã hủy. Tôi sẽ báo cho gia đình là bạn không sao."

@@ -105,11 +105,11 @@ export const SETUP_TOOLS = [
     function: {
       name: 'create_checkin',
       description: 'Set up a daily check-in: if there is no sign of anyone at home (a light or plug switched, motion, the app, voice, water) '
-        + 'between "from" and "by", HomeHub tells the family. E.g. "tell us if there’s no activity at Mum’s by 10 AM". Admins only. The user is asked to confirm first.',
+        + 'between "from" and "by", HomeHub tells the family. E.g. "tell us if there’s no activity at Mom’s by 10 AM". Admins only. The user is asked to confirm first.',
       parameters: {
         type: 'object',
         properties: {
-          name:      { type: 'string', description: 'Who or what it watches over, as the family says it, e.g. "Mum" or "Grandpa"' },
+          name:      { type: 'string', description: 'Who or what it watches over, as the family says it, e.g. "Mom" or "Grandpa"' },
           by:        { type: 'string', description: 'The time by which there should be a sign of activity, 24-hour HH:MM, e.g. "10:00"' },
           from:      { type: 'string', description: 'When it starts looking, 24-hour HH:MM. Leave out for 05:00.' },
           days:      DAYS_ARG,

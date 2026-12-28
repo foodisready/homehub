@@ -23,7 +23,7 @@ export const vacuum = {
 
   // "What rooms does the vacuum know?"
   'vacuum.rooms.none': {
-    en: "{robot} hasn't learnt any rooms yet. To teach it one, start a job for just that room in the iRobot app: its row on the dashboard then asks for the room's name.",
+    en: "{robot} hasn't learned any rooms yet. To teach it one, start a job for just that room in the iRobot app: its row on the dashboard then asks for the room's name.",
     yue: '掃地機仲未學識任何房間。喺 iRobot app 淨係揀一間房開始清潔，主頁上面佢嗰行就會問你間房叫咩名。',
     zh: '扫地机还没学会任何房间。在 iRobot 应用里只选一个房间开始清扫，主页上它那一行就会问你房间叫什么。',
     vi: 'Robot hút bụi chưa học được phòng nào. Trong ứng dụng iRobot, hãy cho nó hút bụi riêng một phòng: dòng của nó trên trang chính sẽ hỏi tên phòng.',

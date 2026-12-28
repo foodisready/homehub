@@ -53,7 +53,7 @@ export const shopping = {
     params: ['dish', 'items'],
   },
   'shopping.dinner_favourite': {
-    en: 'For dinner, how about {dish}, a family favourite? It uses the {items:and}.', yue: '今晚不如煮{dish}？屋企人鍾意食。用到{items:list}。',
+    en: 'For dinner, how about {dish}, a family favorite? It uses the {items:and}.', yue: '今晚不如煮{dish}？屋企人鍾意食。用到{items:list}。',
     zh: '今晚不如做{dish}？家里人爱吃。用得上{items:list}。', vi: 'Tối nay nấu {dish} nhé, món cả nhà thích? Dùng {items:and}.',
     params: ['dish', 'items'],
   },

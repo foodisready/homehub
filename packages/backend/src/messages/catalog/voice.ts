@@ -44,7 +44,7 @@ export const voice = {
     zh: '家人已经知道了，正在找人来帮你。', vi: 'Gia đình đã biết rồi, đang tìm người đến giúp.',
   },
   'sos.cancelled': {
-    en: 'OK, cancelled. I\'ll tell the family you\'re OK.', yue: '好，已經取消，我話返俾屋企人知你冇事。',
+    en: 'OK, canceled. I\'ll tell the family you\'re OK.', yue: '好，已經取消，我話返俾屋企人知你冇事。',
     zh: '好的，已经取消，我会告诉家人你没事。', vi: 'Được rồi, đã hủy. Tôi sẽ báo cho gia đình là bạn không sao.',
   },
   'sos.no_homehub': {

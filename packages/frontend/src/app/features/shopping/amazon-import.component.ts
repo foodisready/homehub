@@ -63,7 +63,7 @@ const PART = 400;
             </ul>
           </details>
           <p class="fine">{{ t('Orders already here are left out, so the same file can be brought in again.') }}
-            @if (r.cancelled) { {{ r.cancelled === 1 ? t('1 cancelled order left out.') : t('{n} cancelled orders left out.', { n: r.cancelled }) }} }</p>
+            @if (r.cancelled) { {{ r.cancelled === 1 ? t('1 canceled order left out.') : t('{n} canceled orders left out.', { n: r.cancelled }) }} }</p>
           @if (error()) { <p class="err" role="alert">{{ error() }}</p> }
           <div class="form-foot">
             <button class="btn-primary" type="button" [disabled]="saving()" (click)="save()">{{ saving() ? t('Bringing it in…') : t('Save') }}</button>

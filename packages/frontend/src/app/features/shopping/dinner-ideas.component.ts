@@ -81,7 +81,7 @@ interface Idea {
             <li>
               <button type="button" class="dish" (click)="openRecipe.set(d.id)" [attr.aria-label]="t('Recipe for {name}', { name: d[lang] })">@if (lang === 'en') { {{ d.en }} <span class="other" lang="zh-Hant">· {{ d.yue }}</span> <span class="other" lang="vi">· {{ d.vi }}</span>} @else { {{ d[lang] }} <span class="other" lang="en">· {{ d.en }}</span>}
                 @if (d.id.startsWith('own-')) { <span class="fav"> ♥ {{ t('family recipe') }}</span> }
-                @else if (d.favourite) { <span class="fav" [title]="t('Made {n} times lately', { n: d.made })"> ♥ {{ t('family favourite') }}</span> }
+                @else if (d.favourite) { <span class="fav" [title]="t('Made {n} times lately', { n: d.made })"> ♥ {{ t('family favorite') }}</span> }
                 <span class="recipe" aria-hidden="true">📖 {{ t('Recipe') }}</span></button>
               <span class="uses">{{ t('Uses') }}
                 @if (lang === 'en') {

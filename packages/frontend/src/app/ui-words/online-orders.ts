@@ -58,8 +58,8 @@ export const ONLINE_ORDER_WORDS: Words = {
     vi: 'Đơn đã có sẽ được bỏ qua, nên có thể nhập lại cùng tệp.',
     es: 'Los pedidos que ya están aquí se omiten, así que puedes volver a importar el mismo archivo.',
   },
-  '1 cancelled order left out.': { yue: '略過咗1張取消咗嘅訂單。', zh: '跳过了1个已取消的订单。', vi: 'Đã bỏ qua 1 đơn bị hủy.', es: 'Se omitió 1 pedido cancelado.' },
-  '{n} cancelled orders left out.': { yue: '略過咗{n}張取消咗嘅訂單。', zh: '跳过了{n}个已取消的订单。', vi: 'Đã bỏ qua {n} đơn bị hủy.', es: 'Se omitieron {n} pedidos cancelados.' },
+  '1 canceled order left out.': { yue: '略過咗1張取消咗嘅訂單。', zh: '跳过了1个已取消的订单。', vi: 'Đã bỏ qua 1 đơn bị hủy.', es: 'Se omitió 1 pedido cancelado.' },
+  '{n} canceled orders left out.': { yue: '略過咗{n}張取消咗嘅訂單。', zh: '跳过了{n}个已取消的订单。', vi: 'Đã bỏ qua {n} đơn bị hủy.', es: 'Se omitieron {n} pedidos cancelados.' },
   'That file has no orders to bring in.': { yue: '個檔案冇訂單可以匯入。', zh: '这个文件没有可导入的订单。', vi: 'Tệp đó không có đơn hàng nào để nhập.', es: 'Ese archivo no tiene pedidos para importar.' },
   'That file couldn’t be read. Pick the zip Amazon sent, or the Retail.OrderHistory file inside it.': {
     yue: '讀唔到個檔案。揀Amazon寄嚟嘅zip，或者入面嘅Retail.OrderHistory檔案。', zh: '无法读取这个文件。选择Amazon发来的zip，或里面的Retail.OrderHistory文件。',

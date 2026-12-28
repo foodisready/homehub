@@ -41,9 +41,9 @@ export interface Known { items: readonly string[]; stores: readonly string[]; li
 export function fold(s: string): string {
   return s.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, ' ').trim();
 }
-const HAN = /\p{Script=Han}/u;
+export const HAN = /\p{Script=Han}/u;
 /** Words of letters and numbers, a plural s dropped from longer English words ("eggs" → "egg", "tomatoes" → "tomato"). */
-const words = (s: string): string[] => (fold(s).match(/[\p{L}\p{N}']+/gu) ?? []).map((w) => w.replace(/'s$/, '')).map((w) => (/^[a-z]{4,}$/.test(w) ? w.replace(/(?:oes|ies|es|s)$/, (e) => (e === 'ies' ? 'y' : e === 'oes' ? 'o' : '')) : w));
+export const words = (s: string): string[] => (fold(s).match(/[\p{L}\p{N}']+/gu) ?? []).map((w) => w.replace(/'s$/, '')).map((w) => (/^[a-z]{4,}$/.test(w) ? w.replace(/(?:oes|ies|es|s)$/, (e) => (e === 'ies' ? 'y' : e === 'oes' ? 'o' : '')) : w));
 const shopKey = (s: string): string => fold(s).replace(/[^\p{L}\p{N}]+/gu, '');
 
 // ── When ────────────────────────────────────────────────────────

@@ -62,7 +62,7 @@ export const helpArea = {
   },
   'help.checkin.q': { en: 'How does the daily check-in work?', yue: '每日報平安點用？', zh: '每日报平安怎么用？', vi: 'Báo bình an hằng ngày hoạt động thế nào?' },
   'help.checkin.setup': {
-    en: 'Tell us if there’s no activity at Mum’s by 10 AM',
+    en: 'Tell us if there’s no activity at Mom’s by 10 AM',
     yue: '如果阿媽朝早10點前冇動靜就通知我哋',
     zh: '如果妈妈早上10点前没动静就通知我们',
     vi: 'Báo cho chúng tôi nếu đến 10 giờ sáng nhà mẹ không có hoạt động',
@@ -76,7 +76,7 @@ export const helpArea = {
     vi: 'Lời nhắc bằng giọng nói nằm trên trang Gia đình, mục Lời nhắc: loa sẽ nói điều bạn chọn vào giờ và ngày bạn chọn, ví dụ “Đến giờ uống thuốc rồi”, có thể hỏi đã làm chưa và báo gia đình nếu không ai trả lời có.',
   },
   'help.reminders.q': { en: 'How do spoken reminders work?', yue: '語音提醒點用？', zh: '语音提醒怎么用？', vi: 'Lời nhắc bằng giọng nói hoạt động thế nào?' },
-  'help.reminders.setup': { en: 'Remind Mum to take her medicine at 9 every morning', yue: '每朝9點提醒阿媽食藥', zh: '每天早上9点提醒妈妈吃药', vi: 'Nhắc mẹ uống thuốc lúc 9 giờ mỗi sáng' },
+  'help.reminders.setup': { en: 'Remind Mom to take her medicine at 9 every morning', yue: '每朝9點提醒阿媽食藥', zh: '每天早上9点提醒妈妈吃药', vi: 'Nhắc mẹ uống thuốc lúc 9 giờ mỗi sáng' },
 
   // map
   'help.map.say': {

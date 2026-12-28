@@ -1,7 +1,7 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readAsk, readPeriod, readAmount, findItem } from './chat-read.ts';
-import { answer, starterChips } from './chat-answer.ts';
+import { answer, starterChips, suggestFor, allSuggestions } from './chat-answer.ts';
 import { helpTopic } from './chat-help.ts';
 import { sampleState, type DemoState, type DemoTrip } from './demo-home.ts';
 import { setUiLang, type UiLang } from '../shared/ui-lang.ts';
@@ -189,5 +189,25 @@ describe('HomeHub Shopping’s Ask: answers from the trips', () => {
     assert.match(await ask('雞蛋'), /^上次Eggs/);
     inLang('en');
     assert.match(await ask('how much were eggs?', named('雞蛋', '牛奶', '三文魚')), /^Last time, 雞蛋 cost \$4\.79/);
+  });
+
+  it('offers questions as one types, and answers every one it offers, in each language', async () => {
+    assert.deepEqual(suggestFor('how much did eg', S), ['How much did eggs cost last time?']);
+    assert.deepEqual(suggestFor('how much', S).slice(0, 2), ['How much did eggs cost last time?', 'How much did I spend this month?']);
+    assert.ok(suggestFor('eggs', S).includes('Where’s the best price for eggs?'));
+    assert.equal(suggestFor('budg', S)[0], 'How do I set a budget?');
+    assert.deepEqual(suggestFor('x', S), [], 'one letter is too few');
+    assert.match(await ask('what about GitHub shopping page?'), /^This is HomeHub Shopping/);
+    for (const l of ['en', 'yue', 'zh', 'vi', 'es'] as UiLang[]) {
+      inLang(l);
+      const s = sampleState(new Date(`${TODAY}T12:00:00`));
+      for (const q of allSuggestions(s)) {
+        const r = await answer(q, s, TODAY, guess);
+        assert.ok(!/understand|唔明|没听懂|chưa hiểu|No entendí|don’t see|未見到|还没有“|chưa thấy|no veo/i.test(r.text), `${l}: "${q}" → ${r.text}`);
+      }
+    }
+    inLang('yue');
+    const yue = sampleState(new Date(`${TODAY}T12:00:00`));
+    assert.ok(suggestFor('雞蛋', yue).some((q) => q.includes('雞蛋')), suggestFor('雞蛋', yue).join(' | '));
   });
 });

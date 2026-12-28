@@ -261,8 +261,8 @@ export async function cancel(id: number, by: string, now = Date.now()): Promise<
   if (!a) throw new SosError('That call for help isn’t there any more');
   if (a.cancelledAt) return a;
   getDb().prepare('UPDATE sos_alerts SET cancelled_at = ?, cancelled_by = ? WHERE id = ?').run(new Date(now).toISOString(), by, id);
-  const title = `Cancelled: ${a.who} is OK`;
-  const body = `${a.who}’s call for help at ${clock(a.startedAt)} was cancelled ${by === a.who ? `by ${a.who}` : `by ${by}`}.`;
+  const title = `Canceled: ${a.who} is OK`;
+  const body = `${a.who}’s call for help at ${clock(a.startedAt)} was canceled ${by === a.who ? `by ${a.who}` : `by ${by}`}.`;
   senders.push(title, body);
   if (a.told?.emails) await senders.email(title, body);
   if (a.told?.texts) await senders.texts(`HomeHub: ${body}`);

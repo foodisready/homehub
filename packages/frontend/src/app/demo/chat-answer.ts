@@ -7,7 +7,7 @@
 import { CATEGORY_NAME, locale, money, type Category } from '../features/shopping/shopping-logic';
 import { listJoin, t, uiLang } from '../shared/ui-lang';
 import { boughtOf, pricesOf, rhythmOf, sameKey, type DemoState, type DemoTrip, type Prices } from './demo-home';
-import { findItem, fold, leftOver, period, readAsk, type Ask, type Known, type Period } from './chat-read';
+import { HAN, findItem, fold, leftOver, period, readAsk, words, type Ask, type Known, type Period } from './chat-read';
 import { kitchenView } from './demo-kitchen';
 import { helpFor, type Reply } from './chat-help';
 
@@ -349,4 +349,58 @@ async function whatToCook(s: DemoState, today: string, guess: Guess): Promise<Re
   if (!can.length) return { text: t('Nothing in the recipe book uses what’s in your kitchen yet. Recipes has 88 dishes to look through.'), actions: [open] };
   const dishes = can.map((r) => t('{dish} ({have} of {n})', { dish: lang === 'es' || lang === 'en' ? r.names.en : r.names[lang], have: r.have, n: r.of }));
   return { text: t('With what’s in your kitchen, you could make: {dishes}.', { dishes: listJoin(dishes) }), actions: [open] };
+}
+
+/** Questions it answers, offered as one types (tryout-chat.component.ts): each is read back by chat-read.ts (chat.spec.ts). */
+function catalog(): string[] {
+  return [
+    t('How much did I spend this month?'), t('How much did I spend last month?'), t('How much on eating out this month?'), t('What did I spend most on this month?'),
+    t('What’s on my list?'), t('What’s in the kitchen?'), t('What’s in the freezer?'), t('What can I make for dinner?'),
+    t('How do I scan a price tag?'), t('How do I keep my list safe?'), t('How does Shop mode work?'), t('How do I set a budget?'), t('How do I read a receipt?'),
+    t('How do I add it to my Home Screen?'), t('How do I share my list?'), t('How do I delete a trip?'), t('Is it free?'), t('What is HomeHub Shopping?'), t('What is HomeHub?'),
+  ];
+}
+function aboutThing(item: string): string[] {
+  const i = inSentence(item);
+  return [t('How much did {item} cost last time?', { item: i }), t('Where’s the best price for {item}?', { item: i }), t('When did I last buy {item}?', { item: i }),
+    t('Has {item} gone up?', { item: i }), t('Is {item} on my list?', { item: i }), t('Add {item} to my list', { item: i })];
+}
+
+/** How well a question fits what's typed so far: each word typed is in it, the last one begun; 0 when it doesn't. */
+function fits(typed: string, q: string): number {
+  const f = fold(typed), g = fold(q);
+  if (HAN.test(f)) {
+    const chars = [...f.replace(/[\s?？!！。，,]/gu, '')];
+    if (!chars.length) return 0;
+    const hit = chars.filter((c) => g.includes(c)).length;
+    return hit / chars.length >= 0.6 ? hit + (g.includes(f.replace(/[?？]/gu, '')) ? 5 : 0) : 0;
+  }
+  const tw = words(f), gw = words(g);
+  if (!tw.length) return 0;
+  const last = tw[tw.length - 1];
+  const done = tw.slice(0, -1).filter((w) => gw.some((x) => x === w || x.startsWith(w))).length;
+  if (done < tw.length - 1 - (tw.length >= 4 ? 1 : 0)) return 0;
+  return gw.some((x) => x.startsWith(last)) ? done + 1 : 0;
+}
+
+/** Up to four questions it can answer that start like what's typed, with the visitor's own things in them. */
+export function suggestFor(typed: string, s: DemoState): string[] {
+  const f = fold(typed);
+  if (!f || (!HAN.test(f) && f.length < 2)) return [];
+  const { items } = knownOf(s);
+  const typedWords = words(f).filter((w) => w.length >= 2);
+  // Things the words typed begin (or, in Chinese, are in), else the one bought most.
+  const named = items.filter((n) => { const k = fold(n); return HAN.test(k) ? f.includes(k) || (k.length >= 2 && k.includes(f.replace(/[?？\s]/gu, ''))) : typedWords.some((w) => words(k).some((x) => x.startsWith(w))); }).slice(0, 2);
+  const fav = favourite(s)?.name;
+  const things = named.length ? named : fav ? [fav] : [];
+  const all = [...things.flatMap(aboutThing), ...catalog()];
+  return all.map((q, i) => { const fit = fits(typed, q); return { q, i, score: fit && named.length && i < things.length * 6 ? fit + 2 : fit }; })
+    .filter((x) => x.score > 0 && fold(x.q) !== f)
+    .sort((a, b) => b.score - a.score || a.i - b.i).slice(0, 4).map((x) => x.q);
+}
+
+/** Every question it offers, for chat.spec.ts. */
+export function allSuggestions(s: DemoState): string[] {
+  const fav = favourite(s)?.name;
+  return [...(fav ? aboutThing(fav) : []), ...catalog()];
 }

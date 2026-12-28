@@ -114,7 +114,7 @@ describe('SOS', () => {
     await r.done;
     const a = await sos.cancel(r.alert.id, 'Someone', T0 + MIN);
     assert.ok(a.cancelledAt);
-    assert.match(sent.push.at(-1)!, /^Cancelled: Someone is OK/);
+    assert.match(sent.push.at(-1)!, /^Canceled: Someone is OK/);
     assert.equal(sent.email.length, 2);
     assert.equal(sent.texts.length, 2);
     assert.equal(sos.openAlert(T0 + 2 * MIN), null);

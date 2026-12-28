@@ -36,7 +36,7 @@ export class SpotifyCallbackComponent implements OnInit {
     const q = this.route.snapshot.queryParamMap;
     const code = q.get('code');
     const state = q.get('state');
-    if (q.get('error')) { this.error.set(q.get('error') === 'access_denied' ? 'Spotify wasn’t connected: the sign-in was cancelled.' : 'Spotify didn’t sign in. Try Connect Spotify again.'); return; }
+    if (q.get('error')) { this.error.set(q.get('error') === 'access_denied' ? 'Spotify wasn’t connected: the sign-in was canceled.' : 'Spotify didn’t sign in. Try Connect Spotify again.'); return; }
     if (!code || !state) { this.error.set('This page is for finishing a Spotify sign-in.'); return; }
     this.http.post<{ name: string }>('/api/spotify/callback', { code, state }).subscribe({
       next: (r) => {

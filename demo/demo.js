@@ -458,7 +458,7 @@ function renderTimers() {
     x.className = 'x-btn';
     x.textContent = 'Cancel';
     x.setAttribute('aria-label', `Cancel: ${tm.what} at ${fmt(minuteOfDay(tm.at))}`);
-    x.addEventListener('click', () => { cancelTimer(tm); log('you', `Cancelled: ${tm.what}`); });
+    x.addEventListener('click', () => { cancelTimer(tm); log('you', `Canceled: ${tm.what}`); });
     li.append(text, x);
     return li;
   }));

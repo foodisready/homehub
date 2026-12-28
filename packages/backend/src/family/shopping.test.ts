@@ -942,7 +942,7 @@ describe('shopping list', () => {
       dn.markMade('mapo-tofu', 1, day(10));
       dn.markMade('mapo-tofu', 1, day(30));
       const ask = (t: string) => s.runShoppingCommand(t, 'user:1')?.response;
-      assert.match(ask('What’s for dinner?') ?? '', /^For dinner, how about Mapo tofu, a family favourite\? It uses the tofu and ground pork\./);
+      assert.match(ask('What’s for dinner?') ?? '', /^For dinner, how about Mapo tofu, a family favorite\? It uses the tofu and ground pork\./);
       assert.match(ask('今晚食咩好？') ?? '', /^今晚不如煮麻婆豆腐？屋企人鍾意食。用到豆腐、免治豬肉。/);
     });
   });

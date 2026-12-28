@@ -16,7 +16,7 @@ const JYUTPING: Tone[] = [
   { n: '6', name: 'low, level', pitch: [2, 2], ch: '事', sound: 'si6', gloss: 'matter' },
 ];
 const PINYIN: Tone[] = [
-  { n: 'ā', name: '1st: high, level', pitch: [5, 5], ch: '妈', sound: 'mā', gloss: 'mum' },
+  { n: 'ā', name: '1st: high, level', pitch: [5, 5], ch: '妈', sound: 'mā', gloss: 'mom' },
   { n: 'á', name: '2nd: rising', pitch: [3, 5], ch: '麻', sound: 'má', gloss: 'hemp' },
   { n: 'ǎ', name: '3rd: low, dipping', pitch: [2, 1, 4], ch: '马', sound: 'mǎ', gloss: 'horse' },
   { n: 'à', name: '4th: falling, high to low', pitch: [5, 1], ch: '骂', sound: 'mà', gloss: 'scold' },

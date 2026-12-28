@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, computed, output, signal, viewChild } from '@angular/core';
 import { guessAisle } from '../features/shopping/aisle-words';
 import type { Category } from '../features/shopping/shopping-logic';
 import { addUiWords, listJoin, t } from '../shared/ui-lang';
 import { CHAT_WORDS } from '../ui-words/chat';
 import { loadState } from './demo-store';
-import { answer, hello, type Reply } from './chat-answer';
+import { answer, hello, suggestFor, type Reply } from './chat-answer';
 import type { ChatButton } from './chat-help';
 
 interface Said extends Reply { id: number; you: boolean }
@@ -41,6 +41,12 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
     .acts button { min-height: 2.5rem; padding: 0 0.95rem; border-radius: 999px; background: none; border: 1px solid var(--accent); color: var(--accent); font-size: 0.88rem; font-weight: 600; }
     .chips button { min-height: 2.5rem; padding: 0.35rem 0.85rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 0.88rem; text-align: left; line-height: 1.3; }
     .chips button:hover, .acts button:hover { border-color: var(--accent); }
+    .suggest { list-style: none; margin: 0; padding: 0.5rem 0.8rem 0; display: grid; gap: 0.3rem; border-top: 1px solid var(--border); }
+    .suggest button { width: 100%; min-height: 2.6rem; padding: 0.4rem 0.85rem; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      font-size: 0.92rem; text-align: left; line-height: 1.3; display: flex; align-items: center; gap: 0.5rem; }
+    .suggest button::before { content: '↗'; color: var(--text-muted); font-size: 0.85rem; flex: none; }
+    .suggest button[aria-selected="true"], .suggest button:hover { border-color: var(--accent); }
+    .suggest + form { border-top: none; }
     form { display: flex; gap: 0.5rem; align-items: center; padding: 0.6rem 0.8rem calc(0.7rem + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--border); }
     input { flex: 1; min-width: 0; min-height: 2.9rem; padding: 0 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 1rem; }
     .send { flex: none; width: 2.9rem; height: 2.9rem; padding: 0; border-radius: 50%; display: grid; place-items: center; }
@@ -74,9 +80,17 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
         }
         @if (busy()) { <div class="msg hub" aria-hidden="true"><p>…</p></div> }
       </div>
-      <form (submit)="$event.preventDefault(); ask(box.value)">
+      @if (suggestions().length) {
+        <ul class="suggest" id="ask-suggest" role="listbox" [attr.aria-label]="t('Questions I can answer')">
+          @for (q of suggestions(); track q; let i = $index) {
+            <li role="presentation"><button type="button" role="option" [id]="'ask-s' + i" [attr.aria-selected]="i === pick()" (pointerdown)="$event.preventDefault()" (click)="ask(q)">{{ q }}</button></li>
+          }
+        </ul>
+      }
+      <form (submit)="$event.preventDefault(); ask(pick() >= 0 ? suggestions()[pick()] : box.value)">
         <input #box [placeholder]="t('Type a question…')" [attr.aria-label]="t('Your question')" maxlength="200" autocomplete="off" enterkeyhint="send"
-          (input)="typed.set(box.value)" (focus)="onViewport()" (blur)="later()" />
+          role="combobox" aria-autocomplete="list" [attr.aria-expanded]="suggestions().length > 0" aria-controls="ask-suggest" [attr.aria-activedescendant]="pick() >= 0 ? 'ask-s' + pick() : null"
+          (input)="typed.set(box.value); pick.set(-1)" (keydown)="keys($event)" (focus)="onViewport()" (blur)="later()" />
         <button type="submit" class="btn-primary send" [disabled]="!typed().trim()" (pointerdown)="$event.preventDefault()" [attr.aria-label]="t('Ask')">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
         </button>
@@ -92,6 +106,16 @@ export class TryoutChatComponent implements OnInit, OnDestroy {
   readonly lastId = signal(0);
   readonly typed = signal('');
   readonly busy = signal(false);
+  /** Questions it can answer that begin like what's typed (chat-answer.ts suggestFor); ↑ ↓ to pick one, Enter to ask it. */
+  // Three with the phone's keyboard up, so the conversation still shows above them.
+  readonly suggestions = computed(() => (this.typed().trim() ? suggestFor(this.typed(), loadState()).slice(0, this.kb() > 0 ? 3 : 4) : []));
+  readonly pick = signal(-1);
+  keys(e: KeyboardEvent): void {
+    const n = this.suggestions().length;
+    if (!n || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+    e.preventDefault();
+    this.pick.set(e.key === 'ArrowDown' ? (this.pick() + 1) % n : (this.pick() <= 0 ? n - 1 : this.pick() - 1));
+  }
   private readonly box = viewChild.required<ElementRef<HTMLInputElement>>('box');
   private readonly log = viewChild.required<ElementRef<HTMLElement>>('log');
   private next = 1;
@@ -122,7 +146,7 @@ export class TryoutChatComponent implements OnInit, OnDestroy {
     if (!q || this.busy()) return;
     this.push({ text: q, you: true });
     const box = this.box().nativeElement;
-    box.value = ''; this.typed.set('');
+    box.value = ''; this.typed.set(''); this.pick.set(-1);
     this.busy.set(true);
     let reply: Reply;
     try { reply = await answer(q, loadState(), today(), guessAisle as (n: string) => Category | null); }

@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
   const scope = new URL(self.registration.scope);
   if (req.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
   if (req.mode === 'navigate') {
-    // A page of its own beside the app (tags.html, the price tags to practise with) is kept as itself, not as the app.
+    // A page of its own beside the app (tags.html, the price tags to practice with) is kept as itself, not as the app.
     const page = /\.html$/.test(url.pathname) && !url.pathname.endsWith('/index.html') ? url.origin + url.pathname : scope.href;
     e.respondWith((async () => {
       const net = fetch(req);
