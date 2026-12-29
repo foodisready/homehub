@@ -83,6 +83,24 @@ function makeTuyaDevice(deviceId: string, key: string, ip: string, version: stri
 export const TUYA_TRIES = [{ connectS: 2 }, { connectS: 3 }];
 export const TUYA_RETRY_WAIT_MS = 700;
 
+/**
+ * How long a connected plug gets to answer a read or a switch. tuyapi's own get() and set() wait for ever: on
+ * 2026-12-29 the main valve, back at its address with a new key, took a connection and never answered, and
+ * every check after it shared that read (device.cache.ts pollDevice), so HomeHub showed it offline for half an
+ * hour until a restart. A healthy plug answers in well under a second. Connecting gets its own limit too
+ * (connectS, and a second for the handshake): with a wrong key, a v3.5 plug's handshake never finishes either.
+ */
+export const TUYA_ANSWER_MS = 3000;
+
+/** The plug's answer, or an error once `ms` have passed without one. */
+export function answerWithin<T>(answer: Promise<T>, ms = TUYA_ANSWER_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer after ${ms} ms`)), ms);
+  });
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
+
 export async function withTuyaRetry<T>(
   attempt: (connectS: number) => Promise<T>,
   wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
@@ -116,8 +134,8 @@ export class TuyaDriver implements DeviceDriver {
         device._connectTimeout = connectS;   // tuyapi's own wait is 5 s
         const t = Date.now();
         try {
-          await device.connect();
-          await device.set({ dps: '1', set: on });
+          await answerWithin(device.connect(), connectS * 1000 + 1000);
+          await answerWithin(device.set({ dps: '1', set: on }));
         } catch (err) {
           failed.push(`${(err as Error).message} after ${Date.now() - t} ms`);
           throw err;
@@ -142,8 +160,8 @@ export class TuyaDriver implements DeviceDriver {
       const device = makeTuyaDevice(deviceId, key, ip, version);
       device._connectTimeout = connectS;
       try {
-        await device.connect();
-        const status = await device.get({ dps: '1' });
+        await answerWithin(device.connect(), connectS * 1000 + 1000);
+        const status = await answerWithin(device.get({ dps: '1' }));
         return status === true || status === 'true' || status === 1;
       } finally {
         try { device.disconnect(); } catch {}

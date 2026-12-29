@@ -638,7 +638,7 @@ Under the line, **Checked just now** (or **Checked 3 min ago**) says how up to d
 
 Causes include someone in the app, a scene, a schedule, a timer, a motion rule, Chat, voice, an AI assistant and automatic water shutoff. **Outside HomeHub** means a wall switch, the device's own app, or a change made while HomeHub was off. HomeHub notices those at its next check, within about a minute, and can't tell who made them.
 
-A device HomeHub can't reach in its first two minutes after starting (after an update, say) isn't listed as offline, since devices often answer a few seconds late while HomeHub starts. One still out of reach after that is. One that was offline before HomeHub started and answers again is listed as **came back online**. A Tuya plug is asked twice before it's listed as offline, since it takes one connection at a time and can be busy for a moment.
+A device HomeHub can't reach in its first two minutes after starting (after an update, say) isn't listed as offline, since devices often answer a few seconds late while HomeHub starts. One still out of reach after that is. One that was offline before HomeHub started and answers again is listed as **came back online**. A Tuya plug is asked twice before it's listed as offline, since it takes one connection at a time and can be busy for a moment. Each time, it has a few seconds to answer: one that takes the connection and then says nothing (it was set up again in its own app and has a new key, say) counts as not answering, and is asked again at the next check.
 
 Scenes deleted in the last 30 days are listed under **Deleted scenes**, with who deleted each one and when. An administrator can select **Bring back** to put one back as it was (see [Scenes](#scenes)).
 
