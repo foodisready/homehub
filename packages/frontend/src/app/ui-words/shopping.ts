@@ -49,6 +49,7 @@ export const SHOPPING_WORDS: Words = {
   },
   'Shopping list': { yue: '購物清單', zh: '购物清单', vi: 'Danh sách mua sắm', es: 'Lista de compras' },
   'Start shopping': { yue: '開始買嘢', zh: '开始购物', vi: 'Bắt đầu mua sắm', es: 'Empezar a comprar' },
+  'No list? Add things as they go in the cart': { yue: '冇清單？放入車就加', zh: '没有清单？放进购物车时再加', vi: 'Không có danh sách? Thêm món khi bỏ vào giỏ', es: '¿Sin lista? Añade cada cosa al ponerla en el carrito' },
   'By aisle, tap a row as it goes in the cart': { yue: '按貨架排，放咗入車就撳嗰行', zh: '按货架排列，放进购物车就点一下那一行', vi: 'Theo từng quầy, chạm vào món khi bỏ vào giỏ', es: 'Por pasillo; toca cada cosa al ponerla en el carrito' },
   'In the cart': { yue: '放咗入車', zh: '已放进购物车', vi: 'Trong giỏ', es: 'En el carrito' },
   'Show what’s in the cart': { yue: '睇吓車入面有乜', zh: '看看购物车里有什么', vi: 'Xem trong giỏ có gì', es: 'Ver qué hay en el carrito' },

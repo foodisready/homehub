@@ -101,6 +101,12 @@ export const SHOP_MODE_WORDS: Words = {
 
   // ── Shop mode: the price panel ──
   'Part of the store {name} is in': { yue: '{name}喺鋪頭邊一區', zh: '{name}在商店哪个区', vi: 'Khu trong cửa hàng có {name}', es: 'Sección de la tienda donde está {name}' },
+  'Nothing in the cart yet': { yue: '購物車仲係空', zh: '购物车还是空的', vi: 'Giỏ vẫn còn trống', es: 'El carrito aún está vacío' },
+  'Shopping without a list': { yue: '冇清單都可以買', zh: '没有清单也能购物', vi: 'Mua sắm không cần danh sách', es: 'Comprar sin lista' },
+  'Type each thing below as it goes in the cart, or scan its price tag above, and the cart adds up as you go.': { yue: '每樣嘢放入車就喺下面打個名，或者喺上面影佢個價錢牌，購物車會邊買邊加埋。', zh: '每样东西放进购物车时在下面输入名字，或在上面拍它的价签，购物车会边买边算总数。', vi: 'Gõ tên từng món bên dưới khi bỏ vào giỏ, hoặc chụp nhãn giá ở trên, giỏ sẽ tự cộng dồn khi bạn mua.', es: 'Escribe abajo cada cosa al ponerla en el carrito, o escanea su etiqueta de precio arriba, y el carrito va sumando.' },
+  'Not on the list? Type it': { yue: '清單冇？打個名', zh: '清单上没有？输入名字', vi: 'Không có trong danh sách? Gõ tên', es: '¿No está en la lista? Escríbelo' },
+  'What went in the cart?': { yue: '放咗咩入車？', zh: '放了什么进购物车？', vi: 'Bạn vừa bỏ gì vào giỏ?', es: '¿Qué pusiste en el carrito?' },
+  'Something to put in the cart': { yue: '要放入車嘅嘢', zh: '要放进购物车的东西', vi: 'Món cho vào giỏ', es: 'Algo para poner en el carrito' },
   'Put in cart': { yue: '放入車', zh: '放进购物车', vi: 'Cho vào giỏ', es: 'Poner en el carrito' },
   'Not now': { yue: '遲啲先', zh: '以后再说', vi: 'Để sau', es: 'Ahora no' },
   'How many': { yue: '幾多', zh: '多少', vi: 'Bao nhiêu', es: 'Cuántos' },

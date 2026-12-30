@@ -259,12 +259,12 @@ const DINING_HINT_KEY = 'homehub.shopping.diningHint';
             </div>
           }
           <h2 class="list-h" id="list-title">{{ t('Shopping list') }}{{ open().length + inCart().length ? ' · ' + (open().length + inCart().length) : '' }}</h2>
-          @if (open().length) {
+          @if (open().length || !inCart().length) {
             <button type="button" class="btn-primary" (click)="cartOnly.set(false); shopping.set(true)"
                     style="width: 100%; min-height: 3.6rem; margin: 0 0 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0 1rem; text-align: left">
               <span style="display: flex; flex-direction: column; gap: 0.1rem"><span style="font-size: 1rem; font-weight: 700">{{ t('Start shopping') }}</span>
-                <span style="font-size: 0.75rem; font-weight: 500; opacity: 0.85">{{ t('By aisle, tap a row as it goes in the cart') }}</span></span>
-              <span aria-hidden="true" style="font-weight: 700">{{ open().length }} ›</span>
+                <span style="font-size: 0.75rem; font-weight: 500; opacity: 0.85">{{ open().length ? t('By aisle, tap a row as it goes in the cart') : t('No list? Add things as they go in the cart') }}</span></span>
+              <span aria-hidden="true" style="font-weight: 700">{{ open().length || '' }} ›</span>
             </button>
           }
           @if (v.items.length) {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { AISLE_ICON, aisleDone, aisleGroups, budgetText, toGoCents, cartItems, cartLine, cartQuantity, cartSubtotal, today, cartTax, parseTaxRate, savedTaxRate, saveTaxRate, cartUnit, CART_UNITS, lastIn, unitPriceText, lastPriceNote, lastPriceText, money, parseMoney, moneyInput, quantityText, stepQuantity, toGoText, priceVerdict, bookNote, parseDeal, dealText, aisleName, moveAisle, AISLE_ORDER, reasonText, unitWord, unitChoice, type CartUnit, type Category, type ShopItem } from './shopping-logic';
@@ -173,7 +173,13 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
 
     <div class="body">
       @if (asideNote(); as n) { <p role="status" style="margin:0 0 0.75rem;padding:0.6rem 0.8rem;border-radius:10px;background:color-mix(in srgb, var(--green) 14%, var(--bg));font-size:0.88rem;line-height:1.45">✓ {{ n }}</p> }
-      @if (!groups().length) {
+      @if (!items().length) {
+        <div class="all">
+          <div class="big" aria-hidden="true">🛒</div>
+          <strong>{{ t('Shopping without a list') }}</strong>
+          <p>{{ t('Type each thing below as it goes in the cart, or scan its price tag above, and the cart adds up as you go.') }}</p>
+        </div>
+      } @else if (!groups().length) {
         <div class="all">
           <div class="big" aria-hidden="true">🛒</div>
           <strong>{{ t('Everything’s in the cart') }}</strong>
@@ -210,6 +216,12 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
           </ul>
         </section>
       }
+      <!-- Something not on the list, or no list at all (2026-12-30): typed, it goes straight in the cart, its price box open. -->
+      <form (submit)="$event.preventDefault(); addToCart(extraBox)" style="display:flex;gap:0.4rem;margin:1rem 0 0.25rem">
+        <input #extraBox autocomplete="off" enterkeyhint="done" [placeholder]="items().length ? t('Not on the list? Type it') : t('What went in the cart?')"
+          [attr.aria-label]="t('Something to put in the cart')" style="flex:1;min-width:0;min-height:2.75rem" />
+        <button type="submit" class="btn-primary" style="flex:none;min-height:2.75rem;padding:0 0.9rem">{{ t('Put in cart') }}</button>
+      </form>
       @if (groups().length > 1) {
         <button type="button" (click)="openOrder()" style="display:block;margin:1rem auto 0.5rem;min-height:40px;padding:0 1rem;border-radius:999px;border:1px dashed var(--border);background:none;color:var(--accent);font-size:0.85rem;font-weight:650">↕ {{ order() ? t('Your store’s order') : t('Your store’s order: set it') }}</button>
       }
@@ -251,7 +263,7 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
           🛒 {{ inCart().length }} · {{ money(sub().cents + (tax() ?? 0)) }}<span class="go" aria-hidden="true">›</span>
         </button>
       } @else {
-        <span>{{ t('{n} to get. Tap a row as it goes in the cart.', { n: left() }) }}</span>
+        <span>{{ items().length ? t('{n} to get. Tap a row as it goes in the cart.', { n: left() }) : t('Nothing in the cart yet') }}</span>
       }
       <button type="button" [class.btn-primary]="!left()" [class.btn-ghost]="!!left()" (click)="done.emit()">{{ t('Done shopping') }}</button>
     </div>
@@ -648,6 +660,22 @@ export class ShopModeComponent implements OnInit, OnDestroy {
   }
 
   leave(): void { this.closed.emit(); }
+
+  /** A typed name waiting to show up in the cart, to open its price box once it does. */
+  private priceNext: string | null = null;
+  private readonly openTyped = effect(() => {
+    const cart = this.inCart(), k = this.priceNext, hit = k && cart.find((i) => i.name.trim().toLowerCase() === k);
+    if (hit) { this.priceNext = null; untracked(() => this.openCart(hit.id)); }
+  });
+
+  /** Something not on the list, typed in Shop mode: added and put in the cart (the Shopping page does it), then priced. */
+  addToCart(box: HTMLInputElement): void {
+    const name = box.value.trim();
+    if (!name) return;
+    box.value = '';
+    this.priceNext = name.toLowerCase();
+    this.scanned.emit({ name, priceCents: null, unit: 'each', quantity: null, cart: true });
+  }
 
   /** Opens the cart; with an item, at its price box ("Add price" under Undo). */
   openCart(focusId?: number): void {
