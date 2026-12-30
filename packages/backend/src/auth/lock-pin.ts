@@ -5,7 +5,9 @@
  * The PIN belongs to the login, kept here hashed like a password (bcrypt), never in the browser.
  * Wrong guesses are slowed: after 5, a minute's wait, doubling with each further miss up to 15
  * minutes, until a right one. A wrong password given instead of the PIN (to change or remove a
- * forgotten one) counts the same, so it's no way round the wait. Counts are kept in memory, so a
+ * forgotten one) is slowed the same way, on its own count, so it's no way round the wait, and a right
+ * PIN doesn't clear wrong passwords (nor a right password wrong PINs). Each try is counted before it's
+ * checked, so tries sent together can't all slip past the wait. Counts are kept in memory, so a
  * restart clears them.
  *
  * A wrong PIN is a 403, not a 401: the app reads a 401 as a lapsed sign-in and would sign the screen out.
@@ -40,22 +42,28 @@ export const pinLength = (userId: number): number | null => {
 };
 
 interface Misses { count: number; until: number }
-const misses = new Map<number, Misses>();
-export function clearMissesForTests(): void { misses.clear(); }
+/** Wrong PINs and wrong passwords are counted apart: a right PIN mustn't clear the password's count, or the other way round. */
+const pinMisses = new Map<number, Misses>();
+const passwordMisses = new Map<number, Misses>();
+export function clearMissesForTests(): void { pinMisses.clear(); passwordMisses.clear(); }
 
-/** Throws while a wait after wrong tries is still running. */
-function notTooSoon(userId: number, now: number): void {
-  const m = misses.get(userId);
+/**
+ * Counts a try as a miss before checking it (bcrypt takes a moment, and tries sent together mustn't all get
+ * past the wait), and throws while a wait is still running. A right answer then takes it off (book.delete).
+ */
+function reserve(book: Map<number, Misses>, userId: number, now: number): Misses & { wait: number } {
+  const m = book.get(userId);
   if (m && m.until > now) {
     throw new LockPinError('Too many wrong tries. Wait, then try again.', 429, Math.ceil((m.until - now) / 1000));
   }
+  const count = (m?.count ?? 0) + 1;
+  const wait = count < FREE_TRIES ? 0 : Math.min(MAX_WAIT_MS, FIRST_WAIT_MS * 2 ** (count - FREE_TRIES));
+  book.set(userId, { count, until: now + wait });
+  return { count, until: now + wait, wait };
 }
 
-/** Counts a wrong PIN or password, and throws saying how many tries are left or how long to wait. */
-function missed(userId: number, what: 'PIN' | 'password', now: number): never {
-  const count = (misses.get(userId)?.count ?? 0) + 1;
-  const wait = count < FREE_TRIES ? 0 : Math.min(MAX_WAIT_MS, FIRST_WAIT_MS * 2 ** (count - FREE_TRIES));
-  misses.set(userId, { count, until: now + wait });
+/** A wrong PIN or password (already counted by reserve): says how many tries are left or how long to wait. */
+function wrong(what: 'PIN' | 'password', { count, wait }: { count: number; wait: number }): never {
   throw new LockPinError(
     wait ? `Wrong ${what}. Wait ${Math.round(wait / 60_000)} min before trying again.` : `Wrong ${what}. ${FREE_TRIES - count} ${FREE_TRIES - count === 1 ? 'try' : 'tries'} left before a wait.`,
     403, wait ? Math.ceil(wait / 1000) : undefined,
@@ -66,25 +74,25 @@ function missed(userId: number, what: 'PIN' | 'password', now: number): never {
 export async function checkPin(userId: number, pin: unknown, now = Date.now()): Promise<void> {
   const hash = hashOf(userId);
   if (!hash) throw new LockPinError('No PIN is set', 404);
-  notTooSoon(userId, now);
+  const tried = reserve(pinMisses, userId, now);
   if (typeof pin === 'string' && PIN.test(pin) && await bcrypt.compare(pin, hash)) {
-    misses.delete(userId);
+    pinMisses.delete(userId);
     return;
   }
-  missed(userId, 'PIN', now);
+  wrong('PIN', tried);
 }
 
 /**
  * The current PIN, or the account's password (Settings → Lock HomeHub → "Forgot it? Use your password"),
- * proves it's theirs to change or remove. Wrong passwords are slowed as wrong PINs are.
+ * proves it's theirs to change or remove. Wrong passwords are slowed as wrong PINs are, on a count of their own.
  */
 async function proveOwner(userId: number, current: unknown, password: unknown, now = Date.now()): Promise<void> {
   if (!hasPin(userId)) return;
   if (typeof password === 'string' && password) {
-    notTooSoon(userId, now);
+    const tried = reserve(passwordMisses, userId, now);
     const user = findUserById(userId) as { password_hash?: string } | undefined;
-    if (user?.password_hash && await bcrypt.compare(password, user.password_hash)) { misses.delete(userId); return; }
-    missed(userId, 'password', now);
+    if (user?.password_hash && await bcrypt.compare(password, user.password_hash)) { passwordMisses.delete(userId); return; }
+    wrong('password', tried);
   }
   await checkPin(userId, current, now);
 }
@@ -96,12 +104,12 @@ export async function setPin(userId: number, pin: unknown, current?: unknown, pa
   }
   await proveOwner(userId, current, password);
   getDb().prepare('UPDATE users SET lock_pin = ? WHERE id = ?').run(`${pin.length}:${await bcrypt.hash(pin, ROUNDS)}`, userId);
-  misses.delete(userId);
+  pinMisses.delete(userId);
 }
 
 export async function removePin(userId: number, current?: unknown, password?: unknown): Promise<void> {
   if (!hasPin(userId)) return;
   await proveOwner(userId, current, password);
   getDb().prepare('UPDATE users SET lock_pin = NULL WHERE id = ?').run(userId);
-  misses.delete(userId);
+  pinMisses.delete(userId);
 }

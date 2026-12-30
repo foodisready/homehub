@@ -71,13 +71,26 @@ describe('wall display PIN', () => {
     await lock.setPin(uid, '2580');
     for (let i = 0; i < 4; i++) await assert.rejects(lock.setPin(uid, '1470', undefined, 'guess'), /Wrong password\. \d (try|tries) left/);
     await assert.rejects(lock.removePin(uid, undefined, 'guess'), (e: any) => e.status === 403 && e.retryAfterSeconds === 60);
-    // Even the right password, or the right PIN, waits its turn.
+    // Even the right password waits its turn.
     await assert.rejects(lock.setPin(uid, '1470', undefined, 'tablet-password-1'), (e: any) => e.status === 429);
-    await assert.rejects(lock.checkPin(uid, '2580'), (e: any) => e.status === 429);
+    // The PIN has its own count, and a right PIN doesn't clear the wrong passwords.
+    await lock.checkPin(uid, '2580');
+    await assert.rejects(lock.removePin(uid, undefined, 'guess'), (e: any) => e.status === 429);
     lock.clearMissesForTests();
     await lock.setPin(uid, '1470', undefined, 'tablet-password-1');
     await lock.checkPin(uid, '1470');
     await lock.removePin(uid, '1470');
+  });
+
+  it('counts tries sent together before checking them, so they can’t all slip past the wait', async () => {
+    await lock.setPin(uid, '2580');
+    const pins = await Promise.allSettled(Array.from({ length: 10 }, () => lock.checkPin(uid, '1111')));
+    const status = (r: PromiseSettledResult<void>) => (r as PromiseRejectedResult).reason?.status;
+    assert.equal(pins.filter((r) => status(r) === 403).length, 5);
+    assert.equal(pins.filter((r) => status(r) === 429).length, 5);
+    const pws = await Promise.allSettled(Array.from({ length: 10 }, () => lock.removePin(uid, undefined, 'guess')));
+    assert.equal(pws.filter((r) => status(r) === 403).length, 5);
+    assert.equal(pws.filter((r) => status(r) === 429).length, 5);
   });
 
   it('the route answers a wrong PIN with 403, never 401, so the app doesn’t sign the screen out', async () => {

@@ -108,7 +108,7 @@ The PIN that locks their phones and the wall display, and that turning a thermos
 - `POST /api/lock/check` `{ pin }` → `{ ok: true }`: opens a locked screen.
 - `DELETE /api/lock` `{ current?, password? }` → `{ set: false }`: remove it, proved the same way.
 
-A wrong PIN or password is **403** with `code: "LOCK_PIN"` and `retryAfterSeconds` (never 401, which the app reads as a lapsed sign-in). Wrong PINs and wrong passwords count together: after 5, a wait of a minute, doubling up to 15 minutes, answered with **429** until it's over; a right one clears the count.
+A wrong PIN or password is **403** with `code: "LOCK_PIN"` and `retryAfterSeconds` (never 401, which the app reads as a lapsed sign-in). Wrong PINs and wrong passwords are counted apart, each try counted before it's checked so tries sent together can't slip past: after 5 of either, a wait of a minute, doubling up to 15 minutes, answered with **429** until it's over; a right PIN clears only the PIN's count, and a right password only the password's.
 
 ### `/internal/*`
 Every route requires `X-Internal-Key` (compared in constant time; **401** when wrong). After 10 wrong keys from one address within an hour, that address gets **429** `RATE_LIMITED` with `Retry-After` for 1 minute, doubling with each further miss up to 15 minutes, whatever key it sends (`middleware/internal.ts`, 2026-12-25). This machine (127.0.0.1, ::1) and Docker networks (172.16.0.0/12), where HomeHub's own services run, are never held back.
