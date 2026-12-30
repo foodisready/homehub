@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { SecretInputDirective } from '../../shared/secret-input/secret-input.directive';
 import { NicknameChipsComponent } from '../../shared/nickname-chips/nickname-chips.component';
 import { PersonalScenesComponent, type PersonalScene } from './personal-scenes.component';
 import { UiLangChoiceComponent } from './ui-lang-choice.component';
@@ -40,7 +41,7 @@ const hueOf = (name: string) => HUES[[...name].reduce((n, c) => n + c.codePointA
 @Component({
   selector: 'app-people',
   standalone: true,
-  imports: [FormsModule, NicknameChipsComponent, PersonalScenesComponent, UiLangChoiceComponent],
+  imports: [FormsModule, NicknameChipsComponent, PersonalScenesComponent, SecretInputDirective, UiLangChoiceComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }

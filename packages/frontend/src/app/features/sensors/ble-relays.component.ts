@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { SecretInputDirective } from '../../shared/secret-input/secret-input.directive';
 import { RouterLink } from '@angular/router';
 import { whenText } from '../body/body-logic';
 import { guardWifiPassword } from './wifi-field-guard';
@@ -48,7 +49,7 @@ const MANIFEST = '/relay/manifest.json';
 @Component({
   selector: 'app-ble-relays',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, SecretInputDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .title { font-size: 1.1rem; font-weight: 700; margin: 2rem 0 0.25rem; }
