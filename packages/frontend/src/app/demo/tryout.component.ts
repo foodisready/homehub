@@ -102,7 +102,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
         <button type="button" (click)="menu.set(!menu())" [attr.aria-expanded]="menu()">{{ t('⋯ More') }}</button>
         @if (menu()) {
           <div class="menu" role="menu">
-            <button type="button" role="menuitem" (click)="showMe()">{{ t('▶ Show me around (20 seconds)') }}</button>
+            <button type="button" role="menuitem" (click)="showMe()">{{ t('▶ Show me around') }}</button>
             <button type="button" role="menuitem" (click)="sample()">{{ t('Try with a sample list') }}</button>
             <button type="button" role="menuitem" (click)="save()">{{ t('Save a copy') }}</button>
             <button type="button" role="menuitem" (click)="openBox.click()">{{ t('Open a saved copy') }}</button>
@@ -138,7 +138,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <li><span aria-hidden="true">🔒</span>{{ t('Private: kept on your phone, nothing sent anywhere') }}</li>
           </ul>
           <div class="btns">
-            <button type="button" class="btn-primary" (click)="showMe()">{{ t('▶ Show me (20 seconds)') }}</button>
+            <button type="button" class="btn-primary" (click)="showMe()">{{ t('▶ Show me') }}</button>
             <button type="button" class="btn-ghost" (click)="welcome()">{{ t('Start my own list') }}</button>
           </div>
           <p class="small">{{ t('Free, nothing to sign up for.') }} <button type="button" class="link" (click)="sample()">{{ t('Or try a sample list on your own') }}</button></p>
