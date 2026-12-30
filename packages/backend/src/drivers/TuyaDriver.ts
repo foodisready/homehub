@@ -101,6 +101,16 @@ export function answerWithin<T>(answer: Promise<T>, ms = TUYA_ANSWER_MS): Promis
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * Closes a try's connection, finished or not. tuyapi's disconnect() does nothing until the handshake is done,
+ * so a try that ran out of time mid-handshake would leave its socket open, and a plug takes one connection at
+ * a time: it would stay busy for the next check.
+ */
+export function closeTuya(device: { disconnect(): void; client?: { destroy(): void } }): void {
+  try { device.disconnect(); } catch {}
+  try { device.client?.destroy(); } catch {}
+}
+
 export async function withTuyaRetry<T>(
   attempt: (connectS: number) => Promise<T>,
   wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
@@ -140,7 +150,7 @@ export class TuyaDriver implements DeviceDriver {
           failed.push(`${(err as Error).message} after ${Date.now() - t} ms`);
           throw err;
         } finally {
-          try { device.disconnect(); } catch {}
+          closeTuya(device);
         }
       });
     } finally {
@@ -164,7 +174,7 @@ export class TuyaDriver implements DeviceDriver {
         const status = await answerWithin(device.get({ dps: '1' }));
         return status === true || status === 'true' || status === 1;
       } finally {
-        try { device.disconnect(); } catch {}
+        closeTuya(device);
       }
     });
   }

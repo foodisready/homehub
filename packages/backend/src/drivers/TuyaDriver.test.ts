@@ -1,7 +1,8 @@
 /** A Tuya plug found busy for a moment gets a second try. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerWithin, withTuyaRetry, TUYA_ANSWER_MS, TUYA_TRIES, TUYA_RETRY_WAIT_MS } from './TuyaDriver';
+import * as net from 'node:net';
+import { answerWithin, closeTuya, withTuyaRetry, TUYA_ANSWER_MS, TUYA_TRIES, TUYA_RETRY_WAIT_MS } from './TuyaDriver';
 
 describe('Tuya retry', () => {
   it('tries again after a short wait when the plug is busy', async () => {
@@ -49,5 +50,35 @@ describe('Tuya answer time limit', () => {
   it('leaves a check, both tries and their answers, well inside the 5-minute poll', () => {
     const worst = TUYA_TRIES.reduce((s, t) => s + t.connectS * 1000 + 1000 + TUYA_ANSWER_MS, 0) + TUYA_RETRY_WAIT_MS;
     assert.ok(worst <= 15_000, `worst case ${worst} ms`);
+  });
+});
+
+describe('Tuya connection closing', () => {
+  it('closes a connection that ran out of time mid-handshake, so the plug isn’t left busy', async () => {
+    // A stand-in plug that takes the connection and never answers the v3.5 handshake.
+    let closed!: () => void;
+    const sawClose = new Promise<void>((r) => { closed = r; });
+    const server = net.createServer((sock) => { sock.resume(); sock.on('close', () => closed()); sock.on('error', () => {}); });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as net.AddressInfo).port;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const TuyAPI = require('tuyapi');
+    const device = new TuyAPI({ id: 'abcdefghijklmnopqrstuv', key: '0123456789abcdef', ip: '127.0.0.1', port, version: '3.5', issueGetOnConnect: false });
+    device.on('error', () => {});
+    try {
+      await assert.rejects(answerWithin(device.connect(), 300), /no answer after 300 ms/);
+      closeTuya(device);
+      await answerWithin(sawClose, 2000);
+    } finally {
+      closeTuya(device);
+      server.close();
+      server.unref();
+    }
+  });
+
+  it('closes a finished connection the usual way', () => {
+    const calls: string[] = [];
+    closeTuya({ disconnect: () => calls.push('disconnect'), client: { destroy: () => calls.push('destroy') } });
+    assert.deepEqual(calls, ['disconnect', 'destroy']);
   });
 });
