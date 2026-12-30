@@ -146,8 +146,8 @@ type WakeLockNav = Navigator & { wakeLock?: { request(type: 'screen'): Promise<W
       <div class="row1">
         <button type="button" class="back" (click)="leave()" [attr.aria-label]="t('Back to the list')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
         <div>
-          <h1 aria-live="polite">{{ t('{n} of {total} in the cart', { n: inCart().length, total: items().length }) }}</h1>
-          <div class="sub">{{ toGo() || t('Shopping') }}{{ awake() ? ' · ' + t('screen on') : '' }}</div>
+          <h1 aria-live="polite">{{ items().length ? t('{n} of {total} in the cart', { n: inCart().length, total: items().length }) : t('Shopping') }}</h1>
+          @if (items().length || awake()) { <div class="sub">{{ items().length ? toGo() || t('Shopping') : '' }}{{ awake() ? (items().length ? ' · ' : '') + t('screen on') : '' }}</div> }
           @if (budget(); as b) {
             <button type="button" class="sub" (click)="editBudget.set(true)" [style.color]="budgetLine()!.ok ? null : '#f59e0b'"
               style="background:none;border:none;padding:0;font:inherit;text-align:left;display:block" [attr.aria-label]="t('Change the budget')">💰 {{ budgetLine()!.text }}</button>
