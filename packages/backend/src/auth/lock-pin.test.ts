@@ -60,10 +60,24 @@ describe('wall display PIN', () => {
     await lock.setPin(uid, '2580');
     await assert.rejects(lock.setPin(uid, '1470'), /Wrong PIN/);
     await lock.setPin(uid, '1470', '2580');
-    await assert.rejects(lock.removePin(uid, undefined, 'not-it'), /password isn’t right/);
+    await assert.rejects(lock.removePin(uid, undefined, 'not-it'), /Wrong password/);
     await lock.removePin(uid, undefined, 'tablet-password-1');
     assert.equal(lock.hasPin(uid), false);
     await assert.rejects(lock.checkPin(uid, '1470'), (e: any) => e.status === 404);
+  });
+
+  it('slows password guesses as it does PINs, so a forgotten PIN is no way round the wait', async () => {
+    lock.clearMissesForTests();
+    await lock.setPin(uid, '2580');
+    for (let i = 0; i < 4; i++) await assert.rejects(lock.setPin(uid, '1470', undefined, 'guess'), /Wrong password\. \d (try|tries) left/);
+    await assert.rejects(lock.removePin(uid, undefined, 'guess'), (e: any) => e.status === 403 && e.retryAfterSeconds === 60);
+    // Even the right password, or the right PIN, waits its turn.
+    await assert.rejects(lock.setPin(uid, '1470', undefined, 'tablet-password-1'), (e: any) => e.status === 429);
+    await assert.rejects(lock.checkPin(uid, '2580'), (e: any) => e.status === 429);
+    lock.clearMissesForTests();
+    await lock.setPin(uid, '1470', undefined, 'tablet-password-1');
+    await lock.checkPin(uid, '1470');
+    await lock.removePin(uid, '1470');
   });
 
   it('the route answers a wrong PIN with 403, never 401, so the app doesn’t sign the screen out', async () => {

@@ -193,8 +193,9 @@ export class LockService {
     this.seen();
   }
 
-  setPin(pin: string, current?: string): Observable<unknown> {
-    return this.http.put('/api/lock', { pin, current }).pipe(tap(() => {
+  /** Changing one needs the PIN now, or the account's password when it's forgotten. */
+  setPin(pin: string, current?: string, password?: string): Observable<unknown> {
+    return this.http.put('/api/lock', { pin, current, password }).pipe(tap(() => {
       const first = !this.pinSet();
       this.pinSet.set(true);
       this.pinLength.set(pin.length);
@@ -205,7 +206,7 @@ export class LockService {
     }));
   }
 
-  removePin(current: string): Observable<unknown> {
-    return this.http.request('DELETE', '/api/lock', { body: { current } }).pipe(tap(() => { this.pinSet.set(false); this.rememberPin(false, 4); this.setLocked(false); }));
+  removePin(current: string, password?: string): Observable<unknown> {
+    return this.http.request('DELETE', '/api/lock', { body: { current, password } }).pipe(tap(() => { this.pinSet.set(false); this.rememberPin(false, 4); this.setLocked(false); }));
   }
 }

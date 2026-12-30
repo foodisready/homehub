@@ -101,6 +101,15 @@ Public. Creates a family (member) login from an invite and signs it in, like `/l
 
 ---
 
+### `/api/lock` — the signed-in person's own PIN
+The PIN that locks their phones and the wall display, and that turning a thermostat off asks for (`auth/lock-pin.ts`, `routes/lock.ts`). Kept hashed in `users.lock_pin` as `<digits>:<bcrypt hash>`.
+- `GET /api/lock` → `{ set, length }`: whether they have one, and how many digits.
+- `PUT /api/lock` `{ pin, current?, password? }` → `{ set: true, length }`: set one (4 to 8 digits, not repeated or consecutive digits), or change it with the PIN now (`current`) or, when it's forgotten, the account's password (`password`).
+- `POST /api/lock/check` `{ pin }` → `{ ok: true }`: opens a locked screen.
+- `DELETE /api/lock` `{ current?, password? }` → `{ set: false }`: remove it, proved the same way.
+
+A wrong PIN or password is **403** with `code: "LOCK_PIN"` and `retryAfterSeconds` (never 401, which the app reads as a lapsed sign-in). Wrong PINs and wrong passwords count together: after 5, a wait of a minute, doubling up to 15 minutes, answered with **429** until it's over; a right one clears the count.
+
 ### `/internal/*`
 Every route requires `X-Internal-Key` (compared in constant time; **401** when wrong). After 10 wrong keys from one address within an hour, that address gets **429** `RATE_LIMITED` with `Retry-After` for 1 minute, doubling with each further miss up to 15 minutes, whatever key it sends (`middleware/internal.ts`, 2026-12-25). This machine (127.0.0.1, ::1) and Docker networks (172.16.0.0/12), where HomeHub's own services run, are never held back.
 

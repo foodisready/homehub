@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LockService } from '../../core/lock/lock.service';
 import { isWallHome } from '../../core/wall-home';
@@ -11,7 +12,7 @@ import { isWallHome } from '../../core/wall-home';
 @Component({
   selector: 'app-device-lock',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: flex; flex-direction: column; gap: 0.75rem; }
@@ -22,6 +23,7 @@ import { isWallHome } from '../../core/wall-home';
     .check input { width: auto; }
     label.f { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.78rem; color: var(--text-muted); }
     .pin { width: 7.5rem; letter-spacing: 0.2em; -webkit-text-security: disc; }
+    .pw { width: 13rem; }
     select { width: auto; }
     .linkish { background: none; border: 0; padding: 0; color: var(--accent); font-size: inherit; text-decoration: underline; }
     .danger { background: none; border: 1px solid var(--red); color: var(--red); }
@@ -34,9 +36,9 @@ import { isWallHome } from '../../core/wall-home';
     } @else if (lock.pinSet() === null) {
       <p class="muted">Checking…</p>
     } @else if (!lock.pinSet() || mode() === 'change') {
-      <p>{{ lock.pinSet() ? 'Enter your PIN now, then the new one.' : 'Choose a PIN first. It’s yours: it opens HomeHub on any of your devices that lock, and the wall display.' }}</p>
+      <p>{{ !lock.pinSet() ? 'Choose a PIN first. It’s yours: it opens HomeHub on any of your devices that lock, and the wall display.' : usePassword() ? 'Enter the password you sign in with, then the new PIN.' : 'Enter your PIN now, then the new one.' }}</p>
       <div class="row">
-        @if (lock.pinSet()) { <label class="f">PIN now <input class="pin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore maxlength="8" [(ngModel)]="current" /></label> }
+        @if (lock.pinSet()) { <ng-container *ngTemplateOutlet="proof" /> }
         <label class="f">New PIN <input class="pin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore maxlength="8" placeholder="4–8 digits" [(ngModel)]="pinNew" /></label>
         <label class="f">Again <input class="pin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore maxlength="8" [(ngModel)]="pinAgain" /></label>
       </div>
@@ -44,13 +46,15 @@ import { isWallHome } from '../../core/wall-home';
         <button type="button" class="btn-primary" [disabled]="busy()" (click)="savePin()">Save PIN</button>
         @if (mode() === 'change') { <button type="button" class="linkish" (click)="reset()">Cancel</button> }
       </div>
+      @if (lock.pinSet()) { <ng-container *ngTemplateOutlet="switchProof" /> }
     } @else if (mode() === 'remove') {
       <p>Removing the PIN stops every device of yours from locking, the wall display too.</p>
       <div class="row">
-        <label class="f">PIN now <input class="pin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore maxlength="8" [(ngModel)]="current" /></label>
+        <ng-container *ngTemplateOutlet="proof" />
         <button type="button" class="danger" [disabled]="busy()" (click)="removePin()">Remove PIN</button>
         <button type="button" class="linkish" (click)="reset()">Cancel</button>
       </div>
+      <ng-container *ngTemplateOutlet="switchProof" />
     } @else {
       <label class="check"><input type="checkbox" [ngModel]="on()" (ngModelChange)="setOn($event)" /> Lock HomeHub on this device</label>
       <div class="row">
@@ -63,11 +67,23 @@ import { isWallHome } from '../../core/wall-home';
       @if (on()) { <div class="row"><button type="button" (click)="lock.lockNow()">Lock now</button></div> }
       <p class="muted">
         Away means HomeHub was closed, or another app or the phone’s lock screen was in front of it.
-        If the PIN is forgotten, “Forgot the PIN?” on the lock screen signs out; sign in again with your password.
+        If the PIN is forgotten, “Forgot the PIN?” on the lock screen signs out; sign in again with your password,
+        then Change PIN here with your password instead of the old PIN.
         This keeps HomeHub from someone who picks up the phone unlocked; the phone’s own screen lock still matters most.
       </p>
       <p class="muted"><button type="button" class="linkish" (click)="mode.set('change'); msg.set('')">Change PIN</button> · <button type="button" class="linkish" (click)="mode.set('remove'); msg.set('')">Remove PIN</button></p>
     }
+    <!-- What proves it's yours to change or remove: the PIN now, or your password when it's forgotten. -->
+    <ng-template #proof>
+      @if (usePassword()) {
+        <label class="f">Your password <input class="pw" type="password" autocomplete="current-password" spellcheck="false" autocapitalize="off" [(ngModel)]="password" /></label>
+      } @else {
+        <label class="f">PIN now <input class="pin" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-lpignore="true" data-1p-ignore maxlength="8" [(ngModel)]="current" /></label>
+      }
+    </ng-template>
+    <ng-template #switchProof>
+      <p class="muted"><button type="button" class="linkish" (click)="togglePassword()">{{ usePassword() ? 'Use the PIN instead' : 'Forgot it? Use your password' }}</button></p>
+    </ng-template>
     @if (err()) { <p class="err" role="alert">{{ err() }}</p> }
     @if (msg()) { <p class="ok" role="status">{{ msg() }}</p> }
   `,
@@ -82,12 +98,21 @@ export class DeviceLockComponent {
   readonly minutes = computed(() => (this.lock.settings().away ? this.lock.settings().idleMinutes : 1));
 
   readonly mode = signal<'' | 'change' | 'remove'>('');
+  /** The PIN is forgotten: the account's password proves it's theirs instead. */
+  readonly usePassword = signal(false);
   readonly busy = signal(false);
   readonly err = signal('');
   readonly msg = signal('');
   current = '';
   pinNew = '';
   pinAgain = '';
+  password = '';
+
+  togglePassword(): void {
+    this.usePassword.update((v) => !v);
+    this.current = this.password = '';
+    this.err.set('');
+  }
 
   setOn(on: boolean): void {
     this.lock.saveSettings({ auto: on, away: true, idleMinutes: this.minutes() });
@@ -99,8 +124,8 @@ export class DeviceLockComponent {
   }
 
   reset(): void {
-    this.mode.set(''); this.err.set('');
-    this.current = this.pinNew = this.pinAgain = '';
+    this.mode.set(''); this.err.set(''); this.usePassword.set(false);
+    this.current = this.pinNew = this.pinAgain = this.password = '';
   }
 
   savePin(): void {
@@ -111,7 +136,8 @@ export class DeviceLockComponent {
     // A first PIN here is for locking this device, after a minute away unless chosen otherwise.
     const was = this.lock.settings();
     this.busy.set(true);
-    this.lock.setPin(this.pinNew, this.current || undefined).subscribe({
+    const proof = this.usePassword() ? [undefined, this.password || undefined] as const : [this.current || undefined, undefined] as const;
+    this.lock.setPin(this.pinNew, ...proof).subscribe({
       next: () => {
         this.busy.set(false);
         if (first) this.lock.saveSettings({ auto: true, away: true, idleMinutes: was.away ? was.idleMinutes : 1 });
@@ -124,7 +150,7 @@ export class DeviceLockComponent {
 
   removePin(): void {
     this.err.set(''); this.busy.set(true);
-    this.lock.removePin(this.current).subscribe({
+    this.lock.removePin(this.usePassword() ? '' : this.current, this.usePassword() ? this.password : undefined).subscribe({
       next: () => { this.busy.set(false); this.reset(); this.msg.set('PIN removed. HomeHub won’t lock on your devices.'); },
       error: (e) => { this.busy.set(false); this.err.set(e?.error?.error ?? 'It couldn’t be removed.'); },
     });
