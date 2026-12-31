@@ -1,11 +1,13 @@
 import { signal } from '@angular/core';
 import { emptyState, type DemoState } from './demo-home';
+import { hasOwn, validBackups, withBackup, type Backup } from './backups';
 
 /**
  * Where the try-out keeps its list, cart and trips (2026-12-21): IndexedDB, with the browser asked to keep it
  * (navigator.storage.persist), and in memory while the page is open so the stand-in API answers at once. A try-out
  * from before kept it in localStorage: moved on first open. Where IndexedDB can't be used, localStorage as before.
- * Also when a copy was last saved to a file, so the Spending page can say what isn't saved anywhere else.
+ * Also when a copy was last saved to a file, so the Spending page can say what isn't saved anywhere else, and the
+ * last 3 backups (backups.ts).
  */
 const DB = 'homehub-tryout';
 const KV = 'kv';
@@ -21,6 +23,8 @@ export const changed = signal(0);
 export const savedCopy = signal<SavedCopy | null>(null);
 /** The browser agreed to keep it (not cleared to free space); null when it can't say. */
 export const kept = signal<boolean | null>(null);
+/** The backups on this phone, newest first (none where IndexedDB can't be used: localStorage is too small). */
+export const backups = signal<Backup[]>([]);
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -61,6 +65,8 @@ export async function startStore(): Promise<void> {
     else { const old = fromLocal(); if (old) { memory = old; await put('state', old); } }
     try { localStorage.removeItem(OLD_KEY); } catch { /* none */ }
     savedCopy.set((await get<SavedCopy>('savedCopy')) ?? null);
+    backups.set(validBackups(await get('backups')));
+    await takeBackup(true);
   } catch {
     db = null;
     memory = fromLocal() ?? emptyState();
@@ -68,8 +74,6 @@ export async function startStore(): Promise<void> {
   if (hasOwn(memory)) void keepIt();
 }
 
-/** Something of the visitor's own, not just the sample: worth asking the browser to keep. */
-const hasOwn = (s: DemoState) => s.items.length > 0 || s.trips.some((t) => !t.sample);
 
 /** Asks the browser to keep it rather than clear it to free space. Chrome decides by itself (more so once installed); Firefox may ask. */
 export async function keepIt(): Promise<void> {
@@ -85,7 +89,8 @@ export function saveState(s: DemoState): Promise<void> {
   memory = s;
   changed.update((n) => n + 1);
   if (first) void keepIt();
-  if (db) return put('state', s);
+  // The weekly backup also when it's left open for days, and the first one as soon as there's something.
+  if (db) return put('state', s).then(() => takeBackup(true));
   try { localStorage.setItem(OLD_KEY, JSON.stringify(s)); } catch { /* full or private: this visit only */ }
   return Promise.resolve();
 }
@@ -101,4 +106,30 @@ export function markSaved(): Promise<void> {
 export function unsavedTrips(): number {
   const from = savedCopy()?.nextId ?? 0;
   return memory.trips.filter((t) => !t.sample && t.id >= from).length;
+}
+
+/**
+ * Backs up what's on this phone: weekly, as it opens (a week or more since the last), or straight away before
+ * something replaces it. Only the last 3 are kept.
+ */
+export async function takeBackup(weekly = false): Promise<void> {
+  if (!db) return;
+  const next = withBackup(backups(), memory, new Date(), weekly);
+  if (!next) return;
+  backups.set(next);
+  await put('backups', next);
+}
+
+/** Bring back: what's there now is backed up first, so this can be undone too. */
+export async function bringBack(b: Backup): Promise<void> {
+  await takeBackup();
+  await saveState(JSON.parse(JSON.stringify(b.state)) as DemoState);
+}
+
+/** The day the oldest trip not in any saved copy was saved since: the last copy's, or that trip's own day. */
+export function unsavedSince(): string | null {
+  const c = savedCopy();
+  const own = memory.trips.filter((t) => !t.sample && t.id >= (c?.nextId ?? 0));
+  if (!own.length) return null;
+  return c?.at ?? own.map((t) => t.day).sort()[0];
 }

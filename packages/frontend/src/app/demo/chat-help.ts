@@ -8,7 +8,7 @@ import { t } from '../shared/ui-lang';
 import { fold } from './chat-read';
 
 /** What a button under an answer does (tryout-chat.component.ts). */
-export type ChatAction = 'add' | 'tab:list' | 'tab:spending' | 'tab:kitchen' | 'tab:recipes' | 'save' | 'open' | 'tags' | 'tour' | 'sample' | 'feedback' | 'share' | 'setup' | 'dining';
+export type ChatAction = 'add' | 'tab:list' | 'tab:spending' | 'tab:kitchen' | 'tab:recipes' | 'save' | 'open' | 'backups' | 'tags' | 'tour' | 'sample' | 'feedback' | 'share' | 'setup' | 'dining';
 /** A button under an answer; `names` for Add: the things to put on the list. */
 export interface ChatButton { label: string; do: ChatAction; names?: string[] }
 export interface Reply { text: string; actions?: ChatButton[]; chips?: string[] }
@@ -34,6 +34,8 @@ const TOPICS: Topic[] = [
     reply: () => ({ text: t('In Shop mode, tap ＋ Set a budget under the title and type an amount. It shows what’s left as things go in the cart, and turns orange if the rest of the list may go over.') }) },
   { id: 'home', words: /\bhome ?screen\b|\binstall\b|\bicon\b|\blike an app\b|\bdownload\b|主畫面|主屏幕|主屏|桌面|安裝|安装|下載|下载|\bman hinh chinh\b|\bcai dat\b|\btai ve\b|\bbieu tuong\b|\bpantalla de inicio\b|\binstalar\b|\bdescargar\b|\bicono\b/,
     reply: () => ({ text: t('On an iPhone, in Safari: tap Share ⬆︎, then Add to Home Screen. On Android, in Chrome: tap ⋮, then Add to Home screen. It then opens like an app, works with no signal, and an iPhone keeps what’s in it.') }) },
+  { id: 'backups', words: /\bbackups?\b|\bback ?ups?\b|\brestore|\bbring (?:it |them )?back\b|\bby mistake\b|\baccident|備份|备份|還原|恢复|撳錯|按错|\bsao luu\b|\bkhoi phuc\b|\bcopias? de seguridad\b|\brestaurar\b|\brecuperar\b/,
+    reply: () => ({ text: t('Once a week, and before Open a saved copy or Start over replaces what’s here, a backup is made on this phone. The last 3 are kept: ⋯ More → Backups brings one back. They go if the browser’s data is cleared, so Save a copy now and then too.'), actions: [{ label: t('Backups'), do: 'backups' }, { label: t('Save a copy'), do: 'save' }] }) },
   { id: 'keep', words: /\bsave\b|\bbackup\b|\bback up\b|\bcopy\b|\blost\b|\blose\b|\bdisappear|\bgone\b|\berase|\bnew phone\b|\banother phone\b|\btransfer\b|\bkeep .*safe\b|\bwhere (?:did|has|is) (?:my|the) list\b|\blist (?:is |has )?gone\b|儲存|保存|備份|备份|唔見|不见|冇咗|没了|消失|新手機|新手机|換手機|换手机|\bluu\b|\bsao luu\b|\bbi mat\b|\bmat het\b|\bdien thoai moi\b|\bchuyen sang\b|\bguard|\bcopia\b|\brespaldo\b|\bperd|\bdesaparec|\b(?:telefono|celular) nuevo\b|\bnuevo (?:telefono|celular)\b/,
     reply: () => ({ text: t('Everything is kept in this browser only. Now and then, ⋯ More → Save a copy saves a file you can keep in Files, Google Drive or an email. On a new phone, or if your list is gone, ⋯ More → Open a saved copy brings it all back. On an iPhone, put it on the Home Screen, so Safari doesn’t erase it after 7 days unopened.'), actions: [{ label: t('Save a copy'), do: 'save' }] }) },
   { id: 'amazon', words: /\bamazon\b|\btemu\b|\bonline orders?\b|網購|网购|\bmua (?:online|tren mang)\b|\bpedidos?\b/,

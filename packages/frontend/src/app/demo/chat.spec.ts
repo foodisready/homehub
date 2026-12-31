@@ -119,6 +119,9 @@ describe('HomeHub Shopping’s Ask: answers from the trips', () => {
     assert.match(await ask('how much did we spend eating out this month?'), /^Eating out came to/);
     assert.doesNotMatch(await ask('how much did we spend eating out this month?'), /keep track/);
     assert.equal(helpTopic('where did my list go?'), 'keep');
+    assert.equal(helpTopic('how do I restore a backup?'), 'backups');
+    assert.equal(helpTopic('還原備份'), 'backups');
+    assert.equal(helpTopic('I deleted a trip by mistake'), 'backups');
     assert.equal(helpTopic('how do I set a budget'), 'budget');
     assert.equal(helpTopic('how do I delete a trip'), 'delete');
     assert.equal(helpTopic('¿cómo agrego cosas?'), 'add');

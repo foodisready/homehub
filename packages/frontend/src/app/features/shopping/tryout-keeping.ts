@@ -11,6 +11,8 @@ export interface TryoutKeeping {
   ownTrips: Signal<number>;
   /** When a copy was last saved; null when never. */
   lastSaved: Signal<string | null>;
+  /** Since when trips have gone unsaved (the last copy, or the oldest unsaved trip's day); null when all are saved. */
+  unsavedSince: Signal<string | null>;
   /** On an iPhone or iPad, not added to the Home Screen: Safari clears a site's data after 7 days without a visit. */
   iphoneTip: boolean;
   /** The browser offers Install (Android, Chrome on a computer). */

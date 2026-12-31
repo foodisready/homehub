@@ -1,7 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
 import type { TryoutKeeping } from '../features/shopping/tryout-keeping';
 import { exportFile } from './demo-home';
-import { changed, loadState, markSaved, savedCopy, unsavedTrips } from './demo-store';
+import { changed, loadState, markSaved, savedCopy, unsavedSince, unsavedTrips } from './demo-store';
 import { t } from '../shared/ui-lang';
 
 type InstallPrompt = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -31,6 +31,7 @@ const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 export class TryoutKeepingService implements TryoutKeeping {
   readonly unsaved = computed(() => { changed(); savedCopy(); return unsavedTrips(); });
   readonly lastSaved = computed(() => savedCopy()?.at ?? null);
+  readonly unsavedSince = computed(() => { changed(); savedCopy(); return unsavedSince(); });
   readonly ownTrips = computed(() => { changed(); return loadState().trips.filter((x) => !x.sample).length; });
   readonly iphoneTip = /iPhone|iPad|iPod/.test(navigator.userAgent)
     && !(navigator as Navigator & { standalone?: boolean }).standalone && !matchMedia('(display-mode: standalone)').matches;

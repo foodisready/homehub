@@ -1,7 +1,9 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal, viewChild } from '@angular/core';
 import { ShoppingComponent } from '../features/shopping/shopping.component';
 import { sampleState, emptyState, stateFromPlan } from './demo-home';
-import { changed, loadState, markSaved, saveState } from './demo-store';
+import { bringBack, changed, loadState, markSaved, saveState, takeBackup } from './demo-store';
+import { TryoutBackupsComponent } from './tryout-backups.component';
+import type { Backup } from './backups';
 import { TryoutTourComponent } from './tryout-tour.component';
 import { TryoutChatComponent } from './tryout-chat.component';
 import type { ChatButton } from './chat-help';
@@ -41,7 +43,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
 @Component({
   selector: 'app-tryout',
   standalone: true,
-  imports: [ShoppingComponent, ShareQrComponent, TryoutTourComponent, TryoutChatComponent, TryoutTipComponent],
+  imports: [ShoppingComponent, ShareQrComponent, TryoutTourComponent, TryoutChatComponent, TryoutTipComponent, TryoutBackupsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
@@ -106,6 +108,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             <button type="button" role="menuitem" (click)="sample()">{{ t('Try with a sample list') }}</button>
             <button type="button" role="menuitem" (click)="save()">{{ t('Save a copy') }}</button>
             <button type="button" role="menuitem" (click)="openBox.click()">{{ t('Open a saved copy') }}</button>
+            <button type="button" role="menuitem" (click)="menu.set(false); backingUp.set(true)">{{ t('Backups') }}</button>
             <button type="button" role="menuitem" (click)="startOver()">{{ t('Start over') }}</button>
             <button type="button" role="menuitem" (click)="menu.set(false); share()">{{ t('Share with a friend (QR code)') }}</button>
             @if (tips.off()) { <button type="button" role="menuitem" (click)="menu.set(false); tips.again()">{{ t('Show tips again') }}</button> }
@@ -220,6 +223,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
 
     @if (touring()) { <app-tryout-tour (closed)="touring.set(false)" (ownList)="ownList()" /> }
 
+    @if (backingUp()) { @defer { <app-tryout-backups (closed)="backingUp.set(false)" (picked)="restore($event)" /> } }
     @if (sharing()) {
       <app-share-qr [url]="shareUrl" [title]="t('Try HomeHub’s shopping list')" [note]="t('Scan with a phone’s camera to open it. Free, nothing to sign up for, and the list stays on that phone.')" (closed)="sharing.set(false)" />
     }
@@ -270,6 +274,8 @@ export class TryoutComponent {
   }
   /** The QR code to pass the try-out on (ShareQrComponent). */
   readonly sharing = signal(false);
+  /** ⋯ More → Backups open. */
+  readonly backingUp = signal(false);
   readonly shareUrl = TRYOUT_URL;
   /** What's wrong, missing or confusing: a public form on GitHub (.github/ISSUE_TEMPLATE/shopping-feedback.yml). */
   readonly feedbackUrl = FEEDBACK_URL;
@@ -339,7 +345,7 @@ export class TryoutComponent {
   /** Start my own list, from the tour's last card: the sample cleared, no question asked (it was only the sample). */
   ownList(): void {
     this.touring.set(false);
-    void saveState(emptyState()).then(() => { forgetPageCopy(); location.reload(); });
+    void takeBackup().then(() => saveState(emptyState())).then(() => { forgetPageCopy(); location.reload(); });
   }
 
   /** Trips of the visitor's own (not the sample's). */
@@ -370,14 +376,14 @@ export class TryoutComponent {
     const s = loadState();
     if ((s.items.length || s.trips.some((t) => !t.sample)) && !confirm(t('Put a sample list in place of yours?'))) { this.menu.set(false); return false; }
     this.welcome();
-    void saveState(sampleState()).then(() => { forgetPageCopy(); location.reload(); });
+    void takeBackup().then(() => saveState(sampleState())).then(() => { forgetPageCopy(); location.reload(); });
     return true;
   }
 
   startOver(): void {
     this.menu.set(false);
     if (!confirm(t('Clear the list and the trips on this phone?'))) return;
-    void saveState(emptyState()).then(() => { forgetPageCopy(); location.reload(); });
+    void takeBackup().then(() => saveState(emptyState())).then(() => { forgetPageCopy(); location.reload(); });
   }
 
   readonly keeping = inject(TryoutKeepingService);
@@ -414,6 +420,7 @@ export class TryoutComponent {
     if (a.startsWith('tab:')) { this.page().setTab(a.slice(4) as 'list' | 'kitchen' | 'spending' | 'recipes'); scrollTo({ top: 0 }); return; }
     switch (a) {
       case 'save': this.save(); break;
+      case 'backups': this.backingUp.set(true); break;
       case 'open': this.openBox()?.nativeElement.click(); break;
       case 'tags': location.href = 'tags.html'; break;
       case 'tour': this.showMe(); break;
@@ -443,8 +450,19 @@ export class TryoutComponent {
     const s = loadState();
     if ((s.items.length || s.trips.some((t) => !t.sample)) && !confirm(t('Put the copy ({what}) in place of what’s on this phone?', { what: importText(plan) }))) return;
     this.welcome();
+    await takeBackup();
     await saveState(stateFromPlan(plan));
     await markSaved();
+    forgetPageCopy();
+    location.reload();
+  }
+
+  /** Bring back a backup: asked first; what's here now is backed up before it's replaced. */
+  async restore(b: Backup): Promise<void> {
+    const day = new Date(b.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    if (!confirm(t('Put the backup from {day} in place of what’s on this phone? What’s here now is backed up first.', { day }))) return;
+    this.backingUp.set(false);
+    await bringBack(b);
     forgetPageCopy();
     location.reload();
   }

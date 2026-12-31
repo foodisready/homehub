@@ -57,6 +57,7 @@ interface Spending {
 type Tab = 'list' | 'kitchen' | 'spending' | 'recipes';
 const TAB_KEY = 'homehub.shopping.tab';
 const SAVE_LATER_KEY = 'homehub.shop.save-later';
+const SAVE_WEEK_MS = 7 * 86_400_000;
 /** HomeHub Shopping's three steps were put away with Got it. */
 const STEPS_KEY = 'homehub.tryout.steps';
 const DINING_HINT_KEY = 'homehub.shopping.diningHint';
@@ -242,7 +243,7 @@ const DINING_HINT_KEY = 'homehub.shopping.diningHint';
           }
           @if (saveNudge(); as n) {
             <div role="note" style="margin:0 0 0.8rem;padding:0.75rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid #f59e0b;font-size:0.92rem;line-height:1.45">
-              💾 {{ t('{n} trips aren’t saved anywhere else. Save a copy, so clearing the browser doesn’t lose them.', { n }) }}
+              💾 {{ n === 1 ? t('1 trip isn’t saved anywhere else. Save a copy, so clearing the browser doesn’t lose it.') : t('{n} trips aren’t saved anywhere else. Save a copy, so clearing the browser doesn’t lose them.', { n }) }}
               <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.55rem">
                 <button type="button" class="btn-primary" style="min-height:40px;padding:0 0.9rem" (click)="keeping!.save()">{{ t('Save a copy') }}</button>
                 <button type="button" class="btn-ghost" style="min-height:40px;padding:0 0.9rem" (click)="saveLater(n)">{{ t('Later') }}</button>
@@ -642,17 +643,32 @@ export class ShoppingComponent implements OnInit, OnDestroy {
     this.holidayOffer.set(null);
   }
 
-  /** HomeHub Shopping: after 3 trips not saved anywhere else, Save a copy is offered on the List; Later waits 3 more. */
+  /**
+   * HomeHub Shopping: Save a copy is offered on the List after 3 trips not saved anywhere else (Later waits for 3
+   * more), or once a trip has gone unsaved for a week (Later waits a week).
+   */
   private readonly savedLater = signal(this.readLater());
   readonly saveNudge = computed(() => {
-    const n = this.keeping?.unsaved() ?? 0, later = this.savedLater();
-    return n >= 3 && (n >= later + 3 || n < later) ? n : 0;
+    const k = this.keeping, n = k?.unsaved() ?? 0, later = this.savedLater();
+    if (!k || !n) return 0;
+    if (n >= 3 && (n >= later.n + 3 || n < later.n)) return n;
+    const since = k.unsavedSince(), now = Date.now();
+    return since && now - Date.parse(since) >= SAVE_WEEK_MS && now - later.at >= SAVE_WEEK_MS ? n : 0;
   });
   saveLater(n: number): void {
-    try { localStorage.setItem(SAVE_LATER_KEY, String(n)); } catch { /* this visit only */ }
-    this.savedLater.set(n);
+    const later = { n, at: Date.now() };
+    try { localStorage.setItem(SAVE_LATER_KEY, JSON.stringify(later)); } catch { /* this visit only */ }
+    this.savedLater.set(later);
   }
-  private readLater(): number { try { return Number(localStorage.getItem(SAVE_LATER_KEY)) || 0; } catch { return 0; } }
+  /** Later's trips count and when; a number alone (before 2026-12-31) is the count. */
+  private readLater(): { n: number; at: number } {
+    try {
+      const v = JSON.parse(localStorage.getItem(SAVE_LATER_KEY) ?? '0') as unknown;
+      if (typeof v === 'number') return { n: v, at: 0 };
+      const o = v as { n?: unknown; at?: unknown };
+      return { n: Number(o?.n) || 0, at: Number(o?.at) || 0 };
+    } catch { return { n: 0, at: 0 }; }
+  }
 
   readonly tab = signal<Tab>(this.savedTab());
   /** The list as it is on this phone: works with no signal (shopping-store.ts). */

@@ -2,6 +2,7 @@ import type { Words } from '../shared/ui-lang';
 
 /** The Shopping page (shopping.component.ts), Running low?, the QR code panel and the ✕ that closes a popup. */
 export const SHOPPING_WORDS: Words = {
+  '1 trip isn’t saved anywhere else. Save a copy, so clearing the browser doesn’t lose it.': { yue: '有1次購物未儲存喺其他地方。儲存副本，清除瀏覽器都唔會冇咗。', zh: '有1次购物没有保存在其他地方。保存副本，清除浏览器也不会丢失。', vi: '1 lần đi chợ chưa được lưu ở nơi khác. Hãy lưu bản sao để xóa trình duyệt cũng không mất.', es: '1 compra no está guardada en ningún otro sitio. Guarda una copia para que borrar el navegador no la pierda.' },
   // The top: title, List / Spending, the add box
   'Waiting for a receipt': { yue: '等緊收據', zh: '等收据', vi: 'Chờ hóa đơn', es: 'Esperando un recibo' },
   'Back in the cart': { yue: '放返入車', zh: '放回购物车', vi: 'Bỏ lại vào giỏ', es: 'De vuelta al carrito' },
