@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  againstText, historyGroups, isMorning, claimGap, whenInSentence, axisFor, byDay, changeText, chartPoints, cmFromFeetInches, dayText, feetInches, heightText, inRange, inUnit,
+  againstText, chartReadings, historyGroups, isMorning, weighsBothTimes, claimGap, whenInSentence, axisFor, byDay, changeText, chartPoints, cmFromFeetInches, dayText, feetInches, heightText, inRange, inUnit,
   compareReading, shortChange, sparkline, MEASURES, measureChange, measureText, rangeBar, rangeLabel, rangeOf, measureGuide, readingAgo, weightText, whenText, type Person, type Reading,
 } from './body-logic.ts';
 
@@ -201,11 +201,32 @@ describe('history', () => {
   it('averages only the mornings when there are evenings too', () => {
     const now = new Date(2026, 11, 16, 22);
     const [w] = historyGroups([reading(at(2026, 11, 16, 7), 66, 19), reading(at(2026, 11, 16, 21), 67.5, 18), reading(at(2026, 11, 15, 7), 66.4, 19.4)], now);
-    assert.equal(w.morningAverage, true);
+    assert.equal(w.averageOf, 'morning');
     assert.equal(w.avgKg, 66.2);
     assert.equal(w.avgFatPct, 19.2);
     const [e] = historyGroups([reading(at(2026, 11, 16, 21), 67.5), reading(at(2026, 11, 15, 20), 67.1)], now);
-    assert.equal(e.morningAverage, false, 'evenings only: their own average');
+    assert.equal(e.averageOf, null, 'evenings only: their own average');
+  });
+
+  it('averages only the evenings when switched to them', () => {
+    const now = new Date(2026, 11, 16, 22);
+    const rs = [reading(at(2026, 11, 16, 7), 66), reading(at(2026, 11, 16, 21), 67.5), reading(at(2026, 11, 15, 20), 67.1), reading(at(2026, 11, 15, 7), 66.4)];
+    const [w] = historyGroups(rs, now, 'evening');
+    assert.equal(w.averageOf, 'evening');
+    assert.equal(w.avgKg, 67.3);
+    const [m] = historyGroups(rs.filter((r) => isMorning(r.at)), now, 'evening');
+    assert.equal(m.averageOf, null, 'mornings only: their own average, whatever is switched');
+  });
+
+  it('draws the mornings or the evenings, and offers the switch only with two of each', () => {
+    const rs = [reading(at(2026, 11, 14, 7), 66), reading(at(2026, 11, 14, 21), 67.5), reading(at(2026, 11, 15, 7), 66.2), reading(at(2026, 11, 15, 20), 67.1)];
+    assert.deepEqual(chartReadings(rs).readings.map((r) => r.weightKg), [66, 66.2]);
+    assert.equal(chartReadings(rs).only, 'morning');
+    assert.deepEqual(chartReadings(rs, 'evening').readings.map((r) => r.weightKg), [67.5, 67.1]);
+    assert.equal(chartReadings(rs, 'evening').only, 'evening');
+    assert.equal(chartReadings(rs.slice(0, 3), 'evening').only, null, 'one evening: the line is all of them');
+    assert.equal(weighsBothTimes(rs), true);
+    assert.equal(weighsBothTimes(rs.slice(0, 3)), false);
   });
 
   it('names a year the 12 months cut into by the months it keeps', () => {

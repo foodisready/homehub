@@ -160,13 +160,23 @@ export function isMorning(at: string): boolean {
   return h >= 3 && h < 12;
 }
 
+/** Which of a day's weigh-ins the chart and the averages follow, for someone who weighs in at both times. */
+export type WeighTime = 'morning' | 'evening';
+
+/** Weighs in mornings and evenings both (at least two of each), so the Body page offers Mornings | Evenings. */
+export function weighsBothTimes(readings: readonly Reading[]): boolean {
+  const m = readings.filter((r) => isMorning(r.at)).length;
+  return m >= 2 && readings.length - m >= 2;
+}
+
 /**
- * What the chart draws: with mornings and evenings both, the mornings alone, as a line through both zigzags
- * 1–3 lb every day and hides the trend.
+ * What the chart draws: with mornings and evenings both, only the time asked for (mornings unless the person
+ * switched), as a line through both zigzags 1–3 lb every day and hides the trend. All of them when there are
+ * fewer than two of that time in the range.
  */
-export function chartReadings(readings: Reading[]): { readings: Reading[]; morningsOnly: boolean } {
-  const mornings = readings.filter((r) => isMorning(r.at));
-  return mornings.length >= 2 && mornings.length < readings.length ? { readings: mornings, morningsOnly: true } : { readings, morningsOnly: false };
+export function chartReadings(readings: Reading[], time: WeighTime = 'morning'): { readings: Reading[]; only: WeighTime | null } {
+  const part = readings.filter((r) => isMorning(r.at) === (time === 'morning'));
+  return part.length >= 2 && part.length < readings.length ? { readings: part, only: time } : { readings, only: null };
 }
 
 /** A day inside a month's rows, where the month is already said: "Sat 29". */
@@ -357,8 +367,8 @@ export interface HistoryGroup {
   avgKg: number;
   /** Over the weigh-ins that have it (barefoot ones); null when none do. */
   avgFatPct: number | null;
-  /** Mornings and evenings both: the averages are of the mornings only, which are steadier. */
-  morningAverage: boolean;
+  /** Mornings and evenings both: the averages are of one time only (the mornings, steadier, unless switched). */
+  averageOf: WeighTime | null;
 }
 
 export const HISTORY_WEEKS = 8;
@@ -381,19 +391,19 @@ function weekLabel(monday: Date, now: Date): string {
   return `${MONTHS[monday.getMonth()]} ${monday.getDate()} – ${end}${yearOf(sunday)}`;
 }
 
-function groupOf(kind: HistoryGroup['kind'], key: string, label: string, readings: Reading[], now: Date, months: HistoryGroup[] = []): HistoryGroup {
-  const mornings = readings.filter((r) => isMorning(r.at));
-  const morningAverage = mornings.length > 0 && mornings.length < readings.length;
-  const use = morningAverage ? mornings : readings;
+function groupOf(kind: HistoryGroup['kind'], key: string, label: string, readings: Reading[], now: Date, time: WeighTime, months: HistoryGroup[] = []): HistoryGroup {
+  const part = readings.filter((r) => isMorning(r.at) === (time === 'morning'));
+  const averageOf = part.length > 0 && part.length < readings.length ? time : null;
+  const use = averageOf ? part : readings;
   const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
   const fats = use.map((r) => r.metrics?.bodyFatPct).filter((x): x is number => x != null);
   return {
     kind, key, label, readings, days: kind === 'year' ? [] : byDay(readings, now), months,
-    avgKg: mean(use.map((r) => r.weightKg)), avgFatPct: fats.length ? mean(fats) : null, morningAverage,
+    avgKg: mean(use.map((r) => r.weightKg)), avgFatPct: fats.length ? mean(fats) : null, averageOf,
   };
 }
 
-export function historyGroups(readings: readonly Reading[], now = new Date()): HistoryGroup[] {
+export function historyGroups(readings: readonly Reading[], now = new Date(), time: WeighTime = 'morning'): HistoryGroup[] {
   const weeksFrom = mondayOf(now);
   weeksFrom.setDate(weeksFrom.getDate() - (HISTORY_WEEKS - 1) * 7);
   const monthsFrom = new Date(now.getFullYear(), now.getMonth() - (HISTORY_MONTHS - 1), 1);
@@ -419,11 +429,11 @@ export function historyGroups(readings: readonly Reading[], now = new Date()): H
     if (d >= weeksFrom) {
       const monday = mondayOf(d);
       const rs = take((x) => (x >= weeksFrom ? isoDay(mondayOf(x)) : null));
-      out.push(groupOf('week', `w:${isoDay(monday)}`, weekLabel(monday, now), rs, now));
+      out.push(groupOf('week', `w:${isoDay(monday)}`, weekLabel(monday, now), rs, now, time));
     } else if (d >= monthsFrom) {
       const y = d.getFullYear(), m = d.getMonth();
       const rs = take((x) => (x >= monthsFrom && x < weeksFrom ? `${x.getFullYear()}-${x.getMonth()}` : null));
-      out.push(groupOf('month', `m:${y}-${String(m + 1).padStart(2, '0')}`, monthLabel(y, m, false), rs, now));
+      out.push(groupOf('month', `m:${y}-${String(m + 1).padStart(2, '0')}`, monthLabel(y, m, false), rs, now, time));
     } else {
       const y = d.getFullYear();
       const rs = take((x) => (x < monthsFrom ? String(x.getFullYear()) : null));
@@ -432,13 +442,13 @@ export function historyGroups(readings: readonly Reading[], now = new Date()): H
         const m = new Date(rs[j].at).getMonth();
         const ms: Reading[] = [];
         while (j < rs.length && new Date(rs[j].at).getMonth() === m) ms.push(rs[j++]);
-        months.push(groupOf('month', `y:${y}:m:${String(m + 1).padStart(2, '0')}`, monthLabel(y, m, true), ms, now));
+        months.push(groupOf('month', `y:${y}:m:${String(m + 1).padStart(2, '0')}`, monthLabel(y, m, true), ms, now, time));
       }
       // A year the last 12 months cut into is only its first months: "Jan – Mar 2026".
       const label = monthsFrom.getFullYear() === y && monthsFrom.getMonth() > 0
         ? (monthsFrom.getMonth() === 1 ? `Jan ${y}` : `Jan – ${MONTHS[monthsFrom.getMonth() - 1]} ${y}`)
         : String(y);
-      out.push(groupOf('year', `y:${y}`, label, rs, now, months));
+      out.push(groupOf('year', `y:${y}`, label, rs, now, time, months));
     }
   }
   return out;

@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model, output, signal } from '@angular/core';
 import {
-  CHART_RANGES, axisFor, chartPoints, chartReadings, dayText, inRange, inUnit, pathOf, weightText,
-  type ChartPoint, type ChartRange, type Reading, type Unit,
+  CHART_RANGES, axisFor, chartPoints, chartReadings, dayText, inRange, inUnit, pathOf, weighsBothTimes, weightText,
+  type ChartPoint, type ChartRange, type Reading, type Unit, type WeighTime,
 } from './body-logic';
 
 const W = 320;
@@ -9,10 +9,17 @@ const H = 140;
 /** Room for the axis labels around the plot, in the viewBox's units. */
 const PAD = { left: 34, right: 30, top: 10, bottom: 22 };
 const RANGE_KEY = 'homehub.body.range';
+const TIME_KEY = 'homehub.body.time';
+
+/** Mornings or evenings, as this phone or tablet last chose; mornings at first. */
+export function savedWeighTime(): WeighTime {
+  try { return localStorage.getItem(TIME_KEY) === 'evening' ? 'evening' : 'morning'; } catch { return 'morning'; }
+}
 
 /**
  * Weight over time, with body fat on a second axis when asked: inline SVG, no chart library. The ranges are
- * the last month, three months, year, or everything.
+ * the last month, three months, year, or everything. Someone who weighs in mornings and evenings both gets
+ * Mornings | Evenings, which the weigh-in list's averages follow too.
  */
 @Component({
   selector: 'app-body-chart',
@@ -54,6 +61,12 @@ const RANGE_KEY = 'homehub.body.range';
           <button type="button" [attr.aria-pressed]="range() === r.key" (click)="setRange(r.key)">{{ r.key }}</button>
         }
       </div>
+      @if (bothTimes()) {
+        <div class="seg" role="group" aria-label="Which weigh-ins">
+          <button type="button" [attr.aria-pressed]="time() === 'morning'" (click)="setTime('morning')">Mornings</button>
+          <button type="button" [attr.aria-pressed]="time() === 'evening'" (click)="setTime('evening')">Evenings</button>
+        </div>
+      }
       @if (hasFat()) {
         <button type="button" class="fat" [attr.aria-pressed]="showFat()" (click)="showFat.set(!showFat())"><i></i>Body fat</button>
       }
@@ -113,7 +126,7 @@ const RANGE_KEY = 'homehub.body.range';
           <span>{{ day(p.at) }}</span>
           <span><strong>{{ weight(p.value) }}</strong>@if (fatAt(p.at); as f) { · {{ f }}% fat }</span>
         } @else {
-          <span>{{ first() }} – now{{ morningsOnly() ? ', mornings' : '' }}</span>
+          <span>{{ first() }} – now{{ only() ? (only() === 'morning' ? ', mornings' : ', evenings') : '' }}</span>
           <span>Tap the line to see that day</span>
         }
       </div>
@@ -127,6 +140,8 @@ export class BodyChartComponent {
   readonly selectedAt = input<string | null>(null);
   /** A tap on the line: the weigh-in nearest it, by id, for the page to show. */
   readonly chosen = output<number>();
+  /** Mornings or evenings, for someone who weighs in at both: shared with the weigh-in list. */
+  readonly time = model<WeighTime>('morning');
 
   readonly ranges = CHART_RANGES;
   readonly width = W;
@@ -141,11 +156,13 @@ export class BodyChartComponent {
 
   private readonly drawn = computed(() => {
     const days = CHART_RANGES.find((r) => r.key === this.range())!.days;
-    return chartReadings(inRange(this.readings(), days));
+    return chartReadings(inRange(this.readings(), days), this.time());
   });
   readonly shown = computed(() => this.drawn().readings);
-  /** Weighing in mornings and evenings: the line is the mornings. */
-  readonly morningsOnly = computed(() => this.drawn().morningsOnly);
+  /** Weighing in mornings and evenings: the line is one of them. */
+  readonly only = computed(() => this.drawn().only);
+  /** Over all the weigh-ins, not the range, so the switch doesn't come and go with 1M / 3M. */
+  readonly bothTimes = computed(() => weighsBothTimes(this.readings()));
   private readonly span = computed(() => {
     const rs = this.shown();
     const days = CHART_RANGES.find((r) => r.key === this.range())!.days;
@@ -219,6 +236,12 @@ export class BodyChartComponent {
     this.range.set(r);
     this.picked.set(null);
     try { localStorage.setItem(RANGE_KEY, r); } catch { /* private mode */ }
+  }
+
+  setTime(t: WeighTime): void {
+    this.time.set(t);
+    this.picked.set(null);
+    try { localStorage.setItem(TIME_KEY, t); } catch { /* private mode */ }
   }
 
   /** The weigh-in nearest the finger or pointer. */

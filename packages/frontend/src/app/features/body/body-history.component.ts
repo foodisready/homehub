@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { clockText, dayInMonthText, historyGroups, isMorning, weightText, type HistoryGroup, type Person, type Reading, type Unit } from './body-logic';
+import { clockText, dayInMonthText, historyGroups, isMorning, weightText, type HistoryGroup, type Person, type Reading, type Unit, type WeighTime } from './body-logic';
 
 /**
  * The Body page's weigh-in list, folded: the last 8 weeks by week, the last 12 months by month, older by year
@@ -165,6 +165,8 @@ export class BodyHistoryComponent {
   readonly meId = input<number | null>(null);
   /** The weigh-in shown at the top of the page: highlighted here. */
   readonly shownId = input<number | null>(null);
+  /** Mornings or evenings (the chart's switch): which the averages are of, for someone who weighs in at both. */
+  readonly time = input<WeighTime>('morning');
   readonly picked = output<number>();
   readonly notMe = output<Reading>();
   readonly removed = output<Reading>();
@@ -174,7 +176,7 @@ export class BodyHistoryComponent {
   readonly actingDay = signal<string | null>(null);
   /** Rows opened or closed by hand; the others follow the default (only the newest open). */
   readonly groupToggles = signal<ReadonlyMap<string, boolean>>(new Map());
-  readonly groups = computed(() => historyGroups(this.readings()));
+  readonly groups = computed(() => historyGroups(this.readings(), new Date(), this.time()));
 
   constructor() {
     // Another person: their own rows, folded as at first.
@@ -210,8 +212,8 @@ export class BodyHistoryComponent {
   weight(kg: number, unit: Unit): string { return weightText(kg, unit); }
   num(kg: number, unit: Unit): string { return weightText(kg, unit).split(' ')[0]; }
   clock(at: string): string { return clockText(new Date(at)); }
-  /** Under a row's weight: "average", "morning average", or nothing for a single weigh-in. */
-  avgWord(g: HistoryGroup): string { return g.readings.length < 2 ? '' : g.morningAverage ? 'morning average' : 'average'; }
+  /** Under a row's weight: "average", "morning average", "evening average", or nothing for a single weigh-in. */
+  avgWord(g: HistoryGroup): string { return g.readings.length < 2 ? '' : g.averageOf ? `${g.averageOf} average` : 'average'; }
   groupLabel(g: HistoryGroup, unit: Unit): string {
     const fat = g.avgFatPct != null ? `, ${g.avgFatPct.toFixed(1)}% body fat` : '';
     return `${g.label}: ${this.count(g.readings.length)}, ${this.avgWord(g) || 'weight'} ${this.weight(g.avgKg, unit)}${fat}`;

@@ -981,8 +981,8 @@ This week starts open.
 
 **Weighing in morning and evening.** Evening weight is usually 1–3 lb (0.5–1.5 kg) above morning weight, from the day's food and water. So when you weigh in at both times:
 - "than a week ago" and "than a month ago" compare morning with morning, and evening with evening.
-- The chart draws your mornings, since a line through both zigzags every day.
-- Averages are of the mornings only, and are labelled "morning average".
+- The chart draws your mornings, since a line through both zigzags every day. To see your evenings instead, tap **Evenings** above the chart (**Mornings** goes back). The switch shows once you have at least two of each, and each phone or tablet remembers your choice.
+- Averages in the list follow the switch: of the mornings only, labelled "morning average", or of the evenings, "evening average".
 - A month's days show a **Morning** and an **Evening** column.
 
 Chat's answers, and Claude's, compare the same way.

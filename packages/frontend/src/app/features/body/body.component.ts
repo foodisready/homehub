@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, effect
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { SocketService } from '../../core/socket/socket.service';
-import { BodyChartComponent } from './body-chart.component';
+import { BodyChartComponent, savedWeighTime } from './body-chart.component';
 import { BodyGoalComponent } from './body-goal.component';
 import { BodyProgressComponent } from './body-progress.component';
 import { localDay, type Progress } from './wellbeing-logic';
@@ -224,12 +224,12 @@ const UNDO_MS = 10_000;
           @if (readings().length) {
             <section class="card" aria-label="Weight over time">
               <h2>Weight over time</h2>
-              <app-body-chart [readings]="readings()" [unit]="p.unit" [selectedAt]="viewing()?.at ?? null" (chosen)="view($event)" />
+              <app-body-chart [readings]="readings()" [(time)]="weighTime" [unit]="p.unit" [selectedAt]="viewing()?.at ?? null" (chosen)="view($event)" />
             </section>
           }
 
           @if (readings().length) {
-            <app-body-history [person]="p" [readings]="readings()" [meId]="s.me.personId" [shownId]="shownId()"
+            <app-body-history [person]="p" [readings]="readings()" [meId]="s.me.personId" [shownId]="shownId()" [time]="weighTime()"
               (picked)="view($event)" (notMe)="notMe($event)" (removed)="remove($event)" />
           }
         }
@@ -278,6 +278,8 @@ export class BodyComponent implements OnInit, OnDestroy {
   readonly goalCard = viewChild(BodyGoalComponent);
   readonly selectedId = signal<number | null>(this.savedPerson());
   readonly readings = signal<Reading[]>([]);
+  /** The chart's Mornings | Evenings, which the weigh-in list's averages follow. */
+  readonly weighTime = signal(savedWeighTime());
   /** The weigh-in picked to look at (from the list or the chart); null shows the latest. */
   readonly viewingId = signal<number | null>(null);
   readonly sheet = signal<{ person: Person | null; forSelf: boolean } | null>(null);
