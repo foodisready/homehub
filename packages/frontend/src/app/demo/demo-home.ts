@@ -8,6 +8,7 @@
 import type { Category, CartUnit, LastPrice, PriceBook } from '../features/shopping/shopping-logic';
 import type { ImportPlan } from '../features/shopping/shopping-import';
 import { t } from '../shared/ui-lang';
+import { RETURN_CHOICES, storeKey } from '../features/shopping/returns-logic';
 
 export interface DemoItem {
   id: number; name: string; addedAt: string; ticked: boolean; tickedAt: string | null;
@@ -15,7 +16,11 @@ export interface DemoItem {
   /** Set aside at one shop while going on to another, waiting for its receipt. */
   held?: { store: string; day: string } | null;
 }
-export interface DemoTripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit: string | null }
+export interface DemoTripItem {
+  name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit: string | null;
+  /** Taken back to the shop (the trip's total lowered by its price) or kept, from Can still return (returns-logic.ts). */
+  ret?: 'returned' | 'kept';
+}
 export interface DemoTrip {
   id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; source: 'typed' | 'receipt';
   kind: 'groceries' | 'dining' | 'online'; tipCents: number | null; items: DemoTripItem[];
@@ -34,6 +39,8 @@ export interface DemoState {
   aisleOrder?: Category[] | null;
   /** The Kitchen tab's marks (demo-kitchen.ts): a trip's thing used, in the freezer, thrown out or taken out. */
   kitchen?: KitchenMark[];
+  /** How many days each shop gives for returns, by storeKey (returns-logic.ts); 0: don't track. */
+  returnDays?: Record<string, number>;
 }
 /** key: the trip's day and the thing's name (demo-kitchen.ts markKey); at: the day it was marked. */
 export interface KitchenMark { key: string; done: 'used' | 'frozen' | 'wasted' | 'out'; at: string }
@@ -193,6 +200,27 @@ export function importOrders(s: DemoState, raw: unknown, now = new Date()): { st
   return { state, added, already };
 }
 
+// ── Can still return (returns-logic.ts) ─────────────────────────
+
+/** PUT /api/shopping/returns/window: how long a shop gives, 14, 30 or 90 days, or 0 for don't track. */
+export function setReturnDays(s: DemoState, store: unknown, days: unknown): DemoState {
+  if (typeof store !== 'string' || !store.trim()) throw new Error(t('Which shop is it for?'));
+  const n = Number(days);
+  if (n !== 0 && !(RETURN_CHOICES as readonly number[]).includes(n)) throw new Error(t('That didn’t work.'));
+  return { ...s, returnDays: { ...s.returnDays, [storeKey(store)]: n } };
+}
+
+/** POST /api/shopping/returns/mark: a line returned (its price off the trip's total), kept, or back as it was (null). */
+export function markReturn(s: DemoState, tripId: unknown, index: unknown, done: unknown): DemoState {
+  const trip = s.trips.find((x) => x.id === Number(tripId));
+  const line = trip?.items[Number(index)];
+  if (!trip || !line || (done !== 'returned' && done !== 'kept' && done !== null)) throw new Error(t('That didn’t work.'));
+  const was = line.ret === 'returned' ? line.priceCents ?? 0 : 0, now = done === 'returned' ? line.priceCents ?? 0 : 0;
+  const items = trip.items.map((i, k) => (k !== Number(index) ? i : done ? { ...i, ret: done as 'returned' | 'kept' } : (({ ret: _, ...rest }) => rest)(i)));
+  const changed: DemoTrip = { ...trip, items, totalCents: Math.max(0, trip.totalCents + was - now) };
+  return { ...s, trips: s.trips.map((x) => (x.id === trip.id ? changed : x)) };
+}
+
 export function deleteTrip(s: DemoState, id: number): DemoState {
   return { ...s, trips: s.trips.filter((t) => t.id !== id) };
 }
@@ -221,7 +249,7 @@ export function spending(s: DemoState, month: string, guess: Guess) {
   for (const t of groceries) {
     tax += t.taxCents ?? 0;
     for (const i of t.items) {
-      if (i.priceCents === null) continue;
+      if (i.priceCents === null || i.ret === 'returned') continue;
       const c = i.category ?? guess(i.name) ?? 'other';
       byCategory.set(c, (byCategory.get(c) ?? 0) + i.priceCents);
       itemized += i.priceCents;
@@ -259,6 +287,7 @@ export function exportFile(s: DemoState, now = new Date()) {
     ...(s.products && Object.keys(s.products).length ? { products: s.products } : {}),
     ...(s.aisles && Object.keys(s.aisles).length ? { aisles: s.aisles } : {}),
     ...(s.aisleOrder ? { aisleOrder: s.aisleOrder } : {}),
+    ...(s.returnDays && Object.keys(s.returnDays).length ? { returnDays: s.returnDays } : {}),
   };
 }
 
@@ -299,11 +328,12 @@ export function stateFromPlan(p: ImportPlan, now = new Date()): DemoState {
   }));
   const trips: DemoTrip[] = p.trips.map((t) => ({
     id: id++, day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, source: 'typed', kind: t.kind, tipCents: t.tipCents, ...(t.orderRef ? { orderRef: t.orderRef } : {}),
-    items: t.items.map((i) => ({ name: i.name, priceCents: i.priceCents, quantity: i.quantity, category: i.category, unit: i.unit })),
+    items: t.items.map((i) => ({ name: i.name, priceCents: i.priceCents, quantity: i.quantity, category: i.category, unit: i.unit, ...(i.ret ? { ret: i.ret } : {}) })),
   }));
   return {
     nextId: id, items, trips, ...(p.kitchen?.length ? { kitchen: p.kitchen } : {}), ...(p.products ? { products: p.products } : {}),
     ...(p.aisles ? { aisles: p.aisles } : {}), ...(p.aisleOrder ? { aisleOrder: p.aisleOrder } : {}),
+    ...(p.returnDays ? { returnDays: p.returnDays } : {}),
   };
 }
 

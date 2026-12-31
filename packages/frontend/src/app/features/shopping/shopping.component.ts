@@ -6,6 +6,7 @@ import { SocketService } from '../../core/socket/socket.service';
 import { DoneShoppingComponent, type SavedTrip, type ShoppingItem } from './done-shopping.component';
 import { SHOPPING_USED } from './shopping-used';
 import { DiningHintComponent, HowItWorksComponent, TripSavedComponent } from './how-it-works.component';
+import { ReturnsCardComponent } from './returns-card.component';
 import { ItemSheetComponent } from './item-sheet.component';
 import { ShareQrComponent } from '../../shared/share-qr.component';
 import { RunningLowComponent } from './running-low.component';
@@ -30,7 +31,7 @@ import { listJoin, t, uiLang } from '../../shared/ui-lang';
 import { CATEGORY_NAME, waitingTrips, itemsForDone, type WaitingTrip, cartSubtotal, cartTax, savedTaxRate, reasonText, ago, boughtText, dayName, money, monthName, paceText, shiftMonth, today, typedPlan, type Category, type SpendingPace, TRYOUT_URL, shareLink, shareText, sharedNames, tripsCsv } from './shopping-logic';
 
 type View = ShoppingView;
-interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null }
+interface TripItem { name: string; priceCents: number | null; quantity: number | null; category: Category | null; productId?: number | null; ret?: 'returned' | 'kept' }
 interface Trip {
   id: number; day: string; store: string | null; totalCents: number; taxCents: number | null; source: 'typed' | 'receipt'; addedBy: string | null; items: TripItem[];
   /** dining: a meal out, kept for spending only, apart from groceries. online: an online order that isn't groceries. */
@@ -69,7 +70,7 @@ const DINING_HINT_KEY = 'homehub.shopping.diningHint';
 @Component({
   selector: 'app-shopping',
   standalone: true,
-  imports: [FormsModule, NgTemplateOutlet, AmazonImportComponent, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, PhoneKitchenComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent, HowItWorksComponent, TripSavedComponent, DiningHintComponent],
+  imports: [FormsModule, NgTemplateOutlet, AmazonImportComponent, DoneShoppingComponent, ItemSheetComponent, RunningLowComponent, UseSoonCardComponent, FreezerComponent, UseSoonReminderComponent, DinnerIdeasComponent, RecipeBookComponent, PhoneKitchenComponent, ShopModeComponent, ShareQrComponent, ScanTagComponent, HowItWorksComponent, TripSavedComponent, DiningHintComponent, ReturnsCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     .page { max-width: 720px; padding-bottom: 7rem; }
@@ -241,6 +242,8 @@ const DINING_HINT_KEY = 'homehub.shopping.diningHint';
               </div>
             </div>
           }
+          <!-- Can still return (returns-logic.ts): HomeHub Shopping only for now; a last day 2 days away or less. -->
+          @if (tryout) { <app-returns-card mode="soon" (open)="setTab('spending')" /> }
           @if (saveNudge(); as n) {
             <div role="note" style="margin:0 0 0.8rem;padding:0.75rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid #f59e0b;font-size:0.92rem;line-height:1.45">
               💾 {{ n === 1 ? t('1 trip isn’t saved anywhere else. Save a copy, so clearing the browser doesn’t lose it.') : t('{n} trips aren’t saved anywhere else. Save a copy, so clearing the browser doesn’t lose them.', { n }) }}
@@ -341,6 +344,7 @@ const DINING_HINT_KEY = 'homehub.shopping.diningHint';
         @if (justSaved(); as j) {
           <app-trip-saved [line]="savedLine(j)" (back)="setTab('list'); scrollTop()" />
         }
+        @if (tryout) { <app-returns-card [reload]="spending()" (changed)="loadSpending()" /> }
         @if (keeping; as k) {
           <div role="note" [style.border-color]="k.unsaved() ? '#f59e0b' : null" style="margin:0 0 1rem;padding:0.8rem 0.9rem;border-radius:12px;background:var(--surface);border:1px solid var(--border);font-size:0.88rem;line-height:1.5;color:var(--text-muted)">
             <strong style="color:var(--text)">{{ t('Kept in this browser only.') }}</strong>
@@ -449,7 +453,7 @@ const DINING_HINT_KEY = 'homehub.shopping.diningHint';
                               } @else {
                                 <span class="cap">{{ i.name }}</span>
                               }
-                              <span>{{ i.priceCents === null ? '' : money(i.priceCents) }}</span>
+                              <span>{{ i.ret === 'returned' ? '↩ ' + t('Returned') + ' ' : '' }}{{ i.priceCents === null ? '' : money(i.priceCents) }}</span>
                             </li>
                           }
                           @if (trip.taxCents) { <li><span>{{ t('Tax') }}</span><span>{{ money(trip.taxCents) }}</span></li> }
@@ -972,11 +976,13 @@ export class ShoppingComponent implements OnInit, OnDestroy {
         }
       }
       // Orders from Amazon's file go in by order number, so one already here isn't added twice.
-      const orders = plan.trips.filter((x) => x.orderRef);
+      // A line taken back to the shop in HomeHub Shopping (returns-logic.ts) is already off the trip's total: leave it out.
+      const trips = plan.trips.map((x) => ({ ...x, items: x.items.filter((i) => i.ret !== 'returned').map(({ ret: _, ...i }) => i) }));
+      const orders = trips.filter((x) => x.orderRef);
       // The rest go in the same way: a trip already here (the same day, shop, total and lines) is left out, so the same
       // file twice adds them once.
       let added = 0, already = 0;
-      for (const p of [orders, plan.trips.filter((x) => !x.orderRef)]) {
+      for (const p of [orders, trips.filter((x) => !x.orderRef)]) {
         for (let i = 0; i < p.length; i += 400) {
           const r = await firstValueFrom(this.http.post<{ added: number; already: number }>(p === orders ? '/api/shopping/orders/import' : '/api/shopping/trips/import', p === orders ? { orders: p.slice(i, i + 400) } : { trips: p.slice(i, i + 400) }));
           added += r.added; already += r.already;

@@ -11,7 +11,7 @@ export interface ImportTrip {
   day: string; store: string | null; totalCents: number; taxCents: number | null; kind: 'groceries' | 'dining' | 'online'; tipCents: number | null;
   /** An order brought in from Amazon's file in the try-out: HomeHub leaves it out when it's already there. */
   orderRef?: string | null;
-  items: { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit: string | null }[];
+  items: { name: string; priceCents: number | null; quantity: number | null; category: Category | null; unit: string | null; ret?: 'returned' | 'kept' }[];
 }
 /**
  * The rest is HomeHub Shopping's own, for Open a saved copy there; HomeHub doesn't use it. kitchen: the Kitchen tab's
@@ -25,6 +25,8 @@ export interface ImportPlan {
   products?: Record<string, { remind?: 'yes' | 'never'; snoozeUntil?: string }>;
   aisles?: Record<string, Category>;
   aisleOrder?: Category[];
+  /** How long each shop gives for returns, by name (returns-logic.ts); 0: don't track. */
+  returnDays?: Record<string, number>;
 }
 
 const UNITS = ['each', 'lb', 'oz', 'kg'];
@@ -67,7 +69,8 @@ export function readImport(text: string): ImportPlan | string {
         if (!name) return [];
         const q = Number(i['quantity']);
         return [{ name, priceCents: cents(i['priceCents']), quantity: i['quantity'] != null && Number.isFinite(q) && q > 0 && q < 10_000 ? q : null,
-          category: CATEGORIES.includes(i['category'] as string) ? (i['category'] as Category) : null, unit: typeof i['unit'] === 'string' ? i['unit'].slice(0, 8) : null }];
+          category: CATEGORIES.includes(i['category'] as string) ? (i['category'] as Category) : null, unit: typeof i['unit'] === 'string' ? i['unit'].slice(0, 8) : null,
+          ...(i['ret'] === 'returned' || i['ret'] === 'kept' ? { ret: i['ret'] as 'returned' | 'kept' } : {}) }];
       }),
     });
   }
@@ -93,8 +96,13 @@ export function readImport(text: string): ImportPlan | string {
   // The store's order only whole: each part once.
   const order = f['aisleOrder'];
   const aisleOrder = Array.isArray(order) && order.length === CATEGORIES.length && CATEGORIES.every((c) => order.includes(c)) ? order as Category[] : null;
+  const returnDays: Record<string, number> = {};
+  for (const [k, v] of isObject(f['returnDays']) ? Object.entries(f['returnDays']).slice(0, 500) : []) {
+    const key = str(k, 60);
+    if (key && (v === 0 || v === 14 || v === 30 || v === 90)) returnDays[key] = v;
+  }
   return {
-    items, trips, ...(kitchen.length ? { kitchen } : {}), ...(Object.keys(products).length ? { products } : {}),
+    items, trips, ...(Object.keys(returnDays).length ? { returnDays } : {}), ...(kitchen.length ? { kitchen } : {}), ...(Object.keys(products).length ? { products } : {}),
     ...(Object.keys(aisles).length ? { aisles } : {}), ...(aisleOrder ? { aisleOrder } : {}),
   };
 }

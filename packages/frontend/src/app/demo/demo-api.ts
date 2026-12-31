@@ -4,7 +4,8 @@ import { from, map, of, throwError } from 'rxjs';
 import { guessAisle } from '../features/shopping/aisle-words';
 import type { Category } from '../features/shopping/shopping-logic';
 import { addItems, changeItem, deleteTrip, importOrders, removeItem, saveTrip, setAisleOrder, spending, view } from './demo-home';
-import { productSheet, setRemind, snooze } from './demo-home';
+import { markReturn, productSheet, setRemind, setReturnDays, snooze } from './demo-home';
+import { returnsView } from '../features/shopping/returns-logic';
 import { loadState, saveState } from './demo-store';
 import { kitchenView, marksOf, setMarks, thrownOutIn, type MarkChange } from './demo-kitchen';
 import { t } from '../shared/ui-lang';
@@ -100,6 +101,10 @@ export const demoApi: HttpInterceptorFn = (req) => {
         return reply(v);
       }));
     }
+    // Can still return (returns-logic.ts): what could go back, the shop to ask about, and the answers.
+    if (key === 'GET /api/shopping/returns') return ok(returnsView(s.trips, s.returnDays ?? {}, today(), guess));
+    if (key === 'PUT /api/shopping/returns/window') { s = setReturnDays(s, body['store'], body['days']); void saveState(s); return ok(returnsView(s.trips, s.returnDays ?? {}, today(), guess)); }
+    if (key === 'POST /api/shopping/returns/mark') { s = markReturn(s, body['tripId'], body['index'], body['done'] ?? null); void saveState(s); return ok(returnsView(s.trips, s.returnDays ?? {}, today(), guess)); }
     if (key === 'GET /api/shopping/running-low') return ok({ items: view(s, guess).due });
     if (key in EMPTY) return ok(EMPTY[key]);
     return no(t('That needs a HomeHub box: it isn’t in HomeHub Shopping.'), 404);

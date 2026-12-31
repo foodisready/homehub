@@ -1,6 +1,6 @@
 # Return windows and warranties from receipts
 
-Plan, 2026-12-31. Not built. The reason for it is in homehub-business/docs/HOUSEHOLD_APPS.md.
+Plan, 2026-12-31. Step 1 built 2026-12-31 in HomeHub Shopping (`returns-logic.ts`, `returns-card.component.ts`): the question is asked on Spending, at the top under Trip saved, rather than inside the Trip saved card, and the List's line shows from 2 days left. Steps 2–4 not built. The reason for it is in homehub-business/docs/HOUSEHOLD_APPS.md.
 
 ## The idea
 
