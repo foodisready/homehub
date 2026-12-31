@@ -1,6 +1,6 @@
 # Sharing HomeHub devices with Apple Home, Google Home and Alexa (Matter bridge)
 
-Status: Phase 1 built 2026-11-30 on branch `feature/matter-bridge`, tested end to end against HomeHub's own Matter controller on the Pi; not yet tried with Apple Home, Google Home or Alexa, and not released.
+Status: Phase 1 built 2026-11-30 and released in v0.10.0. In use in one home: as of 2026-12-30 it shares 19 devices (Kasa, Tuya and Shelly) and is connected to Apple Home, Google Home and Alexa (fabric vendor IDs 4937/4996 Apple, 24582 Google, 4631 Amazon).
 
 ## Goal
 
