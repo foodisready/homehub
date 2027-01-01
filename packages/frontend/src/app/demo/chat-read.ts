@@ -30,6 +30,8 @@ export type Ask =
   /** Things to add, as typed: asked first, added on a tap. */
   | { q: 'add'; names: string[] }
   | { q: 'kitchen' } | { q: 'freezer' } | { q: 'recipes' }
+  /** Can still return (returns-logic.ts): what can, or when one thing can. */
+  | { q: 'returns' } | { q: 'return_item'; item: string }
   | { q: 'hello' }
   | { q: 'thanks' }
   | { q: 'none' };
@@ -184,6 +186,7 @@ const ON_LIST = /\bon (?:my|the|our) (?:shopping )?list\b|\bin (?:my|the) list\b
 const WHAT = /\bwhat\b|\bwhich\b|咩|乜|什么|什麼|啥|哪些|\bgi\b|\bque\b|\bcuales?\b|有冇|有没有/;
 /** Keeping meals out, not what they came to: "how do I…" (not "how much"), keep track, add, scan. */
 const DINING_HOW = /\bhow (?:do|can|to|should|would)\b|\b(?:track|log|record|add|enter|scan)\b|點樣記|点样记|怎麼記|怎么记|點記|记录|記錄|\btheo doi\b|\bghi (?:lai|chep)\b|\blam sao (?:ghi|luu|them)\b|\bcomo (?:anoto|registro|agrego|guardo|llevo)\b|\bregistrar\b|\banotar\b|\bagregar\b/;
+const RETURN = /\breturn(?:s|ed|ing)?\b|\breturnable\b|\bsend (?:it )?back\b|\btake (?:it )?back\b|退貨|退货|退返|退番|退翻|可以退|退得|退咗|退掉|退款|\btra (?:lai )?hang\b|\bdoi tra\b|\btra lai duoc\b|\bdevolv\w*|\bdevolucion\w*/;
 const HOW = /\bhow\b|點樣|点样|怎么|怎麼|怎樣|怎样|\blam sao\b|\bcach\b|\bcomo\b/;
 const FREEZER_WORD = /\bfreezer\b|冰格|冷凍|冷冻|急凍|急冻|\bngan da\b|\btu dong\b|\bcongelador\b/;
 const KITCHEN_WORD = /\bkitchen\b|\bfridge\b|\bat home\b|雪櫃|冰箱|廚房|厨房|屋企|家里|家裡|\btu lanh\b|\bbep\b|\bo nha\b|\bnevera\b|\brefri\w*|\bcocina\b|\ben casa\b/;
@@ -249,6 +252,8 @@ export function readAsk(text: string, known: Known, today: string): Ask {
   if (THANKS.test(f)) return { q: 'thanks' };
   // "How do I keep track of eating out?", "add a restaurant receipt": how to, not what was spent (chat-help.ts).
   if (DINING.test(f) && DINING_HOW.test(f)) return { q: 'none' };
+  // What can still go back, or when one thing can (before adding: "take back" isn't "add").
+  if (RETURN.test(f)) { const item = findItem(text, known.items); return item ? { q: 'return_item', item } : { q: 'returns' }; }
   const adding = readAdd(text);
   if (adding) return { q: 'add', names: adding };
   const onList = findItem(text, [...(known.listed ?? []), ...known.items]);

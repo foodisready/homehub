@@ -104,3 +104,20 @@ describe('HomeHub Shopping’s Kitchen tab', () => {
     assert.deepEqual(['products' in odd, 'aisles' in odd, 'aisleOrder' in odd], [false, false, false]);
   });
 });
+
+describe('HomeHub Shopping’s Kitchen: use these first, by age only', () => {
+  it('meat and fish from 3 days ago, anything else fresh from 6, out of the freezer from 2; the oldest trip of a thing decides', () => {
+    const s = state([
+      trip(1, '2026-12-23', [['Chicken thighs', 1196, 'meat'], ['Bok choy', 398, 'produce']]),
+      trip(2, '2026-12-24', [['Salmon', 1299, 'meat']]),
+      trip(3, '2026-12-20', [['Milk', 389, 'dairy']]),
+      trip(4, '2026-12-25', [['Milk', 399, 'dairy']]),
+      trip(5, '2026-12-01', [['Shrimp', 899, 'frozen']]),
+    ]);
+    const first = (v: ReturnType<typeof kitchenView>) => v.kitchen.filter((k) => k.first).map((k) => k.name).sort();
+    assert.deepEqual(first(kitchenView(s, TODAY, guess)), ['Chicken thighs', 'Milk']);
+    const out = setMarks(s, [{ key: markKey('2026-12-01', 'Shrimp'), done: 'out' }], '2026-12-24');
+    assert.deepEqual(first(kitchenView(out, TODAY, guess)), ['Chicken thighs', 'Milk', 'Shrimp']);
+    assert.deepEqual(first(kitchenView(out, '2026-12-24', guess)), []);
+  });
+});

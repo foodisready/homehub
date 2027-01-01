@@ -746,11 +746,18 @@ export class ShoppingComponent implements OnInit, OnDestroy {
   readonly kitchenLine = computed(() => {
     const k = this.kitchen();
     if (!k || (!k.dish && !k.useSoon)) return null;
-    const soon = k.useSoon === 1 ? t('1 to use soon') : k.useSoon ? t('{n} to use soon', { n: k.useSoon }) : '';
+    const soon = this.tryout
+      ? (k.useSoon === 1 ? t('1 to use first') : k.useSoon ? t('{n} to use first', { n: k.useSoon }) : '')
+      : (k.useSoon === 1 ? t('1 to use soon') : k.useSoon ? t('{n} to use soon', { n: k.useSoon }) : '');
     return [k.dish ? t('Tonight: {dish}', { dish: k.dish }) : '', soon].filter(Boolean).join(' · ');
   });
   private loadKitchen(): void {
-    if (this.tryout) return;
+    // HomeHub Shopping: its own Kitchen's Use these first (demo-kitchen.ts), no dinner.
+    if (this.tryout) {
+      this.http.get<{ kitchen: { first?: boolean }[] }>('/api/shopping/phone-kitchen').pipe(catchError(() => of({ kitchen: [] })))
+        .subscribe((k) => this.kitchen.set({ dish: null, useSoon: k.kitchen.filter((x) => x.first).length }));
+      return;
+    }
     const lang = uiLang();
     forkJoin({
       soon: this.http.get<{ items: { name: string }[] }>('/api/shopping/use-soon').pipe(catchError(() => of({ items: [] }))),

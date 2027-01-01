@@ -10,6 +10,7 @@ import { boughtOf, pricesOf, rhythmOf, sameKey, type DemoState, type DemoTrip, t
 import { HAN, findItem, fold, leftOver, period, readAsk, words, type Ask, type Known, type Period } from './chat-read';
 import { kitchenView } from './demo-kitchen';
 import { helpFor, type Reply } from './chat-help';
+import { returnsView, untilText } from '../features/shopping/returns-logic';
 
 export type { Reply } from './chat-help';
 type Guess = (name: string) => Category | null;
@@ -122,6 +123,7 @@ export async function answer(text: string, s: DemoState, today: string, guess: G
   if (ask.q === 'list' || ask.q === 'on_list' || ask.q === 'add') return aboutList(ask, s);
   if (ask.q === 'kitchen' || ask.q === 'freezer') return aboutKitchen(ask.q, s, today, guess);
   if (ask.q === 'recipes') return whatToCook(s, today, guess);
+  if (ask.q === 'returns' || ask.q === 'return_item') return aboutReturns(ask, s, today, guess);
   if (ask.q === 'none') {
     return helpFor(text) ?? { text: t('I didn’t understand that. I can answer questions like these:'), chips: starterChips(s), actions: [{ label: t('✉️ Ask us by email'), do: 'feedback' }] };
   }
@@ -133,7 +135,7 @@ export async function answer(text: string, s: DemoState, today: string, guess: G
   return fromTrips(ask, s, today, guess);
 }
 
-function fromTrips(ask: Exclude<Ask, { q: 'hello' | 'thanks' | 'none' | 'list' | 'on_list' | 'add' | 'kitchen' | 'freezer' | 'recipes' }>, s: DemoState, today: string, guess: Guess): Reply {
+function fromTrips(ask: Exclude<Ask, { q: 'hello' | 'thanks' | 'none' | 'list' | 'on_list' | 'add' | 'kitchen' | 'freezer' | 'recipes' | 'returns' | 'return_item' }>, s: DemoState, today: string, guess: Guess): Reply {
   switch (ask.q) {
     case 'spent': return spent(ask, s, today, guess);
     case 'dining': return dining(ask.period ?? period('this_month', today), s);
@@ -151,6 +153,25 @@ function fromTrips(ask: Exclude<Ask, { q: 'hello' | 'thanks' | 'none' | 'list' |
     }
     default: return aboutItem(ask, s, today);
   }
+}
+
+/** Can still return (returns-logic.ts): what can still go back, or by when one thing can. */
+function aboutReturns(ask: Extract<Ask, { q: 'returns' | 'return_item' }>, s: DemoState, today: string, guess: Guess): Reply {
+  const v = returnsView(s.trips, s.returnDays ?? {}, today, guess);
+  const open = [{ label: t('Open Spending'), do: 'tab:spending' as const }];
+  const askFirst = v.ask ? t('First, tell me how long {store} gives for returns: Spending asks, at the top.', { store: v.ask }) : '';
+  if (ask.q === 'return_item') {
+    const key = sameKey(ask.item), l = v.items.find((x) => sameKey(x.name) === key);
+    if (l) return { text: l.daysLeft <= 0 ? t('Today is the last day to return {item} to {store}.', { item: inSentence(l.name), store: l.store }) : t('{item} can go back to {store} {until}.', { item: capital(inSentence(l.name)), store: l.store, until: untilText(l) }), actions: open };
+    const returned = s.trips.some((x) => x.items.some((i) => sameKey(i.name) === key && i.ret === 'returned'));
+    return { text: [returned ? t('{item} is marked as returned.', { item: capital(inSentence(ask.item)) }) : t('{item} isn’t among the things that can still go back.', { item: capital(inSentence(ask.item)) }), askFirst].filter(Boolean).join(gap()), actions: open };
+  }
+  if (!v.items.length) {
+    return { text: [t('Nothing bought recently can still go back, as far as I know. Things for the home, personal care and the like at $15 or more are counted, and anything ordered online.'), askFirst].filter(Boolean).join(gap()), ...(askFirst ? { actions: open } : {}) };
+  }
+  const lines = v.items.slice(0, 5).map((l) => t('{item} ({store}, {price}) {until}', { item: l.name, store: l.store, price: money(l.priceCents), until: untilText(l) }));
+  const more = v.items.length > 5 ? (v.items.length === 6 ? t('and 1 more') : t('and {n} more', { n: v.items.length - 5 })) : '';
+  return { text: [t('You can still return: {items}.', { items: lines.join(gap() ? '; ' : '；') }), more, askFirst].filter(Boolean).join(gap()), actions: open };
 }
 
 function spent(ask: Extract<Ask, { q: 'spent' }>, s: DemoState, today: string, guess: Guess): Reply {
@@ -355,7 +376,7 @@ async function whatToCook(s: DemoState, today: string, guess: Guess): Promise<Re
 function catalog(): string[] {
   return [
     t('How much did I spend this month?'), t('How much did I spend last month?'), t('How much on eating out this month?'), t('What did I spend most on this month?'),
-    t('What’s on my list?'), t('What’s in the kitchen?'), t('What’s in the freezer?'), t('What can I make for dinner?'),
+    t('What’s on my list?'), t('What can I still return?'), t('What’s in the kitchen?'), t('What’s in the freezer?'), t('What can I make for dinner?'),
     t('How do I scan a price tag?'), t('How do I keep my list safe?'), t('How does Shop mode work?'), t('How do I set a budget?'), t('How do I read a receipt?'),
     t('How do I add it to my Home Screen?'), t('How do I share my list?'), t('How do I delete a trip?'), t('Is it free?'), t('What is HomeHub Shopping?'), t('What is HomeHub?'),
   ];

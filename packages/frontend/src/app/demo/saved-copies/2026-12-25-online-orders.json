@@ -1,0 +1,5 @@
+{"homehub":"shopping-list","version":1,"saved":"2026-12-25T18:00:00.000Z",
+ "items":[],
+ "trips":[{"day":"2026-12-22","store":"Fresh Foods","totalCents":2500,"taxCents":120,"kind":"groceries","tipCents":null,"items":[{"name":"Salmon","priceCents":1548,"quantity":1.2,"category":"meat","unit":"lb"}]},
+  {"day":"2026-12-23","store":"Lucky Noodle","totalCents":4200,"taxCents":null,"kind":"dining","tipCents":600,"items":[]},
+  {"day":"2026-12-24","store":"Amazon","totalCents":2599,"taxCents":null,"kind":"online","tipCents":null,"items":[{"name":"Phone case","priceCents":2599,"quantity":1,"category":null,"unit":null}],"orderRef":"111-2223334-5556667"}]}

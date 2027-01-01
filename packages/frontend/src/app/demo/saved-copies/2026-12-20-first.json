@@ -1,0 +1,3 @@
+{"homehub":"shopping-list","version":1,"saved":"2026-12-20T18:00:00.000Z",
+ "items":[{"name":"Milk","ticked":false,"cartQuantity":null,"cartPriceCents":null,"cartUnit":null},{"name":"Bananas","ticked":true,"cartQuantity":2.5,"cartPriceCents":69,"cartUnit":"lb"}],
+ "trips":[{"day":"2026-12-19","store":"Corner Market","totalCents":1234,"taxCents":null,"kind":"groceries","tipCents":null,"items":[{"name":"Eggs","priceCents":449,"quantity":null,"category":"dairy","unit":null},{"name":"Bread","priceCents":349,"quantity":null,"category":null,"unit":null}]}]}

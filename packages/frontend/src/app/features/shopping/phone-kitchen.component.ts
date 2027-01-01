@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { NgTemplateOutlet } from '@angular/common';
 import { boughtText, locale } from './shopping-logic';
 import { t } from '../../shared/ui-lang';
 
 /** As demo/demo-kitchen.ts sends it (GET /api/shopping/phone-kitchen). */
-interface Thing { keys: string[]; name: string; aisle: string; day: string; count: number; thawed: boolean }
+interface Thing { keys: string[]; name: string; aisle: string; day: string; count: number; thawed: boolean; first?: boolean }
 interface View { kitchen: Thing[]; freezer: Thing[] }
 type Done = 'used' | 'frozen' | 'wasted' | 'out';
 interface Mark { key: string; done: Done | null; at?: string }
@@ -21,11 +22,13 @@ const UNDO_MS = 8000;
 @Component({
   selector: 'app-phone-kitchen',
   standalone: true,
+  imports: [NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     :host { display: block; }
     .box { margin: 0.9rem 0 0; padding: 0.75rem 0.9rem 0.45rem; border-radius: var(--radius); border: 1px solid var(--border); background: var(--bg-card, transparent); }
     .box.fresh { border-left: 3px solid var(--green); }
+    .box.first { border-left: 3px solid #f59e0b; }
     .box.cold { border-left: 3px solid #60a5fa; }
     h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0; font-weight: 600; }
     .head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
@@ -64,27 +67,33 @@ const UNDO_MS = 8000;
           {{ t('After Done shopping, the fresh food you bought shows here. Tap Used, Freezer or Thrown out as it goes, and Recipes know what you have.') }}
         </div>
       }
-      @if (v.kitchen.length) {
-        <section class="box fresh" aria-labelledby="pk-kitchen">
-          <div class="head"><h2 id="pk-kitchen">{{ t('In the kitchen') }}</h2><span class="n">{{ v.kitchen.length }}</span></div>
-          <p class="hint">{{ t('Fresh food from your trips in the last two weeks. Tap what happened to it.') }}</p>
-          <ul>
-            @for (g of v.kitchen; track g.keys[0]) {
-              <li>
-                <div class="what">
-                  <span class="name">{{ g.name }}</span>@if (g.count > 1) { <span class="count"> ×{{ g.count }}</span> }
-                  <span class="when" [class.old]="!g.thawed && ageOf(g.day) >= 7">{{ g.thawed ? t('out of the freezer') : bought(g.day) }}</span>
-                </div>
-                <div class="acts">
-                  <button type="button" class="used" (click)="mark(g, 'used')" [attr.aria-label]="t('Used {name}', { name: g.name })">{{ t('Used') }}</button>
-                  @if (!g.thawed) { <button type="button" (click)="mark(g, 'frozen')" [attr.aria-label]="t('{name} is in the freezer', { name: g.name })">{{ t('Freezer') }}</button> }
-                  <button type="button" (click)="mark(g, 'wasted')" [attr.aria-label]="t('Threw out {name}', { name: g.name })">{{ t('Thrown out') }}</button>
-                </div>
-              </li>
-            }
-          </ul>
+      @if (firstOf(v).length) {
+        <section class="box first" aria-labelledby="pk-first">
+          <div class="head"><h2 id="pk-first">⏳ {{ t('Use these first') }}</h2><span class="n">{{ firstOf(v).length }}</span></div>
+          <p class="hint">{{ t('The oldest fresh food from your trips: meat and fish after 3 days, the rest after 6.') }}</p>
+          <ul>@for (g of firstOf(v); track g.keys[0]) { <ng-container *ngTemplateOutlet="row; context: { $implicit: g }" /> }</ul>
         </section>
       }
+      @if (restOf(v).length) {
+        <section class="box fresh" aria-labelledby="pk-kitchen">
+          <div class="head"><h2 id="pk-kitchen">{{ t('In the kitchen') }}</h2><span class="n">{{ restOf(v).length }}</span></div>
+          <p class="hint">{{ t('Fresh food from your trips in the last two weeks. Tap what happened to it.') }}</p>
+          <ul>@for (g of restOf(v); track g.keys[0]) { <ng-container *ngTemplateOutlet="row; context: { $implicit: g }" /> }</ul>
+        </section>
+      }
+      <ng-template #row let-g>
+        <li>
+          <div class="what">
+            <span class="name">{{ g.name }}</span>@if (g.count > 1) { <span class="count"> ×{{ g.count }}</span> }
+            <span class="when" [class.old]="g.first">{{ g.thawed ? t('out of the freezer') : bought(g.day) }}</span>
+          </div>
+          <div class="acts">
+            <button type="button" class="used" (click)="mark(g, 'used')" [attr.aria-label]="t('Used {name}', { name: g.name })">{{ t('Used') }}</button>
+            @if (!g.thawed) { <button type="button" (click)="mark(g, 'frozen')" [attr.aria-label]="t('{name} is in the freezer', { name: g.name })">{{ t('Freezer') }}</button> }
+            <button type="button" (click)="mark(g, 'wasted')" [attr.aria-label]="t('Threw out {name}', { name: g.name })">{{ t('Thrown out') }}</button>
+          </div>
+        </li>
+      </ng-template>
       @if (v.freezer.length) {
         <section class="box cold" aria-labelledby="pk-freezer">
           <div class="head"><h2 id="pk-freezer">🧊 {{ t('In the freezer') }}</h2><span class="n">{{ v.freezer.length }}</span></div>
@@ -137,8 +146,9 @@ export class PhoneKitchenComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void { clearTimeout(this.undoTimer); }
 
+  firstOf(v: View): Thing[] { return v.kitchen.filter((g) => g.first); }
+  restOf(v: View): Thing[] { return v.kitchen.filter((g) => !g.first); }
   bought(day: string): string { return boughtText(day); }
-  ageOf(day: string): number { return Math.round((Date.now() - Date.parse(`${day}T12:00:00`)) / 86_400_000); }
   dayText(day: string): string {
     const [y, m, d] = day.split('-').map(Number);
     return new Date(y, m - 1, d).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });

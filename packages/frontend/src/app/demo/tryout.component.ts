@@ -13,6 +13,7 @@ import { importText, readImport } from '../features/shopping/shopping-import';
 import { TRYOUT_URL } from '../features/shopping/shopping-logic';
 import { ShareQrComponent } from '../shared/share-qr.component';
 import { SHOPPING_LANGS, saveUiLang, t, uiLang, type UiLang } from '../shared/ui-lang';
+import { SHOPPING_VERSION } from './version';
 
 const WELCOMED_KEY = 'homehub.tryout.welcomed';
 /** Show me around after the sample list is put in (the page reloads in between). */
@@ -118,6 +119,7 @@ const SETUP_URL = 'https://github.com/foodisready/homehub/blob/main/docs/GETTING
             @if (feedbackEmail) { <button type="button" role="menuitem" (click)="openFeedback()">{{ t('💬 Send feedback') }}</button> }
             @else { <a role="menuitem" [href]="feedbackUrl" target="_blank" rel="noopener">{{ t('💬 Send feedback') }}</a> }
             <a role="menuitem" [href]="donateUrl" target="_blank" rel="noopener">{{ t('♥ Support HomeHub') }}</a>
+            <p style="margin:0.3rem 0 0;padding:0.5rem 0.8rem 0.3rem;border-top:1px solid var(--border);font-size:0.78rem;color:var(--text-muted)">HomeHub Shopping {{ version }}</p>
           </div>
         }
       </div>
@@ -281,13 +283,14 @@ export class TryoutComponent {
   readonly feedbackUrl = FEEDBACK_URL;
   /** HomeHub Shopping's feedback address; empty until there is one (Send feedback goes to GitHub). */
   readonly feedbackEmail = FEEDBACK_EMAIL;
+  readonly version = SHOPPING_VERSION;
   readonly feedback = signal(false);
   openFeedback(): void { this.menu.set(false); this.feedback.set(true); scrollTo({ top: 0 }); }
   /** The email, ready to write: two questions to answer, and which language and phone, to help put it right. */
   mailUrl(): string {
     const ua = navigator.userAgent;
     const phone = /iPad/.test(ua) ? 'iPad' : /iPhone|iPod/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : 'computer';
-    const body = `${t('What were you trying to do?')}\n\n\n${t('What happened?')}\n\n\n— HomeHub Shopping · ${this.langName} · ${phone}${this.keeping.inApp ? ` (${this.keeping.inApp})` : ''}`;
+    const body = `${t('What were you trying to do?')}\n\n\n${t('What happened?')}\n\n\n— HomeHub Shopping ${SHOPPING_VERSION} · ${this.langName} · ${phone}${this.keeping.inApp ? ` (${this.keeping.inApp})` : ''}`;
     return `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(t('HomeHub Shopping feedback'))}&body=${encodeURIComponent(body)}`;
   }
 

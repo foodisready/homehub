@@ -1,0 +1,4 @@
+{"homehub":"shopping-list","version":1,"saved":"2026-12-31T18:00:00.000Z","app":"HomeHub Shopping 0.9.0",
+ "items":[],
+ "trips":[{"day":"2026-12-30","store":"Target","totalCents":501,"taxCents":null,"kind":"groceries","tipCents":null,"items":[{"name":"Lamp","priceCents":3499,"quantity":null,"category":"household","unit":null,"ret":"returned"},{"name":"Milk","priceCents":389,"quantity":null,"category":"dairy","unit":null}]}],
+ "returnDays":{"target":30}}

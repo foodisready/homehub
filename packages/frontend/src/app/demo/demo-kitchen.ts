@@ -19,6 +19,13 @@ const FRESH: ReadonlySet<Category> = new Set(['produce', 'meat', 'dairy', 'baker
 export const FRESH_DAYS = 14;
 /** Out of the freezer, a thing shows this long. */
 export const THAWED_DAYS = 4;
+/**
+ * Use these first (2026-12-31): by age alone, not by how long each thing keeps (that stays HomeHub's): fresh meat and
+ * fish from this many days ago, anything else fresh from FIRST_DAYS, and what came out of the freezer from FIRST_THAWED.
+ */
+export const FIRST_MEAT_DAYS = 3;
+export const FIRST_DAYS = 6;
+export const FIRST_THAWED = 2;
 /** In the freezer this long, then it's taken as gone. */
 export const FROZEN_DAYS = 180;
 
@@ -32,6 +39,8 @@ export interface KitchenThing {
   count: number;
   /** Out of the freezer (in the kitchen list). */
   thawed: boolean;
+  /** Old enough to use first (FIRST_*), in the kitchen list. */
+  first?: boolean;
 }
 
 export interface KitchenView { kitchen: KitchenThing[]; freezer: KitchenThing[] }
@@ -69,6 +78,11 @@ export function kitchenView(s: DemoState, today: string, guess: Guess): KitchenV
     }
   }
   const newest = (a: KitchenThing, b: KitchenThing) => b.day.localeCompare(a.day) || a.name.localeCompare(b.name);
+  // The oldest of the same thing decides: a row's day is its newest trip, so look at every trip it stands for.
+  for (const k of kitchen.values()) {
+    const age = Math.max(...k.keys.map((key) => daysBetween(marks.get(key)?.at && k.thawed ? marks.get(key)!.at : key.split('|')[0], today)));
+    k.first = k.thawed ? age >= FIRST_THAWED : age >= (k.aisle === 'meat' ? FIRST_MEAT_DAYS : FIRST_DAYS);
+  }
   return { kitchen: [...kitchen.values()].sort(newest), freezer: [...freezer.values()].sort(newest) };
 }
 

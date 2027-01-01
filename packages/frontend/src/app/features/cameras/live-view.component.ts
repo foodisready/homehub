@@ -121,7 +121,7 @@ export function unlockOrientation(): void { try { screen.orientation?.unlock(); 
         </div>
         <div #wrap class="video-wrap" data-own-pinch [class.zoomed]="zoom() > 1" [class.dragging]="dragging()"
              (pointerdown)="onPointerDown($event)" (pointermove)="onPointerMove($event)"
-             (pointerup)="onPointerUp($event)" (pointercancel)="onPointerUp($event)"
+             (pointerup)="onPointerUp($event)" (pointercancel)="onPointerUp($event)" (lostpointercapture)="onPointerUp($event)"
              (dblclick)="onDoubleClick($event)">
           <div class="stage" [style.transform]="transform()">
             <video #video playsinline muted autoplay></video>
@@ -145,7 +145,7 @@ export function unlockOrientation(): void { try { screen.orientation?.unlock(); 
             <button type="button" (click)="zoomBy(1.5)" [disabled]="zoom() >= maxZoom" aria-label="Zoom in">+</button>
             @if (zoom() > 1) { <button type="button" (click)="resetZoom()" aria-label="Reset zoom">1×</button> }
             <button type="button" (click)="toggleSound()" [attr.aria-label]="muted() ? 'Turn sound on' : 'Turn sound off'">{{ muted() ? '🔇' : '🔊' }}</button>
-            <button type="button" (click)="toggleFullscreen()" aria-label="Full screen">⛶</button>
+            <button type="button" (click)="toggleFullscreen()" [attr.aria-label]="full() ? 'Leave full screen' : 'Full screen'">{{ full() ? '✕' : '⛶' }}</button>
           </div>
         </div>
         @if (canPan()) {
@@ -191,6 +191,8 @@ export class LiveViewComponent implements AfterViewInit, OnDestroy {
   private connectTimer?: ReturnType<typeof setTimeout>;
   readonly needsTap = signal(false);
   readonly muted = signal(true);
+  /** The picture is full screen (the icon becomes ✕, to leave it). */
+  readonly full = signal(false);
   readonly maxZoom = MAX_ZOOM;
 
   // Zoom: the picture is scaled by `zoom` and moved by (x, y) pixels, from its top-left corner.
@@ -236,6 +238,10 @@ export class LiveViewComponent implements AfterViewInit, OnDestroy {
   private retries = 0;
   private readonly onWheel = (e: WheelEvent) => this.wheel(e);
   private readonly onFullscreen = () => {
+    this.full.set(!!document.fullscreenElement);
+    this.pointers.clear();
+    this.pinch = null;
+    this.dragging.set(false);
     this.resetZoom();
     if (!document.fullscreenElement) unlockOrientation();
   };
@@ -364,7 +370,11 @@ export class LiveViewComponent implements AfterViewInit, OnDestroy {
   toggleFullscreen(): void {
     const wrap = this.wrap().nativeElement;
     const video = this.video().nativeElement as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
-    if (document.fullscreenElement) { document.exitFullscreen().catch(() => undefined); return; }
+    if (document.fullscreenElement) {
+      unlockOrientation();
+      document.exitFullscreen().catch(() => undefined);
+      return;
+    }
     // A phone held upright turns the picture sideways to fill the screen, where the browser allows it (Android).
     if (wrap.requestFullscreen) wrap.requestFullscreen().then(lockLandscape, () => video.webkitEnterFullscreen?.());
     else video.webkitEnterFullscreen?.();   // iPhone: only the video itself can go full screen
@@ -435,7 +445,7 @@ export class LiveViewComponent implements AfterViewInit, OnDestroy {
 
   /** Zooms to `scale`, keeping the point (px, py) of the frame where it is. */
   private zoomTo(scale: number, px: number, py: number): void {
-    const next = Math.min(MAX_ZOOM, Math.max(1, scale));
+    const next = scale < 1.05 ? 1 : Math.min(MAX_ZOOM, scale);
     const s = this.zoom();
     // The picture point under (px, py) stays under it.
     this.x = px - ((px - this.x) / s) * next;

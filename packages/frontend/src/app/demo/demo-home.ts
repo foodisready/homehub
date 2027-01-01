@@ -9,6 +9,7 @@ import type { Category, CartUnit, LastPrice, PriceBook } from '../features/shopp
 import type { ImportPlan } from '../features/shopping/shopping-import';
 import { t } from '../shared/ui-lang';
 import { RETURN_CHOICES, storeKey } from '../features/shopping/returns-logic';
+import { SHOPPING_VERSION } from './version';
 
 export interface DemoItem {
   id: number; name: string; addedAt: string; ticked: boolean; tickedAt: string | null;
@@ -278,7 +279,7 @@ export function spending(s: DemoState, month: string, guess: Guess) {
 /** The file Save my list writes, for HomeHub's Import: the list with its cart, and the trips typed here (not the sample's). */
 export function exportFile(s: DemoState, now = new Date()) {
   return {
-    homehub: 'shopping-list', version: 1, saved: now.toISOString(),
+    homehub: 'shopping-list', version: 1, saved: now.toISOString(), app: `HomeHub Shopping ${SHOPPING_VERSION}`,
     items: s.items.map((i) => ({ name: i.name, ticked: i.ticked, cartQuantity: i.cartQuantity, cartPriceCents: i.cartPriceCents, cartUnit: i.cartUnit })),
     trips: s.trips.filter((t) => !t.sample).map((t) => ({ day: t.day, store: t.store, totalCents: t.totalCents, taxCents: t.taxCents, kind: t.kind, tipCents: t.tipCents, items: t.items, ...(t.orderRef ? { orderRef: t.orderRef } : {}) })),
     // HomeHub Shopping's own, for Open a saved copy: the Kitchen marks, running low's choices, things moved to another

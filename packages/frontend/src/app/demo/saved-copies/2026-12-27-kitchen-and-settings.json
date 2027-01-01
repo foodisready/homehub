@@ -1,0 +1,7 @@
+{"homehub":"shopping-list","version":1,"saved":"2026-12-27T18:00:00.000Z",
+ "items":[{"name":"Tofu","ticked":false,"cartQuantity":null,"cartPriceCents":null,"cartUnit":null}],
+ "trips":[{"day":"2026-12-26","store":"Fresh Foods","totalCents":1800,"taxCents":null,"kind":"groceries","tipCents":null,"items":[{"name":"Chicken thighs","priceCents":1196,"quantity":3.2,"category":"meat","unit":"lb"},{"name":"Bok choy","priceCents":398,"quantity":2,"category":"produce","unit":"each"}]}],
+ "kitchen":[{"key":"2026-12-26|chicken thigh","done":"frozen","at":"2026-12-27"}],
+ "products":{"greek yogurt":{"remind":"never"},"milk":{"snoozeUntil":"2027-01-03"}},
+ "aisles":{"tofu":"produce"},
+ "aisleOrder":["produce","bakery","meat","dairy","frozen","pantry","snacks","household","personal","other"]}

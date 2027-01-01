@@ -65,6 +65,10 @@ npm run build:tryout && npm run check:tags
 
 It must end with no WRONG lines.
 
+## HomeHub Shopping's version
+
+HomeHub Shopping (the GitHub Pages app) has its own version, `SHOPPING_VERSION` in `packages/frontend/src/app/demo/version.ts`, shown in its ⋯ More, feedback email and saved copies. In a release that changes it, raise it (patch for fixes, minor for something new) and push a `shopping-vX.Y.Z` tag beside HomeHub's `vX.Y.Z`. A saved copy from any version must open in every later one: when what a copy holds changes, add a file to `src/app/demo/saved-copies/` (never change or remove one); `saved-copies.spec.ts` opens each.
+
 ## Production start
 
 Name the compose file explicitly:

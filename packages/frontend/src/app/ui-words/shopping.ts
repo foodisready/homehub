@@ -216,6 +216,10 @@ export const SHOPPING_WORDS: Words = {
     vi: 'Sau khi bấm Đi chợ xong, đồ tươi bạn mua sẽ hiện ở đây. Bấm Đã dùng, Ngăn đá hoặc Đã bỏ khi dùng đến, và mục Công thức sẽ biết nhà có gì.',
     es: 'Después de Terminé de comprar, la comida fresca que compraste aparece aquí. Toca Usado, Congelador o Tirado según la uses, y Recetas sabrá lo que tienes.',
   },
+  '1 to use first': { yue: '1樣要先用', zh: '1样要先用', vi: '1 món nên dùng trước', es: '1 para usar primero' },
+  '{n} to use first': { yue: '{n}樣要先用', zh: '{n}样要先用', vi: '{n} món nên dùng trước', es: '{n} para usar primero' },
+  'Use these first': { yue: '呢啲要先用', zh: '这些先用', vi: 'Dùng những món này trước', es: 'Usa esto primero' },
+  'The oldest fresh food from your trips: meat and fish after 3 days, the rest after 6.': { yue: '你買嘢入面最耐嘅新鮮食物：肉同魚過咗3日，其他過咗6日。', zh: '你购物里最久的新鲜食物：肉和鱼过了3天，其他过了6天。', vi: 'Đồ tươi để lâu nhất từ các lần đi chợ: thịt và cá sau 3 ngày, các món khác sau 6 ngày.', es: 'Lo fresco más antiguo de tus compras: carne y pescado después de 3 días, lo demás después de 6.' },
   'In the kitchen': { yue: '廚房有', zh: '厨房里', vi: 'Trong bếp', es: 'En la cocina' },
   'Fresh food from your trips in the last two weeks. Tap what happened to it.': {
     yue: '過去兩個禮拜買嘅新鮮食物。佢點咗，就撳一下。',

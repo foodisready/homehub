@@ -225,3 +225,25 @@ describe('HomeHub Shopping’s Ask: answers from the trips', () => {
     assert.ok(suggestFor('雞蛋', yue).some((q) => q.includes('雞蛋')), suggestFor('雞蛋', yue).join(' | '));
   });
 });
+
+describe('HomeHub Shopping’s Ask: what can still go back', () => {
+  afterEach(() => setUiLang('en', {}));
+  const shop = (): DemoState => ({
+    nextId: 99, items: [], returnDays: { target: 14 },
+    trips: [trip('2026-12-20', 'Target', [['Desk lamp', 3499, 'household'], ['Milk', 389, 'dairy']]), { ...trip('2026-12-24', 'Amazon', [['Phone case', 2599, 'other']], 'online') },
+      trip('2026-12-26', 'Costco', [['Vacuum', 19999, 'household']])],
+  });
+  it('lists them with their last day, and asks about a shop not yet answered', async () => {
+    assert.equal(await ask('what can I still return?', shop()), 'You can still return: Desk lamp (Target, $34.99) until Sun, Jan 3; Phone case (Amazon, $25.99) until Sat, Jan 23. First, tell me how long Costco gives for returns: Spending asks, at the top.');
+    assert.equal(await ask('when do I have to return the lamp?', shop()), 'Desk lamp can go back to Target until Sun, Jan 3.');
+    assert.equal(await ask('can I return the milk?', shop()), 'Milk isn’t among the things that can still go back. First, tell me how long Costco gives for returns: Spending asks, at the top.');
+    assert.match(await ask('what can I return?'), /^Nothing bought recently can still go back/);
+  });
+  it('reads it in each language', () => {
+    const known = { items: ['Desk lamp', 'Milk'], stores: ['Target'] };
+    for (const q of ['仲有咩可以退？', '还有什么可以退货？', 'Còn món nào trả lại được?', '¿Qué puedo devolver todavía?', 'any returns left?']) assert.equal(readAsk(q, known, TODAY).q, 'returns', q);
+    assert.deepEqual(readAsk('desk lamp 幾時要退貨？', known, TODAY), { q: 'return_item', item: 'Desk lamp' });
+    assert.equal(readAsk('add milk', known, TODAY).q, 'add');
+  });
+});
+

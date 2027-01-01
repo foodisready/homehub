@@ -6,6 +6,21 @@
 import type { Words } from '../shared/ui-lang';
 
 export const CHAT_WORDS: Words = {
+  // Can still return
+  'What can I still return?': { yue: '仲有咩可以退？', zh: '还有什么可以退？', vi: 'Còn món nào trả lại được?', es: '¿Qué puedo devolver todavía?' },
+  'First, tell me how long {store} gives for returns: Spending asks, at the top.': { yue: '首先要話我知{store}俾幾耐時間退貨：開支頁最上面會問。', zh: '先告诉我{store}给多长时间退货：支出页最上面会问。', vi: 'Trước hết, cho biết {store} cho trả hàng trong bao lâu: trang Chi tiêu hỏi ở trên cùng.', es: 'Primero dime cuánto tiempo da {store} para devoluciones: Gastos lo pregunta arriba.' },
+  'Today is the last day to return {item} to {store}.': { yue: '今日係將{item}退返{store}嘅最後一日。', zh: '今天是把{item}退回{store}的最后一天。', vi: 'Hôm nay là ngày cuối để trả {item} cho {store}.', es: 'Hoy es el último día para devolver {item} a {store}.' },
+  '{item} can go back to {store} {until}.': { yue: '{item}可以退返{store}，{until}。', zh: '{item}可以退回{store}，{until}。', vi: '{item} có thể trả lại {store} {until}.', es: '{item} se puede devolver a {store} {until}.' },
+  '{item} is marked as returned.': { yue: '{item}已經記低退咗。', zh: '{item}已标记为已退。', vi: '{item} đã được đánh dấu là đã trả.', es: '{item} está marcado como devuelto.' },
+  '{item} isn’t among the things that can still go back.': { yue: '{item}唔喺仲可以退嘅嘢入面。', zh: '{item}不在还可以退的东西里面。', vi: '{item} không nằm trong những món còn trả được.', es: '{item} no está entre lo que todavía se puede devolver.' },
+  'Nothing bought recently can still go back, as far as I know. Things for the home, personal care and the like at $15 or more are counted, and anything ordered online.': {
+    yue: '據我所知，最近買嘅嘢冇一樣仲可以退。$15或以上嘅家居、個人護理之類嘅嘢會計，網上訂嘅嘢都會計。',
+    zh: '据我所知，最近买的东西没有还能退的。$15或以上的家居、个人护理之类的东西会算，网上订的东西也会算。',
+    vi: 'Theo những gì tôi biết, không có món nào mua gần đây còn trả được. Đồ gia dụng, chăm sóc cá nhân và các món tương tự từ $15 trở lên được tính, và mọi thứ đặt mua trên mạng.',
+    es: 'Que yo sepa, nada de lo comprado hace poco se puede devolver todavía. Se cuentan las cosas para la casa, el cuidado personal y similares de $15 o más, y todo lo pedido en línea.',
+  },
+  '{item} ({store}, {price}) {until}': { yue: '{item}（{store}，{price}）{until}', zh: '{item}（{store}，{price}）{until}', vi: '{item} ({store}, {price}) {until}', es: '{item} ({store}, {price}) {until}' },
+  'You can still return: {items}.': { yue: '仲可以退：{items}。', zh: '还可以退：{items}。', vi: 'Vẫn còn trả được: {items}.', es: 'Todavía puedes devolver: {items}.' },
   // The panel
   'Ask': { yue: '問', zh: '提问', vi: 'Hỏi', es: 'Preguntar' },
   'Answered on this phone, from your trips. Nothing is sent.': { yue: '喺呢部手機度答，用你嘅買嘢記錄。乜都唔會傳出去。', zh: '在这部手机上回答，根据你的购物记录。什么都不会发送出去。', vi: 'Trả lời ngay trên điện thoại này, từ các lần đi chợ của bạn. Không gửi gì đi cả.', es: 'Respondido en este teléfono, con tus compras. No se envía nada.' },

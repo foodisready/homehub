@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thank you for trying HomeHub Shopping. Please don't paste your list, receipts or anything private: this page is public.
-        You can write in English, 廣東話, 普通话 or Tiếng Việt.
+        You can write in English, 廣東話, 普通话, Tiếng Việt or Español.
   - type: dropdown
     id: kind
     attributes:
@@ -30,3 +30,8 @@ body:
     attributes:
       label: Phone and browser (if you know)
       placeholder: e.g. iPhone 15, Safari · Pixel 8, Chrome
+  - type: input
+    id: version
+    attributes:
+      label: Version (if you know)
+      description: At the bottom of ⋯ More, e.g. HomeHub Shopping 0.9.0
