@@ -6,7 +6,7 @@ import { SocketService } from '../../core/socket/socket.service';
 import type { Device } from '../../shared/models/device.model';
 import { SecretInputDirective } from '../../shared/secret-input/secret-input.directive';
 
-type Gesture = 'swipe_right' | 'swipe_left' | 'hold';
+type Gesture = 'swipe_right' | 'swipe_left' | 'hold' | 'push';
 type Power = 'on' | 'off' | 'toggle';
 /** Lights and devices switched together, and a scene run: either or both (several since 2026-12-10). */
 type Action = { deviceIds: number[]; power: Power; sceneId: number | null } | null;
@@ -26,7 +26,12 @@ const GESTURES: { key: Gesture; label: string }[] = [
   { key: 'swipe_right', label: 'Swipe left to right' },
   { key: 'swipe_left',  label: 'Swipe right to left' },
   { key: 'hold',        label: 'Hold your hand over it' },
+  // Only the time-of-flight sensor (homehub-wave-tof.yaml) says it; the first kind never does (2027-01-02).
+  { key: 'push',        label: 'Push toward it and back' },
 ];
+
+/** A wave sensor on the home network not added yet (GET /api/wave/found). */
+interface FoundWave { name: string; address: string; mac: string | null }
 
 const STATUS: Record<WaveSensor['status'], string> = {
   connecting:       'Connecting…',
@@ -78,6 +83,9 @@ const REFRESH_MS = 10_000;
     .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
     .err { color: #f87171; font-size: 0.85rem; }
     .add { width: 100%; border: 1px dashed var(--border); border-radius: 16px; padding: 0.8rem; background: none; color: var(--accent); font-weight: 600; }
+    .found { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; padding: 0.7rem 1rem; margin-bottom: 0.5rem; border: 1px solid var(--accent); border-radius: 16px; }
+    .found .what { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+    .found .where { display: block; font-size: 0.8rem; color: var(--text-muted); }
     .btn-remove { background: transparent; border: 1px solid var(--border); color: var(--text-muted); padding: 0.3rem 0.7rem; font-size: 0.8rem; }
   `],
   template: `
@@ -153,20 +161,30 @@ const REFRESH_MS = 10_000;
       </div>
     }
 
+    @if (!adding()) {
+      @for (w of found(); track w.name) {
+        <div class="found">
+          <span class="what">Found on your network: {{ w.name }}<span class="where">{{ w.address }}</span></span>
+          <button class="btn-primary" type="button" (click)="addFound(w)">Add</button>
+        </div>
+      }
+    }
+
     @if (adding()) {
       <div class="card">
         <input [(ngModel)]="newName" placeholder="Name, like Kitchen island" autocomplete="off" />
         <input [(ngModel)]="newHost" placeholder="Address, like 192.168.1.50" autocomplete="off" />
+        @if (newFound) { <span class="sub">The password is the one set for the sensor’s web page (web_password) when it was built.</span> }
         <input [(ngModel)]="newPassword" type="text" class="secret" autocomplete="off" spellcheck="false" autocapitalize="off" data-1p-ignore data-lpignore="true" data-bwignore
                placeholder="Sensor password" />
         @if (addError()) { <span class="err">{{ addError() }}</span> }
         <div class="row">
           <button class="btn-primary" type="button" [disabled]="!newName.trim() || !newHost.trim() || !newPassword.trim()" (click)="add()">Add</button>
-          <button class="btn-remove" type="button" (click)="adding.set(false)">Cancel</button>
+          <button class="btn-remove" type="button" (click)="adding.set(false); newFound = false">Cancel</button>
         </div>
       </div>
     } @else {
-      <button type="button" class="add" (click)="adding.set(true)">+ Add wave sensor</button>
+      <button type="button" class="add" (click)="newFound = false; adding.set(true)">+ Add wave sensor</button>
     }
   `,
 })
@@ -182,6 +200,10 @@ export class WaveSensorsComponent implements OnInit, OnDestroy {
   readonly errors = signal<Record<number, string>>({});
   readonly adding = signal(false);
   readonly addError = signal('');
+  /** Sensors on the network not added yet, for "Found on your network · Add". */
+  readonly found = signal<FoundWave[]>([]);
+  /** The sensor being added was found on the network (its address filled in). */
+  newFound = false;
   /** The address and password boxes of each sensor, as typed. */
   edit: Record<number, { host: string; password: string }> = {};
   newName = '';
@@ -215,6 +237,7 @@ export class WaveSensorsComponent implements OnInit, OnDestroy {
       for (const s of list) this.edit[s.id] ??= { host: s.host, password: '' };
       this.sensors.set(list);
     });
+    this.http.get<FoundWave[]>('/api/wave/found').subscribe({ next: (f) => this.found.set(f), error: () => undefined });
   }
 
   private replace(s: WaveSensor): void {
@@ -278,10 +301,23 @@ export class WaveSensorsComponent implements OnInit, OnDestroy {
     this.http.delete(`/api/wave/${s.id}`).subscribe(() => this.load());
   }
 
+  /** Add, for a sensor found on the network: its address filled in and a name to change; only its password to type. */
+  addFound(w: FoundWave): void {
+    const names = new Set(this.sensors().map((s) => s.name));
+    let name = 'Wave sensor', n = 2;
+    while (names.has(name)) name = `Wave sensor ${n++}`;
+    this.newName = name;
+    this.newHost = w.address;
+    this.newPassword = '';
+    this.newFound = true;
+    this.addError.set('');
+    this.adding.set(true);
+  }
+
   add(): void {
     this.addError.set('');
     this.http.post<WaveSensor>('/api/wave', { name: this.newName, host: this.newHost, password: this.newPassword }).subscribe({
-      next: () => { this.newName = this.newHost = this.newPassword = ''; this.adding.set(false); this.load(); },
+      next: () => { this.newName = this.newHost = this.newPassword = ''; this.newFound = false; this.adding.set(false); this.load(); },
       error: (e) => this.addError.set(e.error?.error ?? 'That didn’t work. Try again.'),
     });
   }

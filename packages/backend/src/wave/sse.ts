@@ -53,7 +53,8 @@ export class SseReader {
   }
 }
 
-export const GESTURES = ['swipe_right', 'swipe_left', 'hold'] as const;
+/** push: a hand toward the sensor and back, from the time-of-flight sensor (homehub-wave-tof.yaml, 2027-01-02); the first sensor never says it. */
+export const GESTURES = ['swipe_right', 'swipe_left', 'hold', 'push'] as const;
 export type Gesture = typeof GESTURES[number];
 export const isGesture = (g: unknown): g is Gesture => (GESTURES as readonly unknown[]).includes(g);
 

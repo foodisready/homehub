@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { getDb } from '../db';
 import { isProtectedDevice, type PowerDevice } from '../devices/power';
 import { GESTURES, isGesture } from '../wave/sse';
+import { lookForWaves } from '../wave/find';
 import {
   MAX_GESTURE_DEVICES, POWERS, gestureActions, linkStatus, refreshWaveSensor, setGestureAction, waveSensor, waveSensors,
   type GestureAction, type Power, type WaveSensorRow,
@@ -51,6 +52,11 @@ function fields(body: Record<string, unknown>, creating: boolean): { error: stri
 // GET /api/wave
 waveRouter.get('/', (_req: Request, res: Response) => {
   res.json(waveSensors().map(toPublic));
+});
+
+// GET /api/wave/found — wave sensors on the home network not added yet: [{ name, address, mac }]
+waveRouter.get('/found', async (_req: Request, res: Response) => {
+  res.json(await lookForWaves());
 });
 
 // POST /api/wave — { name, host, password }

@@ -1283,21 +1283,19 @@ A light on a keep-on timer stays on, and protected devices can't be used. If a s
 
 ## Wave sensors
 
-A wave sensor switches a light or runs a scene when you wave your hand over it, like a touchless tap. It's a small infrared gesture sensor on an ESP32 board running HomeHub's wave sensor firmware, powered over USB and connected to your Wi-Fi. It has no camera: it only sees a hand a few centimetres away.
+A wave sensor switches a light or runs a scene when you wave your hand in front of it, like a touchless tap. It's a small sensor on an ESP32 board running HomeHub's wave sensor firmware, powered over USB and connected to your Wi-Fi. It has no camera. There are two kinds:
 
-It knows three gestures, made 3–5 cm above the sensor without touching it:
+- **The infrared gesture sensor** sees a hand 3–5 cm above it. It knows three gestures, made without touching it: **Swipe left to right** (pass your flat hand across it at a normal wiping speed), **Swipe right to left**, and **Hold your hand over it** (come down from above, keep still for about two seconds, then lift straight up).
+- **The time-of-flight sensor** measures how far away things are, in a small grid, and sees a hand 10–25 cm in front of it. Mount it facing the room at about chest height. It knows the same three gestures, with your hand held up in front of it, and a fourth: **Push toward it and back**, moving your open hand to about 10 cm from it and away again. For a hold, keep your hand still for about two seconds.
 
-- **Swipe left to right**: pass your flat hand across it at a normal wiping speed.
-- **Swipe right to left**.
-- **Hold your hand over it**: come down from above, keep still for about two seconds, then lift straight up.
-
-Swipes toward or away from you aren't read reliably, so they aren't used.
+Swipes up and down, or toward and away from you, aren't read reliably, so they aren't used. Neither kind reads gestures from across the room.
 
 To set one up:
 
-1. Open **Sensors**, and under **Wave sensors** select **+ Add wave sensor**.
-2. Enter a name, the sensor's address on your network (like `192.168.1.50`) and its password, which was set when its firmware was made.
-3. For each gesture, choose one or more lights or devices (**Add another light or device…** adds more, **✕** takes one off) and **Turn on**, **Turn off** or **On or off** for all of them, and a scene to run, or both. A gesture with neither does nothing. With **On or off** and several lights, the gesture turns them all off when any is on, and all on when they're all off. With a scene too, the scene runs first, then the chosen lights are switched, so they end as you chose.
+1. Connect the sensor to your Wi-Fi the first time, over USB, from [web.esphome.io](https://web.esphome.io) in Chrome or Edge: **Connect**, then the Wi-Fi button. Don't choose **Prepare for first use**, which replaces its firmware.
+2. Open **Sensors**. A sensor on your network that isn't added yet shows under **Wave sensors** as **Found on your network** with its name (like `homehub-wave-2c2d64`) and address: select **Add**. Its address is filled in and it's named Wave sensor, which you can change. Otherwise select **+ Add wave sensor** and enter a name and the sensor's address on your network (like `192.168.1.50`).
+3. Enter its password, which was set for the sensor's web page when its firmware was made, and select **Add**.
+4. For each gesture, choose one or more lights or devices (**Add another light or device…** adds more, **✕** takes one off) and **Turn on**, **Turn off** or **On or off** for all of them, and a scene to run, or both. A gesture with neither does nothing, and **Push toward it and back** is only made on the time-of-flight sensor. With **On or off** and several lights, the gesture turns them all off when any is on, and all on when they're all off. With a scene too, the scene runs first, then the chosen lights are switched, so they end as you chose.
 
 Make a gesture and it shows on the sensor's card as **Last gesture**, so you can try each one. Each switch appears in **Activity** as "by a wave" with the sensor's name.
 

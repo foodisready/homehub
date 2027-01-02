@@ -41,6 +41,8 @@ describe('Reading the sensor’s event stream', () => {
     const state = (d: object) => ({ event: 'state', data: JSON.stringify(d) });
     assert.equal(gestureOf(state({ id: 'event/Gesture', domain: 'event', event_type: 'swipe_left' })), 'swipe_left');
     assert.equal(gestureOf(state({ id: 'event-gesture', event_type: 'hold' })), 'hold');
+    // The time-of-flight sensor's push (2027-01-02).
+    assert.equal(gestureOf(state({ id: 'event/Gesture', domain: 'event', event_type: 'push' })), 'push');
     // The first event describes the entity: no gesture in it.
     assert.equal(gestureOf(state({ id: 'event/Gesture', domain: 'event', event_types: ['hold'] })), null);
     assert.equal(gestureOf(state({ id: 'event/Gesture', domain: 'event', event_type: 'wiggle' })), null);
@@ -97,6 +99,40 @@ describe('Wave sensors', () => {
     assert.deepEqual({ ...event }, { source: 'wave', detail: 'Kitchen' });
     const row = wave.waveSensor(sensorId)!;
     assert.equal(row.last_gesture, 'swipe_left');
+  });
+
+  it('runs what push is set to, as the other gestures (2027-01-02)', async () => {
+    wave.setGestureAction(sensorId, 'push', { deviceIds: [lightId], power: 'on', sceneId: null });
+    assert.equal(await wave.runGesture(sensorId, 'push'), 'done');
+    assert.deepEqual(calls, [{ ip: '10.0.0.7', state: true }]);
+    assert.deepEqual(wave.gestureActions(sensorId).push?.deviceIds, [lightId]);
+  });
+
+  it('finds wave sensors on the home network that aren’t added yet (2027-01-02)', async () => {
+    const find = await import('./find');
+    find.forgetWavesForTests();
+    const nets = [{ address: '192.168.86.10', netmask: '255.255.255.0' }] as never;
+    // The sensor's own answer, as heard on 2027-01-02, beside another ESPHome board's.
+    const answer = (name: string, ip: string, mac: string) => [
+      { type: 'PTR', name: '_esphomelib._tcp.local', data: `${name}._esphomelib._tcp.local` },
+      { type: 'SRV', name: `${name}._esphomelib._tcp.local`, data: { port: 6053, target: `${name}.local` } },
+      { type: 'TXT', name: `${name}._esphomelib._tcp.local`, data: [Buffer.from('friendly_name=HomeHub Wave'), Buffer.from(`mac=${mac}`), Buffer.from('version=2026.11.1')] },
+      { type: 'A', name: `${name}.local`, data: ip },
+    ];
+    const heard = find.wavesFrom([...answer('homehub-wave-2c2d64', '192.168.86.248', 'b81f3f2c2d64'), ...answer('homehub-ble-relay-2c2f48', '192.168.86.249', 'b81f3f2c2f48')]);
+    assert.deepEqual(heard, [{ name: 'homehub-wave-2c2d64', address: '192.168.86.248', mac: 'B81F3F2C2D64' }]);
+
+    // Off the home network: not kept. On it: kept until added.
+    find.noteWaves([{ name: 'homehub-wave-aaaaaa', address: '10.9.9.9', mac: null }], nets);
+    find.noteWaves(heard, nets);
+    assert.deepEqual(find.foundWaves().map((w) => w.name), ['homehub-wave-2c2d64']);
+    const added = Number(db.prepare("INSERT INTO wave_sensors (name, host, password) VALUES ('Hall', '192.168.86.248', 'pw')").run().lastInsertRowid);
+    assert.deepEqual(find.foundWaves(), []);
+    // Added under another address, but the same hardware: still not offered.
+    db.prepare("UPDATE wave_sensors SET host = '192.168.86.40', net_mac = 'B81F3F2C2D64' WHERE id = ?").run(added);
+    assert.deepEqual(find.foundWaves(), []);
+    db.prepare('DELETE FROM wave_sensors WHERE id = ?').run(added);
+    assert.equal(find.foundWaves().length, 1);
   });
 
   it('switches a light over: off when it is on, on when it is off', async () => {
